@@ -7,11 +7,14 @@
 - guides you follow to do a thing.
 
 - **[architecture.md](architecture.md)** — how the pieces fit together, as they are now.
-- **guides/** — task-shaped walkthroughs: [developing.md](guides/developing.md), on building, testing, the gates and adding a package;
-  [models-json.md](guides/models-json.md), on pointing providers at a proxy and correcting models;
+- **guides/** — task-shaped walkthroughs: [terminal-mode.md](guides/terminal-mode.md), on running gobble in a terminal, its commands, modes, permissions and sessions;
   [choosing-a-model.md](guides/choosing-a-model.md), on `--model`, `--thinking`, `defaultModel` and `gobble models`;
   [credentials.md](guides/credentials.md), on where keys come from, `auth.json` and `gobble auth`;
-  [mcp-servers.md](guides/mcp-servers.md), on adding MCP servers, their tools' names, choosing tools, and what gobble changes in a tool's schema.
+  [models-json.md](guides/models-json.md), on pointing providers at a proxy and correcting models;
+  [context-files.md](guides/context-files.md), on `AGENTS.md` and its kin, `SYSTEM.md`, skills, prompt templates and project trust;
+  [personality.md](guides/personality.md), on gobble's voices, writing your own, and replacing every text;
+  [mcp-servers.md](guides/mcp-servers.md), on adding MCP servers, their tools' names, choosing tools, and what gobble changes in a tool's schema;
+  [developing.md](guides/developing.md), on building, testing, the gates and adding a package.
 - **[decisions/](decisions/)** — numbered MADR/PLAN pairs.
 - **[reports/](reports/)** — what was observed, deciding nothing.
 
@@ -317,36 +320,57 @@ The plans:
 
 ## I want to…
 
+### Using gobble
+
+| I want to… | Start here |
+| :--- | :--- |
+| install gobble, sign in, and answer one prompt | [the root README](../README.md#install) |
+| run gobble in a terminal: its commands, modes, permissions and sessions | [guides/terminal-mode.md](guides/terminal-mode.md) |
+| answer one prompt and exit, with the output as data | [guides/terminal-mode.md, "Print mode"](guides/terminal-mode.md#print-mode) |
+| use gobble in an editor, over ACP | [the root README](../README.md#in-your-editor), [0002-MADR](decisions/0002-MADR-cli-acp-headless-mcp-v1.md) |
+| choose a run's model and thinking level, or see the models gobble knows | [guides/choosing-a-model.md](guides/choosing-a-model.md) |
+| store, check or remove an API key, or sign in | [guides/credentials.md](guides/credentials.md) |
+| point a provider at a proxy, add headers or models, or correct a model's window or price | [guides/models-json.md](guides/models-json.md) |
+| add, list or remove an MCP server, or choose which of its tools a run offers | [guides/mcp-servers.md](guides/mcp-servers.md) |
+| know why gobble changes an MCP tool's schema, or warns about one | [guides/mcp-servers.md](guides/mcp-servers.md), [0060-MADR](decisions/0060-MADR-normalise-root-level-unions-in-mcp-tool-schemas.md) |
+| tell the agent my project's conventions: `AGENTS.md`, `SYSTEM.md`, skills, prompt templates | [guides/context-files.md](guides/context-files.md) |
+| trust a project, so its own settings, `SYSTEM.md`, skills, prompts and personality files load | [guides/context-files.md, "Trusting a project"](guides/context-files.md#trusting-a-project) |
+| choose gobble's personality, write your own, or change every text it shows | [guides/personality.md](guides/personality.md) |
+| allow, ask or deny a tool call by rule, answer "always", or list and edit the rules | [guides/terminal-mode.md, "Permissions"](guides/terminal-mode.md#permissions), the `permissions` block of `settings.yaml` |
+| switch a session's mode, or plan before the agent writes | [guides/terminal-mode.md, "Modes"](guides/terminal-mode.md#modes) |
+| keep the conversation inside the model's window, or compact it by hand | [guides/terminal-mode.md, "Context, usage and compaction"](guides/terminal-mode.md#context-usage-and-compaction) |
+| know where gobble's settings, sessions and credentials live | [the root README](../README.md#where-gobble-keeps-things), `gobble config path` |
+| know how `gobble update` and GitHub releases work | [the root README](../README.md#updating), [0048-MADR](decisions/0048-MADR-gobble-update-command.md) |
+| see what this repository contains today | [architecture.md](architecture.md) |
+| see each package's tier and role | [architecture.md](architecture.md#packages) |
+| build gobble, run the gates, or add a package | [guides/developing.md](guides/developing.md) |
+| know which lint checks skip test files, and why `confusing-naming` does not | [0059-MADR](decisions/0059-MADR-stop-excluding-confusing-naming-in-test-files.md), [guides/developing.md](guides/developing.md#the-gates) |
+| know the rules agents follow in this repository | [AGENTS.md](../AGENTS.md) |
+
+### Why it is this way
+
 | I want to… | Start here |
 | :--- | :--- |
 | know where the project started: whether a complete Go port of Pi was feasible | [0001-REPORT](reports/0001-REPORT-go-port-feasibility.md) |
 | know why ACP is the command API and how gobble sits under mcremote | [0002-MADR](decisions/0002-MADR-cli-acp-headless-mcp-v1.md) |
 | see how gobble maps onto mcremote slash commands (`/compact`, `/usage`, …) | [0005-MADR](decisions/0005-MADR-v1-feature-scope.md) (target table), [0002-MADR](decisions/0002-MADR-cli-acp-headless-mcp-v1.md) (floor) |
 | know why gobble cannot answer `session/set_model` | [0002-MADR](decisions/0002-MADR-cli-acp-headless-mcp-v1.md), second amendment |
-| know where gobble keeps config, sessions and credentials | [0003-MADR](decisions/0003-MADR-gobble-product-identity.md) |
+| know where gobble keeps config, sessions and credentials | [0003-MADR](decisions/0003-MADR-gobble-product-identity.md), [the root README](../README.md#where-gobble-keeps-things) |
 | know the licence | [0003-MADR](decisions/0003-MADR-gobble-product-identity.md) (Apache-2.0), [LICENSE](../LICENSE), [NOTICE](../NOTICE) |
 | use my existing Pi skills, MCP servers and sessions with gobble | [0003-MADR](decisions/0003-MADR-gobble-product-identity.md) (read-only Pi bridge) |
 | see the package map, public SDK tiers and import rules | [0004-MADR](decisions/0004-MADR-go-module-architecture.md) |
 | know which Go 1.25–1.27 features gobble uses, and for what | [0004-MADR](decisions/0004-MADR-go-module-architecture.md) (idiom list) |
 | know which standards each boundary speaks (ACP, MCP, Agent Skills, OTel, OAuth, XDG) | [0004-MADR](decisions/0004-MADR-go-module-architecture.md) |
 | check whether a Pi feature made it into v1, and at which tier | [0005-MADR](decisions/0005-MADR-v1-feature-scope.md) |
-| extend gobble (hooks, MCP servers, skills, packages, Go SDK) | [0005-MADR](decisions/0005-MADR-v1-feature-scope.md), Extensibility |
+| extend gobble (hooks, MCP servers, skills, packages, Go SDK) | [0005-MADR](decisions/0005-MADR-v1-feature-scope.md), Extensibility; [the root README's SDK table](../README.md#the-go-sdk) |
 | see what has to pass before `v1.0.0` is tagged | [0005-PLAN](decisions/0005-PLAN-v1-feature-scope.md), F10 |
 | start building | [0004-PLAN](decisions/0004-PLAN-go-module-architecture.md) |
 | know how gobble talks to models | [0004-MADR](decisions/0004-MADR-go-module-architecture.md) (D10: `llm` facade over go-llmprovider-sdk) |
-| know how `gobble update` and GitHub releases work | [0048-MADR](decisions/0048-MADR-gobble-update-command.md) (the command and how it is composed), [0047-REPORT](reports/0047-REPORT-selfupdate-adoption.md) (what is shipped vs unwired), [0005-MADR](decisions/0005-MADR-v1-feature-scope.md) (self-update target), [0004-PLAN](decisions/0004-PLAN-go-module-architecture.md) Phase 4 (assets) |
 | know what a failed turn's error tells an ACP client: its kind, its limit, and when it lifts | [0049-MADR](decisions/0049-MADR-structured-quota-and-rate-limit-errors-for-acp-clients.md), [acpext's doc](../acpext/doc.go) |
 | know whether gobble can adopt go-selfupdate-lib for `gobble update` now, and that a new pair will supersede F10's self-update step | [0047-REPORT](reports/0047-REPORT-selfupdate-adoption.md) |
 | see which sibling libraries exist today and what gobble will use | [architecture.md](architecture.md#dependencies), [0004-MADR](decisions/0004-MADR-go-module-architecture.md) (2026-10-04: core TUI is go-tui-lib; self-update is go-selfupdate-lib), [0005-PLAN](decisions/0005-PLAN-v1-feature-scope.md) (F9, F10) |
-| use the default terminal CLI, or the enhanced TUI | [architecture.md](architecture.md), [0004-MADR](decisions/0004-MADR-go-module-architecture.md) (two terminal modes) |
-| understand what this repository contains today | [architecture.md](architecture.md) |
-| build gobble, run the gates, or add a package | [guides/developing.md](guides/developing.md) |
-| know which lint checks skip test files, and why `confusing-naming` does not | [0059-MADR](decisions/0059-MADR-stop-excluding-confusing-naming-in-test-files.md), [guides/developing.md](guides/developing.md#the-gates) |
-| point a provider at a proxy, add headers or models, or correct a model's window or price | [guides/models-json.md](guides/models-json.md) |
-| choose a run's model and thinking level, or see the models gobble knows | [guides/choosing-a-model.md](guides/choosing-a-model.md) |
-| store, check or remove an API key, or see where a key comes from | [guides/credentials.md](guides/credentials.md) |
-| add, list or remove an MCP server, or choose which of its tools a run offers | [guides/mcp-servers.md](guides/mcp-servers.md) |
-| know why gobble changes an MCP tool's schema, or warns about one | [guides/mcp-servers.md](guides/mcp-servers.md), [0060-MADR](decisions/0060-MADR-normalise-root-level-unions-in-mcp-tool-schemas.md) |
+| use the default terminal CLI, or the enhanced TUI | [guides/terminal-mode.md](guides/terminal-mode.md), [architecture.md](architecture.md), [0004-MADR](decisions/0004-MADR-go-module-architecture.md) (two terminal modes) |
+| know how gobble's tools are described to a model, which are always loaded, and how `tool_search` finds the rest | [0012-MADR](decisions/0012-MADR-tool-schemas-descriptions-and-loading.md), [0011-REPORT](reports/0011-REPORT-native-tools-survey.md) (evaluation); [guides/personality.md](guides/personality.md#changing-every-text) for replacing a description |
 | see which operations gobble runs as native tools rather than shell commands, and why | [0011-REPORT](reports/0011-REPORT-native-tools-survey.md), [0005-MADR](decisions/0005-MADR-v1-feature-scope.md) (amendment of 2026-10-08) |
 | know why the race gate can fail in `internal/cli` once in a few hundred runs, and what gobble does about it | [0013-REPORT](reports/0013-REPORT-go-json-nested-marshal-race.md) |
 | know which go-llmprovider-sdk, go-selfupdate-lib and acp-go-sdk2 releases gobble pins, what each next release changes, in what order gobble takes them, and whether to adopt them now | [0015-REPORT](reports/0015-REPORT-sibling-library-pins-and-order.md) |
@@ -355,19 +379,12 @@ The plans:
 | change gobble's icon, or know where consumers get it | [0044-MADR](decisions/0044-MADR-publish-gobbles-icon-and-its-generator.md), `scripts/gen_icon.py` |
 | know which refs GitHub protects, why no rule has a bypass, and how to recover a failed release | [developing.md, "Releasing"](guides/developing.md#releasing), [0043-MADR](decisions/0043-MADR-protect-main-and-acpext-tags-without-bypass.md), [gobble-cli#12](https://github.com/maccavelli/gobble-cli/issues/12) |
 | pin the sibling libraries' current tags and drop gobble's copies | [0035-MADR](decisions/0035-MADR-pin-current-sibling-releases-and-remove-gobble-copies.md), [gobble-cli#5](https://github.com/maccavelli/gobble-cli/issues/5) |
-| know how gobble's tools are described to a model, which are always loaded, and how `tool_search` finds the rest | [0012-MADR](decisions/0012-MADR-tool-schemas-descriptions-and-loading.md), [0011-REPORT](reports/0011-REPORT-native-tools-survey.md) (evaluation) |
 | see how other harnesses design what gobble builds, and which design gobble chose | [0010-REPORT](reports/0010-REPORT-harness-design-survey.md), [0005-MADR](decisions/0005-MADR-v1-feature-scope.md) (amendment of 2026-10-07) |
-| retry failed model calls, wait for the network, or compact the conversation on its own | [0005-PLAN](decisions/0005-PLAN-v1-feature-scope.md) (F5-1, F5-2, F5-4), the `retry` and `compaction` blocks of `settings.yaml` |
 | know what gobble keeps of a reply a failure cut, when it sends a cut call again, and what the log says of each model call | [0070-MADR](decisions/0070-MADR-keep-a-failed-partial-reply-and-log-stream-health-per-call.md), `retry.retryAfterCut` in `settings.yaml` |
-| name sessions with a small model | [0005-PLAN](decisions/0005-PLAN-v1-feature-scope.md) (F5-5), [guides/choosing-a-model.md](guides/choosing-a-model.md) |
-| allow, ask or deny a tool call by rule, answer "always" for a session, a project or everywhere, list and edit the rules with `/permissions`, or let print mode answer with `--yes` | [0005-PLAN](decisions/0005-PLAN-v1-feature-scope.md) (F6-2, F6-2b), the `permissions` block of `settings.yaml` |
-| trust a project, so its own settings, `SYSTEM.md`, skills, prompts and personality files load | [0005-PLAN](decisions/0005-PLAN-v1-feature-scope.md) (F6-1), [0005-MADR](decisions/0005-MADR-v1-feature-scope.md) (Project trust), `gobble trust --help` |
-| choose gobble's personality, or change its messages and model-facing text | [0022-MADR](decisions/0022-MADR-gobble-voice-and-personalities.md), `gobble personality --help` |
-| see how other harnesses and ACP do sub-agents, and the design and phases proposed for gobble's `task` tool | [0075-REPORT](reports/0075-REPORT-subagents-design-and-scope.md), [0005-MADR](decisions/0005-MADR-v1-feature-scope.md) (the `task` row), [0005-PLAN](decisions/0005-PLAN-v1-feature-scope.md) (X3) |
 | see how six harnesses compact a conversation, and what gobble's F5 takes | [0005-REPORT](reports/0005-REPORT-compaction-across-six-harnesses.md), [0005-MADR](decisions/0005-MADR-v1-feature-scope.md) (amendment of 2026-10-18) |
-| see each package's tier and role | [architecture.md](architecture.md#packages) |
-| know where gobble's settings live, how the commented `settings.yaml` template grows, how global, project, `--set` and flags combine, which keys exist, and how to edit or validate them | [0018-MADR](decisions/0018-MADR-configuration-surface.md), [0004-MADR](decisions/0004-MADR-go-module-architecture.md) (Settings), [0003-MADR](decisions/0003-MADR-gobble-product-identity.md) (directories) |
+| know where gobble's settings live, how the commented `settings.yaml` template grows, how global, project, `--set` and flags combine, which keys exist, and how to edit or validate them | [0018-MADR](decisions/0018-MADR-configuration-surface.md), [0004-MADR](decisions/0004-MADR-go-module-architecture.md) (Settings), [0003-MADR](decisions/0003-MADR-gobble-product-identity.md) (directories), [the root README](../README.md#settings) |
 | know how gobble's todo list keeps the agent in order, stays current through resume, cancel and compaction, and shows on magic-cli-remote's phone | [0017-MADR](decisions/0017-MADR-todo-list-ordered-live-and-mcremote-native.md), [0009-REPORT](reports/0009-REPORT-magic-cli-remote-findings.md) (M11–M14) |
 | review what gobble work found about magic-cli-remote, and the changes it needs there | [0009-REPORT](reports/0009-REPORT-magic-cli-remote-findings.md) |
-| know the rules agents follow in this repository | [AGENTS.md](../AGENTS.md) |
+| see how other harnesses and ACP do sub-agents, and the design and phases proposed for gobble's `task` tool | [0075-REPORT](reports/0075-REPORT-subagents-design-and-scope.md), [0005-MADR](decisions/0005-MADR-v1-feature-scope.md) (the `task` row), [0005-PLAN](decisions/0005-PLAN-v1-feature-scope.md) (X3) |
+| see the design and the phases proposed for gobble's sub-agents and their workspaces | [0076-MADR](decisions/0076-MADR-minion-sub-agents-on-any-model-over-in-process-acp.md), [0076-PLAN](decisions/0076-PLAN-minion-sub-agents-on-any-model-over-in-process-acp.md) |
 | know why the repository has the files and gates it has (AGENTS.md, lint configs, records check) | [0007-MADR](decisions/0007-MADR-repository-scaffolding-to-fleet-standard.md) |

@@ -284,7 +284,9 @@ cmd/ … exp/               the packages above
 docs/
   README.md               ToC and the "I want to…" matrix
   architecture.md         this file
-  guides/                 how-to guides: choosing-a-model.md, credentials.md, developing.md, models-json.md
+  guides/                 how-to guides: choosing-a-model.md, context-files.md, credentials.md,
+                          developing.md, mcp-servers.md, models-json.md, personality.md,
+                          terminal-mode.md
   decisions/              MADR/PLAN pairs
   reports/                numbered observations
 ```
