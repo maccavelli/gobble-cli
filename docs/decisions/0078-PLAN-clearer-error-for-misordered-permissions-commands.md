@@ -1,5 +1,5 @@
 ---
-status: in-progress
+status: complete
 date: 2026-11-29
 associated-madr: "0078-MADR-clearer-error-for-misordered-permissions-commands.md"
 ---
@@ -229,3 +229,9 @@ re-run against the pass-2 tree: PP1 to PP14 were all caught. The pass-2 gates ar
 | `run-on-host --need windows -- make preflight` | the Windows laptop | 0: "preflight passed" |
 | `run-on-host --need windows -- make probe-conpty` | the Windows laptop | 0: `TestConptyCases` passed |
 | check-records, markdownlint (record profile, 4 files; repository profile, 64 files), denyscan, redact dry run with the new files intent-to-add | scratch clone, this Mac | 0 each; each failed on its plant and passed restored |
+
+### Shipped (2026-11-29)
+
+* The work is commit `4749f8f`, with 0079's, released in gobble `v0.12.0`, which the owner tagged at `c447458`: the tag's CI run 46307831578 is green, `main`'s CI run 46305586819 is green at `c447458`, and the release is published with 7 assets (five binaries, the SPDX SBOM and `SHA256SUMS`).
+* Every decided row is tested and every plant caught (PP1 to PP14, re-run on the pass-2 tree); every gate exited 0 (0079-PLAN's
+  pass-2 table); the code review's items were 0079's and FU3, recorded and not built. The status is `complete`.

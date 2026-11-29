@@ -1,6 +1,6 @@
 ---
-status: in-progress
-date: 2026-11-28
+status: complete
+date: 2026-11-29
 associated-madr: "0073-MADR-adopt-go-llmprovider-sdk-v1-34-0.md"
 ---
 <!-- markdownlint-disable MD013 MD024 MD033 MD036 MD060 -->
@@ -218,3 +218,9 @@ Recorded before any code.
 | disclosure hook `redact` (dry run) | this Mac | 0 (would edit 0 files) |
 
 Not done, by scope: no stage, commit or tag (the coordinator stages; the owner commits, pushes and tags `v0.12.0` after CI is green).
+
+### Shipped (2026-11-29)
+
+* The work is commit `c62ba0b` (go-llmprovider-sdk `v1.35.0`, the item guard, its tests and docs), released in gobble `v0.12.0`, which the owner tagged at `c447458`: the tag's CI run 46307831578 is green, `main`'s CI run 46305586819 is green at `c447458`, and the release is published with 7 assets (five binaries, the SPDX SBOM and `SHA256SUMS`).
+* Every acceptance item holds: no blocker; every MADR row tested or out of scope as stated (pass 3); every gate exit 0 (pass 3's
+  table); CI green on `main`, then the tag ("Rollout and Rollback"). The status is `complete`.

@@ -15,7 +15,7 @@ This report records findings and a recommendation. It decides nothing. The owner
 
 **Method.** Six upstream checkouts were read from source, read-only, at the commits above; nothing was built or run. gobble, go-llmprovider-sdk, acp-go-sdk2 and magic-cli-remote were read at the commits above. Web pages were read on 2026-11-28. Upstream paths are relative to each checkout (`packages/…`, `crates/…`, `codex-rs/…`, `apps/…`); gobble paths are relative to this repository; magic-cli-remote paths carry the prefix **MCR**. A citation marked **(checked)** was read again while this report was written; the rest are the survey's readings, each with its file and line. Gaps that remain are listed in section 9.
 
-The decisions this report informs belong to a new MADR/PLAN pair. Section 8 frames them in three options each, recommended first, so they can go into that record as written.
+The decisions this report informs belong to a new MADR/PLAN pair. Section 8 frames them in three options each, recommended first, so they can go into that record as written. *(2026-11-29: the owner ruled all thirteen; [0076-MADR](../decisions/0076-MADR-minion-sub-agents-on-any-model-over-in-process-acp.md) records them, and O1, O5, O7 and O10 depart from this report's recommendations.)*
 
 ## 1. Summary
 

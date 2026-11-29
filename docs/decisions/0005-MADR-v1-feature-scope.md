@@ -125,7 +125,7 @@ Tier definitions:
 | `ls` | 1.0 | ~~`{path?, limit?=500}`. Sorted, with a `/` suffix on directories.~~ *(2026-10-08: replaced by `tree`; `read` lists one directory. See the amendment "native tools".)* |
 | `tool_search` | 1.0 | BM25 over names, descriptions, and schema properties. Loaded tools are recorded in the transcript so they survive resume and fork (`extensions/tool-search/tool.ts`). *(2026-10-08, 0012-MADR D9, D11: ranked by an in-house BM25 in `tool/toolsearch`; found tools load with their families, and loads are append-only.)* |
 | `todo` | 1.0 | `{todos:[{content,status,priority}]}`. Published as ACP `plan` updates and persisted as `custom{gobble.todo}`. `/todos`. Pi has this only as an example. |
-| `task` (subagents) | 1.x | `{agent, prompt, description}`. Runs a child gobble session in-process through ACP, linked by `parentSession`. Progress is relayed as `tool_call_update`. Batches may run in parallel. Depth limit 1 by default. Agents are `agents/*.md` (frontmatter `name`, `description`, `model`, `thinking`, `tools`, `mode`; the body is the system prompt). Pi has this only as an example. |
+| `task` (subagents) | 1.x | `{agent, prompt, description}`. Runs a child gobble session in-process through ACP, linked by `parentSession`. Progress is relayed as `tool_call_update`. Batches may run in parallel. Depth limit 1 by default. Agents are `agents/*.md` (frontmatter `name`, `description`, `model`, `thinking`, `tools`, `mode`; the body is the system prompt). Pi has this only as an example. *(2026-11-29: built as the `minion` tool, [0076-MADR](0076-MADR-minion-sub-agents-on-any-model-over-in-process-acp.md) O1 and O5.)* |
 | `web_fetch` | 1.x | `{url, format: markdown|text|html, maxBytes?}`. HTML is converted to Markdown. Open-world: asks by default. |
 | Background jobs | 1.x | `bash{background:true}` returns a job id. `job_output{id, since?}` and `job_kill{id}`. Jobs die when the session closes. Enables `/ps` and `/stop`. Pi has no equivalent. |
 | MCP resource tools | 1.0 | `list_mcp_resources`, `list_mcp_resource_templates`, `read_mcp_resource` (`docs/mcp.md`). |
@@ -515,7 +515,7 @@ Retry classification stays typed errors. Background jobs (`/ps`,
 
 Subagent progress stays `tool_call_update` on the parent session:
 acpagent drops child-session ids on the same ACP connection
-(magic-cli-remote MADR 0051 D6).
+(magic-cli-remote MADR 0051 D6). *(2026-11-29: still so for a client without `subagents`; one that advertises it gets ACP child sessions, 0076-MADR O12.)*
 
 ### Amendment (2026-10-01, second): cross-repository assessment against code
 

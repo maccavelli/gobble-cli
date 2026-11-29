@@ -1,5 +1,5 @@
 ---
-status: in-progress
+status: complete
 date: 2026-11-29
 associated-madr: "0080-MADR-wait-for-the-callback-server-in-the-abandon-test.md"
 ---
@@ -131,3 +131,9 @@ Evidence in `<scratch>/g-flake-cb/`.
   history, still true (the frame is present while the sign-in runs).
 * docs: searched `README.md`, `docs/README.md`, `docs/architecture.md`, `docs/guides/`, `docs/decisions/`, `docs/reports/` and every `.go`
   file for `AbandonedLeavesNothing`, `serveCallbackListeners` and `callbackServers`. The repository keeps no changelog.
+
+### Shipped (2026-11-29)
+
+* The work is commit `c447458` itself, released in gobble `v0.12.0`, which the owner tagged at `c447458`: the tag's CI run 46307831578 is green, `main`'s CI run 46305586819 is green at `c447458`, and the release is published with 7 assets (five binaries, the SPDX SBOM and `SHA256SUMS`).
+* Every decided row is tested and the plant caught (pass 1); R3's 200 of 200 `-race` runs on this Mac and the Linux machine; every
+  gate exited 0; the tag followed `main`'s green CI run of the commit ("Rollout and Rollback"). The status is `complete`.

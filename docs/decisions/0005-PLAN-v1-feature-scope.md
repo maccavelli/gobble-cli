@@ -442,7 +442,7 @@ updated in the release notes.
 1. `agents/*.md` discovery (config, `.gobble/agents`, and packages).
 2. `task`: a child session through an in-process ACP connection,
    `parentSession` link, progress relayed as `tool_call_update`, parallel
-   batches, and a depth limit.
+   batches, and a depth limit. *(2026-11-29: carried out by [0076-PLAN](0076-PLAN-minion-sub-agents-on-any-model-over-in-process-acp.md) as the `minion` tool; this X3 acceptance is that PLAN's P15.)*
 3. `web_fetch` converting HTML to Markdown, with an open-world permission
    default.
 4. Provider server tools passed through per model.

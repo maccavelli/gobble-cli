@@ -357,8 +357,8 @@ value for a request that names no limit (0088 A2, as its OQ9 answers).
 | R8 | Compaction summary cut: with text on Chat Completions, Messages or generateContent; with text on Responses; with only reasoning | decided | the first as today, `ErrSummaryRefused`; the second and third, an error today ("Summarization failed: …", the turn paused), become `ErrSummaryRefused` through D5 and D6, so automatic compaction pauses the session (`autocompact.go:61-64`) | D4, D5, D6 |
 | R9 | Title, sent with thinking `off` | decided | 0: the SDK's default; the reply cut to the title's length by gobble *(round 2)* | D3 |
 | R10 | Title, the title model cannot turn reasoning off | decided | 0, as R9 *(round 2)* | D3 |
-| R11 | Subagents | out of scope | gobble has none at 0589454; a later subagent record starts from R1 | |
-| R12 | Tool side-calls to a model | out of scope | no built-in tool calls a model at 0589454 | |
+| R11 | Subagents | out of scope | gobble has none at 0589454; a later subagent record starts from R1 *(2026-11-29: resolved by [0076-MADR](0076-MADR-minion-sub-agents-on-any-model-over-in-process-acp.md) R72: a minion is a full turn, under its own model's limits)* | |
+| R12 | Tool side-calls to a model | out of scope | no built-in tool calls a model at 0589454 *(2026-11-29: a minion is not a side-call; [0076-MADR](0076-MADR-minion-sub-agents-on-any-model-over-in-process-acp.md) R72 makes it a full turn)* | |
 | R13 | Model probes | out of scope | off: `WithModelProbes(false)` (`provider.go:212-216`) | |
 | R14 | Agent turn at thinking `off` and each of `minimal`, `low`, `medium`, `high`, `xhigh`, `max` | decided | `MaxTokens` 0 at every level; the SDK sends the same R at every level; gobble sends an effort only | 0088 ST28, ST29; `reasoningFor` |
 | R15 | A user setting for the output limit | open *(2026-11-22, fourth: moved to 0066-MADR S32, under go-llmprovider-sdk 0089-MADR OQ4)* | Q3 | |

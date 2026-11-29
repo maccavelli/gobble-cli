@@ -1,5 +1,5 @@
 ---
-status: in-progress
+status: complete
 date: 2026-11-29
 associated-madr: "0079-MADR-seed-a-commented-models-json-template-on-first-run.md"
 ---
@@ -319,3 +319,10 @@ first did not build (`declared and not used: deadline`), now keeps the condition
 * **Plant JP23f** (the deadline disabled: `(false && time.Now().After(deadline))`) is caught:
   `CreateNew still retrying after 5 s (56 removals): the window is not bounding it`.
 * **Every 0079 plant re-run:** 28 of 28 caught. `make pre-add-check`: 13 files clean.
+
+### Shipped (2026-11-29)
+
+* The work is commit `4749f8f`, with 0078's, released in gobble `v0.12.0`, which the owner tagged at `c447458`: the tag's CI run 46307831578 is green, `main`'s CI run 46305586819 is green at `c447458`, and the release is published with 7 assets (five binaries, the SPDX SBOM and `SHA256SUMS`).
+* Every decided row is tested and every plant caught (28 of 28 after pass 3); every gate exited 0 (pass 2's table, `make
+  pre-add-check` after pass 3); pass 3 ran on "Approve pass 3, then my gate and stage (Recommended)", the coordinator's gate
+  before the owner's commit. The status is `complete`.

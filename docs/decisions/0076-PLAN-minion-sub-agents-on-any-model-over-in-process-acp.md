@@ -1,5 +1,5 @@
 ---
-status: proposed
+status: in-progress
 date: 2026-11-29
 associated-madr: "0076-MADR-minion-sub-agents-on-any-model-over-in-process-acp.md"
 ---
@@ -59,6 +59,14 @@ notices move from P7d to P7e to keep P7d within an L. Nothing is open; the MADR 
 *(2026-11-29, approved by the owner: "Approve; start after gobble v0.12.0 (Recommended)" (its option text: "v0.12.0 (0077, /permissions, models.json template) ships first from the shared tree; then P0–P1 begin."). The status stays
 `proposed` until P0 starts, after gobble `v0.12.0` ships; it then becomes `in-progress`.)*
 
+*(2026-11-29, P0 started: gobble `v0.12.0` shipped at `c447458` (tagged there, E15; the tag's CI run 46307831578 green, 7 release
+assets), so this PLAN is `in-progress`. P0's outcome is "P0, pass 1" in the execution record; it puts two questions to the owner
+under P0: Q28, P1's acp-go-sdk2 pin now that `v1.38.0` is out, and Q29, R149's error object.)*
+
+*(2026-11-29: the owner ruled both: Q28, "v1.38.0 now (Recommended)", and Q29, "Both: spec error + gobble metadata (Recommended)". MADR Amendment 12 records them as R286 and R287:
+P1 pins `v1.38.0`, every K row is re-pinned at its tag, and P10a sends a failed minion's error in the spec's `error` and in
+`_meta.gobble.error`. Each change is a dated entry of "Revision record".)*
+
 ## Goal
 
 The main agent can start a minion: a gobble session on any configured provider and model it chooses, or a price class of them, which
@@ -74,7 +82,7 @@ this PLAN leans on is a row of the evidence index, checked by a script.
 
 ### In scope
 
-* acp-go-sdk2 `v1.36.0` → `v1.37.0` (R56); `scripts/plant.py` (C2, R96); `scripts/check_claims.py` (proposed in P1, the same
+* acp-go-sdk2 `v1.36.0` → `v1.37.0` (R56) *(2026-11-29: `v1.38.0`, R286)*; `scripts/plant.py` (C2, R96); `scripts/check_claims.py` (proposed in P1, the same
   reasoning as C2).
 * The new core package `subagent`; `tool` (`Concurrent`, `Progress`, `Env.Progress`); `agent` (`Background`, `MaxToolCalls`,
   `Progress`, the batch in `runTools`); `acpserver` (per-connection peers, the minion link, runner and client, the session-bound
@@ -94,18 +102,18 @@ this PLAN leans on is a row of the evidence index, checked by a script.
   "More Information". Git worktree isolation is not proposed: worktrees are the owner's alone. *(2026-11-29: superseded for gobble's
   product by the owner's ruling, MADR R167: P7c and P7d build worktrees for minions; the owner's harness rule for agents in his own
   sessions is unchanged. A8 brings R80's budget into scope (R152), and A15 R81's structured output (R161).)*
-* Records 0073 and 0074 and their parked files, which ship in `v0.12.0` before any phase here builds.
+* Records 0073 and 0074 and their parked files, which ship in `v0.12.0` before any phase here builds. *(2026-11-29: shipped in `v0.12.0` at `c447458`, with 0077 to 0080.)*
 * magic-cli-remote: its 0195-MADR S3 trigger fires at P10a; its adopting pair is its own (S4).
 
 ## Base and pins
 
 | Source | Pinned at | Note |
 | :--- | :--- | :--- |
-| gobble-cli | `31d4624` for the rows of passes 1 and 2; `c62ba0b` for passes 3 and 4 (G144 to G167) | HEAD descends from `12240d6` (E5; pass 3): the owner's records commit `f4ceba8`, 0073's code `c62ba0b` and a docs commit; none touches a package this PLAN changes (E16), so every row pinned at `31d4624` reads their code as it is there. 0074 is now committed as `04a46c8` on top (E29), touching `acpserver` and `agent` (E6), and ships in `v0.12.0` before any phase here builds (E12, E15); each phase re-grounds at its own base. The 0076 REPORT is untracked (G158, G159, G165). |
-| acp-go-sdk2 | `v1.37.0` (`7ca34d7`; K28, K29) | The checkout is `4fd5628`, one commit past the tag, which touches only `docs/` (E1, E2). The MADR's "consulted" names `4fd5628` as `v1.37.0`; P0 annotates it. R149's follow-up is its record `0061-MADR-carry-the-idle-error-object-and-close-the-0059-follow-ups.md`, `accepted` (K33), for `v1.38.0` (K34), untracked there (K32). |
-| go-llmprovider-sdk | `v1.35.0` (`89b6242`) | The checkout is `c2dfd89`, docs only past the tag (E3, E4). The MADR consulted `v1.34.0`; the parked 0073 work pins `v1.35.0` (G119), so every phase builds on it. |
+| gobble-cli | `31d4624` for the rows of passes 1 and 2; `c62ba0b` for passes 3 and 4 (G144 to G167) | HEAD descends from `12240d6` (E5; pass 3): the owner's records commit `f4ceba8`, 0073's code `c62ba0b` and a docs commit; none touches a package this PLAN changes (E16), so every row pinned at `31d4624` reads their code as it is there. 0074 is now committed as `04a46c8` on top (E29), touching `acpserver` and `agent` (E6), and ships in `v0.12.0` before any phase here builds (E12, E15); each phase re-grounds at its own base. The 0076 REPORT is untracked (G158, G159, G165). *(2026-11-29, P0: all 170 G rows are re-grounded and re-pinned at `c447458`, the tag `v0.12.0` (E15, E34): 47 at moved lines, refreshed, and none gone; the MADR's and the REPORT's rows read their committed text there.)* |
+| acp-go-sdk2 | `v1.37.0` (`7ca34d7`; K28, K29) | The checkout is `4fd5628`, one commit past the tag, which touches only `docs/` (E1, E2). The MADR's "consulted" names `4fd5628` as `v1.37.0`; P0 annotates it. R149's follow-up is its record `0061-MADR-carry-the-idle-error-object-and-close-the-0059-follow-ups.md`, `accepted` (K33), for `v1.38.0` (K34), untracked there (K32). *(2026-11-29, P0: `v1.38.0` is released at `0e11912` (K39, E2), the checkout is at the tag (E1), the 0061 record is committed in it (K32 to K34), and it carries the idle error object (K38). P1's pin stays `v1.37.0` as written until the owner rules Q28.)* *(2026-11-29: ruled, "v1.38.0 now (Recommended)": P1 pins `v1.38.0` (R286); every K row is re-pinned at its tag, and K10 and K11 are superseded there by K38.)* |
+| go-llmprovider-sdk | `v1.35.0` (`89b6242`) | The checkout is `c2dfd89`, docs only past the tag (E3, E4). The MADR consulted `v1.34.0`; the parked 0073 work pins `v1.35.0` (G119), so every phase builds on it. *(2026-11-29, P0: `c447458` pins `v1.35.0` (G119); the checkout is two commits past the tag (E3), and `v1.35.0` is still its latest tag (E4).)* |
 | magic-cli-remote | `5ace3995` (E13) | Read for its 0195-MADR S1 to S5. |
-| dotfiles | `2095abf` (E17; pass 2) | Record pair 0035 and `scripts/check-gobble-section.py`, `scripts/markdown_fences.py`, `scripts/test-check-gobble-section.py` are committed there, so P12's need (R123) is met; each of D1 to D16 reads that commit. Its pair 0036, `proposed` and untracked, brings the section to R229 (D17, D18); P12's Needs name the dependency. *(2026-11-29: its Q1 ruled "Draft C: 3,783 bytes, raise the cap": that section's cap is 3,840.)* |
+| dotfiles | `2095abf` (E17; pass 2) | Record pair 0035 and `scripts/check-gobble-section.py`, `scripts/markdown_fences.py`, `scripts/test-check-gobble-section.py` are committed there, so P12's need (R123) is met; each of D1 to D16 reads that commit. Its pair 0036, `proposed` and untracked, brings the section to R229 (D17, D18); P12's Needs name the dependency. *(2026-11-29: its Q1 ruled "Draft C: 3,783 bytes, raise the cap": that section's cap is 3,840.)* *(2026-11-29, P0: dotfiles committed its 0036, `accepted`, at `a50536d` (E17, D18); every D row is re-pinned there: `BUDGET` is 3,840 (D4), and the landed section carries R229's Delegating (D20) in 3,817 bytes (E35).)* |
 | ACP v1 and v2 | the pages fetched 2026-11-28 | Each page's SHA-256 prefix is in its evidence rows (W1 to W61, V1 to V8). |
 
 What go-llmprovider-sdk `v1.35.0` (L4) brings that minions rely on: `Event.ItemKey` (L1), by which the parked 0073 work shows a
@@ -114,7 +122,7 @@ message's text that no delta carried (G118), so a minion's report is not empty w
 output limit sent on more wires (L5), which can raise a minion's output spend there (the risk register).
 
 The MADR's citations were re-grounded at `31d4624` for this PLAN: every one holds but F14's `internal/cli/view.go:104-106`
-(`glyphsFor`), which is `:105-107` (G73). P0 annotates it. R119 as the MADR words it is G120.
+(`glyphsFor`), which is `:105-107` (G73). P0 annotates it. *(2026-11-29: annotated in the MADR, P0.)* R119 as the MADR words it is G120.
 
 ## Rules for every phase
 
@@ -528,7 +536,7 @@ red.
 | `acpext.MinionMeta` as `_meta.gobble.minion` | on every `subagent_update` (spec mode) and on a fallback question | `session`, `agent`, `description`, `model` (`provider/model`), `depth` (1 or 2), `parentSession`, `workspace` (`{kind, path, ref}`, R196, R260), `queued` (on the parent's `minion` call while the minion waits for a slot, R268) | decided (R63, R106, R196, R260, R268); `acpext/v0.7.0` |
 | `acpext.MinionTotals` as `SessionStats.minions` (G99) | `_gobble/get_session_stats` (G100), `_gobble/usage` | `count`, `cost`, `estimated` | decided (R70); `acpext/v0.7.0` |
 | `acpext.HeldOutcome` as `_meta.gobble.heldOutcome` | a prompt response sent `cancelled` during a hold | `stopReason` or `error` (`acpext.ErrorData`) | decided (R147); `acpext/v0.7.0` |
-| `acpext.MinionError` as `_meta.gobble.error` | an `idle` state with `stopReason: "error"` | `code`, `message` | decided (R149), until acp-go-sdk2's record `0061-MADR-carry-the-idle-error-object-and-close-the-0059-follow-ups.md` carries the spec's `error` (K10 to K12, K32 to K34) |
+| `acpext.MinionError` as `_meta.gobble.error` | an `idle` state with `stopReason: "error"` | `code`, `message` | decided (R149) *(2026-11-29: kept beside the spec's `error` once acp-go-sdk2 `v1.38.0` carries it, R287)*, until acp-go-sdk2's record `0061-MADR-carry-the-idle-error-object-and-close-the-0059-follow-ups.md` carries the spec's `error` (K10 to K12, K32 to K34) |
 | `_gobble/turn_waiting` | a notification to the client | `sessionId`, `waiting` (bool) | decided (R143); `acpext.MethodTurnWaiting`, `acpext/v0.7.0`; a client that does not know it ignores it |
 | `_gobble/cancel_minion` | a request from gobble's own client | `sessionId` (the session that started the minion), `minion` (its id) | decided (R280): takes a queued, never-announced minion out of the queue; -32602 for an id that names no queued minion of that session; `acpext.MethodCancelMinion`, `acpext.CancelMinion`, `acpext/v0.7.0` |
 | `_gobble/*` requests naming a minion | the outer peer | | served as for any session (R148): `_gobble/steer` (G101) steers the minion (N13), `_gobble/fork` and `_gobble/clone` make copies R133 treats as history |
@@ -663,7 +671,7 @@ a row names the MADR row that decides it. Every test also runs `checkMinionWire`
 | ACP-6 | The parent's message to a child: "Agents **SHOULD** report each message as the incoming view in the child's transcript" (W14), and the outgoing view in the parent's, the two linked (W62), each with its own id (W63); "SHOULD NOT" as `user_message_chunk` (W15, W40) | the brief as two `session_message` views: the incoming one (sender the parent) in the minion's transcript, after the announcement and held frames, before the minion's first update, and the outgoing one in the parent's transcript, linked by `recipientMessageId` and `senderMessageId` (R145, R266) | `UpdateSessionMessage` (K15), `UpdateSessionMessageChunk` (K16); `SessionMessage.RecipientMessageId`, `.SenderMessageId` (K35, K36) | `TestMinionSessionMessage_0076/brief`, `…/both_views_linked` | PLA1a: the brief sent as a `user_message_chunk`; PL266a: the outgoing view not sent; PL266b: the views not linked | P10b | met (R145, R266; pass 3 sent the incoming view alone) |
 | ACP-7 | The report back is a message from the child, not the user's (W15, W40 by the same rule), its outgoing view in the child's transcript linked to the incoming one (W62, W63); today every queued message is echoed as a `user_message_chunk` (G33) and replayed as one (G48) | spec: the report as two `session_message` views, the outgoing one in the minion's transcript and the incoming one (sender the minion) in the parent's, where the user-message echo was, linked (R266); fallback: no echo, the open call's completion carries it (R91); replay the same from its entry (R130); a finished task's result likewise (R240) | `UpdateSessionMessage` | `TestMinionSessionMessage_0076/report`, `TestMinionFallback_0076/report_not_user_text`, `TestMinionReplay_0076/report_entry_not_user_text` | PLA1b: the report echoed as a `user_message_chunk`; PLA1c: replayed as user text | P6, P10b, P14 | met (R145, R266) |
 | ACP-8 | Work state: observed starts and stops "MUST" be `running` or `idle` (W17); "SHOULD report `requires_action`" while blocked on the user (W18) | `running` at the announcement and at a resume or restart; `requires_action` while one of its questions waits, `running` after the answer; `idle` at the end | `NewStateUpdateRunning`, `NewStateUpdateRequiresAction`, `NewStateUpdateIdle` (K17, K19, K18) | `TestMinionSpecMode_0076/states` (`running`, `idle`), `…/requires_action` | PLW8: no `requires_action` while a question waits | P10a, P10b | met (R57, R86) |
-| ACP-9 | A failure is "`idle` with `stopReason: "error"` and, when available, the failure as a JSON-RPC error object in `error`" (W19) | `idle` + `error`; the error object rides in `_meta.gobble.error` (`acpext.MinionError`), since `StateUpdate`'s idle variant has only a string stop reason (K10, K11) though the schema's type carries `error` (K12); acp-go-sdk2's record `0061-MADR-carry-the-idle-error-object-and-close-the-0059-follow-ups.md` (K32 to K34) adds it, and gobble moves to it then | `StateUpdate.Idle` | `TestMinionSpecMode_0076/error_state` | PLA5: `end_turn` sent for a failure | P10a | met but the error object's place, an SDK gap (R149) |
+| ACP-9 | A failure is "`idle` with `stopReason: "error"` and, when available, the failure as a JSON-RPC error object in `error`" (W19) | `idle` + `error`; the error object rides in `_meta.gobble.error` (`acpext.MinionError`), since `StateUpdate`'s idle variant has only a string stop reason (K10, K11) though the schema's type carries `error` (K12); acp-go-sdk2's record `0061-MADR-carry-the-idle-error-object-and-close-the-0059-follow-ups.md` (K32 to K34) adds it, and gobble moves to it then | `StateUpdate.Idle` | `TestMinionSpecMode_0076/error_state`, `TestMinionSpecMode_0076/error_state_spec_error` | PLA5: `end_turn` sent for a failure; PL287 | P10a | met but the error object's place, an SDK gap (R149) *(2026-11-29: met in full from P10a: the spec's `error` and `_meta.gobble.error`, R287)* |
 | ACP-10 | A stopped turn "MUST specify the corresponding `StopReason`" (W42); an `idle` stop reason is a stop reason or `error` | R151's table: `end_turn`, `max_tokens`, `refusal`, `max_turn_requests` (the tool-call cap per task run and the 100-call backstop), `cancelled`, `error` | `StateUpdateIdle.StopReason` | `TestMinionSpecMode_0076/stop_reasons` | PLA7: `limited` sent as `end_turn` | P10a | met (R151) |
 | ACP-11 | Cancel: honoured while `capabilities.cancel` is set; "cancels the child's foreground work, not the work of its parent or siblings" (W25); pending updates first, then `idle` + `cancelled` (W26); it also cancels "the descendant work that the cancelled work is waiting on" (W27) | `cancel: {}` on every minion; an outer `session/cancel` on a minion id is sent on the internal link as the same `session/cancel`, so the minion's own turn ends `cancelled` after its updates (K25: notifications before the response), its own minions with it | `SessionCancelCapabilities` (K4) | `TestMinionCancelOne_0076`, `…/order`, `…/cascades_to_its_minions`, `…/siblings_run_on` | PL60 | P10b | met (R60) |
 | ACP-12 | Restricted methods are an allowlist: clients "MUST NOT" send others for a child (W22); the Agent "SHOULD reject any other request that is not permitted for a child with `-32602`" (W23) | R59's seven (`session/prompt`, `load`, `resume`, `close`, `delete`, `set_mode`, `set_config_option`) refused -32602 on a minion id; every other request, `_gobble/*` included, served as for any session, by the owner's ruling (R148, N13) | `acp.NewInvalidParams` | `TestMinionClientLimits_0076` (a table over every method gobble serves) | PL59; PLA4: `_gobble/steer` refused | P10b | met for the seven; W23's SHOULD unmet for the rest by the owner's ruling (R148) |
@@ -693,7 +701,7 @@ a row names the MADR row that decides it. Every test also runs `checkMinionWire`
 | ACP-36 | A turn ends when no tool call is pending: "If there are no pending tool calls, the turn ends and the Agent **MUST** respond" (W64), so no call of a turn is updated after its response | the `task_plan` call completes at its turn's end with the board as its content and is never updated after; a later board change shows in the `minion` call of the minion that made it, which completes with that minion inside its own turn (R91, ACP-22); R265 | `UpdateToolCall` (K37) | `TestTaskBoardFallback_0076/closed_at_turn_end`, `…/later_changes_in_minion_call` | PL265a: the `task_plan` call left open after its turn; PL265b: a pulling minion's call without its task lines | P7f, P7h | met (R265) |
 
 **Count** (pass 4). 36 requirements: 34 met (ACP-22 stricter than the spec, ACP-23 never reached, ACP-9's error object carried in
-`_meta` until acp-go-sdk2 `0061`; ACP-6, ACP-7 and ACP-35 send both views since pass 4, R266; ACP-36 is new, R265); ACP-12 met for R59's seven, its SHOULD for every other request unmet by the owner's ruling (R148); 1
+`_meta` until acp-go-sdk2 `0061` *(2026-11-29: R287: in the spec's `error` as well from P10a, on `v1.38.0`, so ACP-9 is met in full)*; ACP-6, ACP-7 and ACP-35 send both views since pass 4, R266; ACP-36 is new, R265); ACP-12 met for R59's seven, its SHOULD for every other request unmet by the owner's ruling (R148); 1
 existing deviation outside this record (ACP-29).
 
 ### Conformance against the v2 Preview
@@ -764,7 +772,7 @@ stands, and `_gobble/*` calls reach a minion's session (MADR N13).*
 2. **R59's seven only.** Cost: `_gobble/steer`, `_gobble/compact`, `_gobble/set_personality` and later methods reach a minion.
 3. **R59's seven and the mutating `_gobble/*` only.** Cost: a list to keep in step with every new method.
 
-**A5. A failure's error object (ACP-9).** *Ruled: "In gobble metadata now; fix the SDK later (Recommended)", option 1; R149, naming
+**A5. A failure's error object (ACP-9).** *(2026-11-29: amended by Q29, "Both: spec error + gobble metadata (Recommended)": R287, MADR Amendment 12.)* *Ruled: "In gobble metadata now; fix the SDK later (Recommended)", option 1; R149, naming
 acp-go-sdk2's record, written since as `0061-MADR-carry-the-idle-error-object-and-close-the-0059-follow-ups.md` (`accepted`, K32 to K34).* acp-go-sdk2 `v1.37.0`
 cannot send the spec's `error` on an `idle` state (K10, K11, K12).
 
@@ -978,7 +986,7 @@ Amendment 9 records them as rows R241 to R275 (G168), each ruling quoted with it
 | m9 | a remote `$ref` refused, tested | R275 | P7e |
 | m10 | `task_done`'s next claim raced under `-race -count=50` | R210 | P7h |
 | acp-go-sdk2 | R149's follow-up is `0061-MADR-carry-the-idle-error-object-and-close-the-0059-follow-ups.md`, `accepted`, for `v1.38.0` (K32 to K34) | R149 | P0 |
-| dotfiles | the section's record is `0036-MADR-clear-dotfiles-follow-ups-section-fallback-and-cache.md`, `proposed`; R229's Delegating is 182 bytes over that section's cap, and its Q1 is the owner's (D17, D18) *(2026-11-29: ruled "Draft C: 3,783 bytes, raise the cap", the cap 3,840)* | R229 | P0, P12 |
+| dotfiles | the section's record is `0036-MADR-clear-dotfiles-follow-ups-section-fallback-and-cache.md`, `proposed`; R229's Delegating is 182 bytes over that section's cap, and its Q1 is the owner's (D17, D18) *(2026-11-29: ruled "Draft C: 3,783 bytes, raise the cap", the cap 3,840)* *(2026-11-29, P0: `accepted` and committed at dotfiles `a50536d`, D18)* | R229 | P0, P12 |
 
 ### Questions ruled (pass 4)
 
@@ -1056,7 +1064,7 @@ is the MADR's; "new" in a test table means the test names a name the phase adds,
 | Phase | What it delivers | Needs | Size |
 | :--- | :--- | :--- | :--- |
 | P0 | the records: Amendments 8 to 10's follow-ups, dated notes, index rows | the owner | S |
-| P1 | acp-go-sdk2 `v1.37.0`; `scripts/plant.py`; `scripts/check_claims.py` | P0; `v0.12.0` shipped | S |
+| P1 | acp-go-sdk2 `v1.37.0` *(2026-11-29: or `v1.38.0`, Q28)* *(2026-11-29: ruled `v1.38.0`, R286)*; `scripts/plant.py`; `scripts/check_claims.py` | P0; `v0.12.0` shipped | S |
 | P2 | one connection's state per peer | P1 | M |
 | P3 | `acpext/v0.7.0`: `MinionMeta` (with `Workspace` and `Queued`), `CancelMinion`, `MinionTotals`, `HeldOutcome`, `MinionError`, `TurnWaiting` | P1; the owner's tag | S |
 | P4a | `subagent`: types, `Resolve`, pools, built-ins, the tool's full schema and description | P1 | M |
@@ -1078,11 +1086,11 @@ is the MADR's; "new" in a test table means the test names a name the phase adds,
 | P7i | tasks in their files: write-sets, `git status`, a worktree task's merge, notes, depth-2 helpers (R212 to R215, R221, R234, R243 to R245, R255, R278, R284's refresh) | P7h | L |
 | P8 | `minion_models`, the model list, price classes (R154 to R157, R273); still hidden (R142) | P7i | M |
 | P9 | definitions, `isolation` and `paths` keys, the snapshot, `/agents` and its dry run (R158, R168, R237, R260's listing) | P8 | M |
-| P10a | spec mode: the announcement, held frames, states, configuration, order, a worktree's directories (R149 to R151, R196, R260, R268's announcement) | P9 | M |
+| P10a | spec mode: the announcement, held frames, states, configuration, order, a worktree's directories (R149 to R151, R196, R260, R268's announcement; R287) | P9 | M |
 | P10b | spec mode: R59's seven refused, per-minion cancel, questions, messages both ways, each in both views (R145, R148, R153's message, R266, R268's cancel, R280) | P10a | M |
 | P11a | the line CLI as a spec client: registry, headers, buffers, questions | P10b | L |
 | P11b | the line CLI while a turn waits: input (R143), a question during it (R263), `/minion`, `/minions`, `/tasks`, the board from the calls (R223, R265), a queued minion's cancel (R280) | P11a | L |
-| P12 | the coordinator section, the fallback's Delegating (R229), the tools offered at last (R142) | P11b; dotfiles 0035, committed at `2095abf` (E17); dotfiles 0036 for the section's own text (D17, D18) | M |
+| P12 | the coordinator section, the fallback's Delegating (R229), the tools offered at last (R142) | P11b; dotfiles 0035, committed at `2095abf` (E17); dotfiles 0036 for the section's own text (D17, D18) *(2026-11-29: committed at `a50536d`, D18, D20)* | M |
 | P13 | the CLI's coded heuristics | P12 | M |
 | P14 | resume, steering, restarts and replay (R139, R146, R153, R226, R227, R267, R268's resume, R272, R284's rebuild) | P13 | L |
 | P15 | acceptance, the docs sweep, the live run | P14 | S |
@@ -1143,16 +1151,27 @@ note, R259), `docs/README.md`.
    `0061-MADR-carry-the-idle-error-object-and-close-the-0059-follow-ups.md` (R149, K32 to K34), `accepted`, for `v1.38.0`; dotfiles'
    `0036-MADR-clear-dotfiles-follow-ups-section-fallback-and-cache.md` (R229, D17, D18), `proposed`, which brings the skill's `## gobble` section's
    Delegating text and limits to R229's, and whose Q1 on that section's 3,584-byte cap is the owner's. *(2026-11-29: ruled
-   "Draft C: 3,783 bytes, raise the cap", so that cap is 3,840.)*
+   "Draft C: 3,783 bytes, raise the cap", so that cap is 3,840.)* *(2026-11-29, P0: both are now committed in their repositories, acp-go-sdk2's in `v1.38.0`
+   (K32 to K34) and dotfiles' at `a50536d`, `accepted` (D18).)*
 7. Re-run the claims check on the scratch copy of `scripts/check_claims.py` (P1 commits it).
 
 **Rows.** None built. **Gates.** g7, g8, g9, g10. **Docs.** The records above are the docs. **Exit.** This PLAN
 is approved; the owner says `proceed`. *(2026-11-29: approved, "Approve; start after gobble v0.12.0 (Recommended)"; P0 begins after gobble
 `v0.12.0` ships.)* **Size.** S, records only.
 
-### P1. acp-go-sdk2 `v1.37.0`, the plant tool and the claims tool
+**Questions for the owner (P0, 2026-11-29).** Neither reopens a MADR row: R56 and R149 stand as written until a ruling other than
+the as-written option amends them, and that amendment is recorded before P1 starts.
 
-**Goal.** gobble on acp-go-sdk2 `v1.37.0` with no behaviour change (R56); the two process tools every later phase uses.
+| Id | Question | Options, recommended first |
+| :--- | :--- | :--- |
+| Q28 | acp-go-sdk2 `v1.38.0` is released (`0e11912`, K39, E2); R56 and P1 name `v1.37.0`, and no row says "current". Which does P1 pin? | 1. **`v1.38.0`, the current release (Recommended).** P1 stays a bump with no behaviour change: `v1.38.0` adds `StateUpdateIdle.Error` and `Extra` (K38), a generator change, and a `RuleMinItems` fix that at schema 1.35.0 changes no generated file and refuses no message `v1.37.0` accepted (its CHANGELOG); gobble uses none of them yet. Cost: R56's version amended; at `v1.38.0` 15 K rows sit at moved lines and K10 and K11 (no error object on idle) no longer hold, so they are re-pinned and restated; one bump instead of two. 2. **`v1.37.0` as written, then `v1.38.0` at P10a**, where R149 is built. Cost: a second bump mid-plan with its own whole-suite and golden run, and P3's `acpext` types written against the older idle state. 3. **`v1.37.0` for the whole plan; `v1.38.0` after P15**, under its own record. Cost: R149's "gobble moves to it then" waits past acceptance, and a spec client sees no `error` object on a failed minion until then. |
+| Q29 | R149 sends a failed minion's `idle` state with `_meta.gobble.error`, because `v1.37.0` could not carry the spec's `error` object (W19); `v1.38.0` can (K38). What does P10a send? | 1. **Both: the spec's `error` and `_meta.gobble.error` (Recommended)**, once gobble is on `v1.38.0` (Q28 option 1 or 2). Meets W19's "when available" for every spec client and keeps `acpext.MinionError` (P3) for gobble's CLI and magic-cli-remote. Cost: one more field on a failed state, a case in `TestMinionSpecMode_0076/error_state` and a plant (the `error` object dropped). 2. **The spec's `error` alone**: `acpext.MinionError` leaves P3's `acpext/v0.7.0`. Cost: an exported type struck from the record before it ships (P3's list, the extension surface and R149 amended), and gobble's CLI reads the spec field instead. 3. **As ruled: `_meta.gobble.error` alone**, the switch a follow-up record after P15. Cost: W19's SHOULD stays unmet for spec clients through acceptance. |
+
+*(2026-11-29: ruled. Q28, "v1.38.0 now (Recommended)" (its option text: "One bump instead of two; no behaviour change at P1; amends one row and re-pins evidence."); Q29, "Both: spec error + gobble metadata (Recommended)" (its option text: "Spec-conformant clients get the standard error; gobble's metadata stays for its own UI. One more test and plant."). MADR Amendment 12 records them as R286 and R287: P1 pins `v1.38.0`, and P10a sends both error forms.)*
+
+### P1. acp-go-sdk2 ~~`v1.37.0`~~ `v1.38.0` (R286), the plant tool and the claims tool
+
+**Goal.** gobble on acp-go-sdk2 `v1.37.0` with no behaviour change (R56); the two process tools every later phase uses. *(2026-11-29, P0: `v1.38.0` is current; the version waits for Q28.)* *(2026-11-29: ruled, "v1.38.0 now (Recommended)": the bump is to `v1.38.0`, R286, MADR Amendment 12.)*
 
 **Files.** `go.mod`, `go.sum`; `scripts/plant.py` (new, C2, R96; none exists, E9; no ignore rule is added, G116);
 `scripts/check_claims.py` (new; proposed here on C2's reasoning, since every phase re-runs it); `Makefile` (`check-plant`, in `preflight`
@@ -1181,7 +1200,8 @@ is this PLAN's scratch checker (Verification), with repositories and placeholder
 
 1. Re-ground: E7 and E8 (none of the 17 removed names is used; the probe word is found), G102, and the twelve `SA1019` sites (G27)
    through `scripts/check_staticcheck_ignored.py`.
-2. `go get github.com/maccavelli/acp-go-sdk2@v1.37.0`; `go mod tidy`; nothing else in `go.mod` moves.
+2. ~~`go get github.com/maccavelli/acp-go-sdk2@v1.37.0`~~ `go get github.com/maccavelli/acp-go-sdk2@v1.38.0` *(2026-11-29, R286)*;
+   `go mod tidy`; nothing else in `go.mod` moves.
 3. `run-heavy -- make staticcheck`: the twelve sites stay matched (K30). Any that no longer matches is a stop, not a deletion.
 4. Write `scripts/plant.py` and `scripts/check_claims.py`, each with `--self-test`.
 
@@ -1190,6 +1210,7 @@ is this PLAN's scratch checker (Verification), with repositories and placeholder
 | Row | Test | Red at the base because | Plant |
 | :--- | :--- | :--- | :--- |
 | R56 | the whole suite and every golden, byte-identical, `ValidateGolden` passing | not red: a dependency bump changes no behaviour | none, said so |
+| R286 | the same run at `v1.38.0`, R56's version as amended: the suite and every golden byte-identical, `ValidateGolden` passing; `StateUpdateIdle.Error` unused until P10a | not red: a dependency bump changes no behaviour | none, said so |
 | R96 | `python3 scripts/plant.py --self-test`, on a fixture module: a plant whose anchor is missing (`FAIL`), one whose tests all pass (`FAIL`), one its own test catches (`CAUGHT`), one only the wire check catches with a failure naming its row (`CAUGHT`), and one whose failures also name another row (`FAIL`), each reported | new | its own five plants |
 | (tool) | `python3 scripts/check_claims.py --self-test`: two false rows in a temporary copy, each a `FAIL` line, and exit 1 | new | its own two rows |
 
@@ -1240,7 +1261,7 @@ type endpoint struct {
 
 ### P3. `acpext/v0.7.0` (R63, R106, R70, R143, R147, R149, R196, R260, R268, R280)
 
-**Goal.** The extension types the agent and magic-cli-remote share, tagged before gobble uses them (0042-MADR). gobble requires
+**Goal.** The extension types the agent and magic-cli-remote share, tagged before gobble uses them (0042-MADR). *(2026-11-29: `MinionError` stays, R287: it rides beside the spec's `error` on a failed minion's idle state; P3 builds on `v1.38.0`, R286.)* gobble requires
 `acpext v0.6.0` today (G103), the latest tag (E10).
 
 **Files.** `acpext/minion.go` (new), `acpext/methods.go` (`MethodTurnWaiting`), `acpext/types.go` (`SessionStats.Minions`),
@@ -2415,7 +2436,7 @@ worktrees and tasks, and shows how a definition would run.
 **Gates.** g1, g2, g3, g4, g7, g8, g9, g10, g11, g15. **Docs.** `docs/architecture.md` (`subagent`: definitions) — fixed; doc comments.
 **Exit.** Plants caught. **Size.** M.
 
-### P10a. Spec mode: the announcement, held frames, states, configuration and order (O12; R57, R91, R106, R116, R125, R149 to R151, R196, R260, R268's announcement)
+### P10a. Spec mode: the announcement, held frames, states, configuration and order (O12; R57, R91, R106, R116, R125, R149 to R151, R196, R260, R268's announcement, R287)
 
 **Goal.** A client that advertised `subagents` sees each minion as an ACP child session: announced before any frame that names it,
 its traffic under its own id, R150's kinds only, its configuration single-valued, a worktree minion's own directories, its end an `idle`
@@ -2444,7 +2465,8 @@ the held frames), `acpserver/minionwire_test.go` (new: `checkMinionWire`), `acps
 6. The parent's `minion` call: its content `[ToolSessionRef(minion), progress…]` at every change, so the reference is never dropped
    (R91; ACP-5). While the minion waits for a slot, the call carries `_meta.gobble.minion` with `queued: true` and no reference, since
    the minion is announced only when it starts (R268; W46).
-7. The end: `idle` and R151's stop reason, a failure's error in `_meta.gobble.error` (R149); the parent's call completes with
+7. The end: `idle` and R151's stop reason, a failure's error in `_meta.gobble.error` (R149) *(2026-11-29: and in the spec's `error`,
+   `StateUpdateIdle.Error`, with the same code and message, R287)*; the parent's call completes with
    `[ToolSessionRef(minion), the report]`; R116's last clause in the framing.
 8. `checkMinionWire` (Rules for every phase) runs in every minion test from now on, each failure naming its row (B1).
    `TestMinionSpecMode_0076` keeps one golden per subtest, `acpserver/testdata/minion/TestMinionSpecMode_0076/<subtest>.golden`, each
@@ -2461,6 +2483,7 @@ the held frames), `acpserver/minionwire_test.go` (new: `checkMinionWire`), `acps
 | R106 | `TestMinionSpecMode_0076/meta_on_announcement` | new | PL106: `model` omitted from the announcement |
 | R116 | `TestMinionReportFraming_0076/spec` | new | PL116a: the framing says "do not repeat" |
 | R149 | `TestMinionSpecMode_0076/error_state` | new | PLA5: `end_turn` sent for a failure |
+| R287 | `TestMinionSpecMode_0076/error_state_spec_error` (the failed minion's `idle` state carries `error` with the failure's code and message, equal to `_meta.gobble.error`'s; its golden passes `ValidateGolden`) | new | PL287: the spec's `error` left nil on a failed minion's idle state |
 | R150 | `TestMinionSpecMode_0076/forwarded_kinds`, `…/config_single_valued`, `…/no_child_commands`, `…/child_title_kept` | new | PLA6a: the full option list forwarded; PLA6b: commands forwarded; PLA6c: the child's title dropped; PLA6d: a plan dropped |
 | R151 | `TestMinionSpecMode_0076/stop_reasons` | new | PLA7: `limited` sent as `end_turn` |
 | R196 | `TestMinionSpecMode_0076/worktree_cwd` | new | PLWS27: the parent's cwd announced |
@@ -2654,7 +2677,8 @@ lands (P0 step 6; D17, D18): `proposed`, it measured R229's Delegating in that s
 cap, and its Q1, a cut or a raised cap, is the owner's. *(2026-11-29: ruled "Draft C: 3,783 bytes, raise the cap" (its option text:
 "Most complete; raises the cap to 3,840, overriding your earlier 3,584 ruling."): that section's cap is 3,840 and its landed text 3,832 bytes (D19), under
 gobble's 4,096 (D3), which stays the loader's limit (R119), so the loader and dotfiles' checker agree.)* P12 does not wait for it: gobble's fallback is unaffected (1,731 bytes, under
-2,048) and its tests use fixtures; until it lands, a session that finds the old section gets it, which R114 to R120 keep as the user's.
+2,048) and its tests use fixtures; until it lands, a session that finds the old section gets it, which R114 to R120 keep as the user's. *(2026-11-29, P0: dotfiles committed its 0036 at `a50536d`, `accepted` (D18): its section
+now carries R229's Delegating (D20) in 3,817 bytes, not D19's 3,832, under its `BUDGET` of 3,840 (D4, E35).)*
 
 **Files.** `subagent/coordinator.go` (new: `Section`, `CheckSection`, the fence and heading rules), `subagent/coordinator.md` (new,
 embedded), `subagent/testdata/section/*.md` (new: fixtures built from the strings of dotfiles' `scripts/test-check-gobble-section.py`),
@@ -2732,7 +2756,7 @@ If the report's framing says the user has seen it in full, the minion spoke in c
 | R164 | `…/setext_not_boundary` | `setext_not_boundary` | PLA16a: a setext underline ends the section |
 | R114 | `…/unreadable_missing`, `…/unreadable_not_utf8` | the same names | PL114: no section at all when the skill is missing |
 
-Not mirrored, with the reason: `over_3584` (dotfiles' own budget, D4; `over_3840` once dotfiles 0036 is built, its cap raised by "Draft C: 3,783 bytes, raise the cap"), `scope_line_missing` (dotfiles' rule for other harnesses),
+Not mirrored, with the reason: `over_3584` (dotfiles' own budget, D4; `over_3840` once dotfiles 0036 is built, its cap raised by "Draft C: 3,783 bytes, raise the cap"; built at dotfiles `a50536d`, D4, 2026-11-29), `scope_line_missing` (dotfiles' rule for other harnesses),
 `fallback_valid` and `fallback_over_2k` (`TestCoordinatorFallback_0076` below), and the `wired_*` cases (dotfiles' skill validation).
 Retired by the MADR and not built: R113's `TestCoordinatorSkill_0076/over_budget`, `TestCoordinatorPromptBudget_0076` and PL113,
 replaced by R119's `…/over_4k` and PL119c (Amendments 4 and 6).
@@ -2994,7 +3018,7 @@ R124 to R240 are MADR Amendment 8's, R241 to R275 Amendment 9's, R276 to R282 Am
 | R120 | P12 | `TestCoordinatorSkill_0076/no_section_uses_fallback` | PL120 |
 | R121 | P12 | `TestCoordinatorFallback_0076/size`, `…/four_subsections`, `…/golden` | PL121 |
 | R122 | P12 | `TestCoordinatorSection_0076/missing_heading_noticed`, `…/all_headings_quiet` | PL122 |
-| R123 | out of scope | the dotfiles record, a prerequisite of P12, committed at `2095abf` (E17) | |
+| R123 | out of scope | the dotfiles record, a prerequisite of P12, committed at `2095abf` (E17) *(2026-11-29: last touched at `a50536d`, with its 0036)* | |
 | R124 | P5b, P6 | `TestMinionBackground_0076/queued_start_has_id` | PLB3 |
 | R125 | P10a, P14 | `TestMinionSpecMode_0076/announce_first`, `…/resume_reannounces` | PLB4, PLM1b |
 | R126 | P5a | `TestMinionDirs_0076/inherits_additional_dirs`, `TestMinionSystemPrompt_0076/no_client_system_prompt` | PLI3a, PLI3b |
@@ -3157,6 +3181,8 @@ R124 to R240 are MADR Amendment 8's, R241 to R275 Amendment 9's, R276 to R282 Am
 | R283 | P7d | `TestMinionMerge_0076/global_filter_conversions`, `…/autocrlf_windows` | PL283a, PL283b |
 | R284 | P7i, P14 | `TestMinionWorktree_0076/driver_before_rebuild`, `…/driver_before_refresh` | PL284a, PL284b |
 | R285 | P7c | `TestMinionWorktree_0076/drivers_no_worktree` | PL285 |
+| R286 | P1 | the suite and goldens byte-identical at `v1.38.0`; `make check-libs`; `scripts/check_staticcheck_ignored.py` | none, said so |
+| R287 | P10a | `TestMinionSpecMode_0076/error_state_spec_error` | PL287 |
 
 ## Test strategy
 
@@ -3220,7 +3246,7 @@ R124 to R240 are MADR Amendment 8's, R241 to R275 Amendment 9's, R276 to R282 Am
 | A fork or a clone resumes the original's minions or tasks | low | R133 and R233: copies are history |
 | `Agent`'s connection refactor changes behaviour (P2) | medium | every golden byte-identical; P2 alone, before any minion code |
 | Spec-mode order broken by concurrent forwarding | medium | the SDK handles notifications in order (K25); one forwarder per minion; `checkMinionWire` on every test |
-| The SDK cannot carry an idle `error` object (K10 to K12) | certain | R149's `_meta`; acp-go-sdk2's record `0061-MADR-carry-the-idle-error-object-and-close-the-0059-follow-ups.md` (K32 to K34) |
+| The SDK cannot carry an idle `error` object (K10 to K12) *(2026-11-29: closed by `v1.38.0`, K38; R286, R287)* | certain | R149's `_meta`; acp-go-sdk2's record `0061-MADR-carry-the-idle-error-object-and-close-the-0059-follow-ups.md` (K32 to K34) |
 | A client ignores child traffic outside a turn | low | no minion outlives its turn's response (ACP-22) |
 | Provider rate limits under 8 parallel minions | medium | 4 per level; the SDK's retries per call, each inside its minion's slot (`…/retry_holds_slot`); minions spread across providers |
 | A minion on Together, Hugging Face or OpenCode's chat route bills more output, since `v1.35.0` sends the model's stated limit there (L5) | medium | each minion's own output limit through `turnLimits` (R72); cheaper models steered to search work; the budget (R152) |
@@ -3229,7 +3255,7 @@ R124 to R240 are MADR Amendment 8's, R241 to R275 Amendment 9's, R276 to R282 Am
 | A schema's corrections cost calls | low | three attempts in all, no tools offered (R162); a schema over 16 KiB refused (R161) |
 | An unknown cost shown as zero | low | the estimated mark (G39); `…/unknown` |
 | The cached prefix churns | low | the description, the classes and the coordinator section fixed per session (R14, R112), recomputed only on a model switch (R132), the definitions snapshotted with them (R134); a schema rides in the first message, never the system prompt (R161) |
-| The dotfiles section and gobble's loader disagree | medium | R164's shared rules and mirrored cases; P12's parity step; the section's Delegating text waits for dotfiles' `0036-MADR-clear-dotfiles-follow-ups-section-fallback-and-cache.md`, whose Q1, a cut of 182 bytes or a raised cap, is the owner's (D17, D18) *(2026-11-29: ruled "Draft C: 3,783 bytes, raise the cap": 3,840)* |
+| The dotfiles section and gobble's loader disagree | medium | R164's shared rules and mirrored cases; P12's parity step; the section's Delegating text waits for dotfiles' `0036-MADR-clear-dotfiles-follow-ups-section-fallback-and-cache.md`, whose Q1, a cut of 182 bytes or a raised cap, is the owner's (D17, D18) *(2026-11-29: ruled "Draft C: 3,783 bytes, raise the cap": 3,840)* *(2026-11-29, P0: built at dotfiles `a50536d`, D4, D20)* |
 | The line terminal interleaves minions | medium | per-speaker buffers (R101, R109); the `minions` probe case on three hosts |
 | A minion changes the repository's shared git directory (its configuration or hooks) | medium | gobble's own git runs ignore `core.fsmonitor` and hooks, whatever the configuration includes (R259); the common directory a protected path for every minion; a `bash` `git config` is the user's permission rules', as for the main agent |
 | A snapshot holding an untracked secret is pushed | low | no branches: refs under `refs/gobble/`, which `git push --all` never sends (R260, E24); `--mirror` sends every ref (E25), which only the user's own push does |
@@ -3268,8 +3294,8 @@ R124 to R240 are MADR Amendment 8's, R241 to R275 Amendment 9's, R276 to R282 Am
 | A wall clock per minion | R79 | none planned |
 | Forks, external-ACP and A2A runners | R81 | later records; `subagent.Runner` admits them |
 | The TUI | R110 | its own records |
-| The dotfiles section's Delegating text and limits brought to R229's | R229 | dotfiles' `0036-MADR-clear-dotfiles-follow-ups-section-fallback-and-cache.md`, `proposed` (D17, D18); its Q1 ruled "Draft C: 3,783 bytes, raise the cap", that section's cap 3,840 (2026-11-29) |
-| acp-go-sdk2: `error` on `StateUpdate`'s idle variant | R149 | acp-go-sdk2's `0061-MADR-carry-the-idle-error-object-and-close-the-0059-follow-ups.md`, `accepted`, for `v1.38.0` (K32 to K34) |
+| The dotfiles section's Delegating text and limits brought to R229's | R229 | dotfiles' `0036-MADR-clear-dotfiles-follow-ups-section-fallback-and-cache.md`, `proposed` (D17, D18); its Q1 ruled "Draft C: 3,783 bytes, raise the cap", that section's cap 3,840 (2026-11-29); `accepted` and built at `a50536d` (D18, D20; P0, 2026-11-29) |
+| acp-go-sdk2: `error` on `StateUpdate`'s idle variant | R149 | acp-go-sdk2's `0061-MADR-carry-the-idle-error-object-and-close-the-0059-follow-ups.md`, `accepted`, for `v1.38.0` (K32 to K34) *(2026-11-29: released in `v1.38.0`, K38; gobble uses it, R287)* |
 | Sibling minions sharing a cache key | R159 | a record with a live probe |
 | A lease between gobble processes for shared-tree claims | 0076-REPORT section 4.3 | a later record |
 | Isolation in a tree that is not git (a `subagents.worktree.create` command, or jj workspaces) | 0076-REPORT section 4.2 | a later record |
@@ -3494,218 +3520,233 @@ Dated entries for changes to this PLAN after it was first presented, each citing
   Amendment 9 table). Unchanged, with the reason: R119's 4,096 and P12's `CheckSection`, gobble's hard limit, which the dotfiles checker
   holds as `HARD_LIMIT` (D3) and the new cap sits under; D4's `BUDGET = 3584`, pinned at dotfiles `2095abf`, which holds there until dotfiles commits its
   0036. D17 is re-pinned to that record's moved line, and D19 reads its landed draft, 3,832 bytes.
+* **2026-11-29, P0: `v0.12.0` shipped; this PLAN is `in-progress`.** gobble `v0.12.0` is tagged at `c447458` (E15); the tag's CI run
+  46307831578 is green and the release has 7 assets. P0's records and its re-grounding are "P0, pass 1" in the execution record. The
+  evidence index changes: the 170 G rows re-pinned at `c447458` (47 at moved lines; G118 and G119 now name 0073's committed code); the
+  D rows re-pinned at dotfiles `a50536d`, D4 now `BUDGET = 3840`, D13, D17 and D19 at moved lines, D18 now `accepted`; K32 to K34
+  re-pinned at acp-go-sdk2 `v1.38.0`; E1 to E4, E7 to E9, E12, E15 and E17 restated at today's checkouts; D20, K38, K39, E34 and E35
+  added. Q28 (P1's pin) and Q29 (R149's error object) go to the owner under P0. The MADR, 0005-MADR, 0005-PLAN, 0017-MADR,
+  0065-MADR, 0052-MADR and 0075-REPORT carry P0's dated notes, each appended to an existing line.
+* **2026-11-29, P0: the owner's rulings on Q28 and Q29, relayed by the coordinator.** Q28, "v1.38.0 now (Recommended)" (its option text: "One bump instead of two; no behaviour change at P1; amends one row and re-pins evidence.");
+  Q29, "Both: spec error + gobble metadata (Recommended)" (its option text: "Spec-conformant clients get the standard error; gobble's metadata stays for its own UI. One more test and plant."). MADR Amendment 12 records them as R286 (amends R56) and R287 (amends R149):
+  P1's title, goal, step 2 and tests name `v1.38.0`; P3's `MinionError` stays; P10a's step 7 and tests carry R287, with
+  `TestMinionSpecMode_0076/error_state_spec_error` and PL287; the row map gains R286 and R287; ACP-9 and its count, the extension
+  surface, A5, the risk register and the follow-ups are annotated. Every K row is re-pinned at acp-go-sdk2 `v1.38.0`, 15 at moved
+  lines; K10 and K11, which say an idle state has no error object, are restated as superseded by K38, and K12 and K28 are restated.
 
 ## Evidence index
 
 | Id | Claim | Location | Anchor | Revision | Mark |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| G1 | A turn runs only in `Agent.Prompt` (MADR F1) | `acpserver/agent.go:757` | `func (a *Agent) Prompt(ctx context.Context, p acp.PromptRequest) (acp.PromptResponse, error) {` | gobble-cli `31d4624` | read |
-| G2 | A second prompt while one runs is refused (`claimTurn`, F1) | `acpserver/agent.go:1025` | `Reason: "a prompt is already running"` | gobble-cli `31d4624` | read |
-| G3 | One connection per `Agent` (F2) | `acpserver/agent.go:275` | `conn     *acp.AgentSideConnection` | gobble-cli `31d4624` | read |
-| G4 | One sessions map (F2) | `acpserver/agent.go:276` | `sessions map[acp.SessionId]*liveSession` | gobble-cli `31d4624` | read |
-| G5 | One client capability set (F2) | `acpserver/agent.go:279` | `client acp.ClientCapabilities` | gobble-cli `31d4624` | read |
-| G6 | `Initialize` overwrites it (F2) | `acpserver/agent.go:559` | `a.client = p.ClientCapabilities` | gobble-cli `31d4624` | read |
-| G7 | A provider is built per session, with the session's id (F4) | `acpserver/agent.go:83` | `Provider func(data *provider.ModelData, sessionID string, retry llm.Retry) (llm.Provider, error)` | gobble-cli `31d4624` | read |
-| G8 | A provider is built by id for a switched session (F4) | `acpserver/agent.go:90` | `ProviderFor func(data *provider.ModelData, id, sessionID string, retry llm.Retry) (llm.Provider, error)` | gobble-cli `31d4624` | read |
-| G9 | Session ids are UUIDv7 by default | `acpserver/agent.go:71` | `The default is a UUIDv7.` | gobble-cli `31d4624` | read |
-| G10 | `closeWait` is 5 s | `acpserver/agent.go:45` | `var closeWait = 5 * time.Second` | gobble-cli `31d4624` | read |
-| G11 | A fork sets the header's `ParentSession` too | `acpserver/agent.go:607` | `h.ParentSession = string(src.ID)` | gobble-cli `31d4624` | read |
-| G12 | Each session builds its own rule engine | `acpserver/agent.go:635` | `rules: engineOf(ss, p.Cwd,` | gobble-cli `31d4624` | read |
-| G13 | A session takes the current models.dev document at its start | `acpserver/agent.go:636` | `a.takeModelData(s) // its document, kept for its life (0072-MADR D19)` | gobble-cli `31d4624` | read |
-| G14 | `session/new` sends start frames on its connection | `acpserver/agent.go:668` | `if err := a.startFrames(ctx, conn, s); err != nil {` | gobble-cli `31d4624` | read |
-| G15 | The start frames include `available_commands_update` | `acpserver/commands.go:741` | `out.send(acp.UpdateAvailableCommands(availableCommands(templates)))` | gobble-cli `31d4624` | read |
-| G16 | A session's first prompt starts a title | `acpserver/agent.go:797` | `if a.titleWanted(s) {` | gobble-cli `31d4624` | read |
-| G17 | `exit_plan_mode` joins the tools in plan mode | `acpserver/agent.go:866` | `tools = append(tools, exitPlan{a: a, conn: conn, s: s})` | gobble-cli `31d4624` | read |
-| G18 | `request_permissions` joins the tools | `acpserver/agent.go:871` | `tools = append(tools, requestPermissions{a: a, conn: conn, s: s})` | gobble-cli `31d4624` | read |
-| G19 | The prompt's tools after `visible(…)` | `acpserver/agent.go:875` | `tools = visible(withDefaults(a.rulesOf(s), mcpTools, a.modeOf(s)), tools)` | gobble-cli `31d4624` | read |
-| G20 | Output limits per session and model (`turnLimits`) | `acpserver/agent.go:886` | `limits := &turnLimits{a: a, s: s, provider: w.provider, model: chosen}` | gobble-cli `31d4624` | read |
-| G21 | The policy asks through the session's connection | `acpserver/agent.go:897` | `Policy:   planPolicy{a: a, s: s, mcp: mcpTools, inner: &acpPolicy{conn: conn, session: p.SessionId}},` | gobble-cli `31d4624` | read |
-| G22 | The turn's queue is the session's | `acpserver/agent.go:898` | `Queue:    s.queue,` | gobble-cli `31d4624` | read |
-| G23 | Client files only when the client offers both fs methods | `acpserver/agent.go:934` | `if conn != nil && client.Fs.ReadTextFile && client.Fs.WriteTextFile {` | gobble-cli `31d4624` | read |
-| G24 | A client terminal when the client offers one | `acpserver/agent.go:937` | `if conn != nil && client.Terminal {` | gobble-cli `31d4624` | read |
-| G25 | A failed turn is answered with a JSON-RPC error, not a stop reason | `acpserver/agent.go:957` | `return acp.PromptResponse{}, promptErrorNoted(` | gobble-cli `31d4624` | read |
-| G26 | The response's stop reason is the loop's | `acpserver/agent.go:996` | `resp := acp.PromptResponse{StopReason: acp.StopReason(end.StopReason), Usage: acpUsage(end.Usage)}` | gobble-cli `31d4624` | read |
-| G27 | An `SA1019` site citing 0035-MADR D6 (F9) | `acpserver/agent.go:995` | `//lint:ignore SA1019 acp-go-sdk2 keeps this unstable-schema name under v1 (0035-MADR D6)` | gobble-cli `31d4624` | read |
-| G28 | `session/cancel` cancels the session's running turn | `acpserver/agent.go:1406` | `if s, ok := a.sessions[p.SessionId]; ok && s.cancel != nil {` | gobble-cli `31d4624` | read |
-| G29 | `session/list` also lists live sessions not yet stored | `acpserver/agent.go:1567` | `if !seen[id] && (f.Cwd == "" \|\| s.cwd == f.Cwd) {` | gobble-cli `31d4624` | read |
-| G30 | `session/close` waits `closeWait` for the turn | `acpserver/agent.go:1679` | `t := time.NewTimer(closeWait)` | gobble-cli `31d4624` | read |
-| G31 | gobble advertises `session/close` | `acpserver/agent.go:538` | `Close:                 &acp.SessionCloseCapabilities{},` | gobble-cli `31d4624` | read |
-| G32 | `Serve` passes every prompt to the agent; `claimTurn` refuses overlaps | `acpserver/serve.go:47` | `acp.WithPromptOverlapPolicy(acp.PromptOverlapConcurrent))` | gobble-cli `31d4624` | read |
-| G33 | A queued message is echoed to the client as a `user_message_chunk` | `acpserver/prompt.go:141` | `u.send(acp.UpdateUserMessageText(promptTextOf(ev.Message)))` | gobble-cli `31d4624` | read |
-| G34 | A finished call's update sets its whole content | `acpserver/prompt.go:128` | `opts := []acp.ToolCallUpdateOpt{acp.WithUpdateStatus(status), acp.WithUpdateContent(content)}` | gobble-cli `31d4624` | read |
-| G35 | A tool call's summary is at most 400 bytes | `acpserver/prompt.go:27` | `maxSummary = 400` | gobble-cli `31d4624` | read |
-| G36 | `usage_update.cost` is `sessionTotals`' | `acpserver/prompt.go:350` | `up.UsageUpdate.Cost = &acp.Cost{Amount: sessionTotals(s.log.Entries()).cost, Currency: "USD"}` | gobble-cli `31d4624` | read |
-| G37 | Both queues drain one at a time by default | `acpserver/queue.go:28` | `return &queue{steeringMode: queueOneAtATime, followUpMode: queueOneAtATime}` | gobble-cli `31d4624` | read |
-| G38 | `sessionTotals` sums `usage` entries | `acpserver/commands.go:214` | `case session.TypeUsage, session.TypeCompaction, session.TypeBranchSummary:` | gobble-cli `31d4624` | read |
-| G39 | An estimated usage marks the total estimated | `acpserver/commands.go:208` | `x.Estimated {` | gobble-cli `31d4624` | read |
-| G40 | A slash command runs in the turn `Prompt` claimed | `acpserver/commands.go:138` | `runs in the turn Prompt claimed` | gobble-cli `31d4624` | read |
-| G41 | `/usage` exists | `acpserver/commands.go:33` | `{Name: "usage", Description: "Show this session's token counts and cost"},` | gobble-cli `31d4624` | read |
-| G42 | `planPolicy` decides every call | `acpserver/modes.go:135` | `type planPolicy struct {` | gobble-cli `31d4624` | read |
-| G43 | Grants are read from the asking session | `acpserver/modes.go:148` | `v := byGrant(byMode(e.Evaluate(r), r, mode), r, p.a.grantsOf(p.s))` | gobble-cli `31d4624` | read |
-| G44 | `rulesOf` returns the session's engine by value | `acpserver/rules.go:131` | `return s.rules` | gobble-cli `31d4624` | read |
-| G45 | Usable provider states | `acpserver/choice.go:39` | `func (s ProviderState) Usable() bool {` | gobble-cli `31d4624` | read |
-| G46 | The session's skill sources (F17) | `acpserver/sysprompt.go:118` | `func (a *Agent) skills(s *liveSession) []skill.Skill {` | gobble-cli `31d4624` | read |
-| G47 | `~/.agents/skills` is the last source; `~/.claude/skills` is not read (F17) | `acpserver/sysprompt.go:140` | `sources = append(sources, skill.Source{Dir: filepath.Join(o.Home, ".agents", "skills"), Agents: true})` | gobble-cli `31d4624` | read |
-| G48 | Replay shows a user-role message as a `user_message_chunk` | `acpserver/history.go:500` | `out = append(out, acp.UpdateUserMessageText(t))` | gobble-cli `31d4624` | read |
-| G49 | `DefaultMaxCalls` is 100 (F6) | `agent/agent.go:24` | `const DefaultMaxCalls = 100` | gobble-cli `31d4624` | read |
-| G50 | `MaxCalls` counts model calls (F6) | `agent/agent.go:351` | `if calls == t.a.cfg.MaxCalls {` | gobble-cli `31d4624` | read |
-| G51 | Steering is polled after each reply (F5) | `agent/agent.go:114` | `Steering() []llm.Message` | gobble-cli `31d4624` | read |
-| G52 | Follow-ups are polled only when the turn would end (F5) | `agent/agent.go:393` | `pending = t.followUps()` | gobble-cli `31d4624` | read |
-| G53 | A queued message is the `Queued` event | `agent/agent.go:431` | `if !t.emit(Queued{Message: m}) {` | gobble-cli `31d4624` | read |
-| G54 | Tools run serially (F7) | `agent/agent.go:1033` | `for i, c := range calls {` | gobble-cli `31d4624` | read |
-| G55 | The repeated-call guard | `agent/agent.go:1250` | `func (t *turn) repeated(c llm.ToolCallDone) bool {` | gobble-cli `31d4624` | read |
-| G56 | Each call gets its own copy of the environment | `agent/agent.go:1116` | `env := t.env` | gobble-cli `31d4624` | read |
-| G57 | `tool.Env` has no progress sink (F7) | `tool/tool.go:148` | `type Env struct {` | gobble-cli `31d4624` | read |
-| G58 | Hidden exposure | `tool/tool.go:67` | `ExposureHidden Exposure = "hidden"` | gobble-cli `31d4624` | read |
-| G59 | The default tool kind is `other` | `tool/tool.go:53` | `KindOther   Kind = "other"` | gobble-cli `31d4624` | read |
-| G60 | A result's summary is for the client | `tool/tool.go:199` | `Summary   string` | gobble-cli `31d4624` | read |
-| G61 | Tail truncation exists but is unexported | `tool/builtin/truncate.go:46` | `func truncateTail(s string, maxLines, maxBytes int) truncation {` | gobble-cli `31d4624` | read |
-| G62 | The tools' line limit | `tool/builtin/builtin.go:23` | `maxLines = 2000` | gobble-cli `31d4624` | read |
-| G63 | The CLI runs the agent in-process through `agentproc.InProcess` (F3) | `acpclient/conn.go:150` | `p, err := (&agentproc.InProcess{Serve: serve, Grace: closeTimeout / 2, ConnectionOptions: connOpts}).Start(c.handler)` | gobble-cli `31d4624` | read |
-| G64 | A full notification queue pauses the agent | `acpclient/conn.go:144` | `acp.WithNotificationOverflowPolicy(acp.OverflowBlock),` | gobble-cli `31d4624` | read |
-| G65 | The CLI sets its client capabilities at `initialize` | `acpclient/conn.go:160` | `req.ClientCapabilities.Session = &acp.ClientSessionCapabilities{Compaction: &acp.CompactionCapabilities{}}` | gobble-cli `31d4624` | read |
-| G66 | The CLI offers no fs or terminal methods | `acpclient/conn.go:395` | `acp.ClientRefusals` | gobble-cli `31d4624` | read |
-| G67 | `pending` takes updates for an unknown session (F12) | `acpclient/conn.go:401` | `pending func(Update)` | gobble-cli `31d4624` | read |
-| G68 | An unknown session's update goes to `pending` (F12) | `acpclient/conn.go:460` | `if on == nil && h.pending != nil {` | gobble-cli `31d4624` | read |
-| G69 | A permission request carries its session id (F16) | `acpclient/conn.go:550` | `req := PermissionRequest{SessionID: string(r.SessionId),` | gobble-cli `31d4624` | read |
-| G70 | `onUpdate` hands a session's updates to the turn's view (F13) | `internal/cli/line.go:425` | `func (ls *lineSession) onUpdate(u acpclient.Update) {` | gobble-cli `31d4624` | read |
-| G71 | Ctrl+C during a turn sends `session/cancel` | `internal/cli/line.go:369` | `if err := ls.sess.Cancel(ctx); err != nil {` | gobble-cli `31d4624` | read |
-| G72 | The line session reads no input during a turn | `internal/cli/line.go:205` | `outOfRaw = func(f func() error) error {` | gobble-cli `31d4624` | read |
-| G73 | `glyphsFor` (F14 cites `:104-106`; it is `:105-107`) | `internal/cli/view.go:107` | `func glyphsFor(c term.Caps) glyph.Set { return glyph.For(c.Unicode) }` | gobble-cli `31d4624` | read |
-| G74 | One view draws one session (F13) | `internal/cli/view.go:118` | `func (v *view) on(u acpclient.Update) {` | gobble-cli `31d4624` | read |
-| G75 | The paragraph boundary a flush can reuse (F15) | `internal/cli/view.go:538` | `next idle, at a paragraph's end` | gobble-cli `31d4624` | read |
-| G76 | The line session's own commands | `internal/cli/slash.go:22` | `var localCommands = []acpclient.Command{` | gobble-cli `31d4624` | read |
-| G77 | A session header has `ParentSession` | `session/session.go:95` | `ParentSession string` | gobble-cli `31d4624` | read |
-| G78 | A usage entry has kind, model and note | `session/session.go:139` | `Kind, Model and Note are a usage entry's` | gobble-cli `31d4624` | read |
-| G79 | `session.Summary` has no parent | `session/session.go:352` | `type Summary struct {` | gobble-cli `31d4624` | read |
-| G80 | The settings key table | `internal/config/keys.go:78` | `var Keys = []Key{` | gobble-cli `31d4624` | read |
-| G81 | Global-only scope | `internal/config/keys.go:25` | `ScopeGlobalOnly       // never from a project's settings.yaml` | gobble-cli `31d4624` | read |
-| G82 | The only list kind is the rules' | `internal/config/keys.go:16` | `KindRules   // permission rules, a list joined across layers (0005-PLAN F6-2)` | gobble-cli `31d4624` | read |
-| G83 | A key without its template block, schema or field fails the tests | `internal/config/keys.go:76` | `without its template block, schema or Settings field fails the package's` | gobble-cli `31d4624` | read |
-| G84 | The schema file `genschema` writes | `internal/config/genschema/main.go:16` | `out := "internal/config/testdata/settings.schema.json"` | gobble-cli `31d4624` | read |
-| G85 | `skill.Load`, first name wins (F18) | `skill/skill.go:54` | `func Load(sources []Source) ([]Skill, []Diagnostic) {` | gobble-cli `31d4624` | read |
-| G86 | A linked skill directory is read (F18) | `skill/skill.go:144` | `info, err := os.Stat(full) // follows a link, as Pi's statSync does` | gobble-cli `31d4624` | read |
-| G87 | A skill's name is its frontmatter's (F18) | `skill/skill.go:196` | `name, _ := fields["name"].(string)` | gobble-cli `31d4624` | read |
-| G88 | Skills enter the prompt as a list (F19) | `skill/skill.go:242` | `"<available_skills>",` | gobble-cli `31d4624` | read |
-| G89 | A project's skill directories | `prompt/trust.go:17` | `func ProjectSkillDirs(cwd, home string) []string {` | gobble-cli `31d4624` | read |
-| G90 | Known models are tool-calling ones | `llm/provider/model.go:283` | `if m.Has(catalog.FieldTools) && m.Tools && !slices.Contains(ids, m.ID) {` | gobble-cli `31d4624` | read |
-| G91 | A model's price | `llm/llm.go:238` | `type ModelCost struct {` | gobble-cli `31d4624` | read |
-| G92 | Whether a model is priced | `llm/llm.go:189` | `Priced bool` | gobble-cli `31d4624` | read |
-| G93 | Thinking levels clamp | `llm/catalog/catalog.go:65` | `func Clamp(levels []string, level string) string {` | gobble-cli `31d4624` | read |
-| G94 | The rule engine | `permission/rules.go:149` | `type Engine struct {` | gobble-cli `31d4624` | read |
-| G95 | The scripted provider is safe for concurrent use | `llm/llmtest/script.go:26` | `It is safe for concurrent use.` | gobble-cli `31d4624` | read |
-| G96 | The scripted ACP agent for client tests | `acpclient/acptest/script.go:49` | `type ScriptAgent struct {` | gobble-cli `31d4624` | read |
-| G97 | Goldens are validated by the SDK | `acpserver/agent_test.go:130` | `sdkacptest.ValidateGolden(t, c.Recorder.Records())` | gobble-cli `31d4624` | read |
-| G98 | gobble's `_meta` member | `acpext/types.go:6` | `const MetaKey = "gobble"` | gobble-cli `31d4624` | read |
-| G99 | The session stats result | `acpext/types.go:288` | `type SessionStats struct {` | gobble-cli `31d4624` | read |
-| G100 | `_gobble/get_session_stats` | `acpext/methods.go:41` | `MethodGetSessionStats = "_gobble/get_session_stats"` | gobble-cli `31d4624` | read |
-| G101 | `_gobble/steer` | `acpext/methods.go:9` | `MethodSteer = "_gobble/steer"` | gobble-cli `31d4624` | read |
-| G102 | gobble pins acp-go-sdk2 `v1.36.0` (F8) | `go.mod:15` | `github.com/maccavelli/acp-go-sdk2 v1.36.0` | gobble-cli `31d4624` | read |
-| G103 | gobble requires `acpext` `v0.6.0` | `go.mod:20` | `github.com/maccavelli/gobble-cli/acpext v0.6.0` | gobble-cli `31d4624` | read |
-| G104 | `make check-records` | `Makefile:258` | `$(PYTHON) scripts/check_records.py --check-all` | gobble-cli `31d4624` | read |
-| G105 | `make markdownlint` | `Makefile:282` | `npx --yes markdownlint-cli2@0.23.2` | gobble-cli `31d4624` | read |
-| G106 | `make check-test-isolation` | `Makefile:277` | `$(PYTHON) scripts/check_test_isolation.py` | gobble-cli `31d4624` | read |
-| G107 | `make probe-conpty` | `Makefile:296` | `go test -tags conpty -run '^TestConpty'` | gobble-cli `31d4624` | read |
-| G108 | `make pre-add-check` | `Makefile:175` | `bash scripts/go-precheck.sh $(FILES)` | gobble-cli `31d4624` | read |
-| G109 | The repository's markdownlint skips PLAN files | `.markdownlint-cli2.jsonc:124` | `"!**/*PLAN*.md",` | gobble-cli `31d4624` | read |
-| G110 | 0005-PLAN X3's acceptance | `docs/decisions/0005-PLAN-v1-feature-scope.md:451` | `**Accept:** a faux parent delegates two parallel tasks and receives both` | gobble-cli `31d4624` | read |
-| G111 | 0005-MADR keeps sub-agent progress on the parent | `docs/decisions/0005-MADR-v1-feature-scope.md:516` | ``Subagent progress stays `tool_call_update` on the parent session:`` | gobble-cli `31d4624` | read |
-| G112 | 0052-MADR D2: the user's turns are not gated (F10) | `docs/decisions/0052-MADR-finish-the-chatgpt-plan-sign-in-on-the-sdk-engine.md:199` | ``The user's turns and `/compact` are not.`` | gobble-cli `31d4624` | read |
-| G113 | Live tests read a key from the environment by name | `llm/provider/live_test.go:21` | `key := llmtest.LiveCredential(t, env)` | gobble-cli `31d4624` | read |
-| G114 | The live keys' names | `llm/provider/live_claude_test.go:8` | `"ANTHROPIC_API_KEY"` | gobble-cli `31d4624` | read |
-| G115 | A title is waited for up to `closeWait` on close | `acpserver/title.go:163` | `t := time.NewTimer(closeWait)` | gobble-cli `31d4624` | read |
-| G116 | Python caches are ignored (C2) | `.gitignore:27` | `__pycache__/` | gobble-cli `31d4624` | read |
-| G117 | A session's document is taken at its start | `acpserver/modeldata.go:13` | `func (a *Agent) takeModelData(s *liveSession) {` | gobble-cli `31d4624` | read |
-| G118 | The parked 0073 work recovers a message's text by item | `llm/provider/provider.go:476` | `case llmprovider.MessageItem:` | gobble-cli working tree | read |
-| G119 | The parked 0073 work pins go-llmprovider-sdk `v1.35.0` | `go.mod:16` | `github.com/maccavelli/go-llmprovider-sdk v1.35.0` | gobble-cli working tree | read |
-| G121 | The acpserver tests connect a client to the agent through gobble's `acptest` | `acpserver/agent_test.go:94` | `c := acptest.Connect(t, agent, client)` | gobble-cli `31d4624` | read |
-| G122 | and give sessions counter ids, so goldens are stable | `acpserver/agent_test.go:88` | `NewID: counterIDs()` | gobble-cli `31d4624` | read |
-| G123 | Import rule 1 names the core packages, which `subagent` joins | `docs/architecture.md:164` | ``1. The core packages (`agent`, `llm`, `tool`, `session`, `skill`, `hook`, `compaction`, `prompt`,`` | gobble-cli `31d4624` | read |
-| G124 | The architecture note's pin row for acp-go-sdk2 | `docs/architecture.md:199` | `` `github.com/maccavelli/acp-go-sdk2` \| `v1.36.0` `` | gobble-cli `31d4624` | read |
-| G125 | `session/new` reads the one connection | `acpserver/agent.go:666` | `conn := a.conn` | gobble-cli `31d4624` | read |
-| G126 | `Prompt` reads it | `acpserver/agent.go:760` | `conn := a.conn` | gobble-cli `31d4624` | read |
-| G127 | `Prompt` reads the one client capability set | `acpserver/agent.go:932` | `client := a.client` | gobble-cli `31d4624` | read |
-| G128 | `session/load` reads the one connection | `acpserver/agent.go:1475` | `conn := a.conn` | gobble-cli `31d4624` | read |
-| G129 | `session/resume` reads it | `acpserver/agent.go:1528` | `conn := a.conn` | gobble-cli `31d4624` | read |
-| G130 | The architecture note says tool calls run one at a time | `docs/architecture.md:111` | `tool calls one at a time` | gobble-cli `31d4624` | read |
-| G131 | `_gobble/abort_retry` is served in `extensions.go` | `acpserver/extensions.go:48` | `acpext.MethodAbortRetry:           (*Agent).extAbortRetry,` | gobble-cli `31d4624` | read |
-| G132 | `_gobble/get_session_stats` is served there too | `acpserver/extensions.go:45` | `acpext.MethodGetSessionStats:      (*Agent).extGetSessionStats,` | gobble-cli `31d4624` | read |
-| G133 | `session/new` already takes a session id from `_meta.gobble` | `acpserver/agent.go:581` | `if meta.SessionID != "" {` | gobble-cli `31d4624` | read |
-| G134 | `session/new` takes the client's additional directories | `acpserver/agent.go:587` | `dirs, err := additionalDirs(acp.SessionId(id), p.AdditionalDirectories)` | gobble-cli `31d4624` | read |
-| G135 | `session/new` takes a client's system prompt | `acpserver/agent.go:592` | `client, err := clientPrompt(acp.SessionId(id), p.SystemPrompt)` | gobble-cli `31d4624` | read |
-| G136 | A fork's `ParentSession` is a path when the store has files | `acpserver/agent.go:609` | `h.ParentSession = pf.PathOf(src.ID)` | gobble-cli `31d4624` | read |
-| G137 | The start frames also send gobble's personality notification | `acpserver/commands.go:744` | `out.notify(acpext.MethodPersonality, a.personalityNotice(s))` | gobble-cli `31d4624` | read |
-| G138 | and the start's notices | `acpserver/commands.go:745` | `a.sendNotices(out, s)` | gobble-cli `31d4624` | read |
-| G139 | A client terminal is created with a cwd only when the tool gives one | `acpserver/clientterm.go:25` | `if r.Cwd != "" {` | gobble-cli `31d4624` | read |
-| G140 | `term.Clean` removes what a terminal would act on | `internal/cli/term/sanitize.go:13` | `func Clean(s string, terminal bool) string {` | gobble-cli `31d4624` | read |
-| G141 | `llmtest` scripts a 429 | `llm/llmtest/script.go:143` | `func RateLimited(retryAfter time.Duration) Turn {` | gobble-cli `31d4624` | read |
-| G142 | The terminal probes print one line per case | `Makefile:292` | `0063 case=<name> result=` | gobble-cli `31d4624` | read |
-| G143 | The view cleans an agent's text before drawing it | `internal/cli/view.go:203` | `v.text(term.Clean(text, v.caps.Out.TTY))` | gobble-cli `31d4624` | read |
-| G144 | A `request_permissions` grant lasts a turn (A14, R160) | `acpserver/grants.go:31` | `grantTurn    = "turn"` | gobble-cli `c62ba0b` | read |
-| G145 | or the session | `acpserver/grants.go:32` | `grantSession = "session"` | gobble-cli `c62ba0b` | read |
-| G146 | gobble already requires a JSON Schema library (A15, R161) | `go.mod:14` | `github.com/google/jsonschema-go v0.4.3` | gobble-cli `c62ba0b` | read |
-| G147 | and resolves schemas with it | `mcpclient/schema_test.go:422` | `rs, err := sch.Resolve(nil)` | gobble-cli `c62ba0b` | read |
-| G148 | `models.json` can override a model's cost (A11, R157) | `docs/guides/models-json.md:75` | `` `name`, `reasoning`, `thinkingLevelMap`, `input`, `cost`, `contextWindow`, `maxTokens` and `` | gobble-cli `c62ba0b` | read |
-| G149 | and a `models.json` model left without one has no cost | `docs/guides/models-json.md:72` | `leaves out takes Pi's default: name the id, no reasoning, text input, no cost, a 128000-token` | gobble-cli `c62ba0b` | read |
-| G150 | `write` replaces a file without comparing it with what the caller read (R189) | `tool/builtin/write.go:31` | `if err := io.write(abs, []byte(in.Content)); err != nil {` | gobble-cli `c62ba0b` | read |
-| G151 | `edit` refuses a file that changed under it | `tool/builtin/edit.go:68` | `if now, err := io.read(abs); err != nil \|\| !bytes.Equal(now, b) {` | gobble-cli `c62ba0b` | read |
-| G152 | A path lock is held for one call (R182, R189) | `internal/fsx/lock.go:25` | `func Lock(abs string) (unlock func()) {` | gobble-cli `c62ba0b` | read |
-| G153 | Two locks are taken in key order | `internal/fsx/ops.go:173` | `func LockPair(a, b string) (unlock func()) {` | gobble-cli `c62ba0b` | read |
-| G154 | The shell parse knows the files a command's text writes (R190) | `tool/builtin/shellparse.go:27` | `writes          []string` | gobble-cli `c62ba0b` | read |
-| G155 | A session's tools are confined to its roots, cwd first (R181) | `acpserver/agent.go:1611` | `return tool.Env{Cwd: s.cwd, Roots: append(roots, s.dirs...), NoAutoResize: s.noAutoResize}` | gobble-cli `c62ba0b` | read |
-| G156 | A lock between processes exists for the sweep (R188) | `internal/filelock/doc.go:1` | `// Package filelock is an exclusive lock between processes, held on a lock` | gobble-cli `c62ba0b` | read |
-| G157 | The writer tools (R170) | `permission/rules.go:163` | `var writers = []string{"write", "edit", "move", "delete", "copy", "mkdir"}` | gobble-cli `c62ba0b` | read |
-| G158 | The report's workspace rows, WS1 to WS30 (R170 to R199) | `docs/reports/0076-REPORT-parallel-minion-workspace-safety.md:341` | `### 5.1 Proposed MADR rows for option 1` | gobble-cli working tree | read |
-| G159 | and its task-engine rows, TE1 to TE24 (R200 to R223) | `docs/reports/0076-REPORT-parallel-minion-workspace-safety.md:632` | `### 8.5 Proposed rows for option (a), and the 0076 rows that change` | gobble-cli working tree | read |
-| G161 | The settings' kinds include an enum and a path (R230) | `internal/config/keys.go:13` | `KindEnum` | gobble-cli `c62ba0b` | read |
-| G162 | Durations are milliseconds in an int key | `internal/config/keys.go:119` | `{Path: "retry.baseDelayMs", Kind: KindInt, Default: "2000", Min: 1, Read: ReadSession,` | gobble-cli `c62ba0b` | read |
-| G160 | Amendment 8 records the rulings | `docs/decisions/0076-MADR-minion-sub-agents-on-any-model-over-in-process-acp.md:1234` | `## Amendment 8 (2026-11-29)` | gobble-cli working tree | read |
-| G120 | R119 as the MADR words it | `docs/decisions/0076-MADR-minion-sub-agents-on-any-model-over-in-process-acp.md:1213` | `the section is the text under the first line that is exactly` | gobble-cli working tree | read |
-| G163 | A compaction entry marks where the model's kept context starts (R254) | `compaction/compaction.go:79` | `// FirstKeptEntryID is where the kept context starts.` | gobble-cli `c62ba0b` | read |
-| G164 | and one whose first kept entry is itself keeps nothing before it | `compaction/compaction_test.go:217` | `// keeps nothing before it` | gobble-cli `c62ba0b` | read |
-| G165 | The report's claim that an unnamed shell write lands in the worktree, which R259's dated note corrects | `docs/reports/0076-REPORT-parallel-minion-workspace-safety.md:179` | `name is not seen; the worktree makes that harmless, since it lands in the worktree.` | gobble-cli working tree | read |
-| G166 | A path under a `.git` directory is protected for every session, as given or resolved, in any spelling (R259) | `permission/rules.go:353` | `// protected reports whether p is under a .git directory, under ~/.ssh, or` | gobble-cli `c62ba0b` | read |
-| G167 | The protected paths are checked in every reading of a path, which R270's overlap rule follows | `permission/rules.go:357` | `for _, q := range readings(p) {` | gobble-cli `c62ba0b` | read |
-| G168 | Amendment 9 records the rulings and fixes of pass 4 | `docs/decisions/0076-MADR-minion-sub-agents-on-any-model-over-in-process-acp.md:1471` | `## Amendment 9 (2026-11-29)` | gobble-cli working tree | read |
-| G169 | Amendment 10 records pass 5 | `docs/decisions/0076-MADR-minion-sub-agents-on-any-model-over-in-process-acp.md:1619` | `## Amendment 10 (2026-11-29)` | gobble-cli working tree | read |
-| G170 | Amendment 11 records pass 6 | `docs/decisions/0076-MADR-minion-sub-agents-on-any-model-over-in-process-acp.md:1697` | `## Amendment 11 (2026-11-29)` | gobble-cli working tree | read |
-| K1 | The subagent update type | `types_gen.go:18440` | `type SubagentUpdate struct {` | acp-go-sdk2 `v1.37.0` | read |
-| K2 | The `subagent_update` variant | `types_gen.go:16120` | `type SessionSubagentUpdate struct {` | acp-go-sdk2 `v1.37.0` | read |
-| K3 | The client's `subagents` capability | `types_gen.go:1697` | `Subagents *SubagentCapabilities` | acp-go-sdk2 `v1.37.0` | read |
-| K4 | A child's `cancel` capability | `types_gen.go:18386` | `Cancel *SessionCancelCapabilities` | acp-go-sdk2 `v1.37.0` | read |
-| K5 | Patch fields: absent, null or a value | `types_gen.go:25222` | `func PatchValue[T any](v T) Patch[T] {` | acp-go-sdk2 `v1.37.0` | read |
-| K6 | `subagent_update` is refused without `subagents` | `types_gen.go:26051` | `if u.SubagentUpdate != nil && n.Request.ClientCapabilities.Subagents == nil {` | acp-go-sdk2 `v1.37.0` | read |
-| K7 | `session_message` is refused without `subagents` | `types_gen.go:26058` | `if u.SessionMessage != nil && n.Request.ClientCapabilities.Subagents == nil {` | acp-go-sdk2 `v1.37.0` | read |
-| K8 | `session_message_chunk` is refused without `subagents` | `types_gen.go:26065` | `if u.SessionMessageChunk != nil && n.Request.ClientCapabilities.Subagents == nil {` | acp-go-sdk2 `v1.37.0` | read |
-| K9 | `session` tool-call content is refused without `subagents` | `types_gen.go:26214` | `if u.Session != nil && n.Request.ClientCapabilities.Subagents == nil {` | acp-go-sdk2 `v1.37.0` | read |
-| K10 | `StateUpdate`'s idle variant holds a string stop reason only | `types_gen.go:17709` | `StopReason *string` | acp-go-sdk2 `v1.37.0` | read |
-| K11 | Its marshal writes that struct alone, so no `error` object | `types_gen.go:18014` | `v.State = "idle"` | acp-go-sdk2 `v1.37.0` | read |
-| K12 | The schema's `error` stop reason carries the error object, in a type `StateUpdate` does not use | `types_gen.go:7047` | `Error      *Error` | acp-go-sdk2 `v1.37.0` | read |
-| K13 | `ToolSessionRef` | `helpers.go:145` | `func ToolSessionRef(id SessionId) ToolCallContent {` | acp-go-sdk2 `v1.37.0` | read |
-| K14 | `UpdateSubagent` | `helpers.go:333` | `func UpdateSubagent(child SessionId) SessionUpdate {` | acp-go-sdk2 `v1.37.0` | read |
-| K15 | `UpdateSessionMessage` | `helpers.go:344` | `func UpdateSessionMessage(id MessageId) SessionUpdate {` | acp-go-sdk2 `v1.37.0` | read |
-| K16 | `UpdateSessionMessageChunk` | `helpers.go:354` | `func UpdateSessionMessageChunk(id MessageId, content ContentBlock) SessionUpdate {` | acp-go-sdk2 `v1.37.0` | read |
-| K17 | `NewStateUpdateRunning` | `helpers_gen.go:367` | `func NewStateUpdateRunning() StateUpdate {` | acp-go-sdk2 `v1.37.0` | read |
-| K18 | `NewStateUpdateIdle` | `helpers_gen.go:372` | `func NewStateUpdateIdle() StateUpdate {` | acp-go-sdk2 `v1.37.0` | read |
-| K19 | `NewStateUpdateRequiresAction` | `helpers_gen.go:377` | `func NewStateUpdateRequiresAction() StateUpdate {` | acp-go-sdk2 `v1.37.0` | read |
-| K20 | Either side over any reader and writer (F3) | `agent_gen.go:35` | `func NewAgentSideConnection(agent Agent, peerInput io.Writer, peerOutput io.Reader, opts ...ConnectionOption) *AgentSideConnection {` | acp-go-sdk2 `v1.37.0` | read |
-| K21 | The client side (F3) | `client_gen.go:32` | `func NewClientSideConnection(` | acp-go-sdk2 `v1.37.0` | read |
-| K22 | The in-process runner | `agentproc/inprocess.go:45` | `type InProcess struct {` | acp-go-sdk2 `v1.37.0` | read |
-| K23 | Its taps copy the frames each way | `agentproc/inprocess.go:62` | `OutputTap io.Writer` | acp-go-sdk2 `v1.37.0` | read |
-| K24 | `ValidateGolden` | `acptest/golden.go:41` | `func ValidateGolden(tb testing.TB, records []Record) {` | acp-go-sdk2 `v1.37.0` | read |
-| K25 | Notifications are handled one at a time, in order | `README.md:812` | `Notifications are handled one at a time, in the order received, and a response` | acp-go-sdk2 `v1.37.0` | read |
-| K26 | `session/close` cancels the session's running turns first | `README.md:805` | ``ends its session's work as `session/cancel` does: before the`` | acp-go-sdk2 `v1.37.0` | read |
-| K27 | The connection sends `$/cancel_request` when a caller's context ends | `README.md:1347` | ``a `$/cancel_request` the connection sent as a caller's context ended`` | acp-go-sdk2 `v1.37.0` | read |
-| K28 | The release | `CHANGELOG.md:5` | `## v1.37.0 — 2026-11-28` | acp-go-sdk2 `v1.37.0` | read |
-| K29 | Subagent shapes promoted to stable (F8) | `CHANGELOG.md:22` | ``Promoted to stable, on ACP schema 1.35.0 (from 1.31.0): `subagent_update`, `session_message`,`` | acp-go-sdk2 `v1.37.0` | read |
-| K30 | `PromptResponse.Usage` stays deprecated (F9) | `types_gen.go:11925` | `Deprecated: this declaration comes from the unstable ACP schema; it stays` | acp-go-sdk2 `v1.37.0` | read |
-| K31 | Concurrent prompts reach the agent's own handler | `README.md:791` | ``every prompt calls `Prompt`, and the agent`` | acp-go-sdk2 `v1.37.0` | read |
-| K32 | R149's follow-up record in acp-go-sdk2 | `docs/decisions/0061-MADR-carry-the-idle-error-object-and-close-the-0059-follow-ups.md:9` | `# Carry the error object on an idle state` | acp-go-sdk2 working tree | read |
-| K33 | is `accepted` | `docs/decisions/0061-MADR-carry-the-idle-error-object-and-close-the-0059-follow-ups.md:2` | `status: accepted` | acp-go-sdk2 working tree | read |
-| K34 | for the release `v1.38.0` | `docs/decisions/0061-MADR-carry-the-idle-error-object-and-close-the-0059-follow-ups.md:174` | `` `v1.38.0`, a minor `` | acp-go-sdk2 working tree | read |
-| K35 | `SessionMessage` names the other view's id on an outgoing view (R266) | `types_gen.go:14366` | `RecipientMessageId Patch[MessageId]` | acp-go-sdk2 `v1.37.0` | read |
-| K36 | and on an incoming view | `types_gen.go:14376` | `SenderMessageId Patch[MessageId]` | acp-go-sdk2 `v1.37.0` | read |
-| K37 | `UpdateToolCall` (ACP-36) | `helpers.go:965` | `func UpdateToolCall(id ToolCallId, opts ...ToolCallUpdateOpt) SessionUpdate {` | acp-go-sdk2 `v1.37.0` | read |
+| G1 | A turn runs only in `Agent.Prompt` (MADR F1) | `acpserver/agent.go:763` | `func (a *Agent) Prompt(ctx context.Context, p acp.PromptRequest) (acp.PromptResponse, error) {` | gobble-cli `c447458` | read |
+| G2 | A second prompt while one runs is refused (`claimTurn`, F1) | `acpserver/agent.go:1032` | `Reason: "a prompt is already running"` | gobble-cli `c447458` | read |
+| G3 | One connection per `Agent` (F2) | `acpserver/agent.go:275` | `conn     *acp.AgentSideConnection` | gobble-cli `c447458` | read |
+| G4 | One sessions map (F2) | `acpserver/agent.go:276` | `sessions map[acp.SessionId]*liveSession` | gobble-cli `c447458` | read |
+| G5 | One client capability set (F2) | `acpserver/agent.go:279` | `client acp.ClientCapabilities` | gobble-cli `c447458` | read |
+| G6 | `Initialize` overwrites it (F2) | `acpserver/agent.go:559` | `a.client = p.ClientCapabilities` | gobble-cli `c447458` | read |
+| G7 | A provider is built per session, with the session's id (F4) | `acpserver/agent.go:83` | `Provider func(data *provider.ModelData, sessionID string, retry llm.Retry) (llm.Provider, error)` | gobble-cli `c447458` | read |
+| G8 | A provider is built by id for a switched session (F4) | `acpserver/agent.go:90` | `ProviderFor func(data *provider.ModelData, id, sessionID string, retry llm.Retry) (llm.Provider, error)` | gobble-cli `c447458` | read |
+| G9 | Session ids are UUIDv7 by default | `acpserver/agent.go:71` | `The default is a UUIDv7.` | gobble-cli `c447458` | read |
+| G10 | `closeWait` is 5 s | `acpserver/agent.go:45` | `var closeWait = 5 * time.Second` | gobble-cli `c447458` | read |
+| G11 | A fork sets the header's `ParentSession` too | `acpserver/agent.go:607` | `h.ParentSession = string(src.ID)` | gobble-cli `c447458` | read |
+| G12 | Each session builds its own rule engine | `acpserver/agent.go:635` | `rules: engineOf(ss, p.Cwd,` | gobble-cli `c447458` | read |
+| G13 | A session takes the current models.dev document at its start | `acpserver/agent.go:636` | `a.takeModelData(s) // its document, kept for its life (0072-MADR D19)` | gobble-cli `c447458` | read |
+| G14 | `session/new` sends start frames on its connection | `acpserver/agent.go:674` | `if err := a.startFrames(ctx, conn, s); err != nil {` | gobble-cli `c447458` | read |
+| G15 | The start frames include `available_commands_update` | `acpserver/commands.go:755` | `out.send(acp.UpdateAvailableCommands(availableCommands(templates)))` | gobble-cli `c447458` | read |
+| G16 | A session's first prompt starts a title | `acpserver/agent.go:803` | `if a.titleWanted(s) {` | gobble-cli `c447458` | read |
+| G17 | `exit_plan_mode` joins the tools in plan mode | `acpserver/agent.go:872` | `tools = append(tools, exitPlan{a: a, conn: conn, s: s})` | gobble-cli `c447458` | read |
+| G18 | `request_permissions` joins the tools | `acpserver/agent.go:877` | `tools = append(tools, requestPermissions{a: a, conn: conn, s: s})` | gobble-cli `c447458` | read |
+| G19 | The prompt's tools after `visible(…)` | `acpserver/agent.go:881` | `tools = visible(withDefaults(a.rulesOf(s), mcpTools, a.modeOf(s)), tools)` | gobble-cli `c447458` | read |
+| G20 | Output limits per session and model (`turnLimits`) | `acpserver/agent.go:892` | `limits := &turnLimits{a: a, s: s, provider: w.provider, model: chosen}` | gobble-cli `c447458` | read |
+| G21 | The policy asks through the session's connection | `acpserver/agent.go:903` | `Policy:   planPolicy{a: a, s: s, mcp: mcpTools, inner: &acpPolicy{conn: conn, session: p.SessionId}},` | gobble-cli `c447458` | read |
+| G22 | The turn's queue is the session's | `acpserver/agent.go:904` | `Queue:    s.queue,` | gobble-cli `c447458` | read |
+| G23 | Client files only when the client offers both fs methods | `acpserver/agent.go:941` | `if conn != nil && client.Fs.ReadTextFile && client.Fs.WriteTextFile {` | gobble-cli `c447458` | read |
+| G24 | A client terminal when the client offers one | `acpserver/agent.go:944` | `if conn != nil && client.Terminal {` | gobble-cli `c447458` | read |
+| G25 | A failed turn is answered with a JSON-RPC error, not a stop reason | `acpserver/agent.go:964` | `return acp.PromptResponse{}, promptErrorNoted(` | gobble-cli `c447458` | read |
+| G26 | The response's stop reason is the loop's | `acpserver/agent.go:1003` | `resp := acp.PromptResponse{StopReason: acp.StopReason(end.StopReason), Usage: acpUsage(end.Usage)}` | gobble-cli `c447458` | read |
+| G27 | An `SA1019` site citing 0035-MADR D6 (F9) | `acpserver/agent.go:1002` | `//lint:ignore SA1019 acp-go-sdk2 keeps this unstable-schema name under v1 (0035-MADR D6)` | gobble-cli `c447458` | read |
+| G28 | `session/cancel` cancels the session's running turn | `acpserver/agent.go:1413` | `if s, ok := a.sessions[p.SessionId]; ok && s.cancel != nil {` | gobble-cli `c447458` | read |
+| G29 | `session/list` also lists live sessions not yet stored | `acpserver/agent.go:1574` | `if !seen[id] && (f.Cwd == "" \|\| s.cwd == f.Cwd) {` | gobble-cli `c447458` | read |
+| G30 | `session/close` waits `closeWait` for the turn | `acpserver/agent.go:1686` | `t := time.NewTimer(closeWait)` | gobble-cli `c447458` | read |
+| G31 | gobble advertises `session/close` | `acpserver/agent.go:538` | `Close:                 &acp.SessionCloseCapabilities{},` | gobble-cli `c447458` | read |
+| G32 | `Serve` passes every prompt to the agent; `claimTurn` refuses overlaps | `acpserver/serve.go:47` | `acp.WithPromptOverlapPolicy(acp.PromptOverlapConcurrent))` | gobble-cli `c447458` | read |
+| G33 | A queued message is echoed to the client as a `user_message_chunk` | `acpserver/prompt.go:141` | `u.send(acp.UpdateUserMessageText(promptTextOf(ev.Message)))` | gobble-cli `c447458` | read |
+| G34 | A finished call's update sets its whole content | `acpserver/prompt.go:128` | `opts := []acp.ToolCallUpdateOpt{acp.WithUpdateStatus(status), acp.WithUpdateContent(content)}` | gobble-cli `c447458` | read |
+| G35 | A tool call's summary is at most 400 bytes | `acpserver/prompt.go:27` | `maxSummary = 400` | gobble-cli `c447458` | read |
+| G36 | `usage_update.cost` is `sessionTotals`' | `acpserver/prompt.go:350` | `up.UsageUpdate.Cost = &acp.Cost{Amount: sessionTotals(s.log.Entries()).cost, Currency: "USD"}` | gobble-cli `c447458` | read |
+| G37 | Both queues drain one at a time by default | `acpserver/queue.go:28` | `return &queue{steeringMode: queueOneAtATime, followUpMode: queueOneAtATime}` | gobble-cli `c447458` | read |
+| G38 | `sessionTotals` sums `usage` entries | `acpserver/commands.go:214` | `case session.TypeUsage, session.TypeCompaction, session.TypeBranchSummary:` | gobble-cli `c447458` | read |
+| G39 | An estimated usage marks the total estimated | `acpserver/commands.go:208` | `x.Estimated {` | gobble-cli `c447458` | read |
+| G40 | A slash command runs in the turn `Prompt` claimed | `acpserver/commands.go:138` | `runs in the turn Prompt claimed` | gobble-cli `c447458` | read |
+| G41 | `/usage` exists | `acpserver/commands.go:33` | `{Name: "usage", Description: "Show this session's token counts and cost"},` | gobble-cli `c447458` | read |
+| G42 | `planPolicy` decides every call | `acpserver/modes.go:135` | `type planPolicy struct {` | gobble-cli `c447458` | read |
+| G43 | Grants are read from the asking session | `acpserver/modes.go:148` | `v := byGrant(byMode(e.Evaluate(r), r, mode), r, p.a.grantsOf(p.s))` | gobble-cli `c447458` | read |
+| G44 | `rulesOf` returns the session's engine by value | `acpserver/rules.go:131` | `return s.rules` | gobble-cli `c447458` | read |
+| G45 | Usable provider states | `acpserver/choice.go:39` | `func (s ProviderState) Usable() bool {` | gobble-cli `c447458` | read |
+| G46 | The session's skill sources (F17) | `acpserver/sysprompt.go:118` | `func (a *Agent) skills(s *liveSession) []skill.Skill {` | gobble-cli `c447458` | read |
+| G47 | `~/.agents/skills` is the last source; `~/.claude/skills` is not read (F17) | `acpserver/sysprompt.go:140` | `sources = append(sources, skill.Source{Dir: filepath.Join(o.Home, ".agents", "skills"), Agents: true})` | gobble-cli `c447458` | read |
+| G48 | Replay shows a user-role message as a `user_message_chunk` | `acpserver/history.go:503` | `out = append(out, acp.UpdateUserMessageText(t))` | gobble-cli `c447458` | read |
+| G49 | `DefaultMaxCalls` is 100 (F6) | `agent/agent.go:24` | `const DefaultMaxCalls = 100` | gobble-cli `c447458` | read |
+| G50 | `MaxCalls` counts model calls (F6) | `agent/agent.go:354` | `if calls == t.a.cfg.MaxCalls {` | gobble-cli `c447458` | read |
+| G51 | Steering is polled after each reply (F5) | `agent/agent.go:117` | `Steering() []llm.Message` | gobble-cli `c447458` | read |
+| G52 | Follow-ups are polled only when the turn would end (F5) | `agent/agent.go:396` | `pending = t.followUps()` | gobble-cli `c447458` | read |
+| G53 | A queued message is the `Queued` event | `agent/agent.go:434` | `if !t.emit(Queued{Message: m}) {` | gobble-cli `c447458` | read |
+| G54 | Tools run serially (F7) | `agent/agent.go:1036` | `for i, c := range calls {` | gobble-cli `c447458` | read |
+| G55 | The repeated-call guard | `agent/agent.go:1253` | `func (t *turn) repeated(c llm.ToolCallDone) bool {` | gobble-cli `c447458` | read |
+| G56 | Each call gets its own copy of the environment | `agent/agent.go:1119` | `env := t.env` | gobble-cli `c447458` | read |
+| G57 | `tool.Env` has no progress sink (F7) | `tool/tool.go:148` | `type Env struct {` | gobble-cli `c447458` | read |
+| G58 | Hidden exposure | `tool/tool.go:67` | `ExposureHidden Exposure = "hidden"` | gobble-cli `c447458` | read |
+| G59 | The default tool kind is `other` | `tool/tool.go:53` | `KindOther   Kind = "other"` | gobble-cli `c447458` | read |
+| G60 | A result's summary is for the client | `tool/tool.go:199` | `Summary   string` | gobble-cli `c447458` | read |
+| G61 | Tail truncation exists but is unexported | `tool/builtin/truncate.go:46` | `func truncateTail(s string, maxLines, maxBytes int) truncation {` | gobble-cli `c447458` | read |
+| G62 | The tools' line limit | `tool/builtin/builtin.go:23` | `maxLines = 2000` | gobble-cli `c447458` | read |
+| G63 | The CLI runs the agent in-process through `agentproc.InProcess` (F3) | `acpclient/conn.go:150` | `p, err := (&agentproc.InProcess{Serve: serve, Grace: closeTimeout / 2, ConnectionOptions: connOpts}).Start(c.handler)` | gobble-cli `c447458` | read |
+| G64 | A full notification queue pauses the agent | `acpclient/conn.go:144` | `acp.WithNotificationOverflowPolicy(acp.OverflowBlock),` | gobble-cli `c447458` | read |
+| G65 | The CLI sets its client capabilities at `initialize` | `acpclient/conn.go:160` | `req.ClientCapabilities.Session = &acp.ClientSessionCapabilities{Compaction: &acp.CompactionCapabilities{}}` | gobble-cli `c447458` | read |
+| G66 | The CLI offers no fs or terminal methods | `acpclient/conn.go:395` | `acp.ClientRefusals` | gobble-cli `c447458` | read |
+| G67 | `pending` takes updates for an unknown session (F12) | `acpclient/conn.go:401` | `pending func(Update)` | gobble-cli `c447458` | read |
+| G68 | An unknown session's update goes to `pending` (F12) | `acpclient/conn.go:460` | `if on == nil && h.pending != nil {` | gobble-cli `c447458` | read |
+| G69 | A permission request carries its session id (F16) | `acpclient/conn.go:550` | `req := PermissionRequest{SessionID: string(r.SessionId),` | gobble-cli `c447458` | read |
+| G70 | `onUpdate` hands a session's updates to the turn's view (F13) | `internal/cli/line.go:425` | `func (ls *lineSession) onUpdate(u acpclient.Update) {` | gobble-cli `c447458` | read |
+| G71 | Ctrl+C during a turn sends `session/cancel` | `internal/cli/line.go:369` | `if err := ls.sess.Cancel(ctx); err != nil {` | gobble-cli `c447458` | read |
+| G72 | The line session reads no input during a turn | `internal/cli/line.go:205` | `outOfRaw = func(f func() error) error {` | gobble-cli `c447458` | read |
+| G73 | `glyphsFor` (F14 cites `:104-106`; it is `:105-107`) | `internal/cli/view.go:107` | `func glyphsFor(c term.Caps) glyph.Set { return glyph.For(c.Unicode) }` | gobble-cli `c447458` | read |
+| G74 | One view draws one session (F13) | `internal/cli/view.go:118` | `func (v *view) on(u acpclient.Update) {` | gobble-cli `c447458` | read |
+| G75 | The paragraph boundary a flush can reuse (F15) | `internal/cli/view.go:538` | `next idle, at a paragraph's end` | gobble-cli `c447458` | read |
+| G76 | The line session's own commands | `internal/cli/slash.go:22` | `var localCommands = []acpclient.Command{` | gobble-cli `c447458` | read |
+| G77 | A session header has `ParentSession` | `session/session.go:95` | `ParentSession string` | gobble-cli `c447458` | read |
+| G78 | A usage entry has kind, model and note | `session/session.go:139` | `Kind, Model and Note are a usage entry's` | gobble-cli `c447458` | read |
+| G79 | `session.Summary` has no parent | `session/session.go:352` | `type Summary struct {` | gobble-cli `c447458` | read |
+| G80 | The settings key table | `internal/config/keys.go:85` | `var Keys = []Key{` | gobble-cli `c447458` | read |
+| G81 | Global-only scope | `internal/config/keys.go:25` | `ScopeGlobalOnly       // never from a project's settings.yaml` | gobble-cli `c447458` | read |
+| G82 | The only list kind is the rules' | `internal/config/keys.go:16` | `KindRules   // permission rules, a list joined across layers (0005-PLAN F6-2)` | gobble-cli `c447458` | read |
+| G83 | A key without its template block, schema or field fails the tests | `internal/config/keys.go:83` | `without its template block, schema or Settings field fails the package's` | gobble-cli `c447458` | read |
+| G84 | The schema file `genschema` writes | `internal/config/genschema/main.go:16` | `out := "internal/config/testdata/settings.schema.json"` | gobble-cli `c447458` | read |
+| G85 | `skill.Load`, first name wins (F18) | `skill/skill.go:54` | `func Load(sources []Source) ([]Skill, []Diagnostic) {` | gobble-cli `c447458` | read |
+| G86 | A linked skill directory is read (F18) | `skill/skill.go:144` | `info, err := os.Stat(full) // follows a link, as Pi's statSync does` | gobble-cli `c447458` | read |
+| G87 | A skill's name is its frontmatter's (F18) | `skill/skill.go:196` | `name, _ := fields["name"].(string)` | gobble-cli `c447458` | read |
+| G88 | Skills enter the prompt as a list (F19) | `skill/skill.go:242` | `"<available_skills>",` | gobble-cli `c447458` | read |
+| G89 | A project's skill directories | `prompt/trust.go:17` | `func ProjectSkillDirs(cwd, home string) []string {` | gobble-cli `c447458` | read |
+| G90 | Known models are tool-calling ones | `llm/provider/model.go:283` | `if m.Has(catalog.FieldTools) && m.Tools && !slices.Contains(ids, m.ID) {` | gobble-cli `c447458` | read |
+| G91 | A model's price | `llm/llm.go:243` | `type ModelCost struct {` | gobble-cli `c447458` | read |
+| G92 | Whether a model is priced | `llm/llm.go:194` | `Priced bool` | gobble-cli `c447458` | read |
+| G93 | Thinking levels clamp | `llm/catalog/catalog.go:82` | `func Clamp(levels []string, level string) string {` | gobble-cli `c447458` | read |
+| G94 | The rule engine | `permission/rules.go:149` | `type Engine struct {` | gobble-cli `c447458` | read |
+| G95 | The scripted provider is safe for concurrent use | `llm/llmtest/script.go:26` | `It is safe for concurrent use.` | gobble-cli `c447458` | read |
+| G96 | The scripted ACP agent for client tests | `acpclient/acptest/script.go:49` | `type ScriptAgent struct {` | gobble-cli `c447458` | read |
+| G97 | Goldens are validated by the SDK | `acpserver/agent_test.go:130` | `sdkacptest.ValidateGolden(t, c.Recorder.Records())` | gobble-cli `c447458` | read |
+| G98 | gobble's `_meta` member | `acpext/types.go:6` | `const MetaKey = "gobble"` | gobble-cli `c447458` | read |
+| G99 | The session stats result | `acpext/types.go:288` | `type SessionStats struct {` | gobble-cli `c447458` | read |
+| G100 | `_gobble/get_session_stats` | `acpext/methods.go:41` | `MethodGetSessionStats = "_gobble/get_session_stats"` | gobble-cli `c447458` | read |
+| G101 | `_gobble/steer` | `acpext/methods.go:9` | `MethodSteer = "_gobble/steer"` | gobble-cli `c447458` | read |
+| G102 | gobble pins acp-go-sdk2 `v1.36.0` (F8) | `go.mod:15` | `github.com/maccavelli/acp-go-sdk2 v1.36.0` | gobble-cli `c447458` | read |
+| G103 | gobble requires `acpext` `v0.6.0` | `go.mod:20` | `github.com/maccavelli/gobble-cli/acpext v0.6.0` | gobble-cli `c447458` | read |
+| G104 | `make check-records` | `Makefile:258` | `$(PYTHON) scripts/check_records.py --check-all` | gobble-cli `c447458` | read |
+| G105 | `make markdownlint` | `Makefile:282` | `npx --yes markdownlint-cli2@0.23.2` | gobble-cli `c447458` | read |
+| G106 | `make check-test-isolation` | `Makefile:277` | `$(PYTHON) scripts/check_test_isolation.py` | gobble-cli `c447458` | read |
+| G107 | `make probe-conpty` | `Makefile:296` | `go test -tags conpty -run '^TestConpty'` | gobble-cli `c447458` | read |
+| G108 | `make pre-add-check` | `Makefile:175` | `bash scripts/go-precheck.sh $(FILES)` | gobble-cli `c447458` | read |
+| G109 | The repository's markdownlint skips PLAN files | `.markdownlint-cli2.jsonc:124` | `"!**/*PLAN*.md",` | gobble-cli `c447458` | read |
+| G110 | 0005-PLAN X3's acceptance | `docs/decisions/0005-PLAN-v1-feature-scope.md:451` | `**Accept:** a faux parent delegates two parallel tasks and receives both` | gobble-cli `c447458` | read |
+| G111 | 0005-MADR keeps sub-agent progress on the parent | `docs/decisions/0005-MADR-v1-feature-scope.md:516` | ``Subagent progress stays `tool_call_update` on the parent session:`` | gobble-cli `c447458` | read |
+| G112 | 0052-MADR D2: the user's turns are not gated (F10) | `docs/decisions/0052-MADR-finish-the-chatgpt-plan-sign-in-on-the-sdk-engine.md:199` | ``The user's turns and `/compact` are not.`` | gobble-cli `c447458` | read |
+| G113 | Live tests read a key from the environment by name | `llm/provider/live_test.go:21` | `key := llmtest.LiveCredential(t, env)` | gobble-cli `c447458` | read |
+| G114 | The live keys' names | `llm/provider/live_claude_test.go:8` | `"ANTHROPIC_API_KEY"` | gobble-cli `c447458` | read |
+| G115 | A title is waited for up to `closeWait` on close | `acpserver/title.go:167` | `t := time.NewTimer(closeWait)` | gobble-cli `c447458` | read |
+| G116 | Python caches are ignored (C2) | `.gitignore:27` | `__pycache__/` | gobble-cli `c447458` | read |
+| G117 | A session's document is taken at its start | `acpserver/modeldata.go:13` | `func (a *Agent) takeModelData(s *liveSession) {` | gobble-cli `c447458` | read |
+| G118 | 0073's code (`c62ba0b`) recovers a message's text by item | `llm/provider/provider.go:476` | `case llmprovider.MessageItem:` | gobble-cli `c447458` | read |
+| G119 | gobble pins go-llmprovider-sdk `v1.35.0` (0073's `c62ba0b`) | `go.mod:16` | `github.com/maccavelli/go-llmprovider-sdk v1.35.0` | gobble-cli `c447458` | read |
+| G121 | The acpserver tests connect a client to the agent through gobble's `acptest` | `acpserver/agent_test.go:94` | `c := acptest.Connect(t, agent, client)` | gobble-cli `c447458` | read |
+| G122 | and give sessions counter ids, so goldens are stable | `acpserver/agent_test.go:88` | `NewID: counterIDs()` | gobble-cli `c447458` | read |
+| G123 | Import rule 1 names the core packages, which `subagent` joins | `docs/architecture.md:168` | ``1. The core packages (`agent`, `llm`, `tool`, `session`, `skill`, `hook`, `compaction`, `prompt`,`` | gobble-cli `c447458` | read |
+| G124 | The architecture note's pin row for acp-go-sdk2 | `docs/architecture.md:203` | `` `github.com/maccavelli/acp-go-sdk2` \| `v1.36.0` `` | gobble-cli `c447458` | read |
+| G125 | `session/new` reads the one connection | `acpserver/agent.go:672` | `conn := a.conn` | gobble-cli `c447458` | read |
+| G126 | `Prompt` reads it | `acpserver/agent.go:766` | `conn := a.conn` | gobble-cli `c447458` | read |
+| G127 | `Prompt` reads the one client capability set | `acpserver/agent.go:939` | `client := a.client` | gobble-cli `c447458` | read |
+| G128 | `session/load` reads the one connection | `acpserver/agent.go:1482` | `conn := a.conn` | gobble-cli `c447458` | read |
+| G129 | `session/resume` reads it | `acpserver/agent.go:1535` | `conn := a.conn` | gobble-cli `c447458` | read |
+| G130 | The architecture note says tool calls run one at a time | `docs/architecture.md:115` | `tool calls one at a time` | gobble-cli `c447458` | read |
+| G131 | `_gobble/abort_retry` is served in `extensions.go` | `acpserver/extensions.go:48` | `acpext.MethodAbortRetry:           (*Agent).extAbortRetry,` | gobble-cli `c447458` | read |
+| G132 | `_gobble/get_session_stats` is served there too | `acpserver/extensions.go:45` | `acpext.MethodGetSessionStats:      (*Agent).extGetSessionStats,` | gobble-cli `c447458` | read |
+| G133 | `session/new` already takes a session id from `_meta.gobble` | `acpserver/agent.go:581` | `if meta.SessionID != "" {` | gobble-cli `c447458` | read |
+| G134 | `session/new` takes the client's additional directories | `acpserver/agent.go:587` | `dirs, err := additionalDirs(acp.SessionId(id), p.AdditionalDirectories)` | gobble-cli `c447458` | read |
+| G135 | `session/new` takes a client's system prompt | `acpserver/agent.go:592` | `client, err := clientPrompt(acp.SessionId(id), p.SystemPrompt)` | gobble-cli `c447458` | read |
+| G136 | A fork's `ParentSession` is a path when the store has files | `acpserver/agent.go:609` | `h.ParentSession = pf.PathOf(src.ID)` | gobble-cli `c447458` | read |
+| G137 | The start frames also send gobble's personality notification | `acpserver/commands.go:758` | `out.notify(acpext.MethodPersonality, a.personalityNotice(s))` | gobble-cli `c447458` | read |
+| G138 | and the start's notices | `acpserver/commands.go:759` | `a.sendNotices(out, s)` | gobble-cli `c447458` | read |
+| G139 | A client terminal is created with a cwd only when the tool gives one | `acpserver/clientterm.go:25` | `if r.Cwd != "" {` | gobble-cli `c447458` | read |
+| G140 | `term.Clean` removes what a terminal would act on | `internal/cli/term/sanitize.go:13` | `func Clean(s string, terminal bool) string {` | gobble-cli `c447458` | read |
+| G141 | `llmtest` scripts a 429 | `llm/llmtest/script.go:143` | `func RateLimited(retryAfter time.Duration) Turn {` | gobble-cli `c447458` | read |
+| G142 | The terminal probes print one line per case | `Makefile:292` | `0063 case=<name> result=` | gobble-cli `c447458` | read |
+| G143 | The view cleans an agent's text before drawing it | `internal/cli/view.go:203` | `v.text(term.Clean(text, v.caps.Out.TTY))` | gobble-cli `c447458` | read |
+| G144 | A `request_permissions` grant lasts a turn (A14, R160) | `acpserver/grants.go:31` | `grantTurn    = "turn"` | gobble-cli `c447458` | read |
+| G145 | or the session | `acpserver/grants.go:32` | `grantSession = "session"` | gobble-cli `c447458` | read |
+| G146 | gobble already requires a JSON Schema library (A15, R161) | `go.mod:14` | `github.com/google/jsonschema-go v0.4.3` | gobble-cli `c447458` | read |
+| G147 | and resolves schemas with it | `mcpclient/schema_test.go:422` | `rs, err := sch.Resolve(nil)` | gobble-cli `c447458` | read |
+| G148 | `models.json` can override a model's cost (A11, R157) | `docs/guides/models-json.md:87` | `` `name`, `reasoning`, `thinkingLevelMap`, `input`, `cost`, `contextWindow`, `maxTokens` and `` | gobble-cli `c447458` | read |
+| G149 | and a `models.json` model left without one has no cost | `docs/guides/models-json.md:84` | `leaves out takes Pi's default: name the id, no reasoning, text input, no cost, a 128000-token` | gobble-cli `c447458` | read |
+| G150 | `write` replaces a file without comparing it with what the caller read (R189) | `tool/builtin/write.go:31` | `if err := io.write(abs, []byte(in.Content)); err != nil {` | gobble-cli `c447458` | read |
+| G151 | `edit` refuses a file that changed under it | `tool/builtin/edit.go:68` | `if now, err := io.read(abs); err != nil \|\| !bytes.Equal(now, b) {` | gobble-cli `c447458` | read |
+| G152 | A path lock is held for one call (R182, R189) | `internal/fsx/lock.go:25` | `func Lock(abs string) (unlock func()) {` | gobble-cli `c447458` | read |
+| G153 | Two locks are taken in key order | `internal/fsx/ops.go:173` | `func LockPair(a, b string) (unlock func()) {` | gobble-cli `c447458` | read |
+| G154 | The shell parse knows the files a command's text writes (R190) | `tool/builtin/shellparse.go:27` | `writes          []string` | gobble-cli `c447458` | read |
+| G155 | A session's tools are confined to its roots, cwd first (R181) | `acpserver/agent.go:1618` | `return tool.Env{Cwd: s.cwd, Roots: append(roots, s.dirs...), NoAutoResize: s.noAutoResize}` | gobble-cli `c447458` | read |
+| G156 | A lock between processes exists for the sweep (R188) | `internal/filelock/doc.go:1` | `// Package filelock is an exclusive lock between processes, held on a lock` | gobble-cli `c447458` | read |
+| G157 | The writer tools (R170) | `permission/rules.go:163` | `var writers = []string{"write", "edit", "move", "delete", "copy", "mkdir"}` | gobble-cli `c447458` | read |
+| G158 | The report's workspace rows, WS1 to WS30 (R170 to R199) | `docs/reports/0076-REPORT-parallel-minion-workspace-safety.md:341` | `### 5.1 Proposed MADR rows for option 1` | gobble-cli `c447458` | read |
+| G159 | and its task-engine rows, TE1 to TE24 (R200 to R223) | `docs/reports/0076-REPORT-parallel-minion-workspace-safety.md:632` | `### 8.5 Proposed rows for option (a), and the 0076 rows that change` | gobble-cli `c447458` | read |
+| G161 | The settings' kinds include an enum and a path (R230) | `internal/config/keys.go:13` | `KindEnum` | gobble-cli `c447458` | read |
+| G162 | Durations are milliseconds in an int key | `internal/config/keys.go:126` | `{Path: "retry.baseDelayMs", Kind: KindInt, Default: "2000", Min: 1, Read: ReadSession,` | gobble-cli `c447458` | read |
+| G160 | Amendment 8 records the rulings | `docs/decisions/0076-MADR-minion-sub-agents-on-any-model-over-in-process-acp.md:1234` | `## Amendment 8 (2026-11-29)` | gobble-cli `c447458` | read |
+| G120 | R119 as the MADR words it | `docs/decisions/0076-MADR-minion-sub-agents-on-any-model-over-in-process-acp.md:1213` | `the section is the text under the first line that is exactly` | gobble-cli `c447458` | read |
+| G163 | A compaction entry marks where the model's kept context starts (R254) | `compaction/compaction.go:79` | `// FirstKeptEntryID is where the kept context starts.` | gobble-cli `c447458` | read |
+| G164 | and one whose first kept entry is itself keeps nothing before it | `compaction/compaction_test.go:217` | `// keeps nothing before it` | gobble-cli `c447458` | read |
+| G165 | The report's claim that an unnamed shell write lands in the worktree, which R259's dated note corrects | `docs/reports/0076-REPORT-parallel-minion-workspace-safety.md:179` | `name is not seen; the worktree makes that harmless, since it lands in the worktree.` | gobble-cli `c447458` | read |
+| G166 | A path under a `.git` directory is protected for every session, as given or resolved, in any spelling (R259) | `permission/rules.go:353` | `// protected reports whether p is under a .git directory, under ~/.ssh, or` | gobble-cli `c447458` | read |
+| G167 | The protected paths are checked in every reading of a path, which R270's overlap rule follows | `permission/rules.go:357` | `for _, q := range readings(p) {` | gobble-cli `c447458` | read |
+| G168 | Amendment 9 records the rulings and fixes of pass 4 | `docs/decisions/0076-MADR-minion-sub-agents-on-any-model-over-in-process-acp.md:1471` | `## Amendment 9 (2026-11-29)` | gobble-cli `c447458` | read |
+| G169 | Amendment 10 records pass 5 | `docs/decisions/0076-MADR-minion-sub-agents-on-any-model-over-in-process-acp.md:1619` | `## Amendment 10 (2026-11-29)` | gobble-cli `c447458` | read |
+| G170 | Amendment 11 records pass 6 | `docs/decisions/0076-MADR-minion-sub-agents-on-any-model-over-in-process-acp.md:1697` | `## Amendment 11 (2026-11-29)` | gobble-cli `c447458` | read |
+| K1 | The subagent update type | `types_gen.go:18500` | `type SubagentUpdate struct {` | acp-go-sdk2 `v1.38.0` | read |
+| K2 | The `subagent_update` variant | `types_gen.go:16120` | `type SessionSubagentUpdate struct {` | acp-go-sdk2 `v1.38.0` | read |
+| K3 | The client's `subagents` capability | `types_gen.go:1697` | `Subagents *SubagentCapabilities` | acp-go-sdk2 `v1.38.0` | read |
+| K4 | A child's `cancel` capability | `types_gen.go:18446` | `Cancel *SessionCancelCapabilities` | acp-go-sdk2 `v1.38.0` | read |
+| K5 | Patch fields: absent, null or a value | `types_gen.go:25282` | `func PatchValue[T any](v T) Patch[T] {` | acp-go-sdk2 `v1.38.0` | read |
+| K6 | `subagent_update` is refused without `subagents` | `types_gen.go:26111` | `if u.SubagentUpdate != nil && n.Request.ClientCapabilities.Subagents == nil {` | acp-go-sdk2 `v1.38.0` | read |
+| K7 | `session_message` is refused without `subagents` | `types_gen.go:26118` | `if u.SessionMessage != nil && n.Request.ClientCapabilities.Subagents == nil {` | acp-go-sdk2 `v1.38.0` | read |
+| K8 | `session_message_chunk` is refused without `subagents` | `types_gen.go:26125` | `if u.SessionMessageChunk != nil && n.Request.ClientCapabilities.Subagents == nil {` | acp-go-sdk2 `v1.38.0` | read |
+| K9 | `session` tool-call content is refused without `subagents` | `types_gen.go:26274` | `if u.Session != nil && n.Request.ClientCapabilities.Subagents == nil {` | acp-go-sdk2 `v1.38.0` | read |
+| K10 | `StateUpdate`'s idle variant holds a string stop reason *(2026-11-29: only that through `v1.37.0`; at `v1.38.0` it also holds `Error`, K38, so "only" is superseded; Amendment 12)* | `types_gen.go:17717` | `StopReason *string` | acp-go-sdk2 `v1.38.0` | read |
+| K11 | Its marshal writes that struct *(2026-11-29: through `v1.37.0` with no `error` object; at `v1.38.0` the struct carries `Error`, K38, so that is superseded; Amendment 12)* | `types_gen.go:18074` | `v.State = "idle"` | acp-go-sdk2 `v1.38.0` | read |
+| K12 | The schema's `error` stop reason carries the error object, in a type `StateUpdate` does not use *(2026-11-29: at `v1.38.0` `StateUpdateIdle` carries the same object itself, K38)* | `types_gen.go:7047` | `Error      *Error` | acp-go-sdk2 `v1.38.0` | read |
+| K13 | `ToolSessionRef` | `helpers.go:145` | `func ToolSessionRef(id SessionId) ToolCallContent {` | acp-go-sdk2 `v1.38.0` | read |
+| K14 | `UpdateSubagent` | `helpers.go:333` | `func UpdateSubagent(child SessionId) SessionUpdate {` | acp-go-sdk2 `v1.38.0` | read |
+| K15 | `UpdateSessionMessage` | `helpers.go:344` | `func UpdateSessionMessage(id MessageId) SessionUpdate {` | acp-go-sdk2 `v1.38.0` | read |
+| K16 | `UpdateSessionMessageChunk` | `helpers.go:354` | `func UpdateSessionMessageChunk(id MessageId, content ContentBlock) SessionUpdate {` | acp-go-sdk2 `v1.38.0` | read |
+| K17 | `NewStateUpdateRunning` | `helpers_gen.go:367` | `func NewStateUpdateRunning() StateUpdate {` | acp-go-sdk2 `v1.38.0` | read |
+| K18 | `NewStateUpdateIdle` | `helpers_gen.go:372` | `func NewStateUpdateIdle() StateUpdate {` | acp-go-sdk2 `v1.38.0` | read |
+| K19 | `NewStateUpdateRequiresAction` | `helpers_gen.go:377` | `func NewStateUpdateRequiresAction() StateUpdate {` | acp-go-sdk2 `v1.38.0` | read |
+| K20 | Either side over any reader and writer (F3) | `agent_gen.go:35` | `func NewAgentSideConnection(agent Agent, peerInput io.Writer, peerOutput io.Reader, opts ...ConnectionOption) *AgentSideConnection {` | acp-go-sdk2 `v1.38.0` | read |
+| K21 | The client side (F3) | `client_gen.go:32` | `func NewClientSideConnection(` | acp-go-sdk2 `v1.38.0` | read |
+| K22 | The in-process runner | `agentproc/inprocess.go:45` | `type InProcess struct {` | acp-go-sdk2 `v1.38.0` | read |
+| K23 | Its taps copy the frames each way | `agentproc/inprocess.go:62` | `OutputTap io.Writer` | acp-go-sdk2 `v1.38.0` | read |
+| K24 | `ValidateGolden` | `acptest/golden.go:41` | `func ValidateGolden(tb testing.TB, records []Record) {` | acp-go-sdk2 `v1.38.0` | read |
+| K25 | Notifications are handled one at a time, in order | `README.md:817` | `Notifications are handled one at a time, in the order received, and a response` | acp-go-sdk2 `v1.38.0` | read |
+| K26 | `session/close` cancels the session's running turns first | `README.md:810` | ``ends its session's work as `session/cancel` does: before the`` | acp-go-sdk2 `v1.38.0` | read |
+| K27 | The connection sends `$/cancel_request` when a caller's context ends | `README.md:1352` | ``a `$/cancel_request` the connection sent as a caller's context ended`` | acp-go-sdk2 `v1.38.0` | read |
+| K28 | The release `v1.37.0`, in `v1.38.0`'s CHANGELOG | `CHANGELOG.md:32` | `## v1.37.0 — 2026-11-28` | acp-go-sdk2 `v1.38.0` | read |
+| K29 | Subagent shapes promoted to stable (F8) | `CHANGELOG.md:49` | ``Promoted to stable, on ACP schema 1.35.0 (from 1.31.0): `subagent_update`, `session_message`,`` | acp-go-sdk2 `v1.38.0` | read |
+| K30 | `PromptResponse.Usage` stays deprecated (F9) | `types_gen.go:11925` | `Deprecated: this declaration comes from the unstable ACP schema; it stays` | acp-go-sdk2 `v1.38.0` | read |
+| K31 | Concurrent prompts reach the agent's own handler | `README.md:796` | ``every prompt calls `Prompt`, and the agent`` | acp-go-sdk2 `v1.38.0` | read |
+| K32 | R149's follow-up record in acp-go-sdk2 | `docs/decisions/0061-MADR-carry-the-idle-error-object-and-close-the-0059-follow-ups.md:9` | `# Carry the error object on an idle state` | acp-go-sdk2 `v1.38.0` | read |
+| K33 | is `accepted` | `docs/decisions/0061-MADR-carry-the-idle-error-object-and-close-the-0059-follow-ups.md:2` | `status: accepted` | acp-go-sdk2 `v1.38.0` | read |
+| K34 | for the release `v1.38.0` | `docs/decisions/0061-MADR-carry-the-idle-error-object-and-close-the-0059-follow-ups.md:174` | `` `v1.38.0`, a minor `` | acp-go-sdk2 `v1.38.0` | read |
+| K35 | `SessionMessage` names the other view's id on an outgoing view (R266) | `types_gen.go:14366` | `RecipientMessageId Patch[MessageId]` | acp-go-sdk2 `v1.38.0` | read |
+| K36 | and on an incoming view | `types_gen.go:14376` | `SenderMessageId Patch[MessageId]` | acp-go-sdk2 `v1.38.0` | read |
+| K37 | `UpdateToolCall` (ACP-36) | `helpers.go:965` | `func UpdateToolCall(id ToolCallId, opts ...ToolCallUpdateOpt) SessionUpdate {` | acp-go-sdk2 `v1.38.0` | read |
+| K38 | `v1.38.0`'s idle state carries the error object (R149, Q29) | `types_gen.go:17710` | `` Error *Error `json:"error,omitempty"` `` | acp-go-sdk2 `v1.38.0` | read |
+| K39 | The release `v1.38.0` (Q28) | `CHANGELOG.md:5` | `## v1.38.0 — 2026-11-29` | acp-go-sdk2 `v1.38.0` | read |
 | L1 | A text delta and its message item share a key | `llmprovider/stream.go:60` | `ItemKey string` | go-llmprovider-sdk `v1.35.0` | read |
 | L2 | `EffortNone` | `llmprovider/contract.go:79` | `EffortNone Effort = effortNone` | go-llmprovider-sdk `v1.35.0` | read |
 | L3 | `EffortMinimal` | `llmprovider/contract.go:82` | `EffortMinimal Effort = effortMinimal` | go-llmprovider-sdk `v1.35.0` | read |
@@ -3723,25 +3764,26 @@ Dated entries for changes to this PLAN after it was first presented, each citing
 | M9 | S5: v2 makes support mandatory | `docs/decisions/0195-MADR-defer-acp-subagent-sessions-until-an-engine-sends-them.md:163` | `**S5. ACP v2.**` | magic-cli-remote `5ace3995` | read |
 | M10 | magic-cli-remote turns each `tool_call_update` into a tool-update event for the phone | `internal/provider/acpagent/session.go:2073` | `Type:      event.TypeToolUpdate,` | magic-cli-remote `5ace3995` | read |
 | M11 | carrying the update's status and its content's text, so an open call shows its progress | `internal/provider/acpagent/session.go:2080` | `Text:      s.toolEventText(tu.Content, tu.RawInput, tu.RawOutput),` | magic-cli-remote `5ace3995` | read |
-| D1 | A boundary is an ATX heading of one or two `#` | `scripts/check-gobble-section.py:39` | `H12_RE = re.compile(r"^#{1,2} ")` | dotfiles `2095abf` | read |
-| D2 | The section line is exactly `## gobble` | `scripts/check-gobble-section.py:34` | `SECTION_LINE = "## gobble"` | dotfiles `2095abf` | read |
-| D3 | gobble's hard limit, 4,096 bytes | `scripts/check-gobble-section.py:36` | `HARD_LIMIT = 4096` | dotfiles `2095abf` | read |
-| D4 | dotfiles' own budget, 3,584 bytes | `scripts/check-gobble-section.py:37` | `BUDGET = 3584` | dotfiles `2095abf` | read |
-| D5 | The fallback's limit, 2,048 bytes | `scripts/check-gobble-section.py:38` | `FALLBACK_LIMIT = 2048` | dotfiles `2095abf` | read |
-| D6 | The four headings | `scripts/check-gobble-section.py:33` | `HEADINGS = ("Briefing", "Delegating", "Models", "Reports")` | dotfiles `2095abf` | read |
-| D7 | A fence opens on three or more backticks or tildes, indented at most three spaces | `scripts/markdown_fences.py:14` | ``OPEN_RE = re.compile(r"^ {0,3}(`{3,}\|~{3,})(.*)$")`` | dotfiles `2095abf` | read |
-| D8 | It closes on the same run with nothing after it but spaces or tabs | `scripts/markdown_fences.py:15` | ``CLOSE_RE = re.compile(r"^ {0,3}(`{3,}\|~{3,})[ \t]*$")`` | dotfiles `2095abf` | read |
-| D9 | A backtick fence's info string holds no backtick | `scripts/markdown_fences.py:24` | ``if marker[0] == "`" and "`" in info:`` | dotfiles `2095abf` | read |
-| D10 | The closing run is the same character, at least as long | `scripts/markdown_fences.py:35` | `return run[0] == marker[0] and len(run) >= len(marker)` | dotfiles `2095abf` | read |
-| D11 | ATX headings only, the coordinator's call | `docs/decisions/0035-MADR-coordinator-agents-refinement-and-gobble-section.md:269` | `**ATX headings only (the coordinator's call).**` | dotfiles `2095abf` | read |
-| D12 | A second `## gobble` ends the first | `docs/decisions/0035-MADR-coordinator-agents-refinement-and-gobble-section.md:267` | ``Under R119 a second `## gobble` is itself a level-2 heading`` | dotfiles `2095abf` | read |
-| D13 | The checker's setext case | `scripts/test-check-gobble-section.py:117` | `def case_setext_not_boundary() -> str:` | dotfiles `2095abf` | read |
-| D14 | The fallback draft starts with `### Briefing` | `docs/decisions/0035-MADR-coordinator-agents-refinement-and-gobble-section.md:141` | `### Briefing` | dotfiles `2095abf` | read |
-| D15 | Amendment 2 rewrites the fallback's Reports sentence | `docs/decisions/0035-MADR-coordinator-agents-refinement-and-gobble-section.md:265` | `The fallback draft's first Reports sentence had the same flaw and becomes:` | dotfiles `2095abf` | read |
-| D16 | The section tells a parent to change scope or model after a failure | `docs/decisions/0035-MADR-coordinator-agents-refinement-and-gobble-section.md:119` | `A minion that fails or flails gets a tighter scope or a stronger model, never the same prompt again.` | dotfiles `2095abf` | read |
-| D17 | dotfiles' record for the section measured R229's Delegating there 182 bytes over its cap | `docs/decisions/0036-MADR-clear-dotfiles-follow-ups-section-fallback-and-cache.md:41` | `measures 3,766 bytes, 182 over` | dotfiles working tree | read |
-| D18 | and is `proposed` | `docs/decisions/0036-MADR-clear-dotfiles-follow-ups-section-fallback-and-cache.md:2` | `status: proposed` | dotfiles working tree | read |
-| D19 | its owner's ruling raised that cap to 3,840, the landed draft C measuring 3,832 bytes | `docs/decisions/0036-MADR-clear-dotfiles-follow-ups-section-fallback-and-cache.md:170` | `Draft C (3,832 bytes after re-grounding)` | dotfiles working tree | read |
+| D1 | A boundary is an ATX heading of one or two `#` | `scripts/check-gobble-section.py:39` | `H12_RE = re.compile(r"^#{1,2} ")` | dotfiles `a50536d` | read |
+| D2 | The section line is exactly `## gobble` | `scripts/check-gobble-section.py:34` | `SECTION_LINE = "## gobble"` | dotfiles `a50536d` | read |
+| D3 | gobble's hard limit, 4,096 bytes | `scripts/check-gobble-section.py:36` | `HARD_LIMIT = 4096` | dotfiles `a50536d` | read |
+| D4 | dotfiles' own budget, 3,840 bytes (its 0036 D5; 3,584 at `2095abf`) | `scripts/check-gobble-section.py:37` | `BUDGET = 3840` | dotfiles `a50536d` | read |
+| D5 | The fallback's limit, 2,048 bytes | `scripts/check-gobble-section.py:38` | `FALLBACK_LIMIT = 2048` | dotfiles `a50536d` | read |
+| D6 | The four headings | `scripts/check-gobble-section.py:33` | `HEADINGS = ("Briefing", "Delegating", "Models", "Reports")` | dotfiles `a50536d` | read |
+| D7 | A fence opens on three or more backticks or tildes, indented at most three spaces | `scripts/markdown_fences.py:14` | ``OPEN_RE = re.compile(r"^ {0,3}(`{3,}\|~{3,})(.*)$")`` | dotfiles `a50536d` | read |
+| D8 | It closes on the same run with nothing after it but spaces or tabs | `scripts/markdown_fences.py:15` | ``CLOSE_RE = re.compile(r"^ {0,3}(`{3,}\|~{3,})[ \t]*$")`` | dotfiles `a50536d` | read |
+| D9 | A backtick fence's info string holds no backtick | `scripts/markdown_fences.py:24` | ``if marker[0] == "`" and "`" in info:`` | dotfiles `a50536d` | read |
+| D10 | The closing run is the same character, at least as long | `scripts/markdown_fences.py:35` | `return run[0] == marker[0] and len(run) >= len(marker)` | dotfiles `a50536d` | read |
+| D11 | ATX headings only, the coordinator's call | `docs/decisions/0035-MADR-coordinator-agents-refinement-and-gobble-section.md:269` | `**ATX headings only (the coordinator's call).**` | dotfiles `a50536d` | read |
+| D12 | A second `## gobble` ends the first | `docs/decisions/0035-MADR-coordinator-agents-refinement-and-gobble-section.md:267` | ``Under R119 a second `## gobble` is itself a level-2 heading`` | dotfiles `a50536d` | read |
+| D13 | The checker's setext case | `scripts/test-check-gobble-section.py:146` | `def case_setext_not_boundary() -> str:` | dotfiles `a50536d` | read |
+| D14 | The fallback draft starts with `### Briefing` | `docs/decisions/0035-MADR-coordinator-agents-refinement-and-gobble-section.md:141` | `### Briefing` | dotfiles `a50536d` | read |
+| D15 | Amendment 2 rewrites the fallback's Reports sentence | `docs/decisions/0035-MADR-coordinator-agents-refinement-and-gobble-section.md:265` | `The fallback draft's first Reports sentence had the same flaw and becomes:` | dotfiles `a50536d` | read |
+| D16 | The section tells a parent to change scope or model after a failure | `docs/decisions/0035-MADR-coordinator-agents-refinement-and-gobble-section.md:119` | `A minion that fails or flails gets a tighter scope or a stronger model, never the same prompt again.` | dotfiles `a50536d` | read |
+| D17 | dotfiles' record for the section measured R229's Delegating there 182 bytes over its cap | `docs/decisions/0036-MADR-clear-dotfiles-follow-ups-section-fallback-and-cache.md:43` | `measures 3,766 bytes, 182 over` | dotfiles `a50536d` | read |
+| D18 | and is `accepted` (it was `proposed` when pass 4 read it) | `docs/decisions/0036-MADR-clear-dotfiles-follow-ups-section-fallback-and-cache.md:2` | `status: accepted` | dotfiles `a50536d` | read |
+| D19 | its owner's ruling raised that cap to 3,840, the landed draft C measuring 3,832 bytes | `docs/decisions/0036-MADR-clear-dotfiles-follow-ups-section-fallback-and-cache.md:172` | `Draft C (3,832 bytes after re-grounding)` | dotfiles `a50536d` | read |
+| D20 | The landed section carries R229's Delegating (P0) | `claude/.claude/skills/coordinator-agents/SKILL.md:219` | `` plan first with `task_plan` `` | dotfiles `a50536d` | read |
 | W1 | The capability gates three updates | `<https://agentclientprotocol.com/protocol/v1/subagents.md>:58` | ``The Agent **MUST NOT** send `subagent_update`, `session_message`, or `session_message_chunk` unless the Client advertised `subagents`.`` | fetched 2026-11-28, sha256 `9a5991faa0298392` | fetched |
 | W2 | The announcement comes first | `<https://agentclientprotocol.com/protocol/v1/subagents.md>:87` | ``The Agent **MUST** send the announcing `subagent_update` before any request or notification that carries the child's `sessionId`.`` | fetched 2026-11-28, sha256 `9a5991faa0298392` | fetched |
 | W3 | A child id is never reused | `<https://agentclientprotocol.com/protocol/v1/subagents.md>:99` | `child across repeated delegations. The Agent **MUST NOT** reuse it for an` | fetched 2026-11-28, sha256 `9a5991faa0298392` | fetched |
@@ -3814,27 +3856,27 @@ Dated entries for changes to this PLAN after it was first presented, each citing
 | V6 | v2: `session/cancel` stops foreground work only | `<https://agentclientprotocol.com/rfds/v2/background-work.md>:213` | ``**`session/cancel` cancels foreground work only.**`` | fetched 2026-11-28, sha256 `07dd07547b3e6c4f` | fetched |
 | V7 | v2: the agent cancels the permission requests it stops waiting for | `<https://agentclientprotocol.com/rfds/v2/background-work.md>:404` | ``the Agent **MUST** send `$/cancel_request` for each pending permission request it stops waiting for.`` | fetched 2026-11-28, sha256 `07dd07547b3e6c4f` | fetched |
 | V8 | The v2 RFDs are in Preview | `<https://agentclientprotocol.com/rfds/v2/background-work.md>:392` | `Moved to Preview with the other v2 RFDs.` | fetched 2026-11-28, sha256 `07dd07547b3e6c4f` | fetched |
-| E1 | acp-go-sdk2's checkout is one commit past `v1.37.0` | `git -C <acp-go-sdk2> describe --tags HEAD` | `v1.37.0-1-g4fd5628` | this Mac, 2026-11-28 | run |
-| E2 | and that commit touches only `docs/` | `git -C <acp-go-sdk2> diff --name-only v1.37.0 HEAD` | `^docs/` | this Mac, 2026-11-28 | run |
-| E3 | go-llmprovider-sdk's checkout is one commit past `v1.35.0` | `git -C <go-llmprovider-sdk> describe --tags HEAD` | `v1.35.0-1-gc2dfd89` | this Mac, 2026-11-28 | run |
-| E4 | and that commit touches only `docs/` | `git -C <go-llmprovider-sdk> diff --name-only v1.35.0 HEAD` | `^docs/` | this Mac, 2026-11-28 | run |
+| E1 | acp-go-sdk2's checkout describes as the tag `v1.38.0` (P0) | `git -C <acp-go-sdk2> describe --tags HEAD` | `v1.38.0` | this Mac, 2026-11-29 | run |
+| E2 | and `v1.38.0` is commit `0e11912` (P0) | `git -C <acp-go-sdk2> log -1 --format=%h v1.38.0` | `0e11912` | this Mac, 2026-11-29 | run |
+| E3 | go-llmprovider-sdk's checkout is two commits past `v1.35.0` (P0) | `git -C <go-llmprovider-sdk> describe --tags HEAD` | `v1.35.0-2-g4b6810b` | this Mac, 2026-11-29 | run |
+| E4 | and `v1.35.0` is still its latest tag, so gobble's pin is the current release (P0) | `git -C <go-llmprovider-sdk> describe --tags --abbrev=0 HEAD` | `v1.35.0` | this Mac, 2026-11-29 | run |
 | E5 | gobble's HEAD descends from `12240d6`, pass 3's last look: the owner's records commit, 0073's code and a docs commit on the base (pass 3) | `git -C <gobble> merge-base --is-ancestor 12240d6 HEAD` | `exit=0` | this Mac, 2026-11-29 | run |
 | E16 | and the commits from the base to `12240d6` touch none of the packages this PLAN changes, so every row pinned at `31d4624` reads their code as it is there | `git -C <gobble> diff --name-only 31d4624 12240d6 -- acpserver agent tool acpclient internal session skill prompt permission acpext subagent` | `(empty)` | this Mac, 2026-11-29 | run |
 | E6 | 0074 is committed as `04a46c8`, which touches `acpserver` and `agent` (pass 5) | `git -C <gobble> diff --name-only 12240d6 04a46c8 -- acpserver agent` | `agent/agent.go` | this Mac, 2026-11-29 | run |
-| E7 | None of the 17 names acp-go-sdk2 `v1.37.0` removes is used (F9) | `git -C <gobble> grep -n -E PlanFile\|PlanUpdateContentFile\|SessionMessageChunk\|StateUpdateIdle\|IdleStateUpdate\|RecipientSessionId\|SenderSessionId 31d4624 -- *.go` | `exit=1` | this Mac, 2026-11-28 | run |
-| E8 | The search above can match: its probe word is found | `git -C <gobble> grep -c -w module 31d4624 -- go.mod` | `31d4624:go.mod:1` | this Mac, 2026-11-28 | run |
-| E9 | There is no `scripts/plant.py` yet (C2) | `git -C <gobble> cat-file -e 31d4624:scripts/plant.py` | `exit=128` | this Mac, 2026-11-28 | run |
+| E7 | None of the 17 names acp-go-sdk2 `v1.37.0` removes is used (F9); re-run at `c447458` (P0) | `git -C <gobble> grep -n -E PlanFile\|PlanUpdateContentFile\|SessionMessageChunk\|StateUpdateIdle\|IdleStateUpdate\|RecipientSessionId\|SenderSessionId c447458 -- *.go` | `exit=1` | this Mac, 2026-11-29 | run |
+| E8 | The search above can match: its probe word is found (at `c447458`, P0) | `git -C <gobble> grep -c -w module c447458 -- go.mod` | `c447458:go.mod:1` | this Mac, 2026-11-29 | run |
+| E9 | There is no `scripts/plant.py` yet (C2), at `c447458` (P0) | `git -C <gobble> cat-file -e c447458:scripts/plant.py` | `exit=128` | this Mac, 2026-11-29 | run |
 | E10 | The latest `acpext` tag is `v0.6.0` | `git -C <gobble> tag -l acpext/v0.6.0 acpext/v0.7.0` | `acpext/v0.6.0` | this Mac, 2026-11-28 | run |
 | E11 | `acpext/v0.7.0` is not tagged | `git -C <gobble> tag -l acpext/v0.7.0` | `(empty)` | this Mac, 2026-11-28 | run |
-| E12 | The latest gobble release before HEAD is `v0.11.0` | `git -C <gobble> describe --tags --abbrev=0 31d4624` | `v0.11.0` | this Mac, 2026-11-28 | run |
-| E15 | `v0.12.0`, which carries 0073 and 0074, is not tagged | `git -C <gobble> tag -l v0.12.0` | `(empty)` | this Mac, 2026-11-28 | run |
+| E12 | The latest gobble release is `v0.12.0`, at `c447458` (P0) | `git -C <gobble> describe --tags --abbrev=0 c447458` | `v0.12.0` | this Mac, 2026-11-29 | run |
+| E15 | `v0.12.0`, which carries 0073, 0074 and 0077 to 0080, is tagged at `c447458` (P0) | `git -C <gobble> log -1 --format=%h v0.12.0` | `c447458` | this Mac, 2026-11-29 | run |
 | E13 | magic-cli-remote's checkout | `git -C <magic-cli-remote> rev-parse --short=8 HEAD` | `5ace3995` | this Mac, 2026-11-28 | run |
 | E14 | The fallback, dotfiles' draft with its Amendment 2, is 1,223 bytes | `python3 -I <scratch>/fallback_text.py <dotfiles>/docs/decisions/0035-MADR-coordinator-agents-refinement-and-gobble-section.md <scratch>/coordinator-fallback.md` | `amended 1223 bytes` | this Mac, 2026-11-28 | run |
 | E19 | git's `merge-tree` takes a merge base (R182) | `git merge-tree -h` | `merge-base <tree-ish>` | this Mac, 2026-11-29 | run |
 | E20 | this Mac's git is above the 2.38 floor (R176) | `git --version` | `git version 2.56` | this Mac, 2026-11-29 | run |
 | E21 | The fallback with R229's Delegating and R240's sentence is inside 2 KiB | `python3 -I <scratch>/bytes_of.py <scratch>/coordinator-fallback-r240.md` | `1731 bytes` | this Mac, 2026-11-29 | run |
 | E22 | jsonschema-go validates an instance (R162) | `python3 -I <scratch>/lines.py <gomodcache>/github.com/google/jsonschema-go@v0.4.3 jsonschema/validate.go:37` | `func (rs *Resolved) Validate(instance any) error {` | this Mac, 2026-11-29 | run |
-| E17 | dotfiles' 0035 pair and its checker are committed (R123's need) | `git -C <dotfiles> log -1 --format=%h -- scripts/check-gobble-section.py scripts/markdown_fences.py scripts/test-check-gobble-section.py docs/decisions/0035-MADR-coordinator-agents-refinement-and-gobble-section.md` | `2095abf` | this Mac, 2026-11-28 | run |
+| E17 | dotfiles' 0035 pair and its checker are committed (R123's need), last touched at `a50536d` with its 0036 (P0) | `git -C <dotfiles> log -1 --format=%h -- scripts/check-gobble-section.py scripts/markdown_fences.py scripts/test-check-gobble-section.py docs/decisions/0035-MADR-coordinator-agents-refinement-and-gobble-section.md` | `a50536d` | this Mac, 2026-11-29 | run |
 | E23 | git makes a worktree with a detached HEAD (R260) | `git worktree add -h` | `detach HEAD at named commit` | this Mac, 2026-11-29 | run |
 | E24 | `git push --all` pushes branches (R260) | `git push -h` | `push all branches` | this Mac, 2026-11-29 | run |
 | E25 | and `--mirror` every ref, the user's own push (the risk register) | `git push -h` | `mirror all refs` | this Mac, 2026-11-29 | run |
@@ -3846,10 +3888,63 @@ Dated entries for changes to this PLAN after it was first presented, each citing
 | E31 | and hashes a file through them (R283) | `git hash-object -h` | `--path=<file>` | this Mac, 2026-11-29 | run |
 | E32 | git config reads included files only when asked (R285) | `git config -h` | `[--includes]` | this Mac, 2026-11-29 | run |
 | E33 | and the form the check uses reads the repository's own file with them (R285) | `git -C <gobble> config --local --includes --get-regexp ^core` | `^core.` | this Mac, 2026-11-29 | run |
+| E34 | gobble's HEAD descends from `c447458`, the tag `v0.12.0`, P0's base | `git -C <gobble> merge-base --is-ancestor c447458 HEAD` | `exit=0` | this Mac, 2026-11-29 | run |
+| E35 | dotfiles' landed section is 3,817 bytes and passes its checker (P0) | `python3 -I <dotfiles>/scripts/check-gobble-section.py section <dotfiles>/claude/.claude/skills/coordinator-agents/SKILL.md` | `3817 bytes, OK` | this Mac, 2026-11-29 | run |
 
 ## Execution Record
 
 Nothing executed. P0's records of the owner's rulings were made while this PLAN's passes 3 to 6 were written (2026-11-29): MADR Amendments 8 to 11, the 0076 REPORT's row in `docs/README.md`'s index and its dated note (R259); see "Revision record". Q26 and Q27, and the readings of both passes, were ruled the same day; nothing is open. The owner approved the plan, "Approve; start after gobble v0.12.0 (Recommended)"; P0 begins after gobble `v0.12.0` ships.
+
+### P0, pass 1 (2026-11-29)
+
+Base: gobble `c447458`, the tag `v0.12.0` (E15, E34), a clean tree. Only records changed; nothing is staged.
+
+* **Status.** `v0.12.0` shipped: the tag's CI run 46307831578 green, `main`'s CI run 46305586819 green at the same commit, and the
+  release published with 7 assets (five binaries, the SPDX SBOM and `SHA256SUMS`). This PLAN is `in-progress`.
+* **Steps 1 and 2** were done in passes 3 to 6 ("Revision record").
+* **Step 3, the MADR's dated annotations**, each appended to an existing line: "consulted" (`4fd5628` is one documentation commit past
+  `v1.37.0`'s `7ca34d7`; go-llmprovider-sdk is `v1.35.0` by 0073); the facts' "checked at `31d4624`" (re-checked at `c447458` through
+  this index); F14's `view.go:104-106` is `:105-107` (G73); the link to this PLAN (the earlier phase names map by the table under
+  "Implementation Steps"). Also R56 and R149 (Q28, Q29), and R119, R229 and Amendment 9's opening (dotfiles' commit of its 0036,
+  acp-go-sdk2's `v1.38.0`). The MADR keeps its line count and stays `accepted`.
+* **Step 4, dated notes**, each appended to an existing line so no cited line moves: 0005-MADR `:128` (the `task` row is `minion`) and
+  `:518` (the fallback stays for clients without `subagents`); 0005-PLAN X3 `:445` (carried out by this PLAN, accepted in P15);
+  0017-MADR D15 `:228` (honoured by R22); 0065-MADR R11 and R12 `:360-361` (resolved by R72); 0052-MADR D2 `:199` (R93);
+  0075-REPORT `:18` (the rulings; O1, O5, O7 and O10 depart from its recommendations).
+* **Step 5, `docs/README.md`.** The 0076 MADR's and PLAN's index rows were missing and are added; the REPORT's row was there; the
+  "I want to…" row for minions now says the phases are being built.
+* **Step 6.** Both follow-up records are committed in their repositories: acp-go-sdk2's
+  `0061-MADR-carry-the-idle-error-object-and-close-the-0059-follow-ups.md` in `v1.38.0` (K32 to K34, K38, K39), and dotfiles'
+  `0036-MADR-clear-dotfiles-follow-ups-section-fallback-and-cache.md` at `a50536d`, `accepted` (D18), whose section carries R229's
+  Delegating (D20) in 3,817 bytes under `BUDGET = 3840` (D4, E35). gobble's fallback (1,731 bytes, E21) and R119's 4,096 are unchanged.
+* **Step 7, the claims check** (the scratch `check_claims.py`; P1 commits it). At the start, 338 of 347 rows passed; the nine that
+  failed were drift in run rows and in dotfiles' working tree (D17 to D19, E1 to E4, E15, E17). Every G row's file was then read at
+  `c447458` and every D row's at `a50536d`: 47 G rows sit at moved lines (by 3 to 17 lines) and no G anchor is gone, so no G claim
+  stopped holding; D4's `BUDGET = 3584` is 3,840 there, D13, D17 and D19 moved, and D18's `proposed` is `accepted`. Rows were refreshed
+  as "Revision record" lists. The run after the refresh, the planted run and the gates are in the table below.
+* **acp-go-sdk2 `v1.38.0`** (`0e11912`, 2026-11-29) gives `StateUpdateIdle` an `Error *Error` (K38): the spec's error object on an
+  idle state, which R149 put in `_meta.gobble.error` for want of it. R149 says "gobble moves to it then"; whether gobble sends the spec's
+  field as well or instead, and from which phase, is Q29. P1's pin is Q28: R56 names `v1.37.0`, and no row decides "current". At
+  `v1.38.0` 15 K rows sit at moved lines and K10 and K11 (no error object on idle) no longer hold; they stay pinned at `v1.37.0` until
+  Q28 is ruled. *(2026-11-29: ruled; see "The owner's rulings" below.)*
+* **The other records of `v0.12.0`.** 0073-PLAN, 0074-PLAN and 0077-PLAN to 0080-PLAN are `complete`, each with a dated "Shipped"
+  entry naming its commit and the release; `docs/README.md`'s status cells say so.
+* **The owner's rulings (2026-11-29).** Q28, "v1.38.0 now (Recommended)", and Q29, "Both: spec error + gobble metadata (Recommended)", relayed by the coordinator: MADR Amendment 12, R286 and R287.
+  The PLAN's P1, P3 and P10a, its row map, ACP-9 and the evidence index follow them ("Revision record"); the gates below ran on
+  the records with the rulings in them.
+* **Gates** (P0's g7 to g10), on a clone of `c447458` with these edits; each plant on a copy of that clone, never in the tree:
+
+| Gate | Host | Exit |
+| :--- | :--- | :--- |
+| claims check (scratch `check_claims.py`) | this Mac | 0: 352 of 352 rows pass (338 of 347 at the start) |
+| its plant: G1's line moved by one, K38's field renamed | this Mac | 1: exactly two FAIL lines, G1 and K38 |
+| `check_rows.py` (the MADR against this PLAN), `check_plan_rows.py`, `check_refs.py`, `table_shape.py` (this PLAN, the MADR, `docs/README.md`, 0065-MADR) | this Mac | 0, 0, 0, 0: R1 to R287 mapped once; 260 row-map rows over 31 phases; 352 ids, none unknown; 95 tables |
+| their plants (`plant_rows_checks.py`, `plant_table.py`) | this Mac | 0, 0: each check reported exactly its plants |
+| `make check-records` | this Mac | 0; plant (a broken link in the README's new 0076 PLAN row): 2, naming it |
+| `make markdownlint` (the repository's globs: 64 files, the README and the 0075 REPORT among them; MADR and PLAN files are outside them) | this Mac | 0; plant (the README and the REPORT): 2, both named |
+| the 15 changed files under the record profile, compared with their `c447458` text | this Mac | 0 new issues; 427 issues predate P0, all in 0005-MADR and 0005-PLAN; plant: 9 new, each named |
+| denyscan `--changed` | this Mac | 0: 0 hits in 15 files; plant (a home path in the MADR and in a new file made intent-to-add): 1, 4 hits in 16 files |
+| the disclosure hook's `redact`, dry run (no untracked file here; the plant's new file intent-to-add) | this Mac | 0: "would edit 0 file(s)"; plant: "would edit 2 file(s)" |
 
 ## History
 

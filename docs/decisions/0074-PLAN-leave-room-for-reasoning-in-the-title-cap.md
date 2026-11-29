@@ -1,6 +1,6 @@
 ---
-status: in-progress
-date: 2026-11-28
+status: complete
+date: 2026-11-29
 associated-madr: "0074-MADR-leave-room-for-reasoning-in-the-title-cap.md"
 ---
 <!-- markdownlint-disable MD013 MD024 MD033 MD036 MD060 -->
@@ -361,3 +361,14 @@ The code review of pass 1 returned FIX REQUIRED; the owner ruled two questions (
 | `make probe-conpty` (run-on-host `--need windows`) | the Windows laptop | first run: ssh broken pipe (255) before it started; re-run: 0 |
 | `check_records.py --check-all` on a copy without the untracked `docs/decisions/0077-*` (another stream's drafts) | this Mac | 0 |
 | `make markdownlint`; denyscan `--changed`; `github-disclosure.py redact` (dry run) | this Mac | see the hand-back |
+
+### Shipped (2026-11-29)
+
+* The work is commit `04a46c8`, released in gobble `v0.12.0`, which the owner tagged at `c447458`: the tag's CI run 46307831578 is green, `main`'s CI run 46305586819 is green at `c447458`, and the release is published with 7 assets (five binaries, the SPDX SBOM and `SHA256SUMS`).
+* Every decided row is tested and every plant caught (pass 3); every gate exited 0 (pass 3's table, `make race` re-run alone after
+  an ssh drop). The coordinator staged the tree and the owner committed it as `04a46c8`. The status is `complete`.
+* **The delta check of pass 3 (2026-11-29), relayed by the coordinator: READY.** R30 is fixed: `outputlimit.go:42` clamps the level
+  through `catalog.Clamp`, which covers `/compact` (`compact.go:74`) and automatic compaction (`autocompact.go:182`). The stored start
+  level, left unclamped, is safe, because every reader of a request clamps it. The minor findings are fixed. Plant V1 is caught by
+  `TestSummaryLevelClamped_0074/compact` and `/auto` (`level "high", efforts []; want off and none`). One finding that predates this
+  pass, the first turn's clamp before discovery, went to the follow-up list.

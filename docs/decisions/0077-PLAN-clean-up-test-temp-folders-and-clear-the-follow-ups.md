@@ -1,5 +1,5 @@
 ---
-status: in-progress
+status: complete
 date: 2026-11-29
 associated-madr: "0077-MADR-clean-up-test-temp-folders-and-clear-the-follow-ups.md"
 ---
@@ -413,3 +413,14 @@ MADR Amendment 4.
   * markdownlint (the repository's, then the records under the record convention): exit 0;
   * denyscan: 0 hits;
   * the redact dry run, with new files intent-to-add: "would edit 0".
+
+### Shipped (2026-11-29)
+
+* The work is commit `ed2e699`, released in gobble `v0.12.0`, which the owner tagged at `c447458`: the tag's CI run 46307831578 is green, `main`'s CI run 46305586819 is green at `c447458`, and the release is published with 7 assets (five binaries, the SPDX SBOM and `SHA256SUMS`).
+* Every decided row is tested and every plant caught (pass 3); every gate exited 0 (pass 3's gates, the Linux race preflight on
+  the Linux machine itself). The coordinator staged the tree and the owner committed it as `ed2e699`. The follow-up of pass 1's
+  deviation 3 stays a follow-up. The status is `complete`.
+* **The delta check of pass 3 (2026-11-29), relayed by the coordinator: READY.** `retry_bound`, in both packages: with the deadline
+  removed, the test fails at `builddir_0077_test.go:68` after 5.0 s, with no hang. `TestSessionToolsLine_0077` catches the old plural
+  restored (`:45`, "Tools: 1 calls, 1 results"). The isolation check's 25-hour-old plant proves that each `TestMain` sweeps, and that the
+  sweep is safe. Two minor notes on record citations went to the follow-up list.

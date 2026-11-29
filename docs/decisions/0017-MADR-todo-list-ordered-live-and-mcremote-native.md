@@ -225,7 +225,7 @@ Chosen: **A**.
   - **M12:** a cold-started phone loses the plan. The ring evicts plan events early, the app cache leaves the plan out, and nothing gives a reconnecting client the latest one.
   - **M13:** grok's cancelled items show as done, because `_meta` is dropped.
   - **M14:** ACP providers have no todo resync; gobble offers `_gobble/get_todos` once this record is built.
-- **D15. These are not done here, and why:**
+- **D15. These are not done here, and why:** *(2026-11-29: honoured by [0076-MADR](0076-MADR-minion-sub-agents-on-any-model-over-in-process-acp.md) R22: a minion gets no `todo`.)*
   - **Item ids and `merge`** (grok). ACP's `plan` and the phone replace the whole list, so ids would exist only inside gobble. D2's order rule needs the whole list anyway.
   - **A per-turn reminder** (goose), and **a turn-end gate that keeps the agent going while items remain** (grok's opt-in TodoGate). Each changes how long a turn runs, and needs a setting. gobble has no configuration surface yet (`internal/config` is a placeholder). They belong to the record that builds it.
   - **Sub-agents** (0005-PLAN X3). When built, a child session is not offered `todo` by default, as opencode and Kilo deny `todowrite` to sub-agents. A child's list never replaces the parent's, matching mcremote's rule (its 0051-MADR D7). This is a constraint on X3, recorded there by a dated note.

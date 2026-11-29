@@ -196,7 +196,7 @@ answered by the owner (2026-11-10)": QA (a), QF (a) and QG (a). No question of t
   A "no" records `declined` (F31).
 * **Classification.** Background requests are gobble's own: a session's title from `smallModel`
   (`acpserver/title.go`) and automatic compaction, at the threshold or on an overflow (`acpserver/autocompact.go`).
-  The user's turns and `/compact` are not.
+  The user's turns and `/compact` are not. *(2026-11-29: a minion's turns are not gated either, and its automatic compaction is, as today: [0076-MADR](0076-MADR-minion-sub-agents-on-any-model-over-in-process-acp.md) R93.)*
 * **Gating, gobble's.** `acpserver.Options.PlanConsent func(id string) (plan, granted bool)` replaces `PlanSession`
   [WIP] and the per-session setting; `internal/cli` answers it from the stored session (`provider.PlanConsent`, reading
   `auth.json` through `Logins` and the SDK's `Consent`). `planGated` asks it at every background request, so a
