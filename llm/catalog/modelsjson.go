@@ -154,7 +154,9 @@ func stripJSON(data []byte) []byte {
 // gobble cannot use is skipped, and each is named in a diagnostic, as is
 // each field gobble does not use. sdk is the SDK's version, for the
 // diagnostics. An id in ids that providerAPIs does not name is kept only
-// with no api (0036-MADR D2).
+// with no api (0036-MADR D2). A file whose providers object is empty, such
+// as the template gobble creates, is nil, with no diagnostic and no error:
+// every reader treats it as no file (0079-MADR J4a).
 func ParseModelsJSON(data []byte, sdk string, ids []string) (*ModelsJSON, []string, error) {
 	var f mjFile
 	if err := jsonx.UnmarshalStrict(stripJSON(data), &f); err != nil {
@@ -162,6 +164,9 @@ func ParseModelsJSON(data []byte, sdk string, ids []string) (*ModelsJSON, []stri
 	}
 	if f.Providers == nil {
 		return nil, nil, errors.New("models.json: providers: required")
+	}
+	if len(*f.Providers) == 0 {
+		return nil, nil, nil
 	}
 	if err := checkDefinitions(*f.Providers); err != nil {
 		return nil, nil, err

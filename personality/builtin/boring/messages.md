@@ -319,6 +319,17 @@ That is not a rule: {error}
 /permissions lists the rules; /permissions remove N removes one;
 /permissions allow|ask|deny RULE [session|project|global] adds one, to the session by default.
 
+## permissions.misordered
+
+The scope goes last: `/permissions {effect} {rule} {scope}`.
+
+## permissions.full_auto
+
+For full auto, set permissions.allowBypass: true in the global settings (gobble config set permissions.allowBypass true),
+then /mode bypass in a new session: it asks nothing, but deny rules and gobble's limits still hold.
+/permissions allow * global instead allows every tool in every project, unless a project's or the session's own rule says
+otherwise, and within gobble's limits.
+
 ## permissions.failed
 
 {rule} was not saved where you chose: {error}. It applies to this session.

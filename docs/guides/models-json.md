@@ -12,6 +12,17 @@ It is `models.json` in gobble's config directory. `gobble config path` prints th
 ([where the model facts come from](choosing-a-model.md#where-the-model-facts-come-from)). gobble
 reads the file once, when it starts, so restart gobble after you edit it.
 
+When there is no `models.json`, the first command that loads settings (`gobble`, `gobble acp`,
+`gobble mcp`, `gobble models`, `gobble auth`, …) creates one beside `settings.yaml`, readable by you
+alone. It holds commented examples like the ones below, without the `apiKey` command and with a
+`maxTokens` override for kilo, and an empty `providers`, and gobble reads a
+file whose `providers` is empty exactly as no file, so nothing changes until you add a provider.
+gobble never touches a `models.json` that is already there: a file, a directory or a symlink. If it
+cannot create the file, it says so in its log file only.
+
+If you share Pi's `models.json` by a symlink, remove the file gobble created and make the link in
+its place; a link made before gobble's first run is kept as it is.
+
 ## An example
 
 ```jsonc
@@ -29,7 +40,8 @@ reads the file once, when it starts, so restart gobble after you edit it.
 }
 ```
 
-`//` comments and trailing commas are accepted, as in Pi. `openrouter` has a base URL and no `api`,
+`//` comments and trailing commas are accepted, as in Pi; `/* */` comments are not, and make the
+file ignored whole. `openrouter` has a base URL and no `api`,
 so it is a Chat Completions server. This run does not name it, so gobble does not choose it. With no
 credential set and no `pass` installed, gobble tries openai's `apiKey` command, and stops when it
 fails, sending nothing (each line's timestamp is left out here):

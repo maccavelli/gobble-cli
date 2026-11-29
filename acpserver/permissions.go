@@ -15,12 +15,25 @@ import (
 const (
 	argRule   = "rule"
 	argNumber = "number"
+	argEffect = "effect"
+	argScope  = "scope"
+)
+
+// The words /permissions reads: the effects a rule takes and the scopes
+// one is added to.
+var (
+	effectWords = []string{string(permission.ModeAllow), string(permission.ModeAsk), string(permission.ModeDeny)}
+	scopeWords  = []string{scopeSession, scopeProject, scopeGlobal}
 )
 
 // cmdPermissions is /permissions (0005-PLAN F6-2b decision H): with no
 // arguments the rules in force, numbered in evaluation order, each with
 // its source, between the defaults and gobble's limits; "remove N" removes
-// one; "allow|ask|deny RULE [session|project|global]" adds one.
+// one; "allow|ask|deny RULE [session|project|global]" adds one. A scope
+// written first, or a scope with no rule, is answered with the command in
+// order, and any other form with the usage; both then say how to run with
+// no permission questions (0078-MADR P4 to P8a, P18 to P20). Words match
+// exactly.
 func (a *Agent) cmdPermissions(ctx context.Context, t *cmdTurn, args string) error {
 	fields := strings.Fields(args)
 	switch {
@@ -28,12 +41,36 @@ func (a *Agent) cmdPermissions(ctx context.Context, t *cmdTurn, args string) err
 		t.say(a.listRules(t))
 	case fields[0] == "remove" && len(fields) == 2:
 		t.say(a.removeRule(ctx, t, fields[1]) + "\n")
-	case slices.Contains([]string{string(permission.ModeAllow), string(permission.ModeAsk), string(permission.ModeDeny)}, fields[0]) && len(fields) > 1:
+	case slices.Contains(scopeWords, fields[0]) && (len(fields) == 1 || fields[1] != "remove"):
+		t.say(misordered(t, fields[0], fields[1:]))
+	case slices.Contains(effectWords, fields[0]) && len(fields) == 2 && slices.Contains(scopeWords, fields[1]):
+		t.say(misordered(t, fields[1], fields[:1]))
+	case slices.Contains(effectWords, fields[0]) && len(fields) > 1:
 		t.say(a.addRule(ctx, t, fields) + "\n")
 	default:
-		t.say(t.text(personality.PermissionsUsage, nil) + "\n")
+		t.say(t.text(personality.PermissionsUsage, nil) + "\n\n" + t.text(personality.PermissionsFullAuto, nil) + "\n")
 	}
 	return nil
+}
+
+// misordered is the reply to a scope written first, before rest, or after
+// an effect with no rule: the command in order, then the full-auto line.
+// The effect is rest's first word when it is one, the rule the words after
+// it less a trailing scope word, and each is a placeholder when missing
+// (0078-MADR P4 to P7a, P19).
+func misordered(t *cmdTurn, scope string, rest []string) string {
+	effect, rule := strings.Join(effectWords, "|"), "RULE"
+	if len(rest) > 0 && slices.Contains(effectWords, rest[0]) {
+		effect, rest = rest[0], rest[1:]
+		if n := len(rest); n > 0 && slices.Contains(scopeWords, rest[n-1]) {
+			rest = rest[:n-1]
+		}
+		if len(rest) > 0 {
+			rule = strings.Join(rest, " ")
+		}
+	}
+	return t.text(personality.PermissionsMisordered, personality.Args{argEffect: effect, argRule: rule, argScope: scope}) +
+		"\n\n" + t.text(personality.PermissionsFullAuto, nil) + "\n"
 }
 
 // numbered is one rule in force: its layer, its place there, and itself.

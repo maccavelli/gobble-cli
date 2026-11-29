@@ -81,7 +81,7 @@ The agent's:
 | `/todos` | The agent's todo list for this session |
 | `/personality [name]` | List the personalities, or switch to one ([guide](personality.md)) |
 | `/trust` | Show whether this project is trusted, and choose for its next session ([guide](context-files.md#trusting-a-project)) |
-| `/permissions [remove N\|allow\|ask\|deny RULE]` | The rules in force, or a change to them |
+| `/permissions [remove N\|allow\|ask\|deny RULE [session\|project\|global]]` | The rules in force, or a change to them |
 
 `/model 7` switches to the seventh entry of the list `/model` prints, since the models are
 numbered. `/model sonnet` lists the entries that match, keeping their numbers.
@@ -138,8 +138,37 @@ it.
 adds one for the session, the project or everywhere. A rule added for the project is kept in
 `permissions.json` in the config directory, beside your settings.
 
+| Command | What it does |
+| :--- | :--- |
+| `/permissions` | Lists the rules in force, numbered |
+| `/permissions remove N` | Removes rule N |
+| `/permissions allow\|ask\|deny RULE [session\|project\|global]` | Adds a rule, to the session unless a scope is given |
+
+The rule comes before the scope: `/permissions allow bash(git *) global`. A command with the
+scope first, such as `/permissions global allow bash(git *)`, adds nothing; gobble answers with
+the command in order, ``The scope goes last: `/permissions allow bash(git *) global`.``, and how
+to run with no questions. `/permissions allow global`, an effect with only a scope, is answered the
+same way, with `RULE` where the rule goes. Any other command it cannot read is answered with its
+usage and the same note on full auto.
+
 In print mode there is no terminal to ask on, so every question is refused; `--yes` allows once
 what a rule asks, and never what a limit asks.
+
+### Full auto
+
+To work with no permission questions, use the `bypass` mode:
+
+1. Set `permissions.allowBypass: true` in the global settings, with
+   `gobble config set permissions.allowBypass true` or in `settings.yaml`. A project's settings
+   cannot set it.
+2. Start a new session (the setting is read when a session starts) and run `/mode bypass`, or
+   start gobble with `--mode bypass`.
+
+`bypass` asks nothing, but your deny rules still refuse, and gobble's own limits above still hold.
+
+Without bypass, `/permissions allow * global` adds a rule to the global settings that allows every
+tool in every project. A project's or the session's own rule still decides first, since the last
+rule that matches decides, and gobble's limits still hold.
 
 ## Sessions
 

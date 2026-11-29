@@ -109,6 +109,10 @@ const (
 	PermissionsBad      Key = "permissions.bad"
 	PermissionsUsage    Key = "permissions.usage"
 	PermissionsFailed   Key = "permissions.failed"
+	// A scope written first, answered with the command in order, and how
+	// to run with no permission questions (0078-MADR P4 to P8a, P18).
+	PermissionsMisordered Key = "permissions.misordered"
+	PermissionsFullAuto   Key = "permissions.full_auto"
 
 	// The permission prompt's words: a tool call's question, every other
 	// question's keys, and the answers echoed (0029-MADR D1, D2; 0035-PLAN
@@ -153,7 +157,8 @@ var Keys = []Key{
 	PersonalityCurrent, PersonalityList, PersonalitySet, PersonalityUnknown, PersonalityDeclined, HumorTwo, HumorUnknown,
 	TrustUntrusted, TrustCurrent, TrustSaved, TrustNotSaved, TrustFailed, TrustUnavailable,
 	PermissionsDefaults, PermissionsRule, PermissionsNone, PermissionsLimits, PermissionsRemoved, PermissionsFixed,
-	PermissionsNoRule, PermissionsAdded, PermissionsBad, PermissionsUsage, PermissionsFailed,
+	PermissionsNoRule, PermissionsAdded, PermissionsBad, PermissionsUsage, PermissionsFailed, PermissionsMisordered,
+	PermissionsFullAuto,
 	PromptUntitled, PromptPatterns, PromptAllow, PromptReject, PromptOnce, PromptSession, PromptProject,
 	PromptEverywhere, PromptHides, PromptSayWhy, PromptCancel, PromptAllowOnce, PromptAlways, PromptDeny, PromptNever,
 	PromptDenyWhy, PromptEchoAllowSession, PromptEchoAllowProject, PromptEchoAllowEverywhere, PromptEchoRejectOnce,

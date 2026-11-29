@@ -1,0 +1,37 @@
+// gobble's models.json, in Pi's schema. gobble created it because none was here.
+// It sets nothing: "providers" below is empty, so gobble behaves exactly as
+// it does with no file. gobble reads this file once, when it starts, so
+// restart gobble after you edit it. The guide is docs/guides/models-json.md
+// in gobble's source.
+//
+// Comments that start with two slashes, and trailing commas, are read as Pi
+// reads them. Block comments are not: a file with one is ignored whole.
+//
+// To use an example, copy its lines inside "providers" and remove the
+// leading slashes.
+//
+// Point Claude at a proxy (Claude's base URL includes /v1), add a header
+// from an environment variable, and correct one model's context window:
+//   "anthropic": {
+//     "baseUrl": "https://llm-proxy.example/anthropic/v1",
+//     "headers": {"X-Team": "$TEAM_ID"},
+//     "modelOverrides": {"claude-haiku-5-5": {"contextWindow": 200000}},
+//   },
+//
+// A Chat Completions server: any other key with a baseUrl and no api.
+// gobble chooses it only when --model, defaultProvider or the picker names it.
+//   "openrouter": {"baseUrl": "https://openrouter.ai/api/v1"},
+//
+// Add a model gobble does not list:
+//   "openai": {"models": [{"id": "my-finetune", "contextWindow": 32000}]},
+//
+// Ask for a lower output limit for one model:
+//   "kilo": {"modelOverrides": {"z-ai/glm-5.3": {"maxTokens": 32000}}},
+//
+// An apiKey or a header value may name an environment variable ($NAME) or,
+// starting with an exclamation mark, run a command; the guide's "Values"
+// section has both. This file sets neither.
+{
+  "providers": {
+  }
+}

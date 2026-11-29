@@ -25,7 +25,9 @@ The binary has these surfaces:
   `mcp add|remove|list`, `models list|info`, `providers`, `setup`, `auth login|logout|status|check|consent|import`,
   `personality list|show|check|path|reset`, `trust [DIR] [--list]` and `untrust [DIR] [--forget]`.
 - **Settings and trust.** Settings are a commented `settings.yaml` in the config directory, created
-  from an embedded template on the first run. A trusted project's `.gobble/settings.yaml` and
+  from an embedded template on the first run; beside it, whenever nothing is at that path, a commented,
+  owner-only `models.json` with no provider, which every reader of models.json takes as no file, and whose
+  creation failing is logged only (0079-MADR). A trusted project's `.gobble/settings.yaml` and
   `--set path=value` layer over it, and flags over all of them. A project is trusted by
   `--approve`, by having no file that needs trust, by a decision saved in `trust.json`, by
   `defaultProjectTrust: always`, or by the answer to the line session's question; `--no-approve`
@@ -59,7 +61,9 @@ The binary has these surfaces:
   applies from the next call. A plain `rm`, `rmdir`, `mv`, `cp` or `mkdir` runs as the native
   tool, through its rules and limits, and `gobble update` asks by a default rule. A reject can carry a reason the model reads
   (`[f]` in the line view). `/permissions` lists the rules in force with their sources, removes
-  a session, project-store or global-file rule, and adds one to any of the three.
+  a session, project-store or global-file rule, and adds one to any of the three. A scope written first,
+  or an effect with only a scope, adds nothing and is answered with the command in order; that reply and
+  the usage end with how to run in full auto (0078-MADR).
 - **Modes.** A session runs in `default`, `accept-edits` (file edits allowed where no rule of
   the user's decides; deletes, commands and outside paths ask), `plan` (read-only, whatever the
   rules allow, until a plan is approved) or `bypass` (every question answered but gobble's own

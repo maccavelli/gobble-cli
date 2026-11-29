@@ -1,0 +1,199 @@
+package fsx
+
+import (
+	"errors"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"sync/atomic"
+	"testing"
+	"time"
+)
+
+// noTemps fails the test when dir holds a temporary file of CreateNew's.
+func noTemps(t *testing.T, dir string) {
+	t.Helper()
+	des, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, de := range des {
+		if strings.HasSuffix(de.Name(), ".tmp") {
+			t.Errorf("temporary file left: %s", de.Name())
+		}
+	}
+}
+
+// CreateNew creates a new file with the bytes and mode asked; an existing
+// file, directory, symlink or dangling symlink gives fs.ErrExist and is
+// left as it is; a file that appears between the write and the link is
+// kept; no temporary file is left on any path (0079-MADR J7, J8, J8a).
+func TestCreateNew_0079(t *testing.T) {
+	data := []byte("// t\n{\"providers\": {}}\n")
+	t.Run("new", func(t *testing.T) {
+		dir := t.TempDir()
+		p := filepath.Join(dir, "models.json")
+		if err := CreateNew(p, data, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		got, err := os.ReadFile(p)
+		if err != nil || string(got) != string(data) {
+			t.Fatalf("read %q, %v", got, err)
+		}
+		if fi, err := os.Stat(p); err != nil || (runtime.GOOS != "windows" && fi.Mode().Perm() != 0o600) {
+			t.Errorf("mode %v, %v; want 0600", fi.Mode(), err)
+		}
+		noTemps(t, dir)
+	})
+	exists := func(t *testing.T, make func(p string)) {
+		t.Helper()
+		dir := t.TempDir()
+		p := filepath.Join(dir, "models.json")
+		make(p)
+		before, err := os.Lstat(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := CreateNew(p, data, 0o600); !errors.Is(err, fs.ErrExist) {
+			t.Fatalf("err %v, want fs.ErrExist", err)
+		}
+		after, err := os.Lstat(p)
+		if err != nil || after.Mode() != before.Mode() || after.Size() != before.Size() || !after.ModTime().Equal(before.ModTime()) {
+			t.Errorf("changed: %v → %v (%v)", before, after, err)
+		}
+		noTemps(t, dir)
+	}
+	t.Run("file", func(t *testing.T) {
+		exists(t, func(p string) {
+			if err := os.WriteFile(p, []byte("mine"), 0o644); err != nil { //nolint:gosec // G306: a test's own file
+				t.Fatal(err)
+			}
+		})
+	})
+	t.Run("dir", func(t *testing.T) {
+		exists(t, func(p string) {
+			if err := os.Mkdir(p, 0o750); err != nil {
+				t.Fatal(err)
+			}
+		})
+	})
+	t.Run("symlink", func(t *testing.T) {
+		target := filepath.Join(t.TempDir(), "target")
+		if err := os.WriteFile(target, []byte("theirs"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		exists(t, func(p string) { symlink(t, target, p) })
+	})
+	t.Run("dangling", func(t *testing.T) {
+		exists(t, func(p string) { symlink(t, filepath.Join(t.TempDir(), "absent"), p) })
+	})
+	t.Run("appears_before_link", func(t *testing.T) {
+		dir := t.TempDir()
+		p := filepath.Join(dir, "models.json")
+		t.Cleanup(SetBeforeLink(func() {
+			if err := os.WriteFile(p, []byte("other"), 0o600); err != nil {
+				t.Error(err)
+			}
+		}))
+		if err := CreateNew(p, data, 0o600); !errors.Is(err, fs.ErrExist) {
+			t.Fatalf("err %v, want fs.ErrExist", err)
+		}
+		if got, err := os.ReadFile(p); err != nil || string(got) != "other" {
+			t.Errorf("read %q, %v; want the other file's", got, err)
+		}
+		noTemps(t, dir)
+	})
+	t.Run("creates_dir", func(t *testing.T) {
+		p := filepath.Join(t.TempDir(), "absent", "models.json")
+		if err := CreateNew(p, data, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if got, err := os.ReadFile(p); err != nil || string(got) != string(data) {
+			t.Fatalf("read %q, %v", got, err)
+		}
+	})
+	t.Run("dir_fails", func(t *testing.T) {
+		dir := t.TempDir()
+		blocker := filepath.Join(dir, "file")
+		if err := os.WriteFile(blocker, nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := CreateNew(filepath.Join(blocker, "models.json"), data, 0o600); err == nil || errors.Is(err, fs.ErrExist) {
+			t.Fatalf("err %v, want a failure that is not fs.ErrExist", err)
+		}
+		noTemps(t, dir)
+	})
+}
+
+// CreateNew's removal of its temporary file: a removal that keeps failing
+// after the link leaves the create succeeded, the file there and the error
+// wrapping ErrTempLeft and naming the temporary file; a transient error is
+// retried until it clears (0079-PLAN build pass 2, review item 3).
+func TestCreateNewTempRemoval_0079(t *testing.T) {
+	data := []byte("// t\n{\"providers\": {}}\n")
+	t.Run("temp_left", func(t *testing.T) {
+		denied := errors.New("planted: access is denied")
+		t.Cleanup(SetRemoveTemp(func(string) error { return denied }, func(error) bool { return false }))
+		p := filepath.Join(t.TempDir(), "models.json")
+		err := CreateNew(p, data, 0o600)
+		if !errors.Is(err, ErrTempLeft) || !errors.Is(err, denied) || !strings.Contains(err.Error(), ".models.json.gobble-") {
+			t.Fatalf("err %v, want ErrTempLeft naming the temporary file", err)
+		}
+		if got, rerr := os.ReadFile(p); rerr != nil || string(got) != string(data) {
+			t.Fatalf("read %q, %v; want the created file", got, rerr)
+		}
+	})
+	t.Run("transient_retried", func(t *testing.T) {
+		busy := errors.New("planted: in use")
+		calls := 0
+		t.Cleanup(SetRemoveTemp(func(name string) error {
+			calls++
+			if calls < 3 {
+				return busy
+			}
+			return os.Remove(name)
+		}, func(err error) bool { return errors.Is(err, busy) }))
+		dir := t.TempDir()
+		if err := CreateNew(filepath.Join(dir, "models.json"), data, 0o600); err != nil {
+			t.Fatalf("err %v, want nil after the retries", err)
+		}
+		if calls != 3 {
+			t.Errorf("%d removals, want 3", calls)
+		}
+		noTemps(t, dir)
+	})
+	// A transient error that never clears is retried only until the window
+	// passes, then the create reports ErrTempLeft; the test is bounded, so a
+	// lost deadline fails it rather than hanging (0079-MADR J8b).
+	t.Run("transient_forever", func(t *testing.T) {
+		old := renameWindow
+		renameWindow = 50 * time.Millisecond
+		t.Cleanup(func() { renameWindow = old })
+		busy := errors.New("planted: in use for ever")
+		var calls atomic.Int32
+		t.Cleanup(SetRemoveTemp(func(string) error {
+			calls.Add(1)
+			return busy
+		}, func(err error) bool { return errors.Is(err, busy) }))
+		p := filepath.Join(t.TempDir(), "models.json")
+		done := make(chan error, 1)
+		start := time.Now()
+		go func() { done <- CreateNew(p, data, 0o600) }()
+		select {
+		case err := <-done:
+			if elapsed := time.Since(start); elapsed > 2*time.Second {
+				t.Errorf("returned after %v, want about the 50 ms window", elapsed)
+			}
+			if !errors.Is(err, ErrTempLeft) || !errors.Is(err, busy) {
+				t.Errorf("err %v, want ErrTempLeft wrapping the transient error", err)
+			}
+			if n := calls.Load(); n < 2 {
+				t.Errorf("%d removals, want more than one", n)
+			}
+		case <-time.After(5 * time.Second):
+			t.Fatalf("CreateNew still retrying after 5 s (%d removals): the window is not bounding it", calls.Load())
+		}
+	})
+}

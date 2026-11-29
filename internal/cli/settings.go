@@ -1,6 +1,7 @@
 package cli
 
 import (
+	_ "embed" // the models.json template
 	"errors"
 	"fmt"
 	"io/fs"
@@ -14,6 +15,7 @@ import (
 	"github.com/maccavelli/gobble-cli/acpserver"
 	"github.com/maccavelli/gobble-cli/compaction"
 	"github.com/maccavelli/gobble-cli/internal/config"
+	"github.com/maccavelli/gobble-cli/internal/fsx"
 	"github.com/maccavelli/gobble-cli/llm"
 	"github.com/maccavelli/gobble-cli/permission"
 )
@@ -160,15 +162,32 @@ func resolveAddDirs(base string, dirs []string) ([]string, error) {
 	return out, nil
 }
 
+// modelsJSONTemplate is the commented models.json a first run creates: no
+// provider, so it reads as no file (0079-MADR "The template", J21).
+//
+//go:embed modelsjson_template.jsonc
+var modelsJSONTemplate []byte
+
+// createModelsJSON is fsx.CreateNew; tests replace it to make a seed fail.
+var createModelsJSON = fsx.CreateNew
+
 // ensureSettingsFile creates <config>/settings.yaml from the template when
 // it is missing (0018-MADR D9), as the first run of a command that loads
-// settings does. A failure is a warning, and the run goes on.
+// settings does; a failure is a warning, and the run goes on. Then, whether
+// or not settings.yaml was there, it creates <config>/models.json from its
+// template when nothing is at that path (0079-MADR J5, J6).
 func (e *runEnv) ensureSettingsFile() {
 	d, _, err := systemDirs()
 	if err != nil {
 		return // the command reports the directories' error itself
 	}
-	file := config.GlobalFile(d.Config)
+	e.ensureGlobalSettings(config.GlobalFile(d.Config))
+	e.seedModelsJSON(d.Config)
+}
+
+// ensureGlobalSettings creates file, the global settings.yaml, from the
+// template when it is missing; a failure is a warning (0018-MADR D9).
+func (e *runEnv) ensureGlobalSettings(file string) {
 	if _, err := os.Stat(file); !errors.Is(err, fs.ErrNotExist) {
 		return
 	}
@@ -178,6 +197,28 @@ func (e *runEnv) ensureSettingsFile() {
 		}
 		e.warnf("create %s: %v", file, err)
 	}
+}
+
+// seedModelsJSON creates dir/models.json from modelsJSONTemplate, owner-only,
+// when nothing is at that path: never over an existing file, directory or
+// symlink, and silently when it is there already or another gobble creates
+// it first. A failure is logged to the log file only, never shown, labelled
+// models.json (0079-MADR J7, J8a, J9a, J10b, J22); so is a temporary file
+// left behind by a seed that succeeded, which is not a failure.
+func (e *runEnv) seedModelsJSON(dir string) {
+	path := filepath.Join(dir, "models.json")
+	err := createModelsJSON(path, modelsJSONTemplate, 0o600)
+	if errors.Is(err, fs.ErrExist) {
+		err = nil // there already, or another gobble created it first
+	}
+	if err == nil || e.logs == nil {
+		return
+	}
+	message := "create " + path + ": " + err.Error()
+	if errors.Is(err, fsx.ErrTempLeft) {
+		message = "created " + path + "; " + err.Error()
+	}
+	e.logs.fileOnly().Warn("models.json", slog.String("message", message), slog.String("file", path))
 }
 
 // warnf warns on stderr, or under `gobble acp`, whose stdio is the

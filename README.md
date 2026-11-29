@@ -133,7 +133,11 @@ tool, or of a tool and a pattern over its paths or its command (`deny: read(.env
 `allow: bash(git status*)`). The last rule that matches decides; with none, a read-only built-in
 tool runs and every other call asks. A question offers "once", "for this session", "for this
 project" or "everywhere", each way, and `[f]` rejects with a reason the model reads.
-`/permissions` lists, removes and adds rules.
+`/permissions` lists, removes and adds rules; the scope goes last, as in
+`/permissions allow bash(git *) global`, and a command with the scope first is answered with the
+command in order. For full auto, set `permissions.allowBypass: true` in the global settings and
+run `/mode bypass` in a new session, or add `/permissions allow * global`
+([guide](docs/guides/terminal-mode.md#full-auto)).
 
 Whatever the rules say, a write under `.git` or `~/.ssh` is refused, a write to configuration asks,
 and every delete asks. In print mode, `--yes` allows once what a rule asks.
@@ -170,7 +174,9 @@ prices and thinking levels.
 
 Where the facts come from: gobble keeps a copy of [models.dev](https://models.dev)'s model data in
 its cache directory and refreshes it in the background once a day. `models.json` points a provider
-at a proxy, adds headers, adds models, and corrects what gobble knows of a model.
+at a proxy, adds headers, adds models, and corrects what gobble knows of a model. The first run
+creates a commented `models.json` with examples and no provider, which changes nothing until you
+edit it.
 
 [Choosing a model](docs/guides/choosing-a-model.md) ·
 [Credentials](docs/guides/credentials.md) ·
@@ -261,7 +267,7 @@ The agent's, which it handles:
 | `/todos` | The agent's todo list for this session |
 | `/personality [name]` | List the personalities, or switch to one |
 | `/trust` | Show whether the project is trusted, and choose for its next session |
-| `/permissions [remove N\|allow\|ask\|deny RULE]` | The rules in force, or a change to them |
+| `/permissions [remove N\|allow\|ask\|deny RULE [session\|project\|global]]` | The rules in force, or a change to them |
 
 ## Where gobble keeps things
 

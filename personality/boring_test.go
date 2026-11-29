@@ -86,7 +86,13 @@ var todaysText = map[Key]string{
 	PermissionsBad:     "That is not a rule: {error}",
 	PermissionsUsage: "/permissions lists the rules; /permissions remove N removes one; " +
 		"/permissions allow|ask|deny RULE [session|project|global] adds one, to the session by default.",
-	PermissionsFailed:          "{rule} was not saved where you chose: {error}. It applies to this session.",
+	PermissionsFailed: "{rule} was not saved where you chose: {error}. It applies to this session.",
+	// New with 0078-PLAN Phase 1: 0078-MADR "The replies" and Amendment 1's P18.
+	PermissionsMisordered: "The scope goes last: `/permissions {effect} {rule} {scope}`.",
+	PermissionsFullAuto: "For full auto, set permissions.allowBypass: true in the global settings (gobble config set " +
+		"permissions.allowBypass true), then /mode bypass in a new session: it asks nothing, but deny rules and gobble's limits " +
+		"still hold. /permissions allow * global instead allows every tool in every project, unless a project's or the session's " +
+		"own rule says otherwise, and within gobble's limits.",
 	PromptUntitled:             "Run the tool call",
 	PromptPatterns:             "Patterns: {patterns}",
 	PromptAllow:                "Allow",
