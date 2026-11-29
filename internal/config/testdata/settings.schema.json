@@ -41,9 +41,10 @@
     },
     "defaultThinkingLevel": {
       "type": "string",
-      "description": "The thinking level a new session starts with.",
-      "default": "off",
+      "description": "The thinking level a new session starts with; default sends no reasoning setting, so the service decides.",
+      "default": "default",
       "enum": [
+        "default",
         "off",
         "minimal",
         "low",

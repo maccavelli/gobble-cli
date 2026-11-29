@@ -34,6 +34,9 @@ type Config struct {
 	// Thinking is the thinking level each request asks for (llm's levels);
 	// empty asks for none.
 	Thinking string
+	// Efforts are the effort levels the model's facts list, sent with each
+	// request as llm.Request's Efforts (0074-MADR R22).
+	Efforts []string
 	// Cache asks the service to cache each model call's prompt
 	// (0021-MADR D2); CacheNone asks for nothing.
 	Cache llm.CacheRetention
@@ -917,7 +920,7 @@ func (t *turn) call(ctx context.Context) (*reply, error) {
 		}
 	}
 	req := &llm.Request{Model: t.a.cfg.Model, Messages: msgs, Tools: t.specs, Thinking: t.a.cfg.Thinking, Cache: t.a.cfg.Cache,
-		Deferred: t.a.deferredSpecs}
+		Deferred: t.a.deferredSpecs, Efforts: t.a.cfg.Efforts}
 	if s := t.a.cfg.Search; s != nil && len(req.Deferred) > 0 && t.tools[s.Spec().Name] != nil {
 		req.Search = s.Spec().Name
 	}

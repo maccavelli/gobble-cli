@@ -37,10 +37,31 @@ A second model, `smallModel` (`provider/id`, set only in your own settings file)
 from its first prompt; it is sent that prompt. Its provider needs a credential too, and gobble warns once when
 it has none. Empty, the default, names no session.
 
-`--thinking` sets the thinking level: `off`, `minimal`, `low`, `medium`, `high`, `xhigh` or `max`.
-Without it, a new session starts at `defaultThinkingLevel`, and a resumed one keeps its own. A level
+`--thinking` sets the thinking level: `default`, `off`, `minimal`, `low`, `medium`, `high`, `xhigh` or
+`max`. Without it, a new session starts at `defaultThinkingLevel`, and a resumed one keeps its own. A level
 the model does not offer is clamped to the nearest one it does, higher first. `max` is sent as `max`, and
 the provider steps it down to the highest effort the model takes, where the model does not take it.
+
+`default` sends no reasoning setting, so the service decides, whatever the model lists. Every model
+offers it, first, in `/thinking` and the client's thinking menu; a model's facts (`gobble models info`,
+the model menu's range) list only its own levels. From gobble `v0.12.0` it is `defaultThinkingLevel`'s
+default, so a new session reasons as sessions did before; a session file that records no level, as
+every session made before `v0.12.0` that never changed level, resumes at `default`, and a new session
+that starts at any other level records it. A settings file or session that names `off` keeps `off`.
+A session's title asks the model's lowest level after `default`.
+
+`off` is sent as the model's own `none`, which turns reasoning off, where the model's facts list
+`none` (GPT-5.6, for one); elsewhere it sends no reasoning setting, and the service's default applies.
+`minimal` is sent as `minimal` where the model lists it, and as `low` elsewhere. Before gobble `v0.12.0`,
+`off` always sent no setting, so GPT-5.6 reasoned at its default, `medium`, and `minimal` was always
+sent as `low`. The efforts listed are the catalog's; a model whose facts gobble does not know lists
+no efforts, so its `off` still sends no setting, and `thinkingLevelMap` changes the levels offered, not
+what is listed. A model models.json marks `reasoning: false` is sent no reasoning setting at any level.
+On two routes `none` sends no setting even where the model lists it, so the service's default applies
+there: Kilo's `reasoning` route and Together (go-llmprovider-sdk 0098-MADR EN20). On Anthropic's Messages
+API (Claude, and OpenCode's Claude route) the SDK's `none` is no `thinking` field for a model whose
+thinking can be turned off (EN21); Claude's facts list no `none`, so `off` sends no setting there
+already ([0074-MADR](../decisions/0074-MADR-leave-room-for-reasoning-in-the-title-cap.md)).
 
 ## What `--model` accepts
 

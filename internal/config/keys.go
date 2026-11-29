@@ -67,6 +67,13 @@ const pathSmallModel = "smallModel"
 // first.
 var queueModes = []string{"one-at-a-time", "all"}
 
+// levelDefault is the thinking level that sends no reasoning setting, so
+// the service decides: defaultThinkingLevel's default (0074-MADR R25).
+const levelDefault = "default"
+
+// thinkingLevels are defaultThinkingLevel's values, its default first.
+var thinkingLevels = []string{levelDefault, "off", "minimal", "low", "medium", "high", "xhigh", "max"}
+
 // Keys are 0018-MADR D14's thirteen, 0019-MADR D15's defaultProvider,
 // 0021-MADR D3's cacheRetention, 0005-PLAN F4-2c's defaultModel, F5-1's
 // retry keys, F5-2's compaction keys, F5-5's smallModel, F6-1's
@@ -84,8 +91,8 @@ var Keys = []Key{
 		Doc: "The model, as provider/id, that names a new session from its first prompt; empty names none. It is sent that prompt."},
 	{Path: "cacheRetention", Kind: KindEnum, Default: "short", Enum: []string{"none", "short", "long"},
 		Read: ReadSession, Doc: "How long the model service keeps a session's prompt cached: none, short (five minutes on Anthropic's models) or long (an hour)."},
-	{Path: "defaultThinkingLevel", Kind: KindEnum, Default: "off", Enum: []string{"off", "minimal", "low", "medium", "high", "xhigh", "max"},
-		Read: ReadSession, Doc: "The thinking level a new session starts with."},
+	{Path: "defaultThinkingLevel", Kind: KindEnum, Default: thinkingLevels[0], Enum: thinkingLevels,
+		Read: ReadSession, Doc: "The thinking level a new session starts with; default sends no reasoning setting, so the service decides."},
 	{Path: "steeringMode", Kind: KindEnum, Default: queueModes[0], Enum: queueModes,
 		Read: ReadSession, Doc: "How steering messages queued while a turn runs reach the model: one before each model call, or all at once."},
 	{Path: "followUpMode", Kind: KindEnum, Default: queueModes[0], Enum: queueModes,

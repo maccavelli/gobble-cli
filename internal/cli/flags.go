@@ -13,7 +13,7 @@ import (
 type ModelFlags struct {
 	Provider string `complete:"provider" help:"Provider; requires --model."`
 	Model    string `complete:"model" placeholder:"PROVIDER/ID[:THINKING]" help:"Model to use."`
-	Thinking string `enum:",off,minimal,low,medium,high,xhigh,max" default:"" help:"Thinking level: off, minimal, low, medium, high, xhigh or max."`
+	Thinking string `enum:",default,off,minimal,low,medium,high,xhigh,max" default:"" help:"Thinking level: default (the service decides), off, minimal, low, medium, high, xhigh or max."`
 }
 
 // SharedFlags is the default command's flag set (0008-MADR D12). Every

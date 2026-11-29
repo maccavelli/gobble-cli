@@ -289,7 +289,7 @@ func TestCommandsSeeTheMarkers(t *testing.T) {
 	if err != nil || resp.StopReason != acp.StopReasonEndTurn {
 		t.Fatalf("prompt = %+v, %v", resp, err)
 	}
-	if got, want := agentText(client.Updates()), fmt.Sprintf("[gobble] [%s] [off]", id); !strings.Contains(got, want) {
+	if got, want := agentText(client.Updates()), fmt.Sprintf("[gobble] [%s] [default]", id); !strings.Contains(got, want) {
 		t.Fatalf("reply %q lacks %q", got, want)
 	}
 }

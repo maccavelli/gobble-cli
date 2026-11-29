@@ -111,7 +111,7 @@ func TestSessionSettingsApplied(t *testing.T) {
 func TestNilSettingsIsToday(t *testing.T) {
 	home, _ := os.UserHomeDir()
 	today := SessionSettings{
-		SteeringMode: queueOneAtATime, FollowUpMode: queueOneAtATime, Thinking: thinkingOff, CacheRetention: "short",
+		SteeringMode: queueOneAtATime, FollowUpMode: queueOneAtATime, Thinking: thinkingDefault, CacheRetention: "short",
 		Compaction: compaction.DefaultSettings, MCPStartupWait: DefaultStartupWait, Retry: llm.DefaultRetry, Home: home,
 	}
 	if got := New(Options{}).sessionSettings("/x"); !reflect.DeepEqual(got, today) {
@@ -123,7 +123,7 @@ func TestNilSettingsIsToday(t *testing.T) {
 			return SessionSettings{FollowUpMode: queueAll, Compaction: compaction.Settings{KeepRecentTokens: 7}}
 		}})
 	want := SessionSettings{
-		SteeringMode: queueOneAtATime, FollowUpMode: queueAll, Thinking: thinkingOff, CacheRetention: "short",
+		SteeringMode: queueOneAtATime, FollowUpMode: queueAll, Thinking: thinkingDefault, CacheRetention: "short",
 		Compaction: compaction.Settings{ReserveTokens: 1, KeepRecentTokens: 7}, MCPStartupWait: time.Second,
 		Retry: llm.DefaultRetry, Home: home,
 	}
@@ -132,14 +132,15 @@ func TestNilSettingsIsToday(t *testing.T) {
 	}
 	c, _ := sessionAgent(t, t.TempDir(), llmtest.NewScript(), &acptest.Client{})
 	state := mustExt(t, c, "_gobble/get_state", map[string]any{"sessionId": newSession(t, c, t.TempDir(), nil).SessionId})
-	if state["steeringMode"] != queueOneAtATime || state["followUpMode"] != queueOneAtATime || state["thinkingLevel"] != thinkingOff {
+	if state["steeringMode"] != queueOneAtATime || state["followUpMode"] != queueOneAtATime || state["thinkingLevel"] != thinkingDefault {
 		t.Fatalf("state %v", state)
 	}
 }
 
-// A loaded session keeps its history's thinking level, "off" when the
-// history has none, whatever Settings says; its queue modes are the
-// settings'.
+// A loaded session keeps its history's thinking level, whatever Settings
+// says: a new session records the level it started at when it is not
+// default, so plain resumes at the settings' minimal it started at
+// (0074-MADR R26); its queue modes are the settings'.
 func TestResumedKeepsHistoryThinking(t *testing.T) {
 	dir, cwd := t.TempDir(), t.TempDir()
 	settings := func(string) SessionSettings { return SessionSettings{Thinking: "minimal", SteeringMode: queueAll} }
@@ -159,7 +160,7 @@ func TestResumedKeepsHistoryThinking(t *testing.T) {
 		}
 	}
 	c2, _, _ := settingsAgent(t, jsonl.New(dir, jsonl.Options{}), llmtest.NewScript(), settings, MCPOptions{})
-	for id, want := range map[acp.SessionId]string{set: "high", plain: thinkingOff} {
+	for id, want := range map[acp.SessionId]string{set: "high", plain: "minimal"} {
 		if _, err := c2.Client.LoadSession(t.Context(), acp.LoadSessionRequest{SessionId: id, Cwd: cwd, McpServers: []acp.McpServer{}}); err != nil {
 			t.Fatal(err)
 		}

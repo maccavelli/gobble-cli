@@ -8,8 +8,9 @@ import (
 	"github.com/maccavelli/gobble-cli/llm"
 )
 
-// Levels follows Pi's rule, and a model of unknown reasoning keeps the
-// levels gobble offered before the catalog.
+// ModelLevels follows Pi's rule, and a model of unknown reasoning keeps the
+// levels gobble offered before the catalog; Levels puts default before them
+// for every model (0074-MADR R25, R27).
 func TestLevels(t *testing.T) {
 	for _, c := range []struct {
 		name string
@@ -29,8 +30,11 @@ func TestLevels(t *testing.T) {
 			LevelMap: map[string]bool{"max": true, "low": false}}, []string{"off", "high", "max"}},
 		{"a level map without reasoning", llm.Model{ReasoningKnown: true, LevelMap: map[string]bool{"high": true}}, []string{"off"}},
 	} {
-		if got := Levels(c.m); !slices.Equal(got, c.want) {
-			t.Errorf("%s: Levels = %q, want %q", c.name, got, c.want)
+		if got := ModelLevels(c.m); !slices.Equal(got, c.want) {
+			t.Errorf("%s: ModelLevels = %q, want %q", c.name, got, c.want)
+		}
+		if got, want := Levels(c.m), append([]string{"default"}, c.want...); !slices.Equal(got, want) {
+			t.Errorf("%s: Levels = %q, want %q", c.name, got, want)
 		}
 	}
 }
@@ -49,8 +53,33 @@ func TestClamp(t *testing.T) {
 	if got := Clamp([]string{"low", "high"}, "medium"); got != "high" {
 		t.Errorf("Clamp over a gap = %q, want high: up before down", got)
 	}
-	if got := Clamp(nil, "high"); got != "off" {
-		t.Errorf("Clamp(nil) = %q, want off", got)
+	if got := Clamp(nil, "high"); got != "default" {
+		t.Errorf("Clamp(nil) = %q, want default", got)
+	}
+}
+
+// default is a level every model offers, first: a session at it stays at
+// it on any model, a level gobble does not name clamps to it, off still
+// clamps upward past it, and a model suffix may name it (0074-MADR R25).
+func TestDefaultLevel_0074(t *testing.T) {
+	for _, m := range []llm.Model{{}, {ReasoningKnown: true},
+		{ReasoningKnown: true, Reasoning: true, Efforts: []string{"low", "high"}}} {
+		levels := Levels(m)
+		if levels[0] != "default" || slices.Contains(ModelLevels(m), "default") {
+			t.Errorf("%+v: Levels %q, ModelLevels %q; want default first in Levels only", m, levels, ModelLevels(m))
+		}
+		if got := Clamp(levels, "default"); got != "default" {
+			t.Errorf("%+v: Clamp(default) = %q", m, got)
+		}
+		if got := Clamp(levels, "turbo"); got != "default" {
+			t.Errorf("%+v: Clamp(turbo) = %q, want default", m, got)
+		}
+	}
+	if got := Clamp(Levels(llm.Model{ReasoningKnown: true, Reasoning: true, Efforts: []string{"low", "high"}}), "off"); got != "low" {
+		t.Errorf("Clamp(off) with no off = %q, want low, up first", got)
+	}
+	if !isLevel("default") {
+		t.Error(`isLevel("default") = false, want a model suffix to name it`)
 	}
 }
 

@@ -341,7 +341,7 @@ func (a *Agent) pickerText(s *liveSession, c ModelChoice, picks []pick, keep fun
 		}
 		info := a.modelOf(s, p.provider, p.model)
 		fmt.Fprintf(&b, "| %d | %s | %s | %s | %s | %s |\n", i+1, refOf(p.provider, p.model),
-			tokensShort(info.ContextWindow), price(info, info.Cost.Input), price(info, info.Cost.Output), levelRange(catalog.Levels(info)))
+			tokensShort(info.ContextWindow), price(info, info.Cost.Input), price(info, info.Cost.Output), levelRange(catalog.ModelLevels(info)))
 	}
 	if all := keep(-1); all {
 		for _, p := range ps {

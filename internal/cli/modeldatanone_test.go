@@ -37,7 +37,7 @@ func TestNeverOnlineFirstRun_0072(t *testing.T) {
 		if m.ContextWindow != 0 || m.MaxTokens != 0 || m.Priced {
 			t.Errorf("claude-opus-4-6: window %d, cap %d, priced %v; want each unknown", m.ContextWindow, m.MaxTokens, m.Priced)
 		}
-		if got, want := catalog.Levels(m), []string{"off", "minimal", "low", "medium", "high", "xhigh"}; !slices.Equal(got, want) {
+		if got, want := catalog.ModelLevels(m), []string{"off", "minimal", "low", "medium", "high", "xhigh"}; !slices.Equal(got, want) {
 			t.Errorf("thinking levels %v; want %v", got, want)
 		}
 		if got := provider.KnownModels("claude"); !slices.Equal(got, provider.Models("claude")) {

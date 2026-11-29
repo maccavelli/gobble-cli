@@ -325,7 +325,7 @@ func TestModelAndThinkingCommands(t *testing.T) {
 	id := newSession(t, c, t.TempDir(), nil).SessionId
 	for _, tc := range []struct{ cmd, want string }{
 		{"/thinking HIGH", "Thinking level: high"},
-		{"/thinking loud", `Unknown thinking level "loud". Available levels: off, minimal, low, medium, high, xhigh.`},
+		{"/thinking loud", `Unknown thinking level "loud". Available levels: default, off, minimal, low, medium, high, xhigh.`},
 		{"/model m2", "Model: fake/m2"},
 		{"/model nope", `Unknown model "nope". Available models: fake/m1, fake/m2.`},
 	} {

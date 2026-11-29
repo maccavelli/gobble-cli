@@ -12,6 +12,7 @@ import (
 
 	"github.com/maccavelli/gobble-cli/compaction"
 	"github.com/maccavelli/gobble-cli/llm"
+	"github.com/maccavelli/gobble-cli/llm/catalog"
 	"github.com/maccavelli/gobble-cli/personality"
 )
 
@@ -32,12 +33,26 @@ func (a *Agent) contextEstimate(s *liveSession, tools jsontext.Value) int {
 // the cap's source and its window, from the catalog (0071-MADR D6). Its
 // provider is p watched: a cap a refusal's Observed states, which the
 // ladder sends again at, is learned, and a completed request's output
-// reported to the saved caps (0071-MADR P25, P34).
+// reported to the saved caps (0071-MADR P25, P34). think, the session's
+// level, is clamped to the model's levels, as a turn's is (0074-MADR R30).
 func (a *Agent) compactionModel(s *liveSession, p llm.Provider, providerID, model, think string) compaction.Model {
 	info := a.modelOf(s, providerID, model)
 	c, from, _ := outputCap(info)
 	watched := watchCalls(p, a.outputSeen(providerID), a.observedSaved(s, providerID))
-	return compaction.Model{Provider: watched, Model: model, Thinking: think, MaxTokens: c, MaxTokensFrom: from, Window: windowOf(info)}
+	think = catalog.Clamp(catalog.Levels(info), think)
+	return compaction.Model{Provider: watched, Model: model, Thinking: think, Efforts: effortsOf(info), MaxTokens: c, MaxTokensFrom: from,
+		Window: windowOf(info)}
+}
+
+// effortsOf is the efforts a request for info carries: none for a model
+// the facts say does not reason, models.json's reasoning: false included, so
+// that off sends no reasoning setting there; else the facts' list
+// (0074-MADR R22, R23).
+func effortsOf(info llm.Model) []string {
+	if info.ReasoningKnown && !info.Reasoning {
+		return nil
+	}
+	return info.Efforts
 }
 
 // sourceModelsJSON is the SDK's name of models.json's layer.

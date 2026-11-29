@@ -77,7 +77,7 @@ func missing(t *testing.T, file string) {
 func TestConfigGet(t *testing.T) {
 	c := newCfgEnv(t)
 	r := c.run("config", "get")
-	c.want(r, ExitOK, "defaultThinkingLevel: off\nsteeringMode: one-at-a-time\n", "")
+	c.want(r, ExitOK, "defaultThinkingLevel: default\nsteeringMode: one-at-a-time\n", "")
 	c.write(c.global(), "steeringMode: all\nmcp:\n  stopGraceMs: 100\n")
 	c.want(c.run("config", "get", "steeringMode"), ExitOK, "all\n", "")
 	if r := c.run("config", "get", "mcp"); r.stdout != "mcp:\n  startupWaitMs: 10000\n  stopGraceMs: 100\n  stopTimeoutMs: 2000\n" {
@@ -98,7 +98,7 @@ func TestConfigGetOrigin(t *testing.T) {
 	for _, line := range []string{
 		"steeringMode: all # from " + c.global() + ":1 (global)",
 		"followUpMode: all # from --set",
-		"defaultThinkingLevel: off # default",
+		"defaultThinkingLevel: default # default",
 		"# not applied: " + c.project() + ": project settings apply once the project is trusted (gobble trust)",
 		"#   it would set: externalEditor",
 	} {
@@ -281,12 +281,12 @@ func TestConfigUpdateDryRun(t *testing.T) {
 	c := newCfgEnv(t)
 	c.write(c.global(), "steeringMode: all\n")
 	r := c.run("config", "update", "--dry-run")
-	c.want(r, ExitOK, "+# defaultThinkingLevel: off\n", "")
+	c.want(r, ExitOK, "+# defaultThinkingLevel: default\n", "")
 	if c.read(c.global()) != "steeringMode: all\n" {
 		t.Fatal("--dry-run wrote the file")
 	}
-	c.want(c.run("config", "update"), ExitOK, "+# defaultThinkingLevel: off\n", "")
-	if got := c.read(c.global()); !strings.HasPrefix(got, "steeringMode: all\n") || !strings.Contains(got, "# defaultThinkingLevel: off\n") {
+	c.want(c.run("config", "update"), ExitOK, "+# defaultThinkingLevel: default\n", "")
+	if got := c.read(c.global()); !strings.HasPrefix(got, "steeringMode: all\n") || !strings.Contains(got, "# defaultThinkingLevel: default\n") {
 		t.Fatalf("after update:\n%s", got)
 	}
 	if r := c.run("config", "update"); r.code != ExitOK || r.stdout != "" {

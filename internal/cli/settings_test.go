@@ -174,7 +174,7 @@ func TestSessionSettingsReachAgent(t *testing.T) {
 		t.Fatal("a process key reached the session settings")
 	}
 	today := acpserver.SessionSettings{
-		SteeringMode: "one-at-a-time", FollowUpMode: "one-at-a-time", Thinking: "off", CacheRetention: "short", Compaction: compaction.DefaultSettings,
+		SteeringMode: "one-at-a-time", FollowUpMode: "one-at-a-time", Thinking: "default", CacheRetention: "short", Compaction: compaction.DefaultSettings,
 		MCPStartupWait: 10 * time.Second, MCPStopGrace: 500 * time.Millisecond, MCPStopTimeout: 2 * time.Second,
 		Retry: llm.DefaultRetry, Personality: personality.Default,
 	}

@@ -61,7 +61,7 @@ func TestDefaultsEqualCode(t *testing.T) {
 		{"defaultProvider", s.DefaultProvider, ""},
 		{"defaultModel", s.DefaultModel, ""},
 		{"cacheRetention", s.CacheRetention, "short"},
-		{"defaultThinkingLevel", s.DefaultThinkingLevel, "off"},
+		{"defaultThinkingLevel", s.DefaultThinkingLevel, "default"},
 		{"steeringMode", s.SteeringMode, "one-at-a-time"},
 		{"followUpMode", s.FollowUpMode, "one-at-a-time"},
 		{"keepRecentTokens", s.Compaction.KeepRecentTokens, int64(compaction.DefaultSettings.KeepRecentTokens)},

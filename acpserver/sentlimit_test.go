@@ -341,6 +341,30 @@ func TestTitleObservedResent_0071(t *testing.T) {
 	// 0071 2c new names: end
 }
 
+// A reasoning title model's request, refused stating a cap of 200 below its
+// 640, is sent once more at the stated 200, not at 640, and the cap is
+// learned (0074-MADR R11; 0071-MADR P34).
+func TestTitleObservedResent_0074(t *testing.T) {
+	small := llmtest.NewScript(observedTurn("s1", 200), llmtest.Text("A title"))
+	h := reasoningTitle(t, llm.Model{ReasoningKnown: true, Reasoning: true}, small)
+	var caps savedCaps
+	h.ag.saveObservation = caps.save
+	id := newSession(t, h.c, t.TempDir(), nil).SessionId
+	if _, err := prompt(t, h.c, id, "Name this session"); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, func() bool { return h.titleEnded(id) })
+	if !h.titled("A title") {
+		t.Error("the session took no title")
+	}
+	if got := maxTokensOf(small.Requests()); !slices.Equal(got, []int{640, 200}) {
+		t.Errorf("title requests asking %v, want 640, then the stated 200", got)
+	}
+	if saved, _ := caps.got(); !slices.Equal(saved, []string{"small/s1 200"}) {
+		t.Errorf("saved %q, want the title model's stated 200", saved)
+	}
+}
+
 // titleEnded reports that session id's title has run and ended.
 func (h *titleHarness) titleEnded(id acp.SessionId) bool {
 	h.ag.mu.Lock()

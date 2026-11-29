@@ -56,10 +56,12 @@
 # Sessions
 # ---------------------------------------------------------------------
 
-# The thinking level a new session starts with: off, minimal, low,
-# medium, high, xhigh or max. A resumed session keeps its own, and
-# /thinking changes it in a session.
-# defaultThinkingLevel: off
+# The thinking level a new session starts with: default, off, minimal,
+# low, medium, high, xhigh or max. default sends no reasoning setting,
+# so the service decides; off turns reasoning off where the model can
+# be. A resumed session keeps its own, and /thinking changes it in a
+# session.
+# defaultThinkingLevel: default
 
 # How messages queued while a turn runs reach the model.
 #   one-at-a-time   one queued message before each model call

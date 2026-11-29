@@ -9,19 +9,36 @@ import (
 // levelOff is the level that asks for no reasoning.
 const levelOff = "off"
 
-// levelOrder is Pi's order of thinking levels, which Clamp walks.
+// levelDefault is the level that sends no reasoning setting, so the
+// service's default applies, whatever the model lists. Every model offers
+// it, first (0074-MADR R25; its place first is the coordinator's call).
+const levelDefault = "default"
+
+// levelOrder is Pi's order of thinking levels.
 var levelOrder = []string{levelOff, "minimal", "low", "medium", "high", "xhigh", "max"}
+
+// allLevels are every level gobble names, in the order Clamp walks:
+// default, then Pi's.
+var allLevels = append([]string{levelDefault}, levelOrder...)
 
 // unknownLevels are what a model offers when nothing is known of its
 // reasoning: the levels gobble offered before the catalog.
 var unknownLevels = levelOrder[:6]
 
-// Levels are the thinking levels m offers, by Pi's rule: off alone when it
-// does not reason; off to high when it reasons with no effort list; with
-// one, off when "none" is in it and each other level it lists. A model whose
-// reasoning is unknown offers off to xhigh. When it reasons, m.LevelMap then
-// turns levels on or off, in Pi's order (0005-PLAN F4-2b).
+// Levels are the thinking levels a session on m can choose: default, then
+// m's own (ModelLevels) (0074-MADR R25, R27).
 func Levels(m llm.Model) []string {
+	return append([]string{levelDefault}, ModelLevels(m)...)
+}
+
+// ModelLevels are the thinking levels m itself offers, by Pi's rule: off
+// alone when it does not reason; off to high when it reasons with no effort
+// list; with one, off when "none" is in it and each other level it lists. A
+// model whose reasoning is unknown offers off to xhigh. When it reasons,
+// m.LevelMap then turns levels on or off, in Pi's order (0005-PLAN F4-2b).
+// They leave out default, which every model offers: a model's facts show
+// these, and its title asks the first (0074-MADR R27, R28).
+func ModelLevels(m llm.Model) []string {
 	switch {
 	case !m.ReasoningKnown:
 		return slices.Clone(unknownLevels)
@@ -60,28 +77,28 @@ func ruleLevels(m llm.Model) []string {
 }
 
 // Clamp is level when levels offers it, else Pi's clamp: the next higher
-// level offered, else the next lower; a level Pi does not name is the first
-// offered.
+// level offered, else the next lower; a level gobble does not name is the
+// first offered, default where Levels gave them (0074-MADR R25).
 func Clamp(levels []string, level string) string {
 	if slices.Contains(levels, level) {
 		return level
 	}
-	first := levelOff
+	first := levelDefault
 	if len(levels) > 0 {
 		first = levels[0]
 	}
-	i := slices.Index(levelOrder, level)
+	i := slices.Index(allLevels, level)
 	if i < 0 {
 		return first
 	}
-	for _, l := range levelOrder[i:] {
+	for _, l := range allLevels[i:] {
 		if slices.Contains(levels, l) {
 			return l
 		}
 	}
 	for j := i - 1; j >= 0; j-- {
-		if slices.Contains(levels, levelOrder[j]) {
-			return levelOrder[j]
+		if slices.Contains(levels, allLevels[j]) {
+			return allLevels[j]
 		}
 	}
 	return first

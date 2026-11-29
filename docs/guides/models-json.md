@@ -116,6 +116,10 @@ Every turn and every compaction summary names an output limit, reasoning include
   kept as above, and the session says so once per model. A summary's and a title's refusal are sent
   again the same way. A refusal of the limit gobble cannot mend ends the turn with a line naming the
   limit asked and the `maxTokens` to set.
+- **A session's title** asks for at most 128 tokens, or 640 when the small model reasons, so it has
+  room to reason before it answers, and never more than the model's cap. A model gobble's catalog
+  does not know keeps 128; `reasoning: true` in its `models` entry or override gives it the 640
+  ([0074-MADR](../decisions/0074-MADR-leave-room-for-reasoning-in-the-title-cap.md)).
 - **A model no source states a limit for**, once the session has looked it up, gets one line saying
   that gobble assumes 16,384 tokens and that `maxTokens` changes it.
 - **A refusal for credit or rate** (a 402, a 429 that outlasts the retries, or Kilo's 503 for an

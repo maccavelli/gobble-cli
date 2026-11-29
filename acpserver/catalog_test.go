@@ -94,8 +94,8 @@ func TestCatalogThinkingLevels(t *testing.T) {
 	c := catalogAgent(t, llmtest.NewScript(), &acptest.Client{})
 	resp := newSession(t, c, t.TempDir(), nil)
 	id := resp.SessionId
-	if values, current := thoughtLevel(t, resp.ConfigOptions); !slices.Equal(values, []string{"off", "low", "high"}) || current != "off" {
-		t.Fatalf("m1: thought_level %q, current %q; want off, low, high and off", values, current)
+	if values, current := thoughtLevel(t, resp.ConfigOptions); !slices.Equal(values, []string{"default", "off", "low", "high"}) || current != "default" {
+		t.Fatalf("m1: thought_level %q, current %q; want default, off, low, high and default", values, current)
 	}
 	if _, err := setOption(t, c, id, configThinking, "medium"); err == nil {
 		t.Error("m1 does not offer medium, but setting it succeeded")
@@ -108,8 +108,8 @@ func TestCatalogThinkingLevels(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if values, current := thoughtLevel(t, opts); !slices.Equal(values, []string{"off"}) || current != "off" {
-		t.Errorf("m2: thought_level %q, current %q; want off alone", values, current)
+	if values, current := thoughtLevel(t, opts); !slices.Equal(values, []string{"default", "off"}) || current != "off" {
+		t.Errorf("m2: thought_level %q, current %q; want default and off, at off", values, current)
 	}
 	if got := entryTypes(t, c, id)[before:]; !slices.Equal(got, []string{"model_change", "thinking_level_change"}) {
 		t.Errorf("m2: entries %q, want a model_change and the clamp's thinking_level_change", got)

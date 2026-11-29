@@ -282,9 +282,12 @@ func replayState(entries []session.Entry) state {
 }
 
 // replayPath is replayState along path, a live session's: its tree's path
-// from wherever its leaf is (0005-PLAN F2-2).
+// from wherever its leaf is (0005-PLAN F2-2). A path with no thinking-level
+// entry is at default, which sends what such a session sent when it ran
+// (0074-MADR R26: "Fallback 'default'; new sessions record their start
+// level (Recommended)").
 func replayPath(entries, path []session.Entry) state {
-	st := state{results: map[string]*session.Message{}, thinking: thinkingOff, name: session.Name(entries), path: path,
+	st := state{results: map[string]*session.Message{}, thinking: thinkingDefault, name: session.Name(entries), path: path,
 		loads: map[string][]string{}}
 	for _, e := range st.path {
 		switch e.Type {

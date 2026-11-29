@@ -59,12 +59,13 @@ func currentModel(t *testing.T, opts []acp.SessionConfigOption) string {
 }
 
 // storedSession is a session written by an agent with no override: one
-// turn on m1, at level think, then that agent closed.
+// turn on m1, at level think, then that agent closed. At default, the level
+// a new session starts at, the file records no level (0074-MADR R26).
 func storedSession(t *testing.T, dir, cwd, think string) acp.SessionId {
 	t.Helper()
 	c, closeAgent := overrideAgent(t, dir, Override{}, llmtest.NewScript(llmtest.Text("hi")))
 	id := newSession(t, c, cwd, nil).SessionId
-	if think != thinkingOff {
+	if think != thinkingDefault {
 		if _, err := setOption(t, c, id, configThinking, think); err != nil {
 			t.Fatal(err)
 		}
@@ -86,7 +87,8 @@ func resume(t *testing.T, c *acptest.Conn, id acp.SessionId, cwd string) []acp.S
 }
 
 // A new session starts with the override's model and level, and records
-// nothing for them, as a session starts with its defaults (0005-PLAN F4-2c).
+// nothing for the model; a level other than default is recorded, so a
+// resume keeps it (0005-PLAN F4-2c; 0074-MADR R26).
 func TestOverrideNew(t *testing.T) {
 	c, _ := overrideAgent(t, t.TempDir(), Override{Provider: "fake", Model: "m2"}, llmtest.NewScript())
 	resp := newSession(t, c, t.TempDir(), nil)
@@ -101,8 +103,8 @@ func TestOverrideNew(t *testing.T) {
 	if _, current := thoughtLevel(t, resp.ConfigOptions); current != "low" {
 		t.Errorf("thought_level %q, want the override's low", current)
 	}
-	if got := entryTypes(t, c, resp.SessionId); slices.Contains(got, "thinking_level_change") {
-		t.Errorf("entries %q, want no change recorded", got)
+	if got := entryTypes(t, c, resp.SessionId); countOf(got, "thinking_level_change") != 1 || recordedLevel(t, c, resp.SessionId) != "low" {
+		t.Errorf("entries %q, want the starting low recorded once", got)
 	}
 }
 
@@ -156,13 +158,13 @@ func TestOverrideFork(t *testing.T) {
 // off, low and high, is high.
 func TestOverrideClamp(t *testing.T) {
 	dir, cwd := t.TempDir(), t.TempDir()
-	id := storedSession(t, dir, cwd, thinkingOff)
+	id := storedSession(t, dir, cwd, thinkingDefault)
 	c, _ := overrideAgent(t, dir, Override{Thinking: "max"}, llmtest.NewScript())
 	opts := resume(t, c, id, cwd)
 	if _, current := thoughtLevel(t, opts); current != "high" {
 		t.Errorf("thought_level %q, want max clamped to m1's high", current)
 	}
-	// The stored session, at off, has no thinking_level_change of its own.
+	// The stored session, at default, has no thinking_level_change of its own.
 	if got := entryTypes(t, c, id); len(got) == 0 || got[len(got)-1] != "thinking_level_change" ||
 		countOf(got, "thinking_level_change") != 1 || countOf(got, "model_change") != 0 {
 		t.Errorf("entries %q, want one thinking_level_change after the history, and no model_change", got)
@@ -194,4 +196,65 @@ func countOf(types []string, typ string) int {
 		}
 	}
 	return n
+}
+
+// A session file that records no level, as every session made before
+// default existed that never changed level, resumes at default, which sends
+// what it sent when it ran; one that recorded off keeps off; a new session
+// started at another level records it and resumes at it (0074-MADR R26:
+// "Fallback 'default'; new sessions record their start level
+// (Recommended)").
+func TestResumeLevel_0074(t *testing.T) {
+	dir, cwd := t.TempDir(), t.TempDir()
+	plain := storedSession(t, dir, cwd, thinkingDefault)
+	off := storedSession(t, dir, cwd, thinkingOff)
+	started, closeStarted := overrideAgent(t, dir, Override{Thinking: "high"}, llmtest.NewScript(llmtest.Text("hi")))
+	high := newSession(t, started, cwd, nil).SessionId
+	if _, err := prompt(t, started, high, "hello"); err != nil {
+		t.Fatal(err)
+	}
+	closeStarted()
+	c, _ := overrideAgent(t, dir, Override{}, llmtest.NewScript())
+	for _, w := range []struct {
+		id   acp.SessionId
+		want string
+	}{{plain, thinkingDefault}, {off, thinkingOff}, {high, "high"}} {
+		if _, current := thoughtLevel(t, resume(t, c, w.id, cwd)); current != w.want {
+			t.Errorf("%s resumed at %q, want %q", w.id, current, w.want)
+		}
+	}
+	if got := entryTypes(t, c, plain); slices.Contains(got, "thinking_level_change") {
+		t.Errorf("plain's entries %q, want no level recorded", got)
+	}
+	if got := recordedLevel(t, c, high); got != "high" {
+		t.Errorf("high's recorded level %q, want its start, high", got)
+	}
+}
+
+// A new session starts at default: offered first for every model, sent as
+// no reasoning setting, and chosen like any level (0074-MADR R25, R27).
+func TestDefaultLevel_0074(t *testing.T) {
+	script := llmtest.NewScript(llmtest.Text("one"), llmtest.Text("two"))
+	c, _ := overrideAgent(t, t.TempDir(), Override{}, script)
+	resp := newSession(t, c, t.TempDir(), nil)
+	if values, current := thoughtLevel(t, resp.ConfigOptions); current != thinkingDefault || len(values) == 0 || values[0] != thinkingDefault {
+		t.Fatalf("thought_level %q, current %q; want default first and current", values, current)
+	}
+	if _, err := prompt(t, c, resp.SessionId, "hello"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := setOption(t, c, resp.SessionId, configThinking, thinkingOff); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := setOption(t, c, resp.SessionId, configThinking, thinkingDefault); err != nil {
+		t.Fatalf("set default after off: %v", err)
+	}
+	if _, err := prompt(t, c, resp.SessionId, "again"); err != nil {
+		t.Fatal(err)
+	}
+	for i, r := range script.Requests() {
+		if r.Thinking != thinkingDefault {
+			t.Errorf("request %d asked level %q, want default", i, r.Thinking)
+		}
+	}
 }

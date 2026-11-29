@@ -707,7 +707,7 @@ func toolSpecs(v jsontext.Value, what string) ([]toolSpec, error) {
 // tool; a request that defers nothing is sent as Tools has it (0012-MADR
 // D16, D17).
 func toRequest(req *llm.Request) (*llmprovider.Request, error) {
-	out := &llmprovider.Request{Model: req.Model, Reasoning: reasoningFor(req.Thinking), Cache: llmprovider.CacheRetention(req.Cache),
+	out := &llmprovider.Request{Model: req.Model, Reasoning: reasoningFor(req.Thinking, req.Efforts), Cache: llmprovider.CacheRetention(req.Cache),
 		MaxOutputTokens: req.MaxTokens}
 	deferred, err := toolSpecs(req.Deferred, "deferred tools")
 	if err != nil {
@@ -834,12 +834,22 @@ func hasOptional(schema any) bool {
 }
 
 // reasoningFor maps gobble's thinking levels onto the SDK's efforts (llm's
-// doc); "" and "off" ask for none.
-func reasoningFor(level string) *llmprovider.Reasoning {
+// doc). "default" and "" send no reasoning setting, so the service's
+// default applies, whatever efforts lists (0074-MADR R25). "off" is the
+// SDK's EffortNone, and "minimal" its EffortMinimal, only where efforts, the
+// model's facts, list "none" and "minimal"; elsewhere "off" sends no
+// reasoning setting and "minimal" is sent as low (0074-MADR R18, R21).
+func reasoningFor(level string, efforts []string) *llmprovider.Reasoning {
 	effort := map[string]llmprovider.Effort{
 		"minimal": llmprovider.EffortLow, "low": llmprovider.EffortLow, "medium": llmprovider.EffortMedium,
 		"high": llmprovider.EffortHigh, "xhigh": llmprovider.EffortXHigh, "max": llmprovider.EffortMax,
 	}[level]
+	switch {
+	case level == "off" && slices.Contains(efforts, "none"):
+		effort = llmprovider.EffortNone
+	case level == "minimal" && slices.Contains(efforts, "minimal"):
+		effort = llmprovider.EffortMinimal
+	}
 	if effort == "" {
 		return nil
 	}

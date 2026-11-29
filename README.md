@@ -110,13 +110,19 @@ outside the roots asks first. `bash` and `powershell` run as process trees that 
   model says it is over. `/compact` does it on demand, with a focus: "keep the SQL work".
 - **Output limits.** Each model call is sent with an output cap that fits the model's own cap and
   the room the window leaves. A service that states a smaller cap is believed, and remembered.
-- **Thinking.** `--thinking` takes `off`, `minimal`, `low`, `medium`, `high`, `xhigh` or `max`; a
-  level the model does not offer is clamped to the nearest one it does.
+- **Thinking.** `--thinking` takes `default`, `off`, `minimal`, `low`, `medium`, `high`, `xhigh` or
+  `max`; a level the model does not offer is clamped to the nearest one it does. `default`, where a
+  new session starts, sends no reasoning setting, so the service decides; `off` turns reasoning off
+  where the model can be ([guide](docs/guides/choosing-a-model.md)).
 - **Prompt caching.** Each session asks the provider to keep its prompt cached, so the next request
   reads it back. `cacheRetention` says for how long.
 - **Images.** A model that takes images gets them: from `read`, from an MCP tool's result, and from
   an `@path` attachment. Large images are resized unless `images.autoResize` is off.
 - **Titles.** With `smallModel` set, a small model names each new session from its first prompt.
+  The title asks for at most 128 output tokens, or 640 when the catalog says the small model reasons,
+  so it has room to reason before it answers, and never more than the model's own cap. A model the
+  catalog does not know keeps 128 until models.json sets `reasoning: true` for it
+  ([guide](docs/guides/models-json.md#the-output-limit)).
 
 ### Permissions, modes and trust
 

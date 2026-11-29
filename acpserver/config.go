@@ -31,6 +31,11 @@ const (
 // thinkingOff is the level of a session that asks for no reasoning.
 const thinkingOff = "off"
 
+// thinkingDefault is the level that sends no reasoning setting: a new
+// session's when its settings name none, and a replayed session's when its
+// file records none (0074-MADR R25, R26).
+const thinkingDefault = "default"
+
 // cacheShort is a session's cacheRetention when its settings name none
 // (0021-MADR D3).
 const cacheShort = "short"
@@ -51,8 +56,9 @@ func (a *Agent) modelOf(s *liveSession, providerID, model string) llm.Model {
 	return a.info(a.dataOf(s), providerID, model)
 }
 
-// levelsOf are the thinking levels providerID's model offers, by Pi's rule
-// (catalog.Levels); a model the catalog does not know offers off to xhigh.
+// levelsOf are the thinking levels providerID's model offers: default, then
+// its own by Pi's rule (catalog.Levels); a model the catalog does not know
+// offers default and off to xhigh (0074-MADR R25).
 func (a *Agent) levelsOf(s *liveSession, providerID, model string) []string {
 	return catalog.Levels(a.modelOf(s, providerID, model))
 }
@@ -132,7 +138,7 @@ func (a *Agent) sessionSettings(cwd string) SessionSettings {
 	}
 	s.SteeringMode = cmp.Or(s.SteeringMode, queueOneAtATime)
 	s.FollowUpMode = cmp.Or(s.FollowUpMode, queueOneAtATime)
-	s.Thinking = cmp.Or(s.Thinking, thinkingOff)
+	s.Thinking = cmp.Or(s.Thinking, thinkingDefault)
 	s.CacheRetention = cmp.Or(s.CacheRetention, cacheShort)
 	s.Compaction.ReserveTokens = cmp.Or(s.Compaction.ReserveTokens, a.compaction.ReserveTokens)
 	s.Compaction.KeepRecentTokens = cmp.Or(s.Compaction.KeepRecentTokens, a.compaction.KeepRecentTokens)

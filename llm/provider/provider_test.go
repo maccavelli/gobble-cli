@@ -4,6 +4,8 @@ import (
 	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"errors"
+	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -290,10 +292,95 @@ func TestReasoningLevels(t *testing.T) {
 		"": "", "off": "", "minimal": llmprovider.EffortLow, "low": llmprovider.EffortLow, "medium": llmprovider.EffortMedium,
 		"high": llmprovider.EffortHigh, "xhigh": llmprovider.EffortXHigh, "max": llmprovider.EffortMax,
 	} {
-		r := reasoningFor(level)
+		r := reasoningFor(level, nil)
 		if (r == nil) != (want == "") || r != nil && r.Effort != want {
 			t.Errorf("reasoningFor(%q) = %+v, want %q", level, r, want)
 		}
+	}
+}
+
+// reasoningDoc is a models.dev document with GPT-5.6 Luna's efforts, none
+// first, and gpt-5-mini's, minimal first (0074-MADR F3, F7).
+const reasoningDoc = `{"openai":{"id":"openai","models":{
+"gpt-5.6-luna":{"name":"Luna","reasoning":true,"reasoning_options":[{"type":"effort","values":["none","low","medium","high","xhigh","max"]}],"limit":{"context":400000,"output":128000},"tool_call":true},
+"gpt-5-mini":{"name":"Mini","reasoning":true,"reasoning_options":[{"type":"effort","values":["minimal","low","medium","high"]}],"limit":{"context":400000,"output":128000},"tool_call":true}}}}`
+
+// models.json's reasoning: false outranks the document's reasoning, but
+// the document's efforts stay in the merged facts: the reason acpserver
+// leaves them off a request for such a model (0074-MADR R23).
+func TestModelsJSONReasoningFalseKeepsEfforts_0074(t *testing.T) {
+	mj := mjOf(t, `{"providers":{"openai":{"modelOverrides":{"gpt-5.6-luna":{"reasoning":false}}}}}`)
+	m := ModelInfoWith(Options{ModelData: modelData(t, reasoningDoc)}, "openai", "gpt-5.6-luna", mj)
+	if !m.ReasoningKnown || m.Reasoning || !slices.Contains(m.Efforts, "none") {
+		t.Errorf("reasoning %v (known %v), efforts %q; want models.json's false over the document's efforts", m.Reasoning,
+			m.ReasoningKnown, m.Efforts)
+	}
+}
+
+// off goes out as none, and minimal as minimal, only where the model's
+// efforts list them; elsewhere as before: off sends no reasoning, minimal
+// sends low (0074-MADR R18, R21).
+func TestReasoningForListed_0074(t *testing.T) {
+	luna := []string{"none", "low", "medium", "high", "xhigh", "max"}
+	mini := []string{"minimal", "low", "medium", "high"}
+	for _, c := range []struct {
+		name, level string
+		efforts     []string
+		want        llmprovider.Effort // "" is no reasoning
+	}{
+		{"off_none_listed", "off", luna, llmprovider.EffortNone},
+		{"minimal_listed", "minimal", mini, llmprovider.EffortMinimal},
+		{"off_none_not_listed", "off", mini, ""},
+		{"off_no_efforts", "off", nil, ""},
+		{"minimal_not_listed", "minimal", luna, llmprovider.EffortLow},
+		{"low_none_listed", "low", luna, llmprovider.EffortLow},
+		{"empty_none_listed", "", luna, ""},
+		{"default_none_listed", "default", luna, ""}, // R25: nothing, whatever is listed
+		{"default_minimal_listed", "default", mini, ""},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			r := reasoningFor(c.level, c.efforts)
+			if (r == nil) != (c.want == "") || r != nil && r.Effort != c.want {
+				t.Errorf("reasoningFor(%q, %q) = %+v, want %q", c.level, c.efforts, r, c.want)
+			}
+		})
+	}
+	// The SDK's openai provider, with the session's document, sends what
+	// reasoningFor asks (go-llmprovider-sdk 0098-MADR EN1, EN11, EN3).
+	for _, c := range []struct {
+		name, model, level string
+		efforts            []string
+		want, not          string
+	}{
+		// Under none the SDK sends no summary (0098-MADR EN18); any other
+		// effort keeps summary "auto".
+		{"wire_off_none", "gpt-5.6-luna", "off", luna, `"effort":"none"`, `"summary"`},
+		{"wire_minimal", "gpt-5-mini", "minimal", mini, `"effort":"minimal","summary":"auto"`, ""},
+		{"wire_off_unlisted", "gpt-5.6-luna", "off", nil, "", `"reasoning"`},
+		{"wire_default", "gpt-5.6-luna", "default", luna, "", `"reasoning"`},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			w := &cannedWire{}
+			p, err := New("openai", Options{APIKey: "k", Model: c.model, HTTPClient: &http.Client{Transport: w},
+				ModelData: modelData(t, reasoningDoc), Retry: &llm.Retry{Off: true}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			req := assumedLimit(wireRequest())
+			req.Model, req.Thinking, req.Efforts = c.model, c.level, c.efforts
+			for _, err := range p.Stream(t.Context(), req) {
+				if err != nil {
+					t.Fatal(err)
+				}
+			}
+			_, bodies := w.requests()
+			if len(bodies) != 1 {
+				t.Fatalf("%d requests, want 1", len(bodies))
+			}
+			if c.want != "" && !strings.Contains(bodies[0], c.want) || c.not != "" && strings.Contains(bodies[0], c.not) {
+				t.Errorf("body, want %q and not %q:\n%s", c.want, c.not, bodies[0])
+			}
+		})
 	}
 }
 

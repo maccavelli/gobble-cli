@@ -402,7 +402,7 @@ func modelInfo(m llm.Model) []byte {
 	lines = append(lines, limitLines("context", window, m.ContextWindow)...)
 	lines = append(lines, limitLines("max-out", m.Limits.Output, m.MaxTokens)...)
 	lines = append(lines, [][2]string{
-		{"input", listOrUnknown(m.Input)}, {"thinking", strings.Join(catalog.Levels(m), ", ")},
+		{"input", listOrUnknown(m.Input)}, {"thinking", strings.Join(catalog.ModelLevels(m), ", ")},
 		{"limit", requiredWords(m.Limits.Required)}, {"cost", unknownFact},
 	}...)
 	if m.Priced {

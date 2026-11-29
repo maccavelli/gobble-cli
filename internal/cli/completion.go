@@ -48,7 +48,7 @@ func (c *CompletionCmd) Run(e *runEnv) error {
 }
 
 // thinkingLevels are --thinking's values, offered after "provider/id:".
-var thinkingLevels = []string{"off", "minimal", "low", "medium", "high", "xhigh", "max"}
+var thinkingLevels = []string{"default", "off", "minimal", "low", "medium", "high", "xhigh", "max"}
 
 // completionRegistry names the source behind each complete:"<name>" tag.
 // Sessions come from the session store (0002-PLAN Phase 4) and tools from

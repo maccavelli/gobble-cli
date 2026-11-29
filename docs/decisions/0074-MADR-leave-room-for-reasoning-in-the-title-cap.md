@@ -1,6 +1,6 @@
 ---
 status: accepted
-date: 2026-11-28
+date: 2026-11-29
 decision-makers: repository owner
 consulted: "gobble at `68cc159`; go-llmprovider-sdk at `277fc9d` (tag `v1.34.0` and later); models.dev `api.json` fetched 2026-11-28; OpenAI's reasoning guide (developers.openai.com/api/docs/guides/reasoning, read 2026-11-28)"
 informed: none
@@ -19,6 +19,16 @@ open and the record stays `proposed`. See "Amendment 1" at the end. The text abo
 
 *(2026-11-28, Amendment 3: the owner ruled O5 "512 extra, cap 640 (Recommended)"; R17 and M6 (R21) are decided and the record is `accepted`.
 See "Amendment 3" at the end.)*
+
+*(2026-11-28, Amendment 4: how R18 reaches `reasoningFor`, row R22, the coordinator's call; no new ruling. See "Amendment 4" at the end.)*
+
+*(2026-11-29, Amendment 5: the code review of pass 1 and two owner rulings, a `default` level (R25) and models.json's `reasoning: false`
+(R23); R24 and R29 from the review. R26 to R28 are open, so the record is `proposed` again. See "Amendment 5" at the end.)*
+
+*(2026-11-29, Amendment 6: the owner ruled O6, O7 and O8; R25 to R28 are decided and tested, and the record is `accepted` again. See
+"Amendment 6" at the end.)*
+
+*(2026-11-29, Amendment 7: the delta check of pass 2; R30, a summary's level clamped. See "Amendment 7" at the end.)*
 
 ## Context and Problem Statement
 
@@ -281,3 +291,97 @@ The owner's ruling on O5, relayed by the coordinator, quoted exactly: **"512 ext
 
 Every row is now decided or out of scope; the record is `accepted`. The PLAN stays `proposed`: it builds in gobble `v0.12.0`, after SDK
 `v1.35.0`, together with the SDK's none/minimal record (R18).
+
+## Amendment 4 (2026-11-28): R18's plumbing
+
+The build found that `reasoningFor` (`llm/provider/provider.go:836-847` at `c62ba0b`) is called from `toRequest(req *llm.Request)` with the
+level alone, and that neither `llm.Request` nor the provider adapter carries the model's efforts: the SDK provider holds the session's
+document but exposes no facts (0074-PLAN, deviation 4). The coordinator's call, quoted: "Build **option 1**: R18 as the owner decided it".
+This is the implementation of R18 as decided; it is the coordinator's call, and no new owner ruling.
+
+| Row | Condition | Status | Outcome | Test |
+| :--- | :--- | :--- | :--- | :--- |
+| R22 | How the model's efforts reach `reasoningFor` | decided *(2026-11-28: implementation of R18 as decided; the coordinator's call, no new ruling)* | Exported fields added: `llm.Request.Efforts []string`, and its carriers `agent.Config.Efforts` and `compaction.Model.Efforts`. Each caller fills it from the merged facts, `a.modelOf(…).Efforts` (the document's efforts; models.json has no efforts field, and its `reasoning` and `thinkingLevelMap` do not change the list): the turn (`acpserver/agent.go`'s `agent.Config`), the summary (`compactionModel`) and the title. `reasoningFor(level, efforts)`: `off` is `EffortNone` only where `efforts` lists `none`; `minimal` is `EffortMinimal` only where it lists `minimal`; everything else exactly as before, so an unknown model and one listing no efforts keep the service's default (R21). gobble never sends `EffortNone` for an unlisted `none`, so SDK 0098's degraded step-up for `none` (EN9, EN10) and its no-facts send (EN13) are not reached from `off`. `TestReasoningLevels`' call gains the `nil` efforts argument; its expectations are unchanged | `TestReasoningForListed_0074` (seven mapping cases; three through the SDK's `openai` provider with a document: `"effort":"none"`, `"effort":"minimal"`, no `reasoning` field); `TestRequestEfforts_0074/turn_and_summary`, `…/title`; plants Q1 to Q10 in the PLAN |
+
+## Amendment 5 (2026-11-29): the review of pass 1, and two owner rulings
+
+The code review of 0074-PLAN's pass 1 returned FIX REQUIRED. The owner's rulings, relayed by the coordinator from AskUserQuestion on
+2026-11-29, quoted exactly with the option text the owner was shown:
+
+* On the default level: **"Add a 'default' level and make it the default (Recommended)"**. Option text: "A new level that sends nothing
+  (the service decides), exactly as sessions behave today; 'off' still means really off when you pick it."
+* On models.json `reasoning: false`: **"Send nothing, as today (Recommended)"**. Option text: "A model you've said doesn't reason gets no
+  reasoning setting at all."
+
+| Row | Condition | Status | Outcome | Test |
+| :--- | :--- | :--- | :--- | :--- |
+| R23 | models.json `reasoning: false` for a model whose document lists efforts (the merge keeps the document's efforts) | decided *(2026-11-29: "Send nothing, as today (Recommended)")* | the turn, the summary and the title carry no efforts for a model whose facts say it does not reason (`ReasoningKnown && !Reasoning`), so `off`, its only level, sends no reasoning setting | `TestModelsJSONReasoningFalseKeepsEfforts_0074` (`llm/provider`: the merge's premise); `TestRequestEfforts_0074/reasoning_false/turn_and_summary`, `…/reasoning_false/title`; plant R1 |
+| R24 | The turn's efforts and its model's discovery (review, Important 1) | decided *(2026-11-29: the review's finding, the coordinator's call)* | the turn reads its efforts after `waitTurnDiscovery`, as it reads image input, so a model whose facts discovery brings is sent them on the first call | `TestRequestEfforts_0074/after_discovery` (a Discover hook that adds efforts); plant R2 (read before the wait) |
+| R25 | A level that sends nothing | decided *(2026-11-29: "Add a 'default' level and make it the default (Recommended)")* | a level `default` sends no reasoning setting (a nil `Reasoning`) whatever the model lists; it is `defaultThinkingLevel`'s default and in its enum, `--thinking`'s values and completion; it is offered for every model; it is first in the order, before `off`, so a level gobble does not name clamps to it; `off` stays really off where the model lists `none`. A settings file or a session entry that names `off` keeps `off` | **held** until R26 to R28 are ruled; tests named with the build |
+| R26 | A saved session with no thinking-level entry (gobble records none at a session's start), and a new session started at a level other than the replay's fallback | **open (O6)** | | |
+| R27 | How `default` shows: chooser lists and a model's facts | **open (O7)** | | |
+| R28 | The title's level, R9's "lowest thinking level", once `default` is first among `catalog.Levels` | **open (O8)** | | |
+| R29 | The `summary` field under `none` (SDK 0098-MADR EN18; review gap) | decided *(2026-11-29: the coordinator's call, "if it is cheap")* | asserted in gobble's wire test: `off` on a model listing `none` sends no `summary`; `minimal` sends `"summary":"auto"` | `TestReasoningForListed_0074/wire_off_none`, `…/wire_minimal`; plant S1 (in a scratch copy of the SDK, the `summary` kept under `none`) |
+
+### O6. A saved session with no recorded level
+
+gobble writes a `thinking_level_change` entry only when the level changes (`acpserver/config.go:319`, `:328`, `:412`); a new session starts at
+`defaultThinkingLevel` with none, and a resumed one replays to `off` when the file has none (`acpserver/history.go:287`). Every session made
+before this change that never changed level has no entry and ran with nothing sent, as `default` will send.
+
+1. **The fallback becomes `default`, and a new session records its starting level when it is not `default` (Recommended).** A session with
+   no entry resumes at `default`, which sends what it sent when it ran; one that recorded `off` keeps `off`; a session started at
+   `defaultThinkingLevel: off` or `high` resumes at that level. Cost: one more entry in a new session that does not start at `default`;
+   tests that count a new session's entries may change, and are named in the build.
+2. **The fallback becomes `default`; nothing new is recorded.** Cost: a session started at a non-default `defaultThinkingLevel` resumes at
+   `default`, as today it resumes at `off` (the existing quirk, carried over).
+3. **The fallback stays `off`; a new session always records its starting level.** Cost: an old session with no entry resumes really off on
+   a model that lists `none` (GPT-5.6), which it never ran at.
+
+### O7. How `default` shows
+
+1. **Named `default` wherever a level is chosen, left out of a model's facts (Recommended).** `/thinking`, ACP's thought_level, `--thinking`
+   and completion list `default` like every level; the model menu's Thinking range and `gobble models`' thinking column keep the model's own
+   levels, since every model offers `default`. Cost: none beyond the lists.
+2. **As 1, with the label "default (the service decides)"** in ACP's option name and `/thinking`'s list. Cost: the one level whose name
+   and value differ.
+3. **Shown everywhere**, the model ranges included ("default–xhigh"). Cost: every model's range starts with the same word.
+
+### O8. The title's level
+
+1. **The lowest level after `default` (Recommended).** R9's ruling, "at the lowest thinking level", meant the lowest effort; on GPT-5.6 the
+   title still asks `off`, sent as `none`. Cost: none; R9 is annotated.
+2. **`default`.** Cost: GPT-5.6's title reasons at `medium` again (M4: up to 247 reasoning tokens, inside 640).
+3. **The session's own level.** Cost: a title at the session's effort, up to `max`, which the 640 cap was not sized for.
+
+## Amendment 6 (2026-11-29): O6 to O8 ruled; the record is accepted
+
+The owner's rulings, relayed by the coordinator, quoted exactly:
+
+* O6: **"Fallback 'default'; new sessions record their start level (Recommended)"**.
+* O7: **"As 'default' where levels are chosen (Recommended)"**.
+* O8: **"The lowest real level after 'default' (Recommended)"**.
+
+The place of `default` first in the order, before `off`, is the coordinator's call, accepted 2026-11-29.
+
+| Row | Condition | Status | Outcome | Test |
+| :--- | :--- | :--- | :--- | :--- |
+| R25 | A level that sends nothing | decided *(2026-11-29: "Add a 'default' level and make it the default (Recommended)"; its place first, the coordinator's call)* | `default` sends no reasoning setting whatever the model lists (`reasoningFor`); `catalog.Levels` gives `default` then the model's own levels for every model, and `catalog.Clamp` walks `default` first, so a level gobble does not name clamps to it; `defaultThinkingLevel`'s default and the first of its enum, the schema, the settings template, `--thinking`'s enum and completion; a `:default` model suffix parses; a session whose settings name no level starts at it. Existing tests that read the old default `off` now read `default`, each listed in 0074-PLAN pass 2 | `TestReasoningForListed_0074/default_none_listed`, `…/default_minimal_listed`, `…/wire_default`; `catalog.TestLevels`, `catalog.TestDefaultLevel_0074`; `acpserver.TestDefaultLevel_0074`; `TestThinkingLevelsMatchTheSetting`; `internal/config`'s `TestDefaultsEqualCode`, `TestRenderDocument`; plants T1 to T6 |
+| R26 | A saved session with no level entry; a new session's starting level | decided *(2026-11-29: "Fallback 'default'; new sessions record their start level (Recommended)")* | a replay with no `thinking_level_change` is at `default`; a new session (not a fork, whose history carries its level) that starts at a level other than `default` records it as a `thinking_level_change`; a recorded `off` resumes at `off` | `TestResumeLevel_0074` (no entry → `default`; recorded `off` → `off`; started at `high` → recorded and resumed at `high`); `TestOverrideNew`, `TestResumedKeepsHistoryThinking` as amended; plants U1, U2 |
+| R27 | How `default` shows | decided *(2026-11-29: "As 'default' where levels are chosen (Recommended)")* | named `default`, its value and label alike, wherever a level is chosen: `/thinking`, ACP's `thought_level`, `--thinking`, completion; a model's facts, the `/model` list's Thinking range and `gobble models show`'s thinking line, keep the model's own levels (`catalog.ModelLevels`) | `TestCatalogThinkingLevels`, `TestModelAndThinkingCommands` as amended; `TestModelPickerLevels_0074`; `internal/cli`'s `TestModelsInfo` line `thinking  off, …`; the session golden's `thought_level`; plants U3, U4 |
+| R28 | The title's level once `default` is first | decided *(2026-11-29: "The lowest real level after 'default' (Recommended)")* | the title asks `catalog.ModelLevels(info)[0]`, the model's lowest real level; R9's `Levels(info)[0]` reads so from here | `TestTitleCapReasoning_0074` (each case asks `off`); plant U5 |
+
+Every row is decided or out of scope; the record is `accepted`.
+
+## Amendment 7 (2026-11-29): the delta check of pass 2
+
+The delta check of 0074-PLAN's pass 2 found that a summary sent the session's level unclamped: `/compact` (`acpserver/compact.go:73-74`) and
+an automatic compaction on the session's own model (`acpserver/autocompact.go:182`) passed `choices(s)`'s level, so with
+`defaultThinkingLevel: high` on a model models.json marks `reasoning: false`, `/compact` sent `EffortHigh`, against R23's "no reasoning
+setting at all". The fix is the coordinator's call, under the owner's approval of pass 3.
+
+| Row | Condition | Status | Outcome | Test |
+| :--- | :--- | :--- | :--- | :--- |
+| R30 | A summary's level when the session's level is one its model does not offer | decided *(2026-11-29: the delta check, the coordinator's call)* | `compactionModel` clamps the level to the model's levels (`catalog.Clamp(catalog.Levels(info), think)`), as a turn does (`acpserver/agent.go`'s clamp before the turn) and as `summaryModel` already did for an earlier model; on a `reasoning: false` model a session at `high` sends its summaries at `off`, with no efforts, so nothing is sent. The level a new session records at its start (R26) stays the session's own, unclamped: the session holds its level unclamped in memory and clamps it at each use, its model's discovery may not have run when the session starts, and a resume must hold what the live session held | `TestSummaryLevelClamped_0074/compact`, `…/auto`; plant V1 (the clamp removed) |
+
+*(2026-11-29: R27's "`gobble models show`" is the command `gobble models info`; the test it names, `TestModelsInfo`, is right.)*

@@ -27,11 +27,15 @@ type TitleOptions struct {
 	ProviderID, Model string
 }
 
-// The title's request (0005-PLAN F5-5 decision 5).
+// The title's request (0005-PLAN F5-5 decision 5). titleReasoningTokens is
+// the room added to titleMaxTokens for a title model the catalog says
+// reasons (0074-MADR R5, R17: the owner's "512 extra, cap 640
+// (Recommended)").
 const (
-	titleSourceChars = 2000
-	titleMaxTokens   = 128
-	titlePrompt      = `You name coding sessions. Read the user's first message below and write the session's title.
+	titleSourceChars     = 2000
+	titleMaxTokens       = 128
+	titleReasoningTokens = 512
+	titlePrompt          = `You name coding sessions. Read the user's first message below and write the session's title.
 
 The title:
 - is one line of at most 50 characters;
@@ -189,15 +193,25 @@ func (a *Agent) writeTitle(ctx context.Context, s *liveSession, retry llm.Retry,
 	a.waitDiscovery(ctx, s, a.titles.ProviderID, a.titles.Model)
 	info := a.modelOf(s, a.titles.ProviderID, a.titles.Model)
 	// The title's cap is min(128, C), C the streamed output a turn reads
-	// (0071-MADR V8; 0065-MADR's amendment of 2026-11-25).
+	// (0071-MADR V8; 0065-MADR's amendment of 2026-11-25). A title model the
+	// catalog says reasons, models.json's reasoning included, asks
+	// min(128 + 512, C), leaving room to reason before it answers at its
+	// lowest level; one whose reasoning is unknown keeps 128 (0074-MADR R1
+	// to R4, R17, R19).
 	maxTokens := titleMaxTokens
+	if info.ReasoningKnown && info.Reasoning {
+		maxTokens += titleReasoningTokens
+	}
 	if c, _, _ := outputCap(info); c > 0 {
 		maxTokens = min(maxTokens, c)
 	}
-	req := &llm.Request{Model: a.titles.Model, Thinking: catalog.Levels(info)[0], MaxTokens: maxTokens, Messages: []llm.Message{
-		{Role: llm.RoleSystem, Content: []llm.Content{{Type: llm.ContentText, Text: titlePrompt}}},
-		{Role: llm.RoleUser, Content: []llm.Content{{Type: llm.ContentText, Text: "<user_message>\n" + cutRunes(prompt, titleSourceChars) + "\n</user_message>"}}},
-	}}
+	// The lowest real level, after default (0074-MADR R9, R28: "The lowest
+	// real level after 'default' (Recommended)").
+	req := &llm.Request{Model: a.titles.Model, Thinking: catalog.ModelLevels(info)[0], Efforts: effortsOf(info), MaxTokens: maxTokens,
+		Messages: []llm.Message{
+			{Role: llm.RoleSystem, Content: []llm.Content{{Type: llm.ContentText, Text: titlePrompt}}},
+			{Role: llm.RoleUser, Content: []llm.Content{{Type: llm.ContentText, Text: "<user_message>\n" + cutRunes(prompt, titleSourceChars) + "\n</user_message>"}}},
+		}}
 	text, usage, stop, err := a.titleCall(ctx, s, p, req)
 	if err != nil {
 		return err

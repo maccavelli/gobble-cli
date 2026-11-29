@@ -26,7 +26,7 @@ func TestRenderDocument(t *testing.T) {
 defaultModel: ""
 smallModel: ""
 cacheRetention: short
-defaultThinkingLevel: off
+defaultThinkingLevel: default
 steeringMode: all
 followUpMode: all
 sessionDir: ""
@@ -83,7 +83,7 @@ func TestRenderOrigin(t *testing.T) {
 	r, global, project := renderLayout(t)
 	got := string(Render(r, "", true))
 	for _, line := range []string{
-		"defaultThinkingLevel: off # default",
+		"defaultThinkingLevel: default # default",
 		"steeringMode: all # from " + global + ":1 (global)",
 		"followUpMode: all # from --set",
 		"  stopGraceMs: 100 # from " + global + ":3 (global)",

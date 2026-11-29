@@ -3,8 +3,10 @@ package acpserver
 import (
 	"context"
 	"errors"
+	"fmt"
 	"iter"
 	"log/slog"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -13,6 +15,7 @@ import (
 
 	"github.com/maccavelli/gobble-cli/acpclient/acptest"
 	"github.com/maccavelli/gobble-cli/llm"
+	"github.com/maccavelli/gobble-cli/llm/catalog"
 	"github.com/maccavelli/gobble-cli/llm/llmtest"
 	"github.com/maccavelli/gobble-cli/llm/provider"
 	"github.com/maccavelli/gobble-cli/session"
@@ -393,4 +396,207 @@ func TestTitleCutDiscarded_0071(t *testing.T) {
 	if !strings.Contains(h.logs.String(), "cut at its output limit") {
 		t.Errorf("logs %q, want the cut named", h.logs.String())
 	}
+}
+
+// reasoningTitle is a title harness whose small model's facts are info,
+// as Options.ModelInfo merges them, so models.json's reasoning counts as
+// the document's (0074-MADR R14).
+func reasoningTitle(t *testing.T, info llm.Model, small *llmtest.Script) *titleHarness {
+	t.Helper()
+	return newTitleHarness(t, t.TempDir(), llmtest.NewScript(llmtest.Text("ok")), small, func(o *Options) {
+		o.ModelInfo = func(_ *provider.ModelData, provider, model string) llm.Model {
+			m := info
+			m.Provider, m.ID = provider, model
+			return m
+		}
+	})
+}
+
+// titleNamedOrNot reports that session id's title has named it or logged
+// why not.
+func (h *titleHarness) titleNamedOrNot(title string) bool {
+	return h.titled(title) || strings.Contains(h.logs.String(), "title: the session was not named")
+}
+
+// A session started at high on a model models.json says does not reason
+// sends its summaries at the model's own level, off, with no efforts, so
+// nothing is sent: /compact's and an automatic compaction's summary clamp
+// the session's level as its turns do (0074-MADR R23, R30).
+func TestSummaryLevelClamped_0074(t *testing.T) {
+	reasoningFalse := llm.Model{ContextWindow: 120000, MaxTokens: 4096, ReasoningKnown: true, Efforts: []string{"none", "low", "high"}}
+	for _, c := range []struct {
+		name    string
+		turns   []llmtest.Turn
+		prompts []string
+	}{
+		{"compact", []llmtest.Turn{llmtest.Text(big(100)), llmtest.Text(big(100)), llmtest.Text("S")},
+			[]string{"one " + big(100), "two " + big(100), "/compact"}},
+		{"auto", []llmtest.Turn{full("r1", 110000), llmtest.Text("SUMMARY"), llmtest.Text("after")}, []string{p1, p2}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			h := newLimitHarness(t, SessionSettings{Thinking: "high"}, map[string]llm.Model{"fake/m1": reasoningFalse}, c.turns...)
+			id := h.session()
+			for _, p := range c.prompts {
+				h.mustPrompt(id, p)
+			}
+			sums := h.summaries()
+			if len(sums) == 0 {
+				t.Fatal("no summary request")
+			}
+			for i, r := range append(sums, h.calls()...) {
+				if r.Thinking != thinkingOff || len(r.Efforts) != 0 {
+					t.Errorf("request %d (%d summaries first): level %q, efforts %q; want off and none", i, len(sums), r.Thinking, r.Efforts)
+				}
+			}
+		})
+	}
+}
+
+// A turn's, a summary's and a title's request carry the model's efforts as
+// the merged facts list them, so the provider can send off and minimal as
+// the model's none and minimal only where listed; a model models.json says
+// does not reason carries none, so off sends nothing there; the turn reads
+// them after its model's discovery (0074-MADR R18, R22 to R24).
+func TestRequestEfforts_0074(t *testing.T) {
+	efforts := []string{"none", "low", "medium", "high"}
+	reasons := llm.Model{ContextWindow: 200000, MaxTokens: 32000, Reasoning: true, ReasoningKnown: true, Efforts: efforts}
+	// models.json's reasoning: false over a document listing efforts, as
+	// llm/provider's TestModelsJSONReasoningFalseKeepsEfforts_0074 merges it.
+	reasoningFalse := reasons
+	reasoningFalse.Reasoning = false
+	for _, c := range []struct {
+		name string
+		m    llm.Model
+		want []string
+	}{
+		{"reasons", reasons, efforts},
+		{"reasoning_false", reasoningFalse, nil},
+	} {
+		t.Run(c.name+"/turn_and_summary", func(t *testing.T) {
+			h := newLimitHarness(t, SessionSettings{}, map[string]llm.Model{"fake/m1": c.m},
+				llmtest.Text(big(100)), llmtest.Text(big(100)), llmtest.Text("S"))
+			id := h.session()
+			for _, p := range []string{"one " + big(100), "two " + big(100), "/compact"} {
+				h.mustPrompt(id, p)
+			}
+			turns, summaries := h.calls(), h.summaries()
+			if len(turns) != 2 || len(summaries) == 0 {
+				t.Fatalf("%d turn requests and %d summary requests, want 2 and at least 1", len(turns), len(summaries))
+			}
+			for i, r := range append(turns, summaries...) {
+				if !slices.Equal(r.Efforts, c.want) {
+					t.Errorf("request %d (%d turns first): efforts %q, want %q", i, len(turns), r.Efforts, c.want)
+				}
+			}
+		})
+		t.Run(c.name+"/title", func(t *testing.T) {
+			small := llmtest.NewScript(llmtest.Text("A title"))
+			h := reasoningTitle(t, c.m, small)
+			id := newSession(t, h.c, t.TempDir(), nil).SessionId
+			if _, err := prompt(t, h.c, id, "Name this session"); err != nil {
+				t.Fatal(err)
+			}
+			waitFor(t, func() bool { return h.titleNamedOrNot("A title") })
+			if got := small.Requests()[0].Efforts; !slices.Equal(got, c.want) {
+				t.Errorf("title efforts %q, want %q", got, c.want)
+			}
+		})
+	}
+	// The catalog knows nothing of m1 until its discovery ends; the turn's
+	// first request waits for it and carries the efforts it found.
+	t.Run("after_discovery", func(t *testing.T) {
+		d := &discoverRec{delay: 50 * time.Millisecond}
+		var h *limitHarness
+		d.then = func(provider, model string) { h.setInfo(provider+"/"+model, reasons) }
+		h = newLimitHarnessWith(t, SessionSettings{}, map[string]llm.Model{}, func(o *Options) { o.Discover = d.discover },
+			llmtest.Text("ok"))
+		h.mustPrompt(h.session(), "hello")
+		calls := h.calls()
+		if len(calls) != 1 {
+			t.Fatalf("%d turn requests, want 1", len(calls))
+		}
+		if !slices.Equal(calls[0].Efforts, efforts) {
+			t.Errorf("turn efforts %q, want the discovered %q", calls[0].Efforts, efforts)
+		}
+	})
+}
+
+// A title model the catalog says reasons asks min(128 + 512, C) at its
+// lowest level; one it says does not reason asks min(128, C); the cap is
+// never above C. A cut or empty title at the larger cap names nothing and
+// is not sent again (0074-MADR R1 to R5, R9, R10, R12, R17, R21).
+func TestTitleCapReasoning_0074(t *testing.T) {
+	// reasons lists no efforts: M6's model, which asks off (R21).
+	reasons := llm.Model{ReasoningKnown: true, Reasoning: true}
+	capped := func(m llm.Model, c int) llm.Model {
+		m.ContextWindow, m.MaxTokens = 200000, c
+		return m
+	}
+	for _, c := range []struct {
+		name string
+		info llm.Model
+		want int
+	}{
+		{"reasons", reasons, 640},
+		{"reasons_c_large", capped(reasons, 8192), 640},
+		{"not_reasoning", capped(llm.Model{ReasoningKnown: true}, 8192), 128},
+		{"c_between", capped(reasons, 384), 384},
+		{"c_below_128", capped(reasons, 100), 100},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			small := llmtest.NewScript(llmtest.Text("A title"))
+			h := reasoningTitle(t, c.info, small)
+			id := newSession(t, h.c, t.TempDir(), nil).SessionId
+			if _, err := prompt(t, h.c, id, "Name this session"); err != nil {
+				t.Fatal(err)
+			}
+			waitFor(t, func() bool { return h.titleNamedOrNot("A title") })
+			req := small.Requests()[0]
+			if req.MaxTokens != c.want {
+				t.Errorf("the title asked for %d, want %d", req.MaxTokens, c.want)
+			}
+			// The lowest real level, after default (R9, R28): off for each.
+			if want := catalog.ModelLevels(c.info)[0]; req.Thinking != want || want != "off" {
+				t.Errorf("the title asked level %q, want the lowest real level, %q (off)", req.Thinking, want)
+			}
+		})
+	}
+	// R10: cut at the larger cap, discarded with its usage written.
+	t.Run("cut_at_larger_cap", func(t *testing.T) {
+		small := llmtest.NewScript(llmtest.Turn{Events: []llm.Event{llm.TextDelta{Text: "A cut ti"},
+			llm.Usage{InputTokens: 10, OutputTokens: 640}, llm.Done{StopReason: llm.StopMaxTokens}}})
+		h := reasoningTitle(t, reasons, small)
+		id := newSession(t, h.c, t.TempDir(), nil).SessionId
+		if _, err := prompt(t, h.c, id, "do the work"); err != nil {
+			t.Fatal(err)
+		}
+		waitFor(t, func() bool { return h.titleNamedOrNot("A cut ti") })
+		if got := maxTokensOf(small.Requests()); !slices.Equal(got, []int{640}) {
+			t.Errorf("title requests asking %v, want one at 640", got)
+		}
+		if es := h.usageEntries(id); len(es) != 1 || es[0].Kind != usageKindTitle {
+			t.Errorf("usage entries %+v, want the title's", es)
+		}
+		if h.titled("A cut ti") || !strings.Contains(h.logs.String(), "cut at its output limit") {
+			t.Errorf("the cut title was used, or not logged; logs %q", h.logs.String())
+		}
+	})
+	// R12: the owner's error, an empty answer cut by reasoning, is logged
+	// and not sent again.
+	t.Run("empty_answer_not_resent", func(t *testing.T) {
+		empty := fmt.Errorf("%w: %w: max_output_tokens: the answer has no content", llm.ErrIncomplete, llm.ErrEmptyReply)
+		small := llmtest.NewScript(llmtest.Turn{Err: empty}, llmtest.Text("A title"))
+		h := reasoningTitle(t, reasons, small)
+		id := newSession(t, h.c, t.TempDir(), nil).SessionId
+		if _, err := prompt(t, h.c, id, "do the work"); err != nil {
+			t.Fatal(err)
+		}
+		waitFor(t, func() bool { return h.titleNamedOrNot("A title") })
+		if got := maxTokensOf(small.Requests()); !slices.Equal(got, []int{640}) {
+			t.Errorf("title requests asking %v, want one at 640", got)
+		}
+		if h.titled("A title") || !strings.Contains(h.logs.String(), "the answer has no content") {
+			t.Errorf("the session was named, or the empty answer not logged; logs %q", h.logs.String())
+		}
+	})
 }

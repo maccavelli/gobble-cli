@@ -92,6 +92,17 @@ func TestModelPicker(t *testing.T) {
 	}
 }
 
+// /model's Thinking column shows a model's own levels, without default,
+// which every model offers (0074-MADR R27: "As 'default' where levels are
+// chosen (Recommended)").
+func TestModelPickerLevels_0074(t *testing.T) {
+	c, client, id := choiceAgent(t, llmtest.NewScript(), &remembered{})
+	text, _ := slash(t, c, client, id, "/model")
+	if !strings.Contains(text, " | off–") || strings.Contains(text, " | default–") {
+		t.Errorf("/model's Thinking column, want the model's own range from off and no default:\n%s", text)
+	}
+}
+
 // /model takes an entry's number, a ref, or a bare id one provider has, and
 // tells Remember; another provider's model this agent cannot build is
 // refused, the session left as it was; an unknown one is refused, and words

@@ -115,8 +115,8 @@ type Options struct {
 	// window and price (0005-PLAN F4-2a), read from data, the session's
 	// models.dev document; nil is the current one, as for a read no session
 	// makes (0072-MADR D19, M80, "Hooks take the session's document
-	// (Recommended)"). Nil knows nothing, so every model offers off to xhigh,
-	// with no window and no price.
+	// (Recommended)"). Nil knows nothing, so every model offers default and
+	// off to xhigh, with no window and no price (0074-MADR R25).
 	ModelInfo func(data *provider.ModelData, provider, model string) llm.Model
 	// ModelData is the process's current models.dev document, nil while
 	// there is none: each session takes it when it is created, loaded or
@@ -644,6 +644,12 @@ func (a *Agent) NewSession(ctx context.Context, p acp.NewSessionRequest) (acp.Ne
 		if err := a.applyOverride(ctx, s); err != nil {
 			return acp.NewSessionResponse{}, errors.Join(err, log.Close())
 		}
+	} else if s.think != thinkingDefault {
+		// A new session records a starting level other than default, so a
+		// resume, whose fallback is default, keeps it (0074-MADR R26).
+		if err := s.append(ctx, a.now(), session.Entry{Type: session.TypeThinkingLevelChange, ThinkingLevel: s.think}); err != nil {
+			return acp.NewSessionResponse{}, errors.Join(acp.NewInternalError(errData(acpext.ErrorData{Reason: err.Error()})), log.Close())
+		}
 	}
 	if err := a.takeSystemPrompt(ctx, s, client); err != nil {
 		return acp.NewSessionResponse{}, errors.Join(acp.NewInternalError(errData(acpext.ErrorData{Reason: err.Error()})), log.Close())
@@ -912,17 +918,18 @@ func (a *Agent) Prompt(ctx context.Context, p acp.PromptRequest) (acp.PromptResp
 		// learned (0071-MADR P19).
 		SaveObservation: func(o llm.LimitObservation) { a.learnedCap(s, w.provider, chosen, o) },
 	}
-	ag := agent.New(cfg)
 	out := newUpdates(ctx, conn, p.SessionId)
 	auto.out = out
 	a.sendNotices(out, s) // the start-up and MCP diagnostics, as notices (0016-MADR D8)
 	// The first call waits for its model's discovery (0066-MADR D1;
 	// 0071-MADR P40), before the turn reads its model's facts, image input
-	// included; cancelled meanwhile, the turn ends before any call.
+	// and efforts included; cancelled meanwhile, the turn ends before any call.
 	a.waitTurnDiscovery(turnCtx, s, w.provider, chosen)
 	if turnCtx.Err() != nil {
 		return a.cancelledWaiting(s, w.provider, w.model, prompt)
 	}
+	cfg.Efforts = effortsOf(a.modelOf(s, w.provider, chosen)) // after discovery (0074-MADR R22, R24)
+	ag := agent.New(cfg)
 	var last llm.Usage
 	env := s.env()
 	env.Images = takesImages(a.modelOf(s, w.provider, chosen), model)
@@ -1440,7 +1447,7 @@ func (a *Agent) open(ctx context.Context, id acp.SessionId, cwd string, extra []
 	}
 	ss := a.sessionSettings(cwd)
 	// The history's thinking level wins: restore sets it (0018-MADR D17).
-	s := &liveSession{id: id, cwd: cwd, dirs: dirs, log: log, think: thinkingOff, model: a.models().Default, mode: a.startMode(ss.AllowBypass),
+	s := &liveSession{id: id, cwd: cwd, dirs: dirs, log: log, think: thinkingDefault, model: a.models().Default, mode: a.startMode(ss.AllowBypass),
 		allowBypass: ss.AllowBypass,
 		queue:       sessionQueue(ss), compaction: ss.Compaction, cache: cacheOf(ss.CacheRetention), retry: ss.Retry,
 		autoCompactOff: ss.AutoCompactionOff, noAutoResize: ss.NoAutoResize, voice: a.voiceOf(ss), insultsAccepted: ss.BombasticAccepted,

@@ -511,7 +511,7 @@ func TestExtensionReads(t *testing.T) {
 	switch {
 	case model["provider"] != "fake" || model["id"] != "m1":
 		t.Errorf("model %v", state["model"])
-	case state["thinkingLevel"] != thinkingOff, state["isStreaming"] != false, state["isCompacting"] != false:
+	case state["thinkingLevel"] != thinkingDefault, state["isStreaming"] != false, state["isCompacting"] != false:
 		t.Errorf("state %v", state)
 	case state["sessionName"] != "named", state["messageCount"] != float64(4), state["mode"] != modeDefault, state["cwd"] != cwd:
 		t.Errorf("state %v", state)

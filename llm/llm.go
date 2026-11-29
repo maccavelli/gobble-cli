@@ -85,6 +85,11 @@ type Request struct {
 	Deferred jsontext.Value `json:"deferred,omitzero"`
 	Search   string         `json:"search,omitzero"`
 	Thinking string         `json:"thinking,omitzero"`
+	// Efforts are the effort levels the model's facts list, its merged
+	// Model.Efforts; nil lists no efforts. A provider sends off and
+	// minimal as the model's own none and minimal only where they are listed,
+	// and as before elsewhere (0074-MADR R18, R22).
+	Efforts []string `json:"efforts,omitzero"`
 	// Cache asks the service to cache the prompt; CacheNone asks for nothing.
 	Cache CacheRetention `json:"cache,omitzero"`
 	// MaxTokens caps the reply's tokens, reasoning included; zero is the

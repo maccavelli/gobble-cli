@@ -52,10 +52,13 @@
 // the service stated it, and the tries made after retries. Kind names any
 // error's class without its text (0049-MADR D3, D6, Q9).
 //
-// Thinking levels map as:
+// Thinking levels map as below; Request.Efforts, the model's listed
+// efforts, decides off and minimal (0074-MADR R18, R25):
 //
-//	off     → no reasoning
-//	minimal → low    (degraded)
+//	default → no reasoning setting (the service's default), whatever is listed
+//	off     → none where the model lists none, else no reasoning setting
+//	          (the service's default)
+//	minimal → minimal where the model lists minimal, else low
 //	low     → low
 //	medium  → medium
 //	high    → high

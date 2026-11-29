@@ -273,11 +273,13 @@ func recoverySuffix(suffix []Projected) bool {
 // before a model switch (0005-PLAN F5-2 decision 12). MaxTokens is its
 // output limit, 0 unknown, and MaxTokensFrom where it came from; Window is
 // its context window, 0 unknown: each summary request is sent
-// llm.FitOutput over them and its own estimate (0071-MADR D6).
+// llm.FitOutput over them and its own estimate (0071-MADR D6). Efforts are
+// the effort levels its facts list, sent as llm.Request's (0074-MADR R22).
 type Model struct {
 	Provider      llm.Provider
 	Model         string
 	Thinking      string
+	Efforts       []string
 	MaxTokens     int
 	MaxTokensFrom llm.CapSource
 	Window        int
@@ -533,7 +535,7 @@ func summarise(ctx context.Context, m Model, system, prompt, label string, maxTo
 
 // summariseOnce sends one summary request and reads the whole reply.
 func summariseOnce(ctx context.Context, m Model, system, prompt, label string, maxTokens int) (string, llm.Usage, error) {
-	req := &llm.Request{Model: m.Model, Thinking: m.Thinking, MaxTokens: maxTokens, Messages: []llm.Message{
+	req := &llm.Request{Model: m.Model, Thinking: m.Thinking, Efforts: m.Efforts, MaxTokens: maxTokens, Messages: []llm.Message{
 		{Role: llm.RoleSystem, Content: []llm.Content{{Type: llm.ContentText, Text: system}}},
 		{Role: llm.RoleUser, Content: []llm.Content{{Type: llm.ContentText, Text: prompt}}},
 	}}

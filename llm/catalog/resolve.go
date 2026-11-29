@@ -279,8 +279,9 @@ var datedID = regexp.MustCompile(`-\d{8}$`)
 // isAlias is Pi's isAlias: an id ending in -latest, or in no date.
 func isAlias(id string) bool { return strings.HasSuffix(id, "-latest") || !datedID.MatchString(id) }
 
-// isLevel reports whether s is one of Pi's thinking levels, off to max.
-func isLevel(s string) bool { return slices.Contains(levelOrder, s) }
+// isLevel reports whether s is a thinking level gobble names: default, or
+// one of Pi's, off to max (0074-MADR R25).
+func isLevel(s string) bool { return slices.Contains(allLevels, s) }
 
 // isExactRef reports whether model is m's id or provider/id, without case.
 func isExactRef(m llm.Model, model string) bool {
