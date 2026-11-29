@@ -315,7 +315,7 @@ func stepsClosed(ch <-chan authcontract.Step) <-chan bool {
 
 // callbackServers is how many goroutines serve a loopback sign-in's callback: the
 // SDK starts one per listener in auth.serveCallbackListeners at go-llmprovider-sdk
-// v1.31.0 (llmprovider/auth/oauth_loopback.go:530, its goroutine is the
+// v1.35.0 (llmprovider/auth/oauth_loopback.go:616, its goroutine is the
 // function's first closure, frame serveCallbackListeners.func1), and ends it
 // when the sign-in ends. It reads the stacks, binds and dials nothing.
 func callbackServers() int {
@@ -324,13 +324,28 @@ func callbackServers() int {
 	return strings.Count(string(buf), "serveCallbackListeners.func1")
 }
 
+// callbackServersAbove reads callbackServers every 2 ms, for up to five
+// seconds, as waitUntil does, until it counts more than before, and answers the
+// last count. The SDK starts the server's goroutine before it opens the URL,
+// but until the scheduler first runs it the stacks show only the go
+// statement's wrapper, serveCallbackListeners.gowrap1, so one read taken when
+// the open_url elicitation arrives can count none (0080-MADR F3, R1).
+func callbackServersAbove(before int) int {
+	n := callbackServers()
+	for end := time.Now().Add(5 * time.Second); n <= before && time.Now().Before(end); n = callbackServers() {
+		time.Sleep(2 * time.Millisecond)
+	}
+	return n
+}
+
 // A sign-in the client abandons leaves no listener: a local browser sign-in has
 // the SDK serve its loopback callback from a goroutine, and cancelling the
 // request ends it and the run, and no session is stored. No port is bound or
 // dialled here: the test reads the stacks, as noRelayGoroutines does for the
 // relay's own (the owner's ruling of 2026-11-16, "Assert what gobble passes; use
-// no real ports"). The frame must be there while the sign-in runs, so that the
-// test holds something, and gone, polled, after the abandon.
+// no real ports"). The frame must appear, polled, while the sign-in runs, so
+// that the test holds something, and be gone, polled, after the abandon
+// (0080-MADR R1, R4).
 func TestAuthenticateAbandonedLeavesNothing(t *testing.T) {
 	before := callbackServers()
 	ready := make(chan struct{})
@@ -347,7 +362,7 @@ func TestAuthenticateAbandonedLeavesNothing(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("timed out waiting for the open_url elicitation")
 	}
-	if n := callbackServers(); n <= before {
+	if n := callbackServersAbove(before); n <= before {
 		t.Fatalf("%d callback servers while the sign-in runs, %d before it: the test holds nothing", n, before)
 	}
 	cancel()

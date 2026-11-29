@@ -175,6 +175,8 @@
 | 0078 | PLAN | [Implement a clearer error for misordered permissions commands](decisions/0078-PLAN-clearer-error-for-misordered-permissions-commands.md) | in progress 2026-11-29 (approved: "Approve both and build now"; build pass 1) |
 | 0079 | MADR | [Seed a commented models.json template on first run](decisions/0079-MADR-seed-a-commented-models-json-template-on-first-run.md) | accepted 2026-11-29 (the owner: "Seed a commented template on first run"; Amendment 1: O1, O2 and J10b ruled; "Approve both and build now") |
 | 0079 | PLAN | [Implement seeding a commented models.json template on first run](decisions/0079-PLAN-seed-a-commented-models-json-template-on-first-run.md) | in progress 2026-11-29 (approved: "Approve both and build now"; build pass 1, after 0078) |
+| 0080 | MADR | [Wait, bounded, for the sign-in's callback server in the abandon test](decisions/0080-MADR-wait-for-the-callback-server-in-the-abandon-test.md) | accepted 2026-11-29 (the owner: "Fix the test first, then tag (Recommended)"; CI run 46301467556's flake: the SDK's server goroutine shows only its `go` wrapper until first scheduled, so the test polls up to 5 s for its frame) |
+| 0080 | PLAN | [Implement waiting, bounded, for the sign-in's callback server in the abandon test](decisions/0080-PLAN-wait-for-the-callback-server-in-the-abandon-test.md) | in progress 2026-11-29 (approved with the MADR; pass 1: red, green and the plant on a delayed-server reproduction, 200 of 200 `-race` runs on this Mac and the Linux machine) |
 
 0003-MADR has no PLAN of its own. 0004-PLAN Phase 2 and 0005-PLAN F10 implement it.
 
