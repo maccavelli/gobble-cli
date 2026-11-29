@@ -181,8 +181,9 @@ func (s *liveSession) nameNow() string {
 	return session.Name(s.tree.Entries())
 }
 
-// writeTitle asks the small model for s's title from prompt, records the
-// call's usage, and names s with it unless s was named meanwhile.
+// writeTitle asks the small model for s's title from prompt, records each
+// call's usage, a failed call's too when it reported tokens, and names s
+// with it unless s was named meanwhile.
 func (a *Agent) writeTitle(ctx context.Context, s *liveSession, retry llm.Retry, prompt string) error {
 	p, err := a.titles.Provider(a.dataOf(s), string(s.id), retry) // the session's document (0072-MADR M62, M86)
 	if err != nil {
@@ -212,14 +213,24 @@ func (a *Agent) writeTitle(ctx context.Context, s *liveSession, retry llm.Retry,
 			{Role: llm.RoleSystem, Content: []llm.Content{{Type: llm.ContentText, Text: titlePrompt}}},
 			{Role: llm.RoleUser, Content: []llm.Content{{Type: llm.ContentText, Text: "<user_message>\n" + cutRunes(prompt, titleSourceChars) + "\n</user_message>"}}},
 		}}
-	text, usage, stop, err := a.titleCall(ctx, s, p, req)
-	if err != nil {
-		return err
-	}
-	// closeTitle waits for this to return before the log closes.
+	text, spent, stop, err := a.titleCall(ctx, s, p, req)
+	// closeTitle waits for this to return before the log closes, so a title
+	// the session's close cut off still writes what it spent.
 	write := context.WithoutCancel(ctx)
-	if err := s.append(write, a.now(), session.Entry{Type: session.TypeUsage, Kind: usageKindTitle, Provider: a.titles.ProviderID,
-		Model: a.titles.Model, Usage: pricedUsage(usage, info)}); err != nil {
+	// One usage entry per call: a call that failed, the first of a resend
+	// or the last, only when it reported tokens; a completed call always, as
+	// before (0077-MADR U3 to U6, the owner's "Record the usage it reported
+	// (Recommended)").
+	for i, u := range spent {
+		if completed := i == len(spent)-1 && err == nil; !completed && !tokensSpent(u) {
+			continue
+		}
+		if aerr := s.append(write, a.now(), session.Entry{Type: session.TypeUsage, Kind: usageKindTitle, Provider: a.titles.ProviderID,
+			Model: a.titles.Model, Usage: pricedUsage(u, info)}); aerr != nil {
+			return errors.Join(err, aerr)
+		}
+	}
+	if err != nil {
 		return err
 	}
 	if stop == llm.StopMaxTokens {
@@ -244,9 +255,11 @@ func (a *Agent) writeTitle(ctx context.Context, s *liveSession, retry llm.Retry,
 // titleCall streams the title's request, and, when the service refuses its
 // limit stating a smaller cap as the error's Observed, learns the cap and
 // sends it once more at it (0071-MADR P34). A completed call's output is
-// reported to the saved caps (P25).
-func (a *Agent) titleCall(ctx context.Context, s *liveSession, p llm.Provider, req *llm.Request) (string, llm.Usage, llm.StopReason, error) {
+// reported to the saved caps (P25). spent is each call's usage, in order,
+// the first call's kept across a resend (0077-MADR U5).
+func (a *Agent) titleCall(ctx context.Context, s *liveSession, p llm.Provider, req *llm.Request) (string, []llm.Usage, llm.StopReason, error) {
 	p = watchCalls(p, a.outputSeen(a.titles.ProviderID), nil)
+	var spent []llm.Usage
 	for resent := false; ; resent = true {
 		var (
 			text  strings.Builder
@@ -268,6 +281,7 @@ func (a *Agent) titleCall(ctx context.Context, s *liveSession, p llm.Provider, r
 				stop = ev.StopReason
 			}
 		}
+		spent = append(spent, usage)
 		if ob, ok := observedBelow(err, req.MaxTokens); ok && !resent {
 			a.learnedCap(s, a.titles.ProviderID, req.Model, ob)
 			again := *req
@@ -275,8 +289,13 @@ func (a *Agent) titleCall(ctx context.Context, s *liveSession, p llm.Provider, r
 			req = &again
 			continue
 		}
-		return text.String(), usage, stop, err
+		return text.String(), spent, stop, err
 	}
+}
+
+// tokensSpent reports whether u counts any token (0077-MADR U3, U4).
+func tokensSpent(u llm.Usage) bool {
+	return u.InputTokens != 0 || u.OutputTokens != 0 || u.ReasoningTokens != 0 || u.CacheReadTokens != 0 || u.CacheWriteTokens != 0
 }
 
 // thinkBlock is a reasoning block a model may put before its answer.

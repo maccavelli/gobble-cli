@@ -273,7 +273,7 @@ func (*PersonalityCheckCmd) Run(e *runEnv) error {
 			changed++
 		}
 	}
-	fmt.Fprintf(&b, "%d problems; %d personalities yours or changed, %d prompts\n", len(errs), changed, prompts.count)
+	b.WriteString(personalitySummary(len(errs), changed, prompts.count))
 	if err := e.out.Result([]byte(b.String())); err != nil {
 		return err
 	}
@@ -281,6 +281,13 @@ func (*PersonalityCheckCmd) Run(e *runEnv) error {
 		return &exitError{code: ExitFailure}
 	}
 	return nil
+}
+
+// personalitySummary is gobble personality check's last line, each count
+// in the singular for one (0077-MADR P7).
+func personalitySummary(problems, changed, prompts int) string {
+	return plural(int64(problems), "problem") + "; " + pluralWord(int64(changed), "personality", "personalities") +
+		" yours or changed, " + plural(int64(prompts), "prompt") + "\n"
 }
 
 // Run prints the personalities' directory.

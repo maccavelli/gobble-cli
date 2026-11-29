@@ -1596,6 +1596,12 @@ func TestAuthenticateCancelAfterSaveTellsTheAgent(t *testing.T) {
 		defer e.mu.Unlock()
 		return slices.Equal(e.signed, []string{"grok"})
 	})
+	// The SDK sends the form's $/cancel_request from a goroutine of its own
+	// after the relay's call returns, so Signed can come first; a form still
+	// open when the pipes close holds the client's connection for its 5 s
+	// drain, past acptest's 5 s. Wait, as the other hanging forms' tests do,
+	// for the client to see it end (0077-MADR F13, T1).
+	waitUntil(t, "the open form to be cancelled", func() bool { return e.client.endedCount() == 1 })
 }
 
 // savedRun is a run that had saved its credential when the cancel arrived: its

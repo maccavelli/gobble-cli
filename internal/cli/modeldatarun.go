@@ -426,10 +426,16 @@ func ageWords(d time.Duration) string {
 
 // plural is n units, "1 unit" in the singular.
 func plural(n int64, unit string) string {
+	return pluralWord(n, unit, unit+"s")
+}
+
+// pluralWord is n with one, in the singular, or many: for a word whose
+// plural is not its singular and an s (0077-MADR P7).
+func pluralWord(n int64, one, many string) string {
 	if n == 1 {
-		return "1 " + unit
+		return "1 " + one
 	}
-	return fmt.Sprintf("%d %ss", n, unit)
+	return fmt.Sprintf("%d %s", n, many)
 }
 
 // currentModelDataLine is the line for the current document.

@@ -98,6 +98,12 @@ func WriteFileMode(abs string, data []byte, newMode fs.FileMode) error {
 	return writeAtomic(osFS{}, abs, data, newMode)
 }
 
+// SyncDirectory syncs the directory dir, so a rename into it outlasts a crash, as
+// the atomic writes do after their rename; it does nothing on Windows, which
+// has no directory sync to call. For a caller that writes through a
+// temporary file of its own (0077-MADR W2).
+func SyncDirectory(dir string) error { return syncDir(osFS{}, dir) }
+
 // maxHops is how many dangling symlinks follow reads before it gives up:
 // Linux's own limit.
 const maxHops = 40
@@ -234,6 +240,12 @@ func rename(fsys fileSystem, tmp, name string) error {
 		pause = min(2*pause, 100*time.Millisecond)
 	}
 }
+
+// IsTransient reports whether err is one Windows gives while another process
+// holds the file, which a retry within a short window can outlast: the test
+// rename retries on, for a caller that removes a file as rename replaces one
+// (0077-MADR L3b). It is false on every other system.
+func IsTransient(err error) bool { return transient(err) }
 
 // tempName is a fresh name beside name: hidden, and marked as gobble's.
 func tempName(name string) (string, error) {

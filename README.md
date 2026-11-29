@@ -122,7 +122,9 @@ outside the roots asks first. `bash` and `powershell` run as process trees that 
   The title asks for at most 128 output tokens, or 640 when the catalog says the small model reasons,
   so it has room to reason before it answers, and never more than the model's own cap. A model the
   catalog does not know keeps 128 until models.json sets `reasoning: true` for it
-  ([guide](docs/guides/models-json.md#the-output-limit)).
+  ([guide](docs/guides/models-json.md#the-output-limit)). The tokens each title call reports are written
+  to the session as a title usage entry, a failed call's too when it reported any, so `/session` and the
+  session's cost count them.
 
 ### Permissions, modes and trust
 

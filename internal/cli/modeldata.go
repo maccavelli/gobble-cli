@@ -363,15 +363,18 @@ func (e *runEnv) fetchAndKeepModelData(ctx context.Context, mode modelDataMode, 
 		return out
 	}
 	modelDataGuarded()
-	out.Data = got
-	provider.SetCurrentModelData(got) // current for this run, saved or not (M69)
 	if err := ctx.Err(); err != nil {
-		// An interrupt after the guards writes nothing (M46); the write itself,
-		// its temporary file and rename, is the one window left (0072-MADR's
+		// An interrupt after the guards writes nothing (M46) and keeps
+		// nothing in memory: the outcome holds no download and the current
+		// document stays the one before (0077-MADR M2, the owner's "Keep
+		// nothing from an interrupted download"). The write itself, its
+		// temporary file and rename, is the one window left (0072-MADR's
 		// ninth addition).
 		out.Result, out.Err = attemptCanceled, err
 		return out
 	}
+	out.Data = got
+	provider.SetCurrentModelData(got) // current for this run, saved or not (M69)
 	if err := writeModelDataCopy(copyPath, got); err != nil {
 		e.warnModelDataTo(ctx, mode == modelDataCommand, "not_saved", "model data: a download could not be saved; it is used for this run",
 			slog.String("path", copyPath), slog.String("error", err.Error()))

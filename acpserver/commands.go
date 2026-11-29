@@ -324,8 +324,8 @@ func (a *Agent) cmdContext(_ context.Context, t *cmdTurn, _ string) error {
 		shown = a.qualified(prov, model)
 	}
 	fmt.Fprintf(&b, "File: %s\nID: %s\nMode: %s\nModel: %s\n\n", file, s.id, a.modeOf(s), shown)
-	fmt.Fprintf(&b, "Messages\nTotal: %d\nUser: %d\nAssistant: %d\nTools: %d calls, %d results\n\n",
-		tot.messages, tot.user, tot.assistant, tot.toolCalls, tot.toolResults)
+	fmt.Fprintf(&b, "Messages\nTotal: %d\nUser: %d\nAssistant: %d\n%s\n\n",
+		tot.messages, tot.user, tot.assistant, toolsLine(tot.toolCalls, tot.toolResults))
 	b.WriteString("Tokens\n")
 	tot.tokenLines(&b)
 	used := a.usedOf(s)
@@ -481,16 +481,30 @@ func lastModel(recent []string, provider string, models []string) string {
 }
 
 // countModels is how many models the list offers, and from how many
-// providers.
+// providers, "1 model" in the singular (0077-MADR P1, P3).
 func countModels(picks []pick) string {
 	refs, provs := map[string]bool{}, map[string]bool{}
 	for _, p := range picks {
 		refs[refOf(p.provider, p.model)], provs[p.provider] = true, true
 	}
 	if len(provs) == 1 {
-		return fmt.Sprintf("%d models", len(refs))
+		return plural(len(refs), "model")
 	}
-	return fmt.Sprintf("%d models from %d providers", len(refs), len(provs))
+	return plural(len(refs), "model") + " from " + plural(len(provs), "provider")
+}
+
+// toolsLine is /session's count of tool calls and results, each in the
+// singular for one (0077-MADR P4, P5).
+func toolsLine(calls, results int) string {
+	return "Tools: " + plural(calls, "call") + ", " + plural(results, "result")
+}
+
+// plural is n units, "1 unit" in the singular, as internal/cli's.
+func plural(n int, unit string) string {
+	if n == 1 {
+		return "1 " + unit
+	}
+	return strconv.Itoa(n) + " " + unit + "s"
 }
 
 // someRefs is the first five models of the list, each once, for an

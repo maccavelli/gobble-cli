@@ -329,7 +329,9 @@ func TestTitleRace(t *testing.T) {
 }
 
 // A reply with no title, or a failed call, names nothing and is logged
-// (decisions 4 and 6).
+// (decisions 4 and 6); a failed call that reported tokens writes them as a
+// title usage entry, one that reported none writes nothing (0077-MADR U3,
+// U4).
 func TestTitleFailure(t *testing.T) {
 	for _, c := range []struct {
 		name  string
@@ -339,17 +341,24 @@ func TestTitleFailure(t *testing.T) {
 	}{
 		{"empty", llmtest.Text("<think>only thinking</think>\n  \n"), 1, "the small model gave no title"},
 		{"error", llmtest.Turn{Err: errors.New("boom")}, 0, "boom"},
+		{"error_after_usage", llmtest.Turn{Events: []llm.Event{llm.Usage{InputTokens: 12, OutputTokens: 5}}, Err: errors.New("boom")}, 1, "boom"},
 	} {
-		h := newTitleHarness(t, t.TempDir(), llmtest.NewScript(llmtest.Text("ok")), llmtest.NewScript(c.turn))
-		id := newSession(t, h.c, t.TempDir(), nil).SessionId
-		if _, err := prompt(t, h.c, id, "do the work"); err != nil {
-			t.Fatal(err)
-		}
-		waitFor(t, func() bool { return strings.Contains(h.logs.String(), "title: the session was not named") })
-		if !strings.Contains(h.logs.String(), c.why) || len(h.usageEntries(id)) != c.usage ||
-			mustExt(t, h.c, "_gobble/get_state", map[string]any{"sessionId": id})["sessionName"] != nil {
-			t.Errorf("%s: logs %q, %d usage entries", c.name, h.logs.String(), len(h.usageEntries(id)))
-		}
+		t.Run(c.name, func(t *testing.T) {
+			h := newTitleHarness(t, t.TempDir(), llmtest.NewScript(llmtest.Text("ok")), llmtest.NewScript(c.turn))
+			id := newSession(t, h.c, t.TempDir(), nil).SessionId
+			if _, err := prompt(t, h.c, id, "do the work"); err != nil {
+				t.Fatal(err)
+			}
+			waitFor(t, func() bool { return strings.Contains(h.logs.String(), "title: the session was not named") })
+			es := h.usageEntries(id)
+			if !strings.Contains(h.logs.String(), c.why) || len(es) != c.usage ||
+				mustExt(t, h.c, "_gobble/get_state", map[string]any{"sessionId": id})["sessionName"] != nil {
+				t.Errorf("logs %q, %d usage entries; want %d", h.logs.String(), len(es), c.usage)
+			}
+			if c.name == "error_after_usage" && len(es) == 1 && (es[0].Kind != usageKindTitle || es[0].Usage.Input != 12 || es[0].Usage.Output != 5) {
+				t.Errorf("entry %+v (usage %+v); want the title's, input 12, output 5", es[0], es[0].Usage)
+			}
+		})
 	}
 }
 

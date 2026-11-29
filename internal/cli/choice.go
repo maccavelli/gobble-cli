@@ -12,6 +12,7 @@ import (
 
 	"github.com/maccavelli/gobble-cli/acpserver"
 	"github.com/maccavelli/gobble-cli/internal/appdirs"
+	"github.com/maccavelli/gobble-cli/internal/fsx"
 	"github.com/maccavelli/gobble-cli/jsonx"
 	"github.com/maccavelli/gobble-cli/llm/catalog"
 	"github.com/maccavelli/gobble-cli/llm/provider"
@@ -267,8 +268,20 @@ func writeKept(id string, r provider.Listing) {
 	_ = writePrivate(path, b) //nolint:errcheck // a kept listing is a convenience
 }
 
+// The syncs writePrivate makes: seams a test replaces to record or fail
+// them (0077-MADR W2 to W4).
+var (
+	syncPrivateFile = (*os.File).Sync
+	syncPrivateDir  = fsx.SyncDirectory
+)
+
 // writePrivate replaces path with data through a temporary file in its
-// directory, which os.CreateTemp opens owner-only.
+// directory, which os.CreateTemp opens owner-only. The file is synced before
+// the rename and the directory after it, so the new content outlasts a
+// crash; a failed file sync removes the temporary file, and a failed
+// directory sync, after the rename, is returned, as fsx's atomic writes do.
+// A rename Windows refuses is not retried (0077-MADR W2 to W5, the owner's
+// "Sync the file and its folder").
 func writePrivate(path string, data []byte) error {
 	tmp, err := os.CreateTemp(filepath.Dir(path), "."+filepath.Base(path)+".*.tmp")
 	if err != nil {
@@ -278,11 +291,14 @@ func writePrivate(path string, data []byte) error {
 	if _, err := tmp.Write(data); err != nil {
 		return errors.Join(err, tmp.Close(), os.Remove(name))
 	}
+	if err := syncPrivateFile(tmp); err != nil {
+		return errors.Join(err, tmp.Close(), os.Remove(name))
+	}
 	if err := tmp.Close(); err != nil {
 		return errors.Join(err, os.Remove(name))
 	}
 	if err := os.Rename(name, path); err != nil {
 		return errors.Join(err, os.Remove(name))
 	}
-	return nil
+	return syncPrivateDir(filepath.Dir(path))
 }

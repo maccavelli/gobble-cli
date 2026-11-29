@@ -808,7 +808,7 @@ above bound P5b to 0031-PLAN P4b-2, which is now folded into 0052-MADR. So P5b r
   takes step 1's pin, step 4 (`errorData`'s `WindowMinutes`), step 5's `TestErrorData` weekly case and
   `prompt-weekly.error.json` frame, step 6's case 7, and step 7's acpext row.
 
-**The source.** The owner's work for both halves is kept on the local branch `wip/0031-p4b2-chatgpt-plan`
+**The source.** The owner's work for both halves is kept on the local branch `wip/0031-p4b2-chatgpt-plan` *(2026-11-29, 0077-MADR B1: the branch was deleted on 2026-11-28; `1406bd6` is kept by the annotated tag `archive/wip-0031-p4b2`, here and on origin.)*
 (`1406bd6`), from which P5b-1 takes its hunks (0052-PLAN Deviation 1).
 
 #### P5b-1 — the `llm` half (QA (a))

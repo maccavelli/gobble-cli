@@ -20,7 +20,7 @@ its consent, host id and client, and the folding-in of the uncommitted work are
 [0052-MADR-finish-the-chatgpt-plan-sign-in-on-the-sdk-engine.md](0052-MADR-finish-the-chatgpt-plan-sign-in-on-the-sdk-engine.md)'s.
 
 "[HEAD]" is `d6c10a5`, read with `git show HEAD:<path>`; "[WIP]" is the owner's uncommitted 0031-PLAN P4b-2 work as
-it stood on 2026-11-10, since archived whole as `1406bd6` on the local branch `wip/0031-p4b2-chatgpt-plan` and read
+it stood on 2026-11-10, since archived whole as `1406bd6` on the local branch `wip/0031-p4b2-chatgpt-plan` *(2026-11-29, 0077-MADR B1: the branch was deleted on 2026-11-28; `1406bd6` is kept by the annotated tag `archive/wip-0031-p4b2`, here and on origin.)* and read
 with `git show 1406bd6:<path>` (0052-PLAN Deviation 1, 2026-11-11). A line cited without a mark is the same at both. acp-go-sdk2 lines are `v1.35.0`'s, the version both pin
 (`go.mod:16`), read in the module cache.
 

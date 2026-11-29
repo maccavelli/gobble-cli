@@ -322,7 +322,7 @@ are named without links. Steps 1 to 10 map there:
 - step 10's live check is 0052-PLAN P6's L5. Its 0049-PLAN P5b part is P5b-1 (0049-PLAN, landed now) and P5b-2
   (0051-PLAN P4 step 1).
 
-The work is archived on the local branch `wip/0031-p4b2-chatgpt-plan` (`1406bd6`) and as a patch, and is cleared from
+The work is archived on the local branch `wip/0031-p4b2-chatgpt-plan` *(2026-11-29, 0077-MADR B1: the branch was deleted on 2026-11-28; `1406bd6` is kept by the annotated tag `archive/wip-0031-p4b2`, here and on origin.)* (`1406bd6`) and as a patch, and is cleared from
 `main`'s tree. This is 0052-PLAN's Deviation 1, of 2026-11-11.
 
 1. **Measure first**, as step 1 above says, against go-llmprovider-sdk `v1.29.0`:

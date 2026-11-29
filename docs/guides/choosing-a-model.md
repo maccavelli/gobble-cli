@@ -88,9 +88,13 @@ context   1000000
 max-out   128000
 input     text, image, pdf
 thinking  low, medium, high, xhigh, max
+limit     required on its wire
 cost      input $2, output $10, cache read $0.1, cache write $2.5, per million tokens
 data      models.dev, fetched 2026-11-25 09:30 UTC (3 hours ago)
 ```
+
+`limit` says whether the model's wire requires an output limit on every request (Anthropic's Messages API does),
+or leaves it optional.
 
 An id three providers have, with no credential set, needs its provider:
 

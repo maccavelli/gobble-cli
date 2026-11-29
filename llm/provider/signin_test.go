@@ -588,7 +588,7 @@ func (b *browserRecord) get() (int, error) {
 	return b.opened, b.dialErr
 }
 
-// listened is what listensHere answered for the redirect port.
+// listened is what listensSince answered for the redirect port.
 func (b *browserRecord) listened() (bool, error) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
@@ -617,7 +617,7 @@ func waitForCtx(ctx context.Context, _ string) (string, error) {
 
 // A browser sign-in at a terminal with a paste offered asks where the browser
 // is, with "On this machine" first; that answer binds the listener (the
-// redirect address answers a dial while the sign-in waits, and listensHere
+// redirect address answers a dial while the sign-in waits, and listensSince
 // finds this process listening on its port) and opens the browser, which
 // completes it (0068-MADR W1, W2; Q1; W2 as amended 2026-11-27). A failed GET
 // of the browser ends the sign-in and fails the test at once, naming it

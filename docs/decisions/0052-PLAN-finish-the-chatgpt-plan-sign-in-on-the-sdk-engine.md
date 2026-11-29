@@ -30,7 +30,7 @@ that do not wait on the SDK. P0 is done (its record, under "Execution record"); 
 **Base.** ~~`main` at `d6c10a5`, with the uncommitted work of 39 files (`git diff --stat`: +1010/−84).~~
 
 *(2026-11-11, restated after Deviation 1.)* `main` at `17d1605`, level with `origin/main`; its tree holds none of that
-work. The work is one commit, `1406bd6`, on the branch `wip/0031-p4b2-chatgpt-plan`, whose parent is `d6c10a5`: 39
+work. The work is one commit, `1406bd6`, on the branch `wip/0031-p4b2-chatgpt-plan` *(2026-11-29, 0077-MADR B1: the branch was deleted on 2026-11-28; `1406bd6` is kept by the annotated tag `archive/wip-0031-p4b2`, here and on origin.)*, whose parent is `d6c10a5`: 39
 files, +1010 and -84 lines (`git diff --stat d6c10a5 1406bd6`). The branch is also on origin: it was pushed on
 2026-11-11, and `git ls-remote --heads origin` lists it at `1406bd6`. The tree holds six untracked records and nothing
 else: this pair, the 0051 pair and the 0054 pair. `0054-PLAN-go-1-27-4-and-sibling-pin-refresh.md` lands before

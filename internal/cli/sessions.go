@@ -210,5 +210,5 @@ func resumedLine(r acpclient.Resumed) string {
 	if title == "" {
 		title = "(no messages)"
 	}
-	return fmt.Sprintf("resumed %s (%d messages)", title, r.Messages)
+	return fmt.Sprintf("resumed %s (%s)", title, plural(int64(r.Messages), "message")) // 0077-MADR P8
 }

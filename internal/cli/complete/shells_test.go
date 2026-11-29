@@ -200,8 +200,9 @@ words=(gobble --file dé); CURRENT=3; PREFIX='dé'; _gobble
 	want := [][]string{
 		wantFormats,
 		{"--log-level=debug", "--log-level=info", "--log-level=warn", "--log-level=error"},
-		// ':' in a value is escaped for _describe.
-		{`x\:off`, `x\:minimal`, `x\:low`, `x\:medium`, `x\:high`, `x\:xhigh`},
+		// ':' in a value is escaped for _describe. The levels are --thinking's,
+		// `default` and `max` included since 0074 (0077-MADR K1).
+		{`x\:default`, `x\:off`, `x\:minimal`, `x\:low`, `x\:medium`, `x\:high`, `x\:xhigh`, `x\:max`},
 		{"dés.txt"},
 	}
 	for i, w := range want {

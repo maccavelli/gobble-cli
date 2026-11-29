@@ -132,7 +132,9 @@ jobs:
   # TMPDIR and one for GOTMPDIR: it fails on a test that reads one, or
   # writes above them
   # (docs/decisions/0053-MADR-keep-tests-off-host-files-above-their-temp-root.md
-  # D4, A1).
+  # D4, A1), or leaves anything in either temp root
+  # (docs/decisions/0077-MADR-clean-up-test-temp-folders-and-clear-the-follow-ups.md
+  # C1).
   test-isolation:
     runs-on: ubuntu-24.04
     steps:

@@ -13,12 +13,16 @@ import (
 	"testing"
 )
 
-// buildGobble builds cmd/gobble once per test run.
+// buildGobble builds cmd/gobble once per test run, into a directory of its
+// own that outlives the test that asked: it is recorded in buildDir before
+// the build, so TestMain removes it after the run, a failed build's too,
+// and a later run sweeps it when this one was killed (0077-MADR L1, L4, L7).
 var buildGobble = sync.OnceValues(func() (string, error) {
-	dir, err := os.MkdirTemp("", "gobble-complete-test-")
+	dir, err := os.MkdirTemp("", buildDirPrefix)
 	if err != nil {
 		return "", err
 	}
+	buildDir = dir
 	bin := filepath.Join(dir, "gobble")
 	if runtime.GOOS == "windows" {
 		bin += ".exe"

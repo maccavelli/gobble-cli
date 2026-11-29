@@ -42,7 +42,7 @@ nothing else: this pair, the 0052 pair and the 0054 pair. `main`'s CI is red at 
 [0054-PLAN-go-1-27-4-and-sibling-pin-refresh.md](0054-PLAN-go-1-27-4-and-sibling-pin-refresh.md)
 lands before this plan's P2: it moves the `go` line to `1.27.4`, acp-go-sdk2 to `v1.36.0` and go-selfupdate-lib to
 `v1.26.2`. The base each phase re-reads (C1) is `main` as that plan leaves it.
-The owner's 0031-PLAN P4b-2 work is archived on the ~~local~~ branch `wip/0031-p4b2-chatgpt-plan` (`1406bd6`)
+The owner's 0031-PLAN P4b-2 work is archived on the ~~local~~ branch `wip/0031-p4b2-chatgpt-plan` *(2026-11-29, 0077-MADR B1: the branch was deleted on 2026-11-28; `1406bd6` is kept by the annotated tag `archive/wip-0031-p4b2`, here and on origin.)* (`1406bd6`)
 *(2026-11-11: also on origin since that day's push; `git ls-remote --heads origin` lists it at `1406bd6`)*, by
 [0052-PLAN-finish-the-chatgpt-plan-sign-in-on-the-sdk-engine.md](0052-PLAN-finish-the-chatgpt-plan-sign-in-on-the-sdk-engine.md)
 Deviation 1. "[WIP]" lines are read there, with `git show 1406bd6:<path>`; where this plan re-applies a part of that

@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/maccavelli/gobble-cli/internal/fsx"
 	"github.com/maccavelli/gobble-cli/mcpclient/mcptest"
@@ -14,9 +15,12 @@ import (
 // TestMain lets this test binary serve as the stdio MCP fixture, then sets
 // the walk ceiling at its temp roots, GOTMPDIR's, where t.TempDir puts a
 // directory when it is set, and os.TempDir()'s, so no host file above them
-// changes a session's system prompt or skills (0053-MADR D2, A1).
+// changes a session's system prompt or skills (0053-MADR D2, A1). Before
+// the run it sweeps build directories an earlier, killed run left, and
+// after it removes this run's (0077-MADR L1, L7).
 func TestMain(m *testing.M) {
 	mcptest.ServeStdioIfAsked()
+	sweepOldBuildDirs(os.TempDir(), time.Now(), os.RemoveAll, os.Stderr)
 	if err := fsx.SetWalkCeiling(os.Getenv("GOTMPDIR"), os.TempDir()); err != nil {
 		fmt.Fprintf(os.Stderr, "walk ceiling: %v\n", err)
 		os.Exit(2)
@@ -25,7 +29,7 @@ func TestMain(m *testing.M) {
 		fmt.Fprintf(os.Stderr, "model data: %v\n", err)
 		os.Exit(2)
 	}
-	os.Exit(m.Run())
+	os.Exit(removeBuildDir(m.Run(), buildDir, os.RemoveAll, fsx.IsTransient, removeWindow, os.Stderr))
 }
 
 // The walks stop at the test binary's temp roots: TestMain set the ceiling

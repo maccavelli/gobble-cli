@@ -234,7 +234,12 @@ and no `tool` directive: its gates run the root's tools.
 - `make check-test-isolation`: the tests of both modules again, outside `preflight`. Every file a test was found to read
   from above its temp root (`AGENTS.md`, `.agents/skills`, `.git`, a `.gitignore` of `*`) is planted above two temp
   roots of 130 characters or more, one for `TMPDIR`, `TMP` and `TEMP` and one for `GOTMPDIR`. It fails on any failing
-  test, and on any file written above them. The tests that walk up from their directories, in `prompt`, `acpserver`,
+  test, on any file written above them, and on any directory or file left in either temp root once both modules
+  have run, listed as `FAIL left behind: TMPDIR: <name>`
+  ([0077-MADR](decisions/0077-MADR-clean-up-test-temp-folders-and-clear-the-follow-ups.md) C1). The two test
+  binaries that build `cmd/gobble`, in `acpserver` and `internal/cli/complete`, remove that build in `TestMain`
+  after the run, and sweep their own builds older than 24 hours before it (L1, L7); the check puts a 25-hour-old one of
+  each in `TMPDIR` first, so a `TestMain` that does not sweep leaves it behind (C5). The tests that walk up from their directories, in `prompt`, `acpserver`,
   `internal/cli`, `internal/config`, `internal/fsx` and `tool/builtin`, set the walk ceiling at those roots in
   `TestMain`, and check it in `TestWalksBounded`. So a host's own files above its temp directory, such as a home
   folder's `AGENTS.md`, change no test, and a host gate needs no clone outside the home folder

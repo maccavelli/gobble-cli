@@ -19,7 +19,15 @@ the host's own (0053-MADR A1). Fail on:
 
   * any failing test or package;
   * any file under the root that is neither planted nor under a temp
-    root: a test that wrote above its temp root (0053-MADR F4).
+    root: a test that wrote above its temp root (0053-MADR F4);
+  * any directory or file left directly in either temp root once both
+    modules have run: a test or helper that made it and did not remove
+    it, listed as "FAIL left behind: TMPDIR: <name>" (0077-MADR C1).
+
+Before the run it also puts, in the TMPDIR root, an empty build folder a
+day and an hour old for each test binary that builds cmd/gobble, named as
+its os.MkdirTemp names one: that package's TestMain must sweep it, or it
+is left behind and reported as above (0077-MADR C5, L7).
 
 It is a second full test run, so it is `make check-test-isolation`, not
 part of preflight.
@@ -41,6 +49,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MODULES = [("root", REPO), ("acpext", os.path.join(REPO, "acpext"))]
@@ -117,6 +126,31 @@ def strays(root: str, temp: tuple[str, ...]) -> list[str]:
     return sorted(out)
 
 
+# The build folders a killed run would leave, one per test binary that
+# builds cmd/gobble, aged past its TestMain's 24-hour sweep (0077-MADR C5).
+OLD_BUILDS = ("gobble-acp-test-1077", "gobble-complete-test-1077")
+OLD_AGE = 25 * 3600
+
+
+def plant_old_builds(tmp: str) -> None:
+    """Put each OLD_BUILDS folder in tmp, last changed OLD_AGE ago."""
+    old = time.time() - OLD_AGE
+    for name in OLD_BUILDS:
+        path = os.path.join(tmp, name)
+        os.mkdir(path)
+        os.utime(path, (old, old))
+
+
+def leftovers(temp: dict[str, str]) -> list[str]:
+    """Entries left directly in each temp root, labelled by its variable: what
+    a test or helper made there and did not remove (0077-MADR C1)."""
+    out = []
+    for label, root in temp.items():
+        for name in sorted(os.listdir(root)):
+            out.append(f"{label}: {name}")
+    return out
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--keep", action="store_true", help="leave the root and its logs")
@@ -132,9 +166,11 @@ def main() -> int:
             with open(p, "w", encoding="utf-8") as f:
                 f.write(text)
         tmp, gotmp = temp_root(root, "t"), temp_root(root, "g")
+        plant_old_builds(tmp)
         env = dict(os.environ, TMPDIR=tmp, TMP=tmp, TEMP=tmp, GOTMPDIR=gotmp)
         print(f"check-test-isolation: planted {', '.join(sorted(PLANTS))} above two temp roots: "
               f"TMPDIR, TMP and TEMP of {len(tmp)} characters, GOTMPDIR of {len(gotmp)}")
+        print(f"check-test-isolation: put {', '.join(OLD_BUILDS)} in TMPDIR, {OLD_AGE // 3600} hours old, for the sweeps")
         bad = False
         for name, cwd in MODULES:
             code, failed = run_module(name, cwd, env, os.path.join(logs, f"go-test-{name}.json"), args.run)
@@ -152,6 +188,12 @@ def main() -> int:
         for rel in left:
             print(f"   {rel}")
         if left:
+            bad = True
+        kept = leftovers({"TMPDIR": tmp, "GOTMPDIR": gotmp})
+        print(f"== entries left in the temp roots: {len(kept)}")
+        for entry in kept:
+            print(f"   FAIL left behind: {entry}")
+        if kept:
             bad = True
         if args.keep:
             print(f"check-test-isolation: kept {root} and the logs in {logs}")

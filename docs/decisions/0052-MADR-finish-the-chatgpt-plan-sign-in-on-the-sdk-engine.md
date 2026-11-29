@@ -14,7 +14,7 @@ informed: "magic-cli-remote, which relays the plan's confirm step and reads auth
 0031-MADR D7's amendment of 2026-11-10 (accepted) offered OpenAI's "Sign in with ChatGPT for agents" in gobble, and
 0031-PLAN P4b-2 began building it. ~~That work is uncommitted~~
 *(2026-11-11: it was when this was written. It is now one commit, `1406bd6`, on the branch
-`wip/0031-p4b2-chatgpt-plan`, local and on origin, and `main`'s tree holds none of it; the PLAN's Deviation 1. The
+`wip/0031-p4b2-chatgpt-plan` *(2026-11-29, 0077-MADR B1: the branch was deleted on 2026-11-28; `1406bd6` is kept by the annotated tag `archive/wip-0031-p4b2`, here and on origin.)*, local and on origin, and `main`'s tree holds none of it; the PLAN's Deviation 1. The
 figures are now `git diff --stat d6c10a5 1406bd6`'s)*: 39 files, +1010/−84 (`git diff --stat`). The 0245 report
 (magic-cli-remote `docs/reports/0245-REPORT-non-api-key-auth-across-magic-gobble-and-the-sdk.md`) found five defects in
 it and four more around it (F24, F25, F30, F31, F52-F56), and the owner decided on 2026-11-10 not to land it separately
