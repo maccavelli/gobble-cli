@@ -14,7 +14,11 @@
 //
 //	text_delta      → TextDelta
 //	reasoning_delta → ThinkingDelta
-//	item            → ToolCallDone when the item is a function call
+//	item            → ToolCallDone when the item is a function call;
+//	                  TextDelta when it is a message whose item key no
+//	                  non-empty text delta carried, so no delta showed its
+//	                  text, matched by item and never by text (0073-MADR
+//	                  S10, S11, S16)
 //	done            → one Warning for each of the response's warnings, then Usage, then Done
 //	a retry notice  → ProviderRetry, before the call's first event
 //

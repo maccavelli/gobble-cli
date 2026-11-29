@@ -413,6 +413,10 @@ func (a *adapter) attempt(ctx context.Context, req *llm.Request, msgs []llm.Mess
 		return false
 	}
 	var out strings.Builder
+	// keyed holds the item keys of the message items a non-empty text delta
+	// of this attempt carried: such an item's text was shown (0073-MADR S11,
+	// S16, S18; go-llmprovider-sdk 0097-MADR D2).
+	keyed := map[string]bool{}
 	calls, sent, stopped := false, false, false
 	// tried is the last retry notice's try, so a failure after retries says
 	// how many tries were made (0049-MADR D6).
@@ -454,6 +458,9 @@ func (a *adapter) attempt(ctx context.Context, req *llm.Request, msgs []llm.Mess
 		switch ev.Type {
 		case llmprovider.EventTextDelta:
 			out.WriteString(ev.Text)
+			if ev.Text != "" {
+				keyed[ev.ItemKey] = true
+			}
 			e = llm.TextDelta{Text: ev.Text}
 			h.shown = h.shown || ev.Text != ""
 		case llmprovider.EventReasoningDelta:
@@ -466,6 +473,12 @@ func (a *adapter) attempt(ctx context.Context, req *llm.Request, msgs []llm.Mess
 				e = llm.ToolCallDone{ID: it.CallID, Name: it.Name, Args: it.Arguments, ProviderData: signatureData(it.Signature)}
 			case llmprovider.ReasoningItem:
 				e = llm.ThinkingDelta{ProviderData: reasoningData(it)}
+			case llmprovider.MessageItem:
+				if recovered(it, keyed[ev.ItemKey]) {
+					out.WriteString(it.Text)
+					e = llm.TextDelta{Text: it.Text}
+					h.shown = true
+				}
 			}
 		case llmprovider.EventDone:
 			if h.on && ev.Response != nil {
@@ -565,6 +578,18 @@ type reasoning struct {
 func reasoningData(it llmprovider.ReasoningItem) jsontext.Value {
 	return jsonx.Fields(jsonx.Field{Name: "text", Value: it.Text}, jsonx.Field{Name: "signature", Value: it.Signature},
 		jsonx.Field{Name: "encrypted", Value: it.Encrypted}, jsonx.Field{Name: "format", Value: it.Format})
+}
+
+// recovered reports whether the message item it carries text no delta
+// showed: a message the SDK took whole from a Responses stream's terminal
+// response comes as its item alone (go-llmprovider-sdk 0092-MADR D1).
+// keyed reports that a non-empty text delta carried the item's key, which
+// the SDK gives a message's deltas and its item alike, so its text was shown,
+// whenever its item comes (0097-MADR D2). The match is by item, never by
+// text (0073-MADR S10 to S12, S16, S18; the owner's "Yes, show recovered
+// text (Recommended)" and "Match by item, not text").
+func recovered(it llmprovider.MessageItem, keyed bool) bool {
+	return it.Role == llmprovider.RoleAssistant && it.Text != "" && !keyed
 }
 
 func signatureData(sig string) jsontext.Value {
