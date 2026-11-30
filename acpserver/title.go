@@ -248,7 +248,7 @@ func (a *Agent) writeTitle(ctx context.Context, s *liveSession, retry llm.Retry,
 	if s.nameNow() != "" { // a name given meanwhile wins (decision 7)
 		return nil
 	}
-	_, err = a.setNameLocked(write, s, newUpdates(write, a.connection(), s.id), title)
+	_, err = a.setNameLocked(write, s, newUpdates(write, a.connOf(s), s.id), title)
 	return err
 }
 

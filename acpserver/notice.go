@@ -4,12 +4,12 @@ import (
 	acp "github.com/maccavelli/acp-go-sdk2"
 )
 
-// offers reports whether the client agreed, at initialize, to what update
-// needs: the SDK's own gate, asked without sending, so it holds for every
-// gated variant the SDK knows (0016-MADR D7). It is false before
-// initialize, and with no connection.
-func (a *Agent) offers(sessionID acp.SessionId, update acp.SessionUpdate) bool {
-	conn := a.connection()
+// offers reports whether session s's client, its peer's (0076-MADR R88),
+// agreed, at initialize, to what update needs: the SDK's own gate, asked
+// without sending, so it holds for every gated variant the SDK knows
+// (0016-MADR D7). It is false before initialize, and with no connection.
+func (a *Agent) offers(s *liveSession, update acp.SessionUpdate) bool {
+	conn := a.connOf(s)
 	if conn == nil {
 		return false
 	}
@@ -17,7 +17,7 @@ func (a *Agent) offers(sessionID acp.SessionId, update acp.SessionUpdate) bool {
 	if !ok {
 		return false
 	}
-	return n.AllowsValue(acp.ClientMethodSessionUpdate, acp.SessionNotification{SessionId: sessionID, Update: update}) == nil
+	return n.AllowsValue(acp.ClientMethodSessionUpdate, acp.SessionNotification{SessionId: s.id, Update: update}) == nil
 }
 
 // queueNotice keeps a notice for session s when its client offered
@@ -30,7 +30,7 @@ func (a *Agent) queueNotice(s *liveSession, severity acp.NoticeSeverity, title, 
 	if description != "" {
 		update.Notice.Description = new(description)
 	}
-	if !a.offers(s.id, update) {
+	if !a.offers(s, update) {
 		return
 	}
 	a.mu.Lock()

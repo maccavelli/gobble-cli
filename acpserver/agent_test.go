@@ -374,7 +374,7 @@ func TestConnAware(t *testing.T) {
 	conn := acp.NewAgentSideConnection(ag, io.Discard, in, acp.WithLogger(slog.New(slog.DiscardHandler)))
 	t.Cleanup(func() { _ = conn.Close() }) //nolint:errcheck // test connection
 	ag.mu.Lock()
-	got := ag.conn
+	got := ag.outer.conn
 	ag.mu.Unlock()
 	if got != conn {
 		t.Fatalf("the agent's connection after the constructor: %p, want %p", got, conn)

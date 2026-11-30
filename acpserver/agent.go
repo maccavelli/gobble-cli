@@ -271,12 +271,14 @@ type Agent struct {
 	trust TrustOptions
 	perms PermissionOptions
 
-	mu       sync.Mutex
-	conn     *acp.AgentSideConnection
+	mu sync.Mutex
+	// outer is the peer *Agent serves itself: the connection Serve or
+	// SetConnection binds, and what its client offers at initialize, its
+	// files and terminals among them (0005-PLAN F1d-3). Another connection
+	// is served by an endpoint with a peer of its own (0076-MADR R88).
+	outer *peer
+	// sessions are every peer's live sessions, one map (0076-MADR R88).
 	sessions map[acp.SessionId]*liveSession
-	// client is what the client offers, from initialize: its files and
-	// terminals (0005-PLAN F1d-3).
-	client acp.ClientCapabilities
 	// unlisted are the stored sessions session/list leaves out, each
 	// logged once (0019-MADR D5).
 	unlisted map[acp.SessionId]bool
@@ -291,8 +293,12 @@ type Agent struct {
 // liveSession is one open session: its log, the context rebuilt from it, the
 // model and thinking chosen, and the cancel of its running turn.
 type liveSession struct {
-	id  acp.SessionId
-	cwd string
+	id acp.SessionId
+	// peer is the peer that opened or loaded the session: its connection
+	// carries the session's updates and requests, and its client's
+	// capabilities route the session's files and terminals (0076-MADR R88).
+	peer *peer
+	cwd  string
 	// dirs are the client's additional directories: workspace roots after
 	// cwd (0005-MADR "Confinement").
 	dirs    []string
@@ -452,7 +458,7 @@ func New(opts Options) *Agent {
 		planConsent: opts.PlanConsent,
 		override:    opts.Override, tools: opts.Tools, noGrants: opts.NoRequestPermissions, store: opts.Store, now: opts.Now, mcp: opts.MCP, logger: opts.Logger, prompt: opts.Prompt,
 		settings: opts.Settings, auth: opts.Auth, save: opts.SaveSetting, personalities: opts.Personalities, compactionPrompts: opts.CompactionPrompts, titles: opts.Title,
-		trust: opts.Trust, perms: opts.Permissions, sessions: map[acp.SessionId]*liveSession{}}
+		trust: opts.Trust, perms: opts.Permissions, outer: &peer{}, sessions: map[acp.SessionId]*liveSession{}}
 	if a.logger == nil {
 		a.logger = slog.New(slog.DiscardHandler)
 	}
@@ -502,13 +508,9 @@ func (a *Agent) Close() error {
 	return errors.Join(errs...)
 }
 
-// SetConnection binds the agent to the connection it answers on, for a
-// connection built without SetAgentConnection's call.
-func (a *Agent) SetConnection(c *acp.AgentSideConnection) {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	a.conn = c
-}
+// SetConnection binds the agent's outer peer to the connection it answers
+// on, for a connection built without SetAgentConnection's call.
+func (a *Agent) SetConnection(c *acp.AgentSideConnection) { a.bind(a.outer, c) }
 
 // SetAgentConnection is SetConnection, which the SDK's constructor calls
 // before it starts reading, so no request finds the agent unbound
@@ -549,14 +551,20 @@ func Capabilities() (acp.AgentCapabilities, error) {
 
 // Initialize answers the handshake. It makes no network call (0008-MADR
 // D19 item 6).
-func (a *Agent) Initialize(_ context.Context, p acp.InitializeRequest) (acp.InitializeResponse, error) {
+func (a *Agent) Initialize(ctx context.Context, p acp.InitializeRequest) (acp.InitializeResponse, error) {
+	return a.initializeOn(ctx, a.outer, p)
+}
+
+// initializeOn is Initialize on peer pr's connection: what its client offers
+// is pr's alone (0076-MADR R88).
+func (a *Agent) initializeOn(_ context.Context, pr *peer, p acp.InitializeRequest) (acp.InitializeResponse, error) {
 	caps, err := Capabilities()
 	if err != nil {
 		return acp.InitializeResponse{}, acp.NewInternalError(errData(acpext.ErrorData{Reason: err.Error()}))
 	}
 	caps.PromptCapabilities.Image = a.promptImage()
 	a.mu.Lock()
-	a.client = p.ClientCapabilities
+	pr.client = p.ClientCapabilities
 	a.mu.Unlock()
 	title := gobble
 	return acp.InitializeResponse{
@@ -576,6 +584,12 @@ func invalidParams(id acp.SessionId, reason string) error {
 // existing session, and name it (0002-PLAN Phase 4); a system prompt
 // replaces a fork's (0054-MADR D7).
 func (a *Agent) NewSession(ctx context.Context, p acp.NewSessionRequest) (acp.NewSessionResponse, error) {
+	return a.newSessionOn(ctx, a.outer, p)
+}
+
+// newSessionOn is NewSession on peer pr's connection: the session is pr's
+// (0076-MADR R88).
+func (a *Agent) newSessionOn(ctx context.Context, pr *peer, p acp.NewSessionRequest) (acp.NewSessionResponse, error) {
 	meta := readNewSessionMeta(p.Meta)
 	id := session.ID(a.newID())
 	if meta.SessionID != "" {
@@ -626,7 +640,7 @@ func (a *Agent) NewSession(ctx context.Context, p acp.NewSessionRequest) (acp.Ne
 	ss := a.sessionSettings(p.Cwd)
 	// The run's override starts a new session, as defaultThinkingLevel does;
 	// a fork's history is set to it after its restore (0005-PLAN F4-2c).
-	s := &liveSession{id: acp.SessionId(id), cwd: p.Cwd, dirs: dirs, log: log, tree: session.NewTree(nil),
+	s := &liveSession{id: acp.SessionId(id), peer: pr, cwd: p.Cwd, dirs: dirs, log: log, tree: session.NewTree(nil),
 		think: cmp.Or(a.override.Thinking, ss.Thinking), model: cmp.Or(a.override.Model, a.models().Default), mode: a.startMode(ss.AllowBypass),
 		allowBypass: ss.AllowBypass,
 		queue:       sessionQueue(ss), compaction: ss.Compaction, cache: cacheOf(ss.CacheRetention), retry: ss.Retry,
@@ -668,10 +682,7 @@ func (a *Agent) NewSession(ctx context.Context, p acp.NewSessionRequest) (acp.Ne
 	a.sessions[s.id] = s
 	a.mu.Unlock()
 	a.discoverModels(ctx, s, startProvider, startModel, true)
-	a.mu.Lock()
-	conn := a.conn
-	a.mu.Unlock()
-	if err := a.startFrames(ctx, conn, s); err != nil {
+	if err := a.startFrames(ctx, a.connOf(s), s); err != nil {
 		return acp.NewSessionResponse{}, err
 	}
 	return acp.NewSessionResponse{SessionId: s.id, ConfigOptions: a.configOptions(s), Modes: modeState(s.mode, s.allowBypass)}, nil
@@ -763,11 +774,11 @@ func appendFailed(err error) error {
 func (a *Agent) Prompt(ctx context.Context, p acp.PromptRequest) (acp.PromptResponse, error) {
 	a.mu.Lock()
 	s, ok := a.sessions[p.SessionId]
-	conn := a.conn
 	a.mu.Unlock()
 	if !ok {
 		return acp.PromptResponse{}, invalidParams(p.SessionId, "unknown session")
 	}
+	conn := a.connOf(s) // the session's peer's (0076-MADR R88)
 	turnCtx, release, err := a.claimTurn(ctx, s)
 	if err != nil {
 		return acp.PromptResponse{}, err
@@ -935,9 +946,7 @@ func (a *Agent) Prompt(ctx context.Context, p acp.PromptRequest) (acp.PromptResp
 	env.Images = takesImages(a.modelOf(s, w.provider, chosen), model)
 	env.Environ = markers(string(s.id), a.fileOf(s), w.provider, chosen, think)
 	env.Instructions = a.instructions(s)
-	a.mu.Lock()
-	client := a.client
-	a.mu.Unlock()
+	client := a.clientOf(s)
 	if conn != nil && client.Fs.ReadTextFile && client.Fs.WriteTextFile {
 		env.Files = clientFiles{conn: conn, session: p.SessionId}
 	}
@@ -1418,8 +1427,8 @@ func (a *Agent) Cancel(_ context.Context, p acp.CancelNotification) error {
 
 // open opens a stored session for writing, rebuilds it, takes the client's
 // system prompt when it differs from the stored one (0054-MADR D7), and
-// starts its MCP servers.
-func (a *Agent) open(ctx context.Context, id acp.SessionId, cwd string, extra []string, req []acp.McpServer, sp *acp.SystemPrompt) (*liveSession, error) {
+// starts its MCP servers. The session is peer pr's (0076-MADR R88).
+func (a *Agent) open(ctx context.Context, pr *peer, id acp.SessionId, cwd string, extra []string, req []acp.McpServer, sp *acp.SystemPrompt) (*liveSession, error) {
 	dirs, err := additionalDirs(id, extra)
 	if err != nil {
 		return nil, err
@@ -1447,7 +1456,7 @@ func (a *Agent) open(ctx context.Context, id acp.SessionId, cwd string, extra []
 	}
 	ss := a.sessionSettings(cwd)
 	// The history's thinking level wins: restore sets it (0018-MADR D17).
-	s := &liveSession{id: id, cwd: cwd, dirs: dirs, log: log, think: thinkingDefault, model: a.models().Default, mode: a.startMode(ss.AllowBypass),
+	s := &liveSession{id: id, peer: pr, cwd: cwd, dirs: dirs, log: log, think: thinkingDefault, model: a.models().Default, mode: a.startMode(ss.AllowBypass),
 		allowBypass: ss.AllowBypass,
 		queue:       sessionQueue(ss), compaction: ss.Compaction, cache: cacheOf(ss.CacheRetention), retry: ss.Retry,
 		autoCompactOff: ss.AutoCompactionOff, noAutoResize: ss.NoAutoResize, voice: a.voiceOf(ss), insultsAccepted: ss.BombasticAccepted,
@@ -1474,16 +1483,20 @@ func (a *Agent) open(ctx context.Context, id acp.SessionId, cwd string, extra []
 // LoadSession opens a stored session and replays it compactly (0008-MADR
 // D19 item 5), then sends the usage snapshot, before answering.
 func (a *Agent) LoadSession(ctx context.Context, p acp.LoadSessionRequest) (acp.LoadSessionResponse, error) {
-	s, err := a.open(ctx, p.SessionId, p.Cwd, p.AdditionalDirectories, p.McpServers, p.SystemPrompt)
+	return a.loadSessionOn(ctx, a.outer, p)
+}
+
+// loadSessionOn is LoadSession on peer pr's connection: the session is pr's
+// (0076-MADR R88).
+func (a *Agent) loadSessionOn(ctx context.Context, pr *peer, p acp.LoadSessionRequest) (acp.LoadSessionResponse, error) {
+	s, err := a.open(ctx, pr, p.SessionId, p.Cwd, p.AdditionalDirectories, p.McpServers, p.SystemPrompt)
 	if err != nil {
 		return acp.LoadSessionResponse{}, err
 	}
-	a.mu.Lock()
-	conn := a.conn
-	a.mu.Unlock()
+	conn := a.connOf(s)
 	out := newUpdates(ctx, conn, s.id)
 	st := s.state()
-	for _, u := range replayUpdates(st, a.byName, s.cwd, a.offersCompaction(s.id)) {
+	for _, u := range replayUpdates(st, a.byName, s.cwd, a.offersCompaction(s)) {
 		out.send(u)
 	}
 	if out.err != nil {
@@ -1527,14 +1540,17 @@ type resumedGobble struct {
 
 // ResumeSession opens a stored session with no replay.
 func (a *Agent) ResumeSession(ctx context.Context, p acp.ResumeSessionRequest) (acp.ResumeSessionResponse, error) {
-	s, err := a.open(ctx, p.SessionId, p.Cwd, p.AdditionalDirectories, p.McpServers, p.SystemPrompt)
+	return a.resumeSessionOn(ctx, a.outer, p)
+}
+
+// resumeSessionOn is ResumeSession on peer pr's connection: the session is
+// pr's (0076-MADR R88).
+func (a *Agent) resumeSessionOn(ctx context.Context, pr *peer, p acp.ResumeSessionRequest) (acp.ResumeSessionResponse, error) {
+	s, err := a.open(ctx, pr, p.SessionId, p.Cwd, p.AdditionalDirectories, p.McpServers, p.SystemPrompt)
 	if err != nil {
 		return acp.ResumeSessionResponse{}, err
 	}
-	a.mu.Lock()
-	conn := a.conn
-	a.mu.Unlock()
-	if err := a.startFrames(ctx, conn, s); err != nil {
+	if err := a.startFrames(ctx, a.connOf(s), s); err != nil {
 		return acp.ResumeSessionResponse{}, err
 	}
 	meta, err := resumedMeta(s.state())

@@ -12,6 +12,13 @@
 // session/request_permission (0008-MADR D19 items 2 and 3; 0005-PLAN
 // F6-2).
 //
+// One Agent serves each of its connections through a peer of its own: its
+// connection, and what its client offered at initialize. *Agent serves the
+// outer peer, the connection Serve binds; an endpoint serves another with
+// its own peer. Every session is in one map and belongs to the peer that
+// opened or loaded it, whose connection carries its updates and whose
+// client's capabilities route its files and terminals (0076-MADR R88).
+//
 // authenticate signs in to a provider for a client that offers
 // elicitation.form: it relays the steps of the SDK's sign-in as
 // request-scoped elicitations, acknowledges the steps that only show

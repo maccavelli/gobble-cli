@@ -111,7 +111,7 @@ this PLAN leans on is a row of the evidence index, checked by a script.
 | :--- | :--- | :--- |
 | gobble-cli | `31d4624` for the rows of passes 1 and 2; `c62ba0b` for passes 3 and 4 (G144 to G167) | HEAD descends from `12240d6` (E5; pass 3): the owner's records commit `f4ceba8`, 0073's code `c62ba0b` and a docs commit; none touches a package this PLAN changes (E16), so every row pinned at `31d4624` reads their code as it is there. 0074 is now committed as `04a46c8` on top (E29), touching `acpserver` and `agent` (E6), and ships in `v0.12.0` before any phase here builds (E12, E15); each phase re-grounds at its own base. The 0076 REPORT is untracked (G158, G159, G165). *(2026-11-29, P0: all 170 G rows are re-grounded and re-pinned at `c447458`, the tag `v0.12.0` (E15, E34): 47 at moved lines, refreshed, and none gone; the MADR's and the REPORT's rows read their committed text there.)* |
 | acp-go-sdk2 | `v1.37.0` (`7ca34d7`; K28, K29) | The checkout is `4fd5628`, one commit past the tag, which touches only `docs/` (E1, E2). The MADR's "consulted" names `4fd5628` as `v1.37.0`; P0 annotates it. R149's follow-up is its record `0061-MADR-carry-the-idle-error-object-and-close-the-0059-follow-ups.md`, `accepted` (K33), for `v1.38.0` (K34), untracked there (K32). *(2026-11-29, P0: `v1.38.0` is released at `0e11912` (K39, E2), the checkout is at the tag (E1), the 0061 record is committed in it (K32 to K34), and it carries the idle error object (K38). P1's pin stays `v1.37.0` as written until the owner rules Q28.)* *(2026-11-29: ruled, "v1.38.0 now (Recommended)": P1 pins `v1.38.0` (R286); every K row is re-pinned at its tag, and K10 and K11 are superseded there by K38.)* |
-| go-llmprovider-sdk | `v1.35.0` (`89b6242`) | The checkout is `c2dfd89`, docs only past the tag (E3, E4). The MADR consulted `v1.34.0`; the parked 0073 work pins `v1.35.0` (G119), so every phase builds on it. *(2026-11-29, P0: `c447458` pins `v1.35.0` (G119); the checkout is two commits past the tag (E3), and `v1.35.0` is still its latest tag (E4).)* |
+| go-llmprovider-sdk | `v1.35.0` (`89b6242`) | The checkout is `c2dfd89`, docs only past the tag (E3, E4). The MADR consulted `v1.34.0`; the parked 0073 work pins `v1.35.0` (G119), so every phase builds on it. *(2026-11-29, P0: `c447458` pins `v1.35.0` (G119); the checkout is two commits past the tag (E3), and `v1.35.0` is still its latest tag (E4).)* *(2026-11-29, P2: `v1.35.1` is tagged at `2e1c811` (E3, E4); gobble still pins `v1.35.0`, and P2 changes no pin.)* |
 | magic-cli-remote | `5ace3995` (E13) | Read for its 0195-MADR S1 to S5. |
 | dotfiles | `2095abf` (E17; pass 2) | Record pair 0035 and `scripts/check-gobble-section.py`, `scripts/markdown_fences.py`, `scripts/test-check-gobble-section.py` are committed there, so P12's need (R123) is met; each of D1 to D16 reads that commit. Its pair 0036, `proposed` and untracked, brings the section to R229 (D17, D18); P12's Needs name the dependency. *(2026-11-29: its Q1 ruled "Draft C: 3,783 bytes, raise the cap": that section's cap is 3,840.)* *(2026-11-29, P0: dotfiles committed its 0036, `accepted`, at `a50536d` (E17, D18); every D row is re-pinned there: `BUDGET` is 3,840 (D4), and the landed section carries R229's Delegating (D20) in 3,817 bytes (E35).)* |
 | ACP v1 and v2 | the pages fetched 2026-11-28 | Each page's SHA-256 prefix is in its evidence rows (W1 to W61, V1 to V8). |
@@ -1231,7 +1231,7 @@ self-tests seen failing on their planted inputs. **Size.** S (the bump; about 25
 
 **Files.** `acpserver/agent.go`, `acpserver/peer.go` (new), `acpserver/serve.go`, and every reader of `a.conn` and `a.client`
 (`git grep -n -E 'a\.(conn|client)\b' -- acpserver`; at `31d4624` they include `agent.go:666` (G125), `:760` (G126), `:932`
-(G127), `:1475` (G128) and `:1528` (G129)).
+(G127), `:1475` (G128) and `:1528` (G129)). *(2026-11-29, P2 pass 1: that search matches nothing, since `git grep -E` has no `\b`. The search that finds the readers is `git grep -n -F -w -e 'a.conn' -e 'a.client' -- acpserver`; at P2's base `b8f0467` it finds 10 sites: `agent.go:510` (`SetConnection`), `:559` (`Initialize`'s write), `:672`, `:766`, `:939`, `:1482`, `:1535`, `auth.go:248` (`elicitation`), `extensions.go:221` (`connection()`) and `modes.go:104` (`setMode`). Through `connection()` it reaches `authsignin.go:51`, `extensions.go:188` and `:248`, `notice.go:12`, `personality.go:282` and `title.go:251`, and one test reads the field under another receiver name, `agent_test.go:377` (`ag.conn`; the deviation below). P2 moved every one of them onto a peer.)*
 
 **Types.**
 
@@ -1260,7 +1260,7 @@ type endpoint struct {
 | Row | Test | Red at the base because | Plant |
 | :--- | :--- | :--- | :--- |
 | R88 | `TestTwoPeersKeepTheirCapabilities_0076` (new): two connections on one `Agent`, one offering `fs`, one not; a `write` on each goes through its own peer's choice (client files on one, local on the other) | new (`endpoint` does not exist) | PL88a: `Initialize` writes a field both peers read |
-| R88 | every `acpserver` and `acpclient` test, the ACP goldens and the CLI's goldens, byte-identical | not red: a refactor | none |
+| R88 | every `acpserver` and `acpclient` test, the ACP goldens and the CLI's goldens, byte-identical *(2026-11-29, P2 pass 1, deviation: but for one line, `TestConnAware`'s read of the field this phase renames, `got := ag.conn` at `acpserver/agent_test.go:377`, now `got := ag.outer.conn`, its assertion and name unchanged; the owner's ruling, relayed by the coordinator: "Change that one line; record a dated deviation (Recommended)" (its option text: "`got := ag.outer.conn`; the assertion and test name stay the same; probed: vet and the affected packages pass, goldens unchanged, plant caught."). Every other test, golden and fixture is byte-identical.)* | not red: a refactor | none |
 
 **Gates.** g1 (`./acpserver ./acpclient/... ./internal/cli/...`), g2, g3, g4, g5, g6, g7, g8, g9, g10, g11, g15. **Docs.**
 `docs/architecture.md` (the `acpserver` row: one Agent, a peer per connection) — fixed; doc comments on `peer` and `endpoint`.
@@ -3314,6 +3314,7 @@ R124 to R240 are MADR Amendment 8's, R241 to R275 Amendment 9's, R276 to R282 Am
 | `~/.claude/skills` for every skill | R111's follow-up | a later record |
 | magic-cli-remote's adoption of child sessions | its 0195 S3, S4 (M2 to M8) | its own pair |
 | ACP v2 | V1 to V8 | a later record, when gobble follows v2 |
+| *(2026-11-29, P2 pass 1)* A request on one peer naming a session another peer opened: no row decides it; P2 sends that session's updates and requests through the peer that opened it, whichever peer asked, and refuses nothing | P2's finding; R88 decides only that an outer cancel finds a minion | a later record, not built |
 
 ## Verification
 
@@ -3869,8 +3870,8 @@ Dated entries for changes to this PLAN after it was first presented, each citing
 | V8 | The v2 RFDs are in Preview | `<https://agentclientprotocol.com/rfds/v2/background-work.md>:392` | `Moved to Preview with the other v2 RFDs.` | fetched 2026-11-28, sha256 `07dd07547b3e6c4f` | fetched |
 | E1 | acp-go-sdk2's checkout describes as the tag `v1.38.0` (P0) *(2026-11-29, P1: two commits past it, `89083a5` and `f263ee7`, which touch only `docs/`)* | `git -C <acp-go-sdk2> describe --tags HEAD` | `v1.38.0-2-gf263ee7` | this Mac, 2026-11-29 | run |
 | E2 | and `v1.38.0` is commit `0e11912` (P0) | `git -C <acp-go-sdk2> log -1 --format=%h v1.38.0` | `0e11912` | this Mac, 2026-11-29 | run |
-| E3 | go-llmprovider-sdk's checkout is two commits past `v1.35.0` (P0) *(2026-11-29, P1: three, the third `b468122` touching only `docs/`)* | `git -C <go-llmprovider-sdk> describe --tags HEAD` | `v1.35.0-3-gb468122` | this Mac, 2026-11-29 | run |
-| E4 | and `v1.35.0` is still its latest tag, so gobble's pin is the current release (P0) | `git -C <go-llmprovider-sdk> describe --tags --abbrev=0 HEAD` | `v1.35.0` | this Mac, 2026-11-29 | run |
+| E3 | go-llmprovider-sdk's checkout is two commits past `v1.35.0` (P0) *(2026-11-29, P1: three, the third `b468122` touching only `docs/`)* *(2026-11-29, P2: the checkout is at the tag `v1.35.1`, `2e1c811`, four commits past `v1.35.0`: `4b6810b` "fix(llmprovider): resolve post-v1.35.0 SDK follow-ups", `b468122`, and `2e1c811` "chore(release): prepare v1.35.1 release")* | `git -C <go-llmprovider-sdk> describe --tags HEAD` | `v1.35.1` | this Mac, 2026-11-29 | run |
+| E4 | ~~and `v1.35.0` is still its latest tag, so gobble's pin is the current release (P0)~~ *(2026-11-29, P2: no longer so: `v1.35.1` is its latest tag (E3), and gobble still pins `v1.35.0` (G119), as "Base and pins" has every phase build on it; P2 changes no pin, and whether gobble moves to `v1.35.1` is put to the owner in P2's execution record)* | `git -C <go-llmprovider-sdk> describe --tags --abbrev=0 HEAD` | `v1.35.1` | this Mac, 2026-11-29 | run |
 | E5 | gobble's HEAD descends from `12240d6`, pass 3's last look: the owner's records commit, 0073's code and a docs commit on the base (pass 3) | `git -C <gobble> merge-base --is-ancestor 12240d6 HEAD` | `exit=0` | this Mac, 2026-11-29 | run |
 | E16 | and the commits from the base to `12240d6` touch none of the packages this PLAN changes, so every row pinned at `31d4624` reads their code as it is there | `git -C <gobble> diff --name-only 31d4624 12240d6 -- acpserver agent tool acpclient internal session skill prompt permission acpext subagent` | `(empty)` | this Mac, 2026-11-29 | run |
 | E6 | 0074 is committed as `04a46c8`, which touches `acpserver` and `agent` (pass 5) | `git -C <gobble> diff --name-only 12240d6 04a46c8 -- acpserver agent` | `agent/agent.go` | this Mac, 2026-11-29 | run |
@@ -4073,6 +4074,96 @@ is staged.
 | g9 the disclosure hook's `redact`, dry run | this Mac | 0: "would edit 0 file(s)"; plant: "would edit 2 file(s)" |
 | g10 the claims check (the scratch checker), and its plant (G1's line moved, K38's field renamed) | this Mac | 0: 356 of 356; plant: exit 1, exactly G1 and K38 |
 | E36's plants (`plant_e36.py`, scratch) | this Mac | 0: 3 of 3 caught |
+
+### P2, pass 1 (2026-11-29)
+
+Base: gobble `b8f0467` on `main` (P1 committed), a clean tree but for another stream's untracked records 0081 and
+0082, which are not P2's, were not touched, and were left out of the clone the text gates ran on. Nothing is staged; the
+coordinator stages and the owner commits. P2's files: `acpserver/peer.go` and `acpserver/peer_0076_test.go` (new);
+`acpserver/agent.go`, `auth.go`, `authsignin.go`, `compactreport.go`, `doc.go`, `extensions.go`, `modes.go`,
+`notice.go`, `personality.go`, `title.go`, `agent_test.go` (one line, the deviation below); `docs/architecture.md`,
+`docs/README.md` and this PLAN. About 290 new lines (136 in `peer.go`, 153 in its test) and 121 changed elsewhere: an M.
+
+* **Re-ground.** The scratch claims check at the base: 355 of 356 rows. The one failure was E3: go-llmprovider-sdk's
+  checkout had moved one more commit, and it has since been tagged `v1.35.1` at `2e1c811`. E3 and E4 are re-pinned
+  (E4's claim no longer holds; see the question below). Every line P2 cites, G3 to G6, G32 and G125 to G129, reads its
+  anchor at `b8f0467` on the line its row gives. The PLAN's search for the readers of `a.conn` and `a.client` matches
+  nothing; the search that finds them and its 10 sites are in P2's Files paragraph.
+* **The build.** `peer{conn, client, internal}` and `endpoint{a, p}` as the Types section gives them. `endpoint`
+  implements `acp.Agent`, `acp.AgentLoader`, `acp.AgentConnAware` and `acp.ExtensionMethodHandler`. `Agent.conn`
+  and `Agent.client` are now `Agent.outer *peer`, and `liveSession` gains `peer`, which `NewSession` and `open` (load,
+  resume) set. `initializeOn`, `newSessionOn`, `loadSessionOn`, `resumeSessionOn` and `authenticateOn` take the peer.
+  `*Agent`'s methods pass `a.outer`, and `endpoint`'s pass its own peer. `connOf(s)` and `clientOf(s)` read a session's
+  peer under `mu`, and replace `connection()` and the reads of `a.client`. `authenticate` asks its own peer's client:
+  `elicitation`, `chooseMethod`, `askMethod`, `signIn` and `signInConn` take the peer. `offers` and `offersCompaction`
+  take the session. No exported name is added. `Serve` and every test that connects an `*Agent` are unchanged, but
+  for the one line below. The `On` suffix answers g2's first run (below).
+* **The stop and the owner's ruling (2026-11-29), deviation.** `TestConnAware` (`acpserver/agent_test.go:377`, a test
+  that predates P2) read `got := ag.conn` under `ag.mu`, the field the Types section renames, so R88's second row
+  ("every … test … byte-identical") could not be met as written. It was the only compile error (`go test -run '^$'
+  ./acpserver`, `go vet ./...`). P2 stopped, probed the recommended option on a scratch clone (vet 0, the phase's
+  packages green, no golden or `testdata` file changed, PL88a caught), and returned three options. The owner ruled, as
+  the coordinator relayed it: "Change that one line; record a dated deviation (Recommended)" (its option text: "`got :=
+  ag.outer.conn`; the assertion and test name stay the same; probed: vet and the affected packages pass, goldens
+  unchanged, plant caught."). The line now reads `got := ag.outer.conn`, and R88's second row carries the dated
+  exception. The MADR states no test file's bytes, so it takes no amendment.
+* **For 0081's T32** (proposed, untracked; not built): a peer keeps the whole `ClientCapabilities` its client offered,
+  `_meta` included, and its doc comment says what else a client offers at `initialize` is kept beside `client`. A later
+  per-peer offer is a field of `peer` written in `initializeOn` and read through the session's `peer`.
+* **Rows, red then green.**
+
+| Row | Red | Green |
+| :--- | :--- | :--- |
+| R88, `TestTwoPeersKeepTheirCapabilities_0076` (`…/outer_offers_files`, `…/endpoint_offers_files`) | new (`endpoint` did not exist): its red is PL88a's | both subtests pass on this Mac (g1), under `-race` on the Linux machine (g4) and on the Windows laptop (g16) |
+| R88, every `acpserver` and `acpclient` test and every golden byte-identical (but `TestConnAware`'s one line, as ruled) | not red: a refactor | g1, g3, g4 and g16 green; no file under any `testdata` or golden directory changed |
+
+* **Plants**, each one production change on its own scratch copy of the tree by a scratch plant script
+  (`plant_p2.py`). go-shared's plant tool is still pending (R288), so this phase used a scratch script, as records
+  0077 to 0080 did:
+  * PL88a, `initializeOn` writing `a.outer.client` (a field both peers read): CAUGHT. Both subtests failed, and every
+    failure names `[R88]`: `peer_0076_test.go:58: [R88] outer offers no files: …/outer.txt on disk "", open
+    …/outer.txt: no such file or directory; want "outer\n"`.
+  * Not a PLAN plant, but run so the test's update-routing assertion is seen failing: `connOf` returning
+    `a.outer.conn`. CAUGHT, every failure naming `[R88]`, with two `[R88] …'s client got an update of …'s session`
+    lines among them.
+  * The unplanted copy passed.
+* **The claims check** after the edits: 356 of 356 rows. Its plant, a copy with G3's line moved to `:276` and E3's old
+  anchor put back, exits 1 with exactly two FAIL lines, G3 and E3. Rows this change moves: none of the G rows,
+  which are pinned at `c447458`; G172's `docs/architecture.md:203` holds, since the `acpserver` row is one line.
+* **Docs.**
+  * `docs/architecture.md:134`, the `acpserver` row (one `Agent`, a peer per connection, sessions by peer) — fixed.
+  * `acpserver/doc.go:15-20`, the package doc — fixed.
+  * Doc comments on `peer`, `endpoint`, `Agent.outer`, `liveSession.peer` and each per-peer method — added.
+  * `docs/README.md:172`, the PLAN's index row — fixed.
+  * `README.md`, `AGENTS.md` and `docs/guides/` say nothing about the connection: searched, nothing false. There is
+    no changelog; release notes are written at a release.
+* **A question for the owner, not P2's to rule.** go-llmprovider-sdk `v1.35.1` is tagged (`2e1c811`, E3, E4). It holds
+  `4b6810b`, "fix(llmprovider): resolve post-v1.35.0 SDK follow-ups". gobble pins `v1.35.0` (G119), and "Base and
+  pins" has every phase build on it; no row says "current". P2 changes no pin.
+* **Follow-up, not built:** a request on one peer naming a session another peer opened ("Follow-ups and out of scope").
+* **Not done here:** g15, `code-reviewer`, is the coordinator's.
+* **Gates:**
+
+Each counted run copied or read the tree after its last Go change, the package doc; runs from before it are named as
+not counted. Not one fell back to this Mac.
+
+| Gate | Host | Exit |
+| :--- | :--- | :--- |
+| g1 `go test -count=1 ./acpserver ./acpclient/... ./internal/cli/...` | this Mac | 0: 9 packages ok |
+| g2 `run-heavy -- make pre-add-check FILES="<P2's 13 Go files>"` | this Mac | 0: "go-precheck: 13 file(s) clean (gofmt, golangci-lint, govulncheck)". Its first run (12 files, before the package doc) exited 2 on six findings in P2's own code: five revive `confusing-naming` (`initialize`, `newSession`, `loadSession`, `resumeSession` and `authenticate` differing from their exported twins only by case) and one gocognit (the test, 76 > 50). Each was fixed without a suppression: the `On` suffix, and the test split into `twoPeers`, `checkPeerWrite` and `checkOwnUpdates`, its assertions unchanged. The second run, 12 files, exited 0 |
+| g3 `run-on-host --need any -- go test -count=1 ./...` | the Windows laptop (`pick-host`'s choice) | 0: 38 packages ok |
+| g4 `run-on-host --need linux --race -- go test -race -count=1 ./acpserver ./acpclient/... ./internal/cli/...`, then `run-on-host --need linux --race -- make race` (both modules) | the Linux machine | 0: 9 packages ok, no data race; 0, `acpext` included. The first runs of both, on the tree before the rename or the package doc, are not counted |
+| g5 `run-heavy -- make check-test-isolation` | this Mac | 0: "check-test-isolation: ok" |
+| g6 `run-on-host --need darwin -- make preflight` | this Mac | 0: "preflight passed" |
+| g6 `run-on-host --need linux -- make preflight` | the Linux machine | 0: "preflight passed" |
+| g6 `run-on-host --need windows -- make preflight` | the Windows laptop | 0: "preflight passed". A first run, before the package doc, also passed and is not counted |
+| g7 `make check-records`, `make markdownlint` (64 files), the record-profile delta against `HEAD`, on a clone of `b8f0467` with P2's files | this Mac | 0, 0, 0 (0 new issues); plants (a broken link, trailing spaces and blank lines in `docs/architecture.md`): 2 naming it, 2 (3 issues in 1 file), 1 (3 new issues) |
+| g8 denyscan `--changed` | this Mac | 0: 0 hits in 16 files; plant (a home path in `README.md` and in a new intent-to-add file): 1, 4 hits in 18 files |
+| g9 the disclosure hook's `redact`, dry run | this Mac | 0: "would edit 0 file(s)"; plant: "would edit 2 file(s)" |
+| g10 the claims check (the scratch checker), and its plant (G3's line moved, E3's old anchor) | this Mac | 0: 356 of 356; plant: exit 1, exactly G3 and E3 |
+| g11 the plants (`plant_p2.py`, scratch) | this Mac | 0: PL88a CAUGHT, the update-routing check CAUGHT, the unplanted copy green |
+| g12 `run-on-host --need windows -- make probe-conpty` (the task brief's) | the Windows laptop | 0: 25 cases `result=pass`, none `fail` |
+| g16 `run-on-host --need windows -- go test -count=1 ./...` (`acpext` untouched) | the Windows laptop | 0: 38 packages ok. Two earlier runs, before the rename and before the package doc, are not counted; the first was stopped |
 
 ## History
 

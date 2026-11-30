@@ -279,7 +279,7 @@ func (a *Agent) extSetPersonality(ctx context.Context, params jsontext.Value) (a
 	if err != nil || p.Name == "" {
 		return nil, invalidParams(s.id, fmt.Sprintf("unknown personality %q; the personalities are %s", p.Name, strings.Join(a.setOf(s).Names(), ", ")))
 	}
-	conn := a.connection()
+	conn := a.connOf(s)
 	after, _, err := a.switchPersonality(ctx, conn, s, newUpdates(ctx, conn, s.id), v)
 	if err != nil {
 		return nil, err

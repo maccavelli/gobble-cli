@@ -34,16 +34,16 @@ type compactionReport interface {
 // newCompactionReport is the report of a compaction of s for reason,
 // sent through out.
 func (a *Agent) newCompactionReport(out *updates, s *liveSession, reason acpext.CompactionReason) compactionReport {
-	if a.offersCompaction(s.id) {
+	if a.offersCompaction(s) {
 		return &compactionUpdates{a: a, s: s, out: out, reason: reason}
 	}
 	return &compactionNotices{out: out, session: s.id, reason: reason}
 }
 
-// offersCompaction reports whether the session's client offered
+// offersCompaction reports whether session s's client offered
 // session.compaction, by D7's gate.
-func (a *Agent) offersCompaction(id acp.SessionId) bool {
-	return a.offers(id, acp.UpdateCompaction("probe", acp.CompactionStatusCompleted))
+func (a *Agent) offersCompaction(s *liveSession) bool {
+	return a.offers(s, acp.UpdateCompaction("probe", acp.CompactionStatusCompleted))
 }
 
 // compactionNotices is the report a client that did not offer

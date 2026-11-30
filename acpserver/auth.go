@@ -161,16 +161,23 @@ func authInvalid(format string, args ...any) error {
 // types into a form, which the sign-in alone receives. An unknown id is
 // -32602; the SDK refuses a terminal method before this runs.
 func (a *Agent) Authenticate(ctx context.Context, p acp.AuthenticateRequest) (acp.AuthenticateResponse, error) {
+	return a.authenticateOn(ctx, a.outer, p)
+}
+
+// authenticateOn is Authenticate on peer pr's connection: pr's client is the
+// one asked (0076-MADR R88).
+func (a *Agent) authenticateOn(ctx context.Context, pr *peer, p acp.AuthenticateRequest) (acp.AuthenticateResponse, error) {
 	for _, ap := range a.authProviders() {
 		if string(p.MethodId) == ap.ID {
-			return acp.AuthenticateResponse{}, a.authenticateProvider(ctx, ap, p.Meta)
+			return acp.AuthenticateResponse{}, a.authenticateProvider(ctx, pr, ap, p.Meta)
 		}
 	}
 	return acp.AuthenticateResponse{}, authInvalid("unknown auth method %q", string(p.MethodId))
 }
 
-// authenticateProvider is Authenticate for provider ap, by MADR D4's four cases.
-func (a *Agent) authenticateProvider(ctx context.Context, ap acpext.AuthProvider, rawMeta map[string]any) error {
+// authenticateProvider is Authenticate for provider ap, by MADR D4's four
+// cases, asking peer pr's client.
+func (a *Agent) authenticateProvider(ctx context.Context, pr *peer, ap acpext.AuthProvider, rawMeta map[string]any) error {
 	meta, err := authMeta(rawMeta)
 	if err != nil {
 		return authInvalid("_meta.%s is not an authenticate request's members: %v", gobble, err)
@@ -201,7 +208,7 @@ func (a *Agent) authenticateProvider(ctx context.Context, ap acpext.AuthProvider
 		return nil
 	}
 	// 3. A client that elicits: sign in.
-	caps := a.elicitation()
+	caps := a.elicitation(pr)
 	if a.auth.SignIn == nil || caps == nil || caps.Form == nil {
 		reason := "no credential"
 		if has {
@@ -216,12 +223,12 @@ func (a *Agent) authenticateProvider(ctx context.Context, ap acpext.AuthProvider
 		return err
 	}
 	defer release()
-	m, err := a.chooseMethod(ctx, ap, offered, named, meta.Remote)
+	m, err := a.chooseMethod(ctx, pr, ap, offered, named, meta.Remote)
 	if err != nil {
 		return err
 	}
 	a.reserved(ap, m)
-	return a.signIn(ctx, ap, m, meta.Remote, *caps)
+	return a.signIn(ctx, pr, ap, m, meta.Remote, *caps)
 }
 
 // remoteOK reports whether a remote person can complete method m.
@@ -241,11 +248,11 @@ func (a *Agent) refuseRemote(ap acpext.AuthProvider, m authcontract.Method) erro
 	}))
 }
 
-// elicitation is what the client offers of elicitation, or nil.
-func (a *Agent) elicitation() *acp.ElicitationCapabilities {
+// elicitation is what peer pr's client offers of elicitation, or nil.
+func (a *Agent) elicitation(pr *peer) *acp.ElicitationCapabilities {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	return a.client.Elicitation
+	return pr.client.Elicitation
 }
 
 // drivable reports whether authenticate signs in by method m: a device sign-in
@@ -267,8 +274,8 @@ func drivable(m authcontract.Method, named bool) bool {
 // client, that a remote person can complete), else the one the client chooses
 // by an enum of those methods' labels, in the offered order (0051-MADR D4
 // steps 1 and 3; the owner's ruling of 2026-11-16, "Ask the client to
-// choose").
-func (a *Agent) chooseMethod(ctx context.Context, ap acpext.AuthProvider, offered []authcontract.Method, named *authcontract.Method, remote bool) (authcontract.Method, error) {
+// choose"), asked of peer pr's client.
+func (a *Agent) chooseMethod(ctx context.Context, pr *peer, ap acpext.AuthProvider, offered []authcontract.Method, named *authcontract.Method, remote bool) (authcontract.Method, error) {
 	if named != nil {
 		if !drivable(*named, true) {
 			return authcontract.Method{}, noCredential(ap, named.Label+" is not a sign-in gobble drives from an ACP client")
@@ -287,7 +294,7 @@ func (a *Agent) chooseMethod(ctx context.Context, ap acpext.AuthProvider, offere
 	case len(cands) == 1:
 		return cands[0], nil
 	}
-	return a.askMethod(ctx, ap, cands)
+	return a.askMethod(ctx, pr, ap, cands)
 }
 
 // _ keeps the compiler's check that SignInRun's methods are provider's.

@@ -185,7 +185,7 @@ func (a *Agent) extCompact(ctx context.Context, params jsontext.Value) (any, err
 		return nil, err
 	}
 	defer release()
-	out := newUpdates(ctx, a.connection(), s.id)
+	out := newUpdates(ctx, a.connOf(s), s.id)
 	report := a.newCompactionReport(out, s, acpext.CompactionManual)
 	res, used, err := a.compactSession(turnCtx, s, p.CustomInstructions, report)
 	shown := report.ended(res, err, turnCtx.Err() != nil, pauseNone)
@@ -215,12 +215,6 @@ func (a *Agent) extCompact(ctx context.Context, params jsontext.Value) (any, err
 	return acpext.CompactResult{Summary: res.Summary, FirstKeptEntryID: res.FirstKeptEntryID, TokensBefore: res.TokensBefore, Details: details}, nil
 }
 
-func (a *Agent) connection() *acp.AgentSideConnection {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	return a.conn
-}
-
 // extUsage is /usage's text, with the figures it is made from.
 func (a *Agent) extUsage(_ context.Context, params jsontext.Value) (any, error) {
 	_, s, err := extSession[acpext.SessionParams](a, params)
@@ -245,7 +239,7 @@ func (a *Agent) extSetSessionName(ctx context.Context, params jsontext.Value) (a
 		return nil, err
 	}
 	defer release()
-	if _, err := a.setName(turnCtx, s, newUpdates(ctx, a.connection(), s.id), p.Name); err != nil {
+	if _, err := a.setName(turnCtx, s, newUpdates(ctx, a.connOf(s), s.id), p.Name); err != nil {
 		return nil, err
 	}
 	return empty{}, nil

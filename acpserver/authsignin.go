@@ -45,10 +45,12 @@ func elicitScope(ctx context.Context) (acp.ElicitationRequestScope, error) {
 	return acp.ElicitationRequestScope{RequestId: id}, nil
 }
 
-// signInConn is the agent's connection, or an internal error when it has
-// none.
-func (a *Agent) signInConn() (*acp.AgentSideConnection, error) {
-	conn := a.connection()
+// signInConn is peer pr's connection, the one authenticate came on, or an
+// internal error when it has none.
+func (a *Agent) signInConn(pr *peer) (*acp.AgentSideConnection, error) {
+	a.mu.Lock()
+	conn := pr.conn
+	a.mu.Unlock()
 	if conn == nil {
 		return nil, acp.NewInternalError(errData(acpext.ErrorData{Reason: "no connection to ask the client on"}))
 	}
@@ -57,9 +59,9 @@ func (a *Agent) signInConn() (*acp.AgentSideConnection, error) {
 
 // askMethod asks the client which of cands to sign in by: a form whose one
 // field is an enum of their labels (0051-MADR D4 step 3). A decline or cancel
-// ends authenticate as a cancelled sign-in.
-func (a *Agent) askMethod(ctx context.Context, ap acpext.AuthProvider, cands []authcontract.Method) (authcontract.Method, error) {
-	conn, err := a.signInConn()
+// ends authenticate as a cancelled sign-in. Peer pr's client is asked.
+func (a *Agent) askMethod(ctx context.Context, pr *peer, ap acpext.AuthProvider, cands []authcontract.Method) (authcontract.Method, error) {
+	conn, err := a.signInConn(pr)
 	if err != nil {
 		return authcontract.Method{}, err
 	}
@@ -154,10 +156,11 @@ func (a *Agent) reserved(ap acpext.AuthProvider, m authcontract.Method) {
 }
 
 // signIn signs in to provider ap by method m for the client that sent
-// authenticate, under the reservation authenticate holds (0051-MADR D4). It
-// answers nil once the credential is saved and the run's credentials are told.
-func (a *Agent) signIn(ctx context.Context, ap acpext.AuthProvider, m authcontract.Method, remote bool, caps acp.ElicitationCapabilities) error {
-	conn, err := a.signInConn()
+// authenticate, peer pr's, under the reservation authenticate holds
+// (0051-MADR D4). It answers nil once the credential is saved and the run's
+// credentials are told.
+func (a *Agent) signIn(ctx context.Context, pr *peer, ap acpext.AuthProvider, m authcontract.Method, remote bool, caps acp.ElicitationCapabilities) error {
+	conn, err := a.signInConn(pr)
 	if err != nil {
 		return err
 	}

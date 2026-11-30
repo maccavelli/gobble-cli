@@ -101,7 +101,7 @@ func (a *Agent) setMode(ctx context.Context, s *liveSession, id string) error {
 	}
 	a.mu.Lock()
 	s.mode = id
-	conn := a.conn
+	conn := s.peer.conn // the session's peer's (0076-MADR R88)
 	a.mu.Unlock()
 	out := newUpdates(ctx, conn, s.id)
 	out.send(modeUpdate(id))
