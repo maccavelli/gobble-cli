@@ -203,7 +203,7 @@ The direct requirements in `go.mod`:
 | `github.com/maccavelli/acp-go-sdk2` | `v1.38.0` |
 | `github.com/maccavelli/gobble-cli/acpext` | `v0.6.0` |
 | `github.com/modelcontextprotocol/go-sdk` | `v1.8.0` |
-| `github.com/maccavelli/go-llmprovider-sdk` | `v1.35.0` |
+| `github.com/maccavelli/go-llmprovider-sdk` | `v1.35.1` |
 | `github.com/maccavelli/go-selfupdate-lib` | `v1.26.3` |
 | `github.com/maccavelli/go-tui-lib/v2` | `v2.12.1` |
 | `github.com/google/jsonschema-go` | `v0.4.3` |
