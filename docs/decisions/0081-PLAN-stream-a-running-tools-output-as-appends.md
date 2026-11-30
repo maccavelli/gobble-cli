@@ -243,7 +243,7 @@ AD10, 25 rows). This PLAN follows it; the steps above that it changes are annota
 
 ### P3a. The offer and the frame
 
-**Needs.** `acpext/v0.7.0` (0076 P3); this phase moves `go.mod` to it if no earlier phase did. **Files.** As P3's, without the order,
+*(2026-11-30, gobble-cli 0076-PLAN P3 pass 2, the owner's rulings "Add both to the lists before the tag (Recommended)" and "Recorded exception until P11b (Recommended)": `acpext/v0.7.0` lists `_gobble/cancel_minion` in `Requests()` and `_gobble/turn_waiting` in `Notifications()`. If this phase moves the require, it also excludes each by name, with a comment naming 0076-PLAN's P3 pass-2 amendment: `_gobble/cancel_minion` from `internal/cli`'s `TestAcpextRequestsAreServed` (0076 P10b removes it) and `_gobble/turn_waiting` from `TestAcpextNotificationsAreSent` (0076 P11b removes it).)* **Needs.** `acpext/v0.7.0` (0076 P3); this phase moves `go.mod` to it if no earlier phase did. **Files.** As P3's, without the order,
 cancel and persistence code.
 
 | Row | Test | Red at the base because | Plant |

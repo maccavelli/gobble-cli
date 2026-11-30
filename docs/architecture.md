@@ -102,6 +102,15 @@ extension contract. It holds the names and shapes of the `_gobble/*` requests an
 and imports only the standard library. Its error kinds and retry causes are, in the tree and in the `v0.5.0` version line (first tagged as
 `acpext/v0.5.0-rc.1`, then `acpext/v0.5.0`), the eighteen words of the SDK's auth contract, copied and not imported, and `AuthenticateMeta` is the `_meta.gobble` of an `authenticate`
 request ([0051-MADR](decisions/0051-MADR-sign-in-through-acp-elicitation-on-the-sdk-auth-contract.md) D6, D7).
+The tree, for `acpext/v0.7.0` and not yet tagged, also holds the minions' names: `MinionMeta` with its `Workspace` (`_meta.gobble.minion`),
+`MinionTotals` (`SessionStats.minions`), `HeldOutcome`, `MinionError`, and `_gobble/turn_waiting` and `_gobble/cancel_minion` with
+`TurnWaiting` and `CancelMinion`, both in its method lists though gobble serves and sends them only once minions are built
+([0076-MADR](decisions/0076-MADR-minion-sub-agents-on-any-model-over-in-process-acp.md)); and live tool output's and the coalescing
+window's: `ClientCapabilitiesMeta`, `CapabilitiesMeta.ToolOutputAppend` and `CapabilitiesMeta.Coalesce` (a `CoalesceWindow`),
+`ToolOutputMeta` and `ToolOutputStop`
+([0081-MADR](decisions/0081-MADR-stream-a-running-tools-output-as-appends.md),
+[0082-MADR](decisions/0082-MADR-declare-the-coalescing-window-and-set-chunk-message-ids.md)). The root still requires `v0.6.0`, so
+nothing gobble sends uses them yet.
 `acpserver` serves from it, `acpclient` decodes with it, and `internal/cli`
 keeps its provider list equal to the registry's; magic-cli-remote imports it too. It is tagged `acpext/vX.Y.Z`, and the root requires it at a tag, with no
 `replace` and no committed `go.work`, so a change to it is tagged before the root uses it

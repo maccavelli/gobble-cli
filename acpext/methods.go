@@ -64,11 +64,28 @@ const (
 	MethodPersonality = "_gobble/personality"
 )
 
+// The minion methods (gobble-cli 0076-MADR). They are in Requests and
+// Notifications, so this contract describes the whole surface, but gobble
+// serves and sends them only from the release that builds minions (0076-PLAN
+// P3, pass 2); a client that does not know them ignores them.
+const (
+	// MethodTurnWaiting is a notification to gobble's own client, sent when
+	// a turn starts and stops waiting on its minions alone (R143). Its
+	// params are a TurnWaiting.
+	MethodTurnWaiting = "_gobble/turn_waiting"
+	// MethodCancelMinion is a request from gobble's own client: cancel a
+	// minion that waits for a slot and was never announced (R280). Its
+	// params are a CancelMinion; one that names no queued minion of that
+	// session is refused -32602. Its result is {}.
+	MethodCancelMinion = "_gobble/cancel_minion"
+)
+
 // Requests returns the requests gobble's agent serves, sorted: the list
 // initialize advertises in CapabilitiesMeta. Each call returns a new slice.
 func Requests() []string {
 	return []string{
 		MethodAbortRetry,
+		MethodCancelMinion,
 		MethodClearQueue,
 		MethodClone,
 		MethodCompact,
@@ -94,5 +111,5 @@ func Requests() []string {
 // Notifications returns the notifications gobble's agent sends, sorted.
 // Each call returns a new slice.
 func Notifications() []string {
-	return []string{MethodCompaction, MethodPersonality, MethodRetry}
+	return []string{MethodCompaction, MethodPersonality, MethodRetry, MethodTurnWaiting}
 }

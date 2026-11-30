@@ -1,0 +1,8 @@
+{
+  "jsonrpc": "2.0",
+  "method": "_gobble/turn_waiting",
+  "params": {
+    "sessionId": "01a1af2b-6e2b-7506-9453-fc02bf6b155b",
+    "waiting": true
+  }
+}

@@ -6,10 +6,17 @@ import "encoding/json/jsontext"
 const MetaKey = "gobble"
 
 // CapabilitiesMeta is initialize's agentCapabilities._meta.gobble: the
-// requests gobble's agent serves (0039-MADR D15).
+// requests gobble's agent serves (0039-MADR D15), and its answers to the
+// offers in ClientCapabilitiesMeta (gobble-cli 0081-MADR D10, 0082-MADR D8).
 type CapabilitiesMeta struct {
 	// Extensions are the request names, sorted, as Requests returns them.
 	Extensions []string `json:"extensions"`
+	// ToolOutputAppend is set when gobble streams a running call's output
+	// as ToolOutputMeta appends to this client.
+	ToolOutputAppend bool `json:"toolOutputAppend,omitzero"`
+	// Coalesce is gobble's coalescing window, given to a client that
+	// offered coalesce.
+	Coalesce *CoalesceWindow `json:"coalesce,omitzero"`
 }
 
 // Phase is a retry wait's or a compaction's place: its start or its end.
@@ -284,7 +291,8 @@ type TextResult struct {
 
 // SessionStats is MethodGetSessionStats's result, and UsageResult's Stats.
 // Cost is the sum of each usage's cost; ContextUsage is set when the
-// model's window is known.
+// model's window is known; Minions is set when the session's minions have
+// run (gobble-cli 0076-MADR R70).
 type SessionStats struct {
 	SessionFile       string        `json:"sessionFile,omitzero"`
 	SessionID         string        `json:"sessionId"`
@@ -296,6 +304,7 @@ type SessionStats struct {
 	Tokens            TokenStats    `json:"tokens"`
 	Cost              float64       `json:"cost"`
 	ContextUsage      *ContextUsage `json:"contextUsage,omitzero"`
+	Minions           *MinionTotals `json:"minions,omitzero"`
 }
 
 // ContextUsage is the context's tokens, as the last usage update said, of

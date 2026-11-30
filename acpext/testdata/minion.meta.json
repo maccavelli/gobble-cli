@@ -1,0 +1,14 @@
+{
+  "session": "m-2",
+  "agent": "reviewer",
+  "description": "Review the parser change",
+  "model": "openai/gpt-5-mini",
+  "depth": 2,
+  "parentSession": "m-1",
+  "workspace": {
+    "kind": "worktree",
+    "path": "/work/state/worktrees/m-2",
+    "ref": "refs/gobble/m-2"
+  },
+  "queued": true
+}

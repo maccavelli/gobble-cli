@@ -7,6 +7,47 @@ import (
 	"github.com/maccavelli/gobble-cli/acpext"
 )
 
+// A client that advertised subagents reads _meta.gobble.minion on a
+// subagent_update: which minion it is, how deep, and where it works.
+func ExampleMinionMeta() {
+	meta := []byte(`{"session":"m-2","agent":"reviewer","description":"Review the parser change","depth":2,` +
+		`"workspace":{"kind":"worktree","path":"/work/state/worktrees/m-2","ref":"refs/gobble/m-2"},"queued":true}`)
+	var m acpext.MinionMeta
+	if err := json.Unmarshal(meta, &m); err != nil {
+		fmt.Println(err)
+		return
+	}
+	fmt.Println(m.Session, m.Agent, m.Depth, m.Workspace.Kind, m.Workspace.Ref, m.Queued)
+	// Output: m-2 reviewer 2 worktree refs/gobble/m-2 true
+}
+
+// gobble's client learns that a turn only waits on its minions, and may
+// read input until a second notice says the wait is over.
+func ExampleTurnWaiting() {
+	params := []byte(`{"sessionId":"s1","waiting":true}`)
+	var w acpext.TurnWaiting
+	if err := json.Unmarshal(params, &w); err != nil {
+		fmt.Println(err)
+		return
+	}
+	fmt.Println(w.SessionID, w.Waiting)
+	// Output: s1 true
+}
+
+// A client that offered toolOutputAppend reads a running call's output as
+// appends; a stop marker says why the live output ended before the call's
+// terminal update, and its offset is the bytes appended before it.
+func ExampleToolOutputMeta() {
+	meta := []byte(`{"append":"","offset":3,"stopped":"cancelled"}`)
+	var m acpext.ToolOutputMeta
+	if err := json.Unmarshal(meta, &m); err != nil {
+		fmt.Println(err)
+		return
+	}
+	fmt.Println(m.Stopped == acpext.ToolOutputStopCancelled, m.Offset)
+	// Output: true 3
+}
+
 // A client decodes a _gobble/retry notification's params into RetryNotice.
 func ExampleRetryNotice() {
 	params := []byte(`{"sessionId":"s1","phase":"start","cause":"rate_limited","attempt":1,"maxAttempts":3,"delayMs":2000}`)

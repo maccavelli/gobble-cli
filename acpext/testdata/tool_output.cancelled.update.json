@@ -1,0 +1,10 @@
+{
+  "toolCallId": "call_1",
+  "_meta": {
+    "gobble": {
+      "append": "",
+      "offset": 3,
+      "stopped": "cancelled"
+    }
+  }
+}

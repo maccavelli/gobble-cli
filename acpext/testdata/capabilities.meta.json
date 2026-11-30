@@ -1,6 +1,7 @@
 {
   "extensions": [
     "_gobble/abort_retry",
+    "_gobble/cancel_minion",
     "_gobble/clear_queue",
     "_gobble/clone",
     "_gobble/compact",

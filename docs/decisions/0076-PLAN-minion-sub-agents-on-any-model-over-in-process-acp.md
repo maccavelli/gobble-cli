@@ -1,6 +1,6 @@
 ---
 status: in-progress
-date: 2026-11-29
+date: 2026-11-30
 associated-madr: "0076-MADR-minion-sub-agents-on-any-model-over-in-process-acp.md"
 ---
 <!-- markdownlint-disable MD013 MD024 MD033 MD036 MD060 -->
@@ -610,7 +610,7 @@ const MethodCancelMinion = "_gobble/cancel_minion"
 ```
 
 `SessionStats` gains ``Minions *MinionTotals `json:"minions,omitzero"` ``. Every addition is compatible; `acpext` imports the standard
-library alone (`make check-acpext-deps`).
+library alone (`make check-acpext-deps`). *(2026-11-30: `acpext/v0.7.0` also carries 0081-MADR's and 0082-MADR's AD10 names, `acpext/stream.go` and two `CapabilitiesMeta` members; P3's amendment gives them word for word.)*
 
 ### Session entries
 
@@ -1070,7 +1070,7 @@ is the MADR's; "new" in a test table means the test names a name the phase adds,
 | P0 | the records: Amendments 8 to 10's follow-ups, dated notes, index rows | the owner | S |
 | P1 | acp-go-sdk2 `v1.37.0` *(2026-11-29: or `v1.38.0`, Q28)* *(2026-11-29: ruled `v1.38.0`, R286)*; `scripts/plant.py`; `scripts/check_claims.py` | P0; `v0.12.0` shipped | S |
 | P2 | one connection's state per peer | P1 | M |
-| P3 | `acpext/v0.7.0`: `MinionMeta` (with `Workspace` and `Queued`), `CancelMinion`, `MinionTotals`, `HeldOutcome`, `MinionError`, `TurnWaiting` | P1; the owner's tag | S |
+| P3 | `acpext/v0.7.0`: `MinionMeta` (with `Workspace` and `Queued`), `CancelMinion`, `MinionTotals`, `HeldOutcome`, `MinionError`, `TurnWaiting` *(2026-11-30: and 0081-MADR's and 0082-MADR's AD10 names, P3's amendment)* | P1; the owner's tag | S |
 | P4a | `subagent`: types, `Resolve`, pools, built-ins, the tool's full schema and description | P1 | M |
 | P4b | `subagents.*` settings, Amendment 8's keys included, seven global-only (R262) | P4a | M |
 | P5a | the minion link, its meta and its session: tools and system prompt (R18, R19, R22, R23, R126, R159) | P2, P4b | M |
@@ -1289,6 +1289,117 @@ type endpoint struct {
 **Gates.** g1 (`go -C acpext test ./...`), g2, g7, g8, g9, g13 (`make check-acpext-deps`), g14 (60 s), g15. The owner tags
 `acpext/v0.7.0` and pushes it; gobble requires it in P5d, the first phase that imports it. **Docs.** `acpext`'s doc comments — fixed;
 `docs/architecture.md`'s `acpext` row — fixed. **Exit.** The tag exists (`git tag -l acpext/v0.7.0`, E11's negation). **Size.** S.
+
+**Amendment (2026-11-30): 0081-MADR's and 0082-MADR's AD10, carried in.** The owner approved
+[0081-MADR-stream-a-running-tools-output-as-appends.md](0081-MADR-stream-a-running-tools-output-as-appends.md) and
+[0082-MADR-declare-the-coalescing-window-and-set-chunk-message-ids.md](0082-MADR-declare-the-coalescing-window-and-set-chunk-message-ids.md)
+with the ruling, quoted exactly with its label: **"Approve; build alongside 0076 (Recommended)"**. Option text: "Their acpext
+names ship in 0076 P3's acpext/v0.7.0; their own phases build after the 0076 phases they depend on (P2, P10a)." That ruling carries
+their AD10 into this phase. AD10 is one text in both records (0081-MADR AD10 and 0082-MADR AD10, compared line for line and
+equal); it reads, word for word:
+
+> P3 also adds, for 0081-MADR D10 and its Amendment A, and 0082-MADR D8 and its Amendment A (the owner's ruling "Draft now; ship their
+> names in acpext/v0.7.0 (Recommended)"), `acpext/stream.go` (new) and two members of `CapabilitiesMeta` in `acpext/types.go`:
+>
+> ```go
+> // ClientCapabilitiesMeta is initialize's clientCapabilities._meta.gobble. Each member is decoded on its own.
+> type ClientCapabilitiesMeta struct {
+>     ToolOutputAppend bool `json:"toolOutputAppend,omitzero"`
+>     Coalesce         bool `json:"coalesce,omitzero"`
+> }
+>
+> // CoalesceWindow is gobble's coalescing window: an upper bound per session and kind, full chunks exempt.
+> type CoalesceWindow struct {
+>     MaxDelayMs int64 `json:"maxDelayMs"`
+>     MaxBytes   int64 `json:"maxBytes"`
+> }
+>
+> // ToolOutputMeta is the _meta.gobble of a tool_call_update that appends a running call's output.
+> type ToolOutputMeta struct {
+>     Append  string         `json:"append"`
+>     Offset  int64          `json:"offset"`
+>     Stopped ToolOutputStop `json:"stopped,omitzero"`
+> }
+>
+> // ToolOutputStop is why a call's live output ended before its terminal update. The set is open.
+> type ToolOutputStop string
+>
+> const (
+>     ToolOutputStopLimit     ToolOutputStop = "limit"
+>     ToolOutputStopBinary    ToolOutputStop = "binary"
+>     ToolOutputStopCancelled ToolOutputStop = "cancelled"
+> )
+>
+> // In CapabilitiesMeta (acpext/types.go), beside Extensions:
+>     ToolOutputAppend bool            `json:"toolOutputAppend,omitzero"`
+>     Coalesce         *CoalesceWindow `json:"coalesce,omitzero"`
+> ```
+>
+> `Append` has no `omitzero`, so a stop marker carries `"append":""` (an empty append with `stopped: "binary"` or `"cancelled"`);
+> `Offset` has none, so the first append carries `"offset":0`. `doc.go` gains a section, "Live tool output, the coalescing window and
+> message ids": the offer, the append frame, 0081's gap rule, its `cancelled` rule and its snapshots for other clients, 0082's window and
+> its `messageId` rule. `TestFramesRoundTrip` gains four frames, each a strict round-trip golden: an `initialize` request with
+> `clientCapabilities._meta.gobble` `{"toolOutputAppend":true,"coalesce":true}`; its answer with `agentCapabilities._meta.gobble`
+> `{"extensions":[…],"toolOutputAppend":true,"coalesce":{"maxDelayMs":50,"maxBytes":4096}}`; a `session/update` `tool_call_update`
+> `{"toolCallId":"call_1","_meta":{"gobble":{"append":"ok\n","offset":0}}}`; and a stop marker
+> `{"toolCallId":"call_1","_meta":{"gobble":{"append":"","offset":3,"stopped":"cancelled"}}}`. Plants: **PL0081a**,
+> `CapabilitiesMeta.ToolOutputAppend` without `omitzero` (the existing answer frame gains `"toolOutputAppend":false`); **PL0081b**,
+> `append` renamed `text`; **PL0081c**, `offset` given `omitzero` (the first append loses `"offset":0`); **PL0082a**, `maxBytes` renamed
+> `max_bytes`. **P5d is no longer `acpext/v0.7.0`'s first use:** 0081 P3a or 0082 P1, whichever lands first, moves gobble's require to
+> `v0.7.0`. **P5b:** `Config.Progress`'s callbacks are handed back to the turn goroutine by the same path as 0081's `Output` (the runner
+> ruling), so `updates` takes no mutex for them. **R21:** the internal client's offer set gains `_meta.gobble.toolOutputAppend` when the
+> outer client offered it and `subagents` (0081 T25 and T26a, built in 0081 P4 after P10a).
+
+Each record's Amendment C gives it one more plant, word for word (0081-MADR CD9, 0082-MADR CD2):
+
+> **PL0082b**, `CapabilitiesMeta.Coalesce` without `omitzero`, so every answer that offers nothing carries `"coalesce":null`; the existing answer frame catches it.
+
+What it changes in this phase:
+
+* **Files** gain `acpext/stream.go` (new), `acpext/doc.go` (AD10's section) and the frames' files under `acpext/testdata/`.
+* **Types** gain `ClientCapabilitiesMeta`, `CoalesceWindow`, `ToolOutputMeta`, `ToolOutputStop` with its three constants, and
+  `CapabilitiesMeta.ToolOutputAppend` and `CapabilitiesMeta.Coalesce`, as AD10 gives them.
+* **Tests** gain a row. Its failures are tagged `[AD10]`, the amendment's id in both records ("Row tags"):
+
+| Row | Test | Red at the base because | Plant |
+| :--- | :--- | :--- | :--- |
+| AD10 (0081-MADR D10 and O2; 0082-MADR D8 and O2) | `TestFramesRoundTrip` gains AD10's four frames, each a strict round-trip golden, and holds the existing answer frame, `capabilities.meta.json`, to the two new members' `omitzero` | new | PL0081a, PL0081b, PL0081c, PL0082a; PL0082b (CD9, CD2) |
+
+* **P5d, P5b and R21** are as AD10 says: the Gates line's "gobble requires it in P5d, the first phase that imports it" yields to
+  0081 P3a or 0082 P1, whichever lands first, and P5b and P5a's R21 read AD10 here.
+* **The MADR takes no amendment.** 0076-MADR lists no `acpext` surface; it names one type in each of R63, R106, R147, R149 and
+  R287, and AD10 changes none of those rows.
+* **Re-grounded at HEAD `1e809e5`.** G99 (`acpext/types.go:288`), G100 (`acpext/methods.go:41`), G103 (`go.mod:20`,
+  `acpext v0.6.0`), E10 (`acpext/v0.6.0` is the latest tag) and E11 (`acpext/v0.7.0` is not tagged) hold on their lines, as do
+  0081-MADR F7's and 0082-MADR F10's `acpext/types.go:5-13` (`MetaKey`, `CapabilitiesMeta`).
+
+**Amendment (2026-11-30, pass 2): both minion methods in the lists, and a recorded exception.** The owner's ruling, relayed
+by the coordinator, quoted exactly with its label: **"Add both to the lists before the tag (Recommended)"**. Option text: "One small change in P3 now, with the frozen-list tests updated; v0.7.0 then describes the full surface; gobble serves cancel_minion from P10b with no new tag. gobble's served-set test must not fail before P10b: it gets a dated, recorded exception until then." It supersedes pass 1's choice to keep both methods out of
+the lists ("P3, pass 1", "The build").
+
+| Row | Test | Red at the base because | Plant |
+| :--- | :--- | :--- | :--- |
+| R280, R143 (the ruling) | `TestRequests` and `TestNotifications` (`acpext/methods_test.go`): `MethodCancelMinion` is in `Requests()` and `MethodTurnWaiting` in `Notifications()`; with them `TestFramesCoverEveryMethod` (`_gobble/cancel_minion`'s result `{}` in `emptyResults`; `turn_waiting.notice.json`) and `TestCapabilitiesMetaIsRequests`, which pins `capabilities.meta.json` to `Requests()` *(2026-11-30, the delta check: corrected from "the advertisement frames list `_gobble/cancel_minion`"; `capabilities.offers.meta.json` lists it too and agrees with `Requests()` today, but no test pins it; a follow-up)* | the frozen lists, updated first, fail against pass 1's lists | PL280L: `MethodCancelMinion` dropped from `Requests()`; PL143L: `MethodTurnWaiting` dropped from `Notifications()` |
+
+* **The exception.** `internal/cli`'s served-set test, `TestAcpextRequestsAreServed` (`internal/cli/acpext_test.go:19-35`),
+  excludes `_gobble/cancel_minion` by name until P10b serves it. The root resolves `acpext` at the tag `v0.6.0` from the
+  module cache, with no `replace` and no `go.work` (`go.mod:20`; `go list -m` names the cache's `acpext@v0.6.0`), so the
+  test cannot see the new list until the root's require moves to `v0.7.0`. The phase that moves it (0081 P3a or 0082 P1,
+  whichever lands first, AD10) adds the exception, with a comment naming this record; P10b removes it.
+* **Assumed, for the owner to confirm:** `_gobble/cancel_minion`'s result is `{}`, as `_gobble/abort_retry`'s is. The
+  surface and R280 name no result, and `TestFramesCoverEveryMethod` needs one for every request. *(2026-11-30: ruled; row below.)*
+* **Open, not ruled:** `TestAcpextNotificationsAreSent` (`internal/cli/acpext_test.go:41-100`) requires `acpserver` to send
+  every `Notifications()` member and to name the same count. From the require's move until P11b sends `_gobble/turn_waiting`
+  (R143) it fails on that method. The ruling names only the served-set test; this case goes to the owner. *(2026-11-30: ruled; row below.)*
+* **The MADR takes no amendment:** it lists no method set.
+
+*(2026-11-30, the owner's rulings on the two items above, relayed by the coordinator: on the result, **"Empty `{}` like abort_retry (Recommended)"**. Option text: "Cancellation's outcome reaches the client through the minion's own idle state and `MinionError`; the request only acknowledges. Matches the existing pattern." On the
+notifications-sent test, **"Recorded exception until P11b (Recommended)"**. Option text: "The phase that moves the require excludes turn_waiting by name with a comment naming the record; P11b removes it; same shape as the cancel_minion served-set exception.")*
+
+| Row | Condition | Outcome | Test |
+| :--- | :--- | :--- | :--- |
+| R280's result (ruled 2026-11-30) | a `_gobble/cancel_minion` request that takes a queued minion out of the queue | the result is `{}`, as `_gobble/abort_retry`'s; the cancellation's outcome reaches the client through the minion's own idle state and `MinionError` | `TestFramesCoverEveryMethod` (`acpext/roundtrip_test.go`; `MethodCancelMinion` in `emptyResults`); `doc.go`'s table has no test |
+| R143's exception (ruled 2026-11-30) | the root requires `acpext v0.7.0`, whose `Notifications()` holds `_gobble/turn_waiting`, before P11b sends it | `TestAcpextNotificationsAreSent` (`internal/cli/acpext_test.go`) excludes `_gobble/turn_waiting` by name, with a comment naming this record; the phase that moves the require (0081 P3a or 0082 P1, whichever lands first) adds the exclusion, beside the served-set exception for `_gobble/cancel_minion`; P11b removes it | `TestAcpextNotificationsAreSent` |
 
 ### P4a. The `subagent` core
 
@@ -2508,6 +2619,8 @@ repository. **Exit.** Every matrix test that names P10a passes with `checkMinion
 as for any session (R148); a minion's questions, files and terminals go under its id, its state `requires_action` while it waits; the
 brief, the report, a steer and a task note are messages between the sessions, each reported in both views and linked (R145, R266).
 
+*(2026-11-30, P3 pass 2, the owner's ruling "Add both to the lists before the tag (Recommended)": P10b serves `_gobble/cancel_minion` and removes the exception for it from `internal/cli`'s `TestAcpextRequestsAreServed`, which the phase that moves the root to `acpext v0.7.0` adds; that test then holds the served set equal to `acpext.Requests()` again. See P3's pass-2 amendment.)*
+
 **Files.** `acpserver/agent.go` (R59's seven refused on a minion id; `Cancel` on a minion id), `acpserver/minionclient.go`
 (questions, files and terminals under the minion's id), `acpserver/minionspec.go` (the messages), `acpserver/history.go` (the report's
 entry).
@@ -2627,6 +2740,8 @@ record; plants caught. **Size.** L (about 550 lines of Go, 700 of tests).
 
 **Goal.** While a turn only waits on minions, the user can steer, list, reprint and cancel one, a queued one included; a minion's
 question takes the prompt and gives it back with the typed line; the task board is drawn whole, from the calls every client sees.
+
+*(2026-11-30, the owner's ruling "Recorded exception until P11b (Recommended)": P11b sends `_gobble/turn_waiting` and removes its exclusion from `internal/cli`'s `TestAcpextNotificationsAreSent`, which the phase that moves the root to `acpext v0.7.0` adds; that test then holds every `acpext.Notifications()` member sent again. See P3's pass-2 amendment.)*
 
 **Files.** `acpclient/conn.go` (`_gobble/turn_waiting` handled; a queued minion registered from its call's `_meta.gobble.minion`),
 `internal/cli/line.go` (input while the turn waits; the prompt handed to a question and back), `internal/cli/slash.go` (`/minion`,
@@ -3315,6 +3430,7 @@ R124 to R240 are MADR Amendment 8's, R241 to R275 Amendment 9's, R276 to R282 Am
 | magic-cli-remote's adoption of child sessions | its 0195 S3, S4 (M2 to M8) | its own pair |
 | ACP v2 | V1 to V8 | a later record, when gobble follows v2 |
 | *(2026-11-29, P2 pass 1)* A request on one peer naming a session another peer opened: no row decides it; P2 sends that session's updates and requests through the peer that opened it, whichever peer asked, and refuses nothing | P2's finding; R88 decides only that an outer cancel finds a minion | a later record, not built |
+| *(2026-11-30, P3 pass 2's delta check)* `TestCapabilitiesMetaIsRequests` (`acpext/roundtrip_test.go`) checks only `capabilities.meta.json` against `Requests()`; `capabilities.offers.meta.json` agrees today but is not pinned | P3 pass 2 | loop the test over both advertisement frames, in the next phase that touches `acpext` |
 
 ## Verification
 
@@ -3545,6 +3661,9 @@ Dated entries for changes to this PLAN after it was first presented, each citing
 * **2026-11-29, P1: the owner's ruling on the Windows suite, relayed by the coordinator.** "Amend 0076's gates: Windows `go test ./...` each phase (Recommended)" (its option text: "Every phase ends with the full suite on the Windows laptop through run-on-host; no Makefile change."). "The gate set" gains g16 and its dated note, "Rules for every phase" a bullet, and P1's Gates line a note; the MADR states no gates, so it takes no amendment for this. P1 ran g16 itself ("P1, pass 1").
 * **2026-11-29, P1: deviation, the owner's go-shared ruling, relayed by the coordinator.** "House it in go-shared now; consumers use that (Recommended)" (its option text: "A go-shared record builds one plant tool (and the claims checker, if it is shared too) from the best of the three copies, with its tests. gobble 0076 P1 and magic-cli-remote 0251 consume it instead of their own; the SDK and acp-go-sdk2 copies retire in their next records. 0076 P1 pauses its tool step until go-shared's lands and gets a small amendment."). MADR Amendment 13 records it as R288 (amends R96 and C2). Notes are added to Scope, "Re-ground first", the gate set (g10, g11), P1 (goal, tests, docs) and the row map's R96; R96's and the claims check's P1 tests are open until go-shared's record lands. P1's tool draft left the tree ("P1, pass 1").
 * **2026-11-29, P1: evidence P1 moves.** G102 and G124 keep the base's `v1.36.0` with a dated note, and G171 to G173 read `v1.38.0` in P1's tree; E1 and E3 re-pinned at today's checkouts, each now past its tag by documentation commits only; E9 noted; E36 added. `Makefile` is unchanged, so no G row citing it moved.
+* **2026-11-30, P3: 0081-MADR's and 0082-MADR's AD10, carried in on the owner's ruling, relayed by the coordinator.** "Approve; build alongside 0076 (Recommended)" (its option text: "Their acpext names ship in 0076 P3's acpext/v0.7.0; their own phases build after the 0076 phases they depend on (P2, P10a)."). P3 gains a dated amendment holding AD10 word for word, with the plant CD9 and CD2 add (PL0082b), a test row tagged `[AD10]` and its five plants; the phase table's P3 row and "The ACP extension surface" carry dated notes pointing to it. P5d stops being `acpext/v0.7.0`'s first use, and P5b and R21 read AD10 there. The MADR lists no `acpext` surface and AD10 changes none of its rows, so it takes no amendment. P3's cited lines, re-grounded at `1e809e5`, hold.
+* **2026-11-30, P3 pass 2: the method lists, on the owner's ruling, relayed by the coordinator.** **"Add both to the lists before the tag (Recommended)"**. Option text: "One small change in P3 now, with the frozen-list tests updated; v0.7.0 then describes the full surface; gobble serves cancel_minion from P10b with no new tag. gobble's served-set test must not fail before P10b: it gets a dated, recorded exception until then." P3's pass-2 amendment adds the row (`MethodCancelMinion` in `Requests()`, `MethodTurnWaiting` in `Notifications()`, the frozen-list tests updated), records the served-set exception for `_gobble/cancel_minion` (added by the phase that moves the root to `v0.7.0`, removed in P10b, whose text now says so), assumes `{}` as the request's result, and puts `TestAcpextNotificationsAreSent`'s case to the owner. The MADR lists no method set and takes no amendment.
+* **2026-11-30, P3 pass 2: the owner's rulings on its two open items, relayed by the coordinator.** **"Empty `{}` like abort_retry (Recommended)"**. Option text: "Cancellation's outcome reaches the client through the minion's own idle state and `MinionError`; the request only acknowledges. Matches the existing pattern." **"Recorded exception until P11b (Recommended)"**. Option text: "The phase that moves the require excludes turn_waiting by name with a comment naming the record; P11b removes it; same shape as the cancel_minion served-set exception." P3's pass-2 amendment records both as rows; 0076 P11b, 0081-PLAN P3a and 0082-PLAN P1 carry dated notes. Records only.
 
 ## Evidence index
 
@@ -4173,6 +4292,114 @@ The owner ruled the question P2's record put to them, quoted exactly: **"A small
 * **Why it is safe to take.** `v1.35.1` is a behaviour-only fix release (go-llmprovider-sdk record 0099); its consumer build with gobble passed before this step: build, vet on darwin, linux and windows, `go test ./...`, `-race` and golangci-lint, every one exit 0.
 * **Pin rows.** The "Base and pins" row, E3 and E4 are annotated, not rewritten; G119 is a fact read at `c447458` and is left as it was.
 * **Docs.** `README.md:460` and `docs/architecture.md:206` name the SDK version and now say `v1.35.1`. Comments naming `v1.35.0` for its behaviour (`acpserver/authreal_test.go:318`, `llm/provider/sdk134_test.go:25`) and the 0073 record are history and are untouched. There is no changelog.
+
+### P3, pass 1 (2026-11-30)
+
+Base: gobble `1e809e5` on `main`, a clean tree. Nothing is staged, committed or tagged; the coordinator stages, the owner
+commits and tags `acpext/v0.7.0`. gobble's `go.mod` still requires `acpext v0.6.0` (G103): 0081 P3a or 0082 P1 moves it
+(AD10). P3's files: `acpext/minion.go` and `acpext/stream.go` (new); `acpext/methods.go`, `acpext/types.go`,
+`acpext/doc.go`, `acpext/roundtrip_test.go`, `acpext/example_test.go`; eleven new frames under `acpext/testdata/`;
+`docs/architecture.md` and this PLAN. About 110 lines of Go and 250 of tests: an S.
+
+* **Record first.** P3's dated amendment (2026-11-30) carries AD10 word for word, extracted by program from
+  0081-MADR and compared line for line with 0082-MADR's (51 lines, equal), with CD9's and CD2's PL0082b, the ruling quoted,
+  and the re-grounding: G99, G100, G103, E10 and E11 hold at `1e809e5`, as do 0081-MADR F7's and 0082-MADR F10's
+  `acpext/types.go:5-13`. The MADR takes no amendment (P3's amendment says why).
+* **The build.** The surface's types, constants and fields as "The ACP extension surface" gives them, and AD10's
+  exactly. `MethodTurnWaiting` and `MethodCancelMinion` are constants of their own, in neither `Requests()` nor
+  `Notifications()`: adding them would change `TestRequests`' and `TestNotifications`' frozen lists, which no P3 row names,
+  and `internal/cli`'s test holds `acpserver`'s served set equal to `Requests()`, so a request not yet served must stay out.
+  The phase that serves or sends each adds it. Three examples (`MinionMeta`, `TurnWaiting`, `ToolOutputMeta`) read no
+  member a plant changes, so no plant fails them.
+* **Row tags in `TestFramesRoundTrip`.** The test is not a `_0076` test, so its existing frames stay untagged. Each new
+  frame names its row through `frameRows`: a failure begins with the frame's row, or with a top-level member's own row,
+  found by decoding each member alone (a decode failure) or comparing members (an encode difference). `minion.meta.json` is
+  R63's but `model` and `depth` (R106), `workspace` (R196; its `ref` is R260's and no plant touches it) and `queued` (R268);
+  `parentSession` stays R63's, as P3's PL63 plants it. `capabilities.meta.json` tags only `toolOutputAppend` and `coalesce`
+  (`[AD10]`). `turn_waiting.notice.json` and `cancel_minion.request.json` are whole JSON-RPC messages, so the method's name
+  is held (PL143). AD10's two `initialize` frames hold the `_meta.gobble` values, as `capabilities.meta.json` does; its two
+  `tool_call_update` frames are the objects AD10 writes.
+* **Red.** Every row names new names, so each red is its plant's (below). Two checks the test gained were seen failing on
+  scratch copies: `FuzzMinionMeta_0076`, given a `Workspace` decoder that lengthens `Path` at each decode
+  (`roundtrip_test.go:347: [R63] encoding/json: {…"path":"/work/state/worktrees/m-2x"…} decodes and encodes again as
+  {…"path":"/work/state/worktrees/m-2xx"…}`); and the `frameRows` key check, given a misspelt key
+  (`roundtrip_test.go:279: frameRows tags minion_eror.meta.json, which is not a frame`).
+* **g15, pass 1** (`code-reviewer`, the unstaged diff): FIX REQUIRED, one important finding and two minor ones, each fixed:
+  `doc.go`'s section said that clients that offer nothing get snapshots and `messageId` without limiting it to the release
+  that builds 0081 and 0082 (the qualifier now covers both); the package's first sentence said gobble uses every type now
+  (now "each from the release that builds its record"); nothing checked that each `frameRows` key is a frame (now checked).
+  Its open question, R196 tagging all of `workspace`, is answered above. The reviewer also ran every plant itself: each
+  caught by its own row alone. Gates g1, g2, g16 (`acpext`) and the plants were run again after the fixes.
+
+| Row | Test | Plant: its first failing line |
+| :--- | :--- | :--- |
+| R63, R196, R260, R268 | `TestFramesRoundTrip`, `minion.meta.json` | PL63: `roundtrip_test.go:293: [R63] minion.meta.json, encoding/json: decode: json: unknown field "parentSession"` |
+| R106 | the same frame | PL106a: `roundtrip_test.go:293: [R106] minion.meta.json, encoding/json: decode: json: unknown field "model"` |
+| R70 | `…`, `get_session_stats.minions.result.json` | PL70a: `roundtrip_test.go:304: [R70] get_session_stats.minions.result.json, encoding/json: encodes back as` |
+| R147 | `…`, `held_outcome.error.meta.json`, `held_outcome.stop.meta.json` | PL147: `roundtrip_test.go:304: [R147] held_outcome.error.meta.json, encoding/json: encodes back as` |
+| R149 | `…`, `minion_error.meta.json` | PL149: `roundtrip_test.go:293: [R149] minion_error.meta.json, encoding/json: decode: json: unknown field "code"` |
+| R143 | `…`, `turn_waiting.notice.json` | PL143: `roundtrip_test.go:308: [R143] turn_waiting.notice.json, encoding/json: the frame's method is "_gobble/turn_waiting", acpext names it "_gobble/turnWaiting"` |
+| R280 | `…`, `cancel_minion.request.json` | none named in P3 |
+| AD10 | `…`, `capabilities.meta.json` | PL0081a: `roundtrip_test.go:304: [AD10] capabilities.meta.json, encoding/json: encodes back as` |
+| AD10 | `…`, `tool_output.append.update.json` | PL0081b: `roundtrip_test.go:293: [AD10] tool_output.append.update.json, encoding/json: decode: json: unknown field "append"` |
+| AD10 | the same frame | PL0081c: `roundtrip_test.go:304: [AD10] tool_output.append.update.json, encoding/json: encodes back as` |
+| AD10 | `…`, `capabilities.offers.meta.json` | PL0082a: `roundtrip_test.go:293: [AD10] capabilities.offers.meta.json, encoding/json: decode: json: unknown field "maxBytes"` |
+| AD10 | `…`, `capabilities.meta.json` | PL0082b: `roundtrip_test.go:304: [AD10] capabilities.meta.json, encoding/json: encodes back as` |
+| (fuzz) | `FuzzMinionMeta_0076` | none: a fuzz target (its own check above) |
+
+The plants ran through the scratch plant tool (`tools-draft/plant.py`, go-shared's until its record lands, R288) with
+`--repo` set to `acpext`, each on its own copy: 11 run, 11 caught; every failure of each named its row and its own test
+alone failed.
+
+* **Gates:**
+
+| Gate | Host | Exit |
+| :--- | :--- | :--- |
+| g1 `go -C acpext test -count=1 ./...` | this Mac | 0 |
+| g2 `run-heavy -- make pre-add-check FILES="<P3's 7 Go files>"` | this Mac | 0: "go-precheck: 7 file(s) clean (gofmt, golangci-lint, govulncheck)", run before and again after g15's fixes |
+| g7 `make check-records`, `make markdownlint` (64 files), the record-profile delta against `HEAD`, on a clone of `1e809e5` with P3's files `git add`ed | this Mac | 0, 0, 0 (0 new issues); plants (a broken link, trailing spaces and blank lines in `docs/architecture.md`): 2, 2 (3 issues in 1 file), 1 (3 new issues) |
+| g8 denyscan `--changed` | this Mac | 0: 0 hits in 20 files; plant (a home path in `README.md` and a new added file): 1, 4 hits in 22 files |
+| g9 the disclosure hook's `redact`, dry run | this Mac | 0: "would edit 0 file(s)"; plant: "would edit 2 file(s)" |
+| g13 `make check-acpext-deps` | this Mac | 0: "check-acpext-deps: ok" |
+| g14 `run-heavy -- go -C acpext test -run '^$' -fuzz '^FuzzMinionMeta_0076$' -fuzztime 60s .` | this Mac | 0: 2,592,531 executions, 397 in the corpus, no failure |
+| g15 `code-reviewer`, pass 1 | this Mac | FIX REQUIRED; fixed as above |
+| g16 `run-on-host --need windows -- go test -count=1 ./...` (the root requires `acpext v0.6.0`, so P3's tree does not reach it) | the Windows laptop | 0: 38 packages ok |
+| g16 `run-on-host --need windows -- go -C acpext test -count=1 ./...` | the Windows laptop | 0, after g15's fixes (a first run, before them, also 0, not counted) |
+
+* **Not done here:** g15's second pass and the tag are the coordinator's and the owner's. **Exit:** waits for the owner's
+  `acpext/v0.7.0` tag (E11's negation).
+
+### P3, pass 2 (2026-11-30)
+
+The delta review of pass 1 passed; the owner ruled its open question, "Add both to the lists before the tag
+(Recommended)" (P3's pass-2 amendment quotes it whole). Nothing is staged.
+
+* **Record first.** P3's pass-2 amendment (the row, the served-set exception, the `{}` result assumed, the
+  notifications-sent case put to the owner), a dated note in P10b, and a revision entry. The MADR lists no method set.
+* **Does the root see the lists now?** No. `go.mod:20` requires `acpext v0.6.0`, there is no `replace` and no `go.work`
+  (`go env GOWORK` is empty), and `go list -m github.com/maccavelli/gobble-cli/acpext` names the module cache's
+  `acpext@v0.6.0`. So no exception is added to `internal/cli` in this phase: the phase that moves the require adds it.
+* **Red, then green.** The frozen lists were updated first (`TestRequests`, `TestNotifications`, `emptyResults`, the two
+  advertisement frames), and failed on their assertions: `methods_test.go:22: Requests() = ["_gobble/abort_retry"
+  "_gobble/clear_queue" …]`, `methods_test.go:31: Notifications() = ["_gobble/compaction" "_gobble/personality"
+  "_gobble/retry"], want [… "_gobble/turn_waiting"]`, `roundtrip_test.go:397: initialize advertised ["_gobble/abort_retry"
+  "_gobble/cancel_minion" …]`. Then `MethodCancelMinion` joined `Requests()` and `MethodTurnWaiting` `Notifications()`.
+* **Deviation, fixed in pass.** With `_gobble/turn_waiting` frozen in `TestNotifications`, PL143 (pass 1's) also failed that
+  untagged test, so the plant tool reported it not caught. The two frozen-list tests now fail once for each name the list
+  lacks, tagged `[R280]` or `[R143]` for the minion methods (`checkFrozen`); every assertion stands.
+* **Plants.** PL280L (`MethodCancelMinion` dropped from `Requests()`): `methods_test.go:21: [R280] Requests() lacks
+  "_gobble/cancel_minion": it is ["_gobble/abort_retry" "_gobble/clear_queue" …]`, with `TestCapabilitiesMetaIsRequests`
+  failing too. PL143L (`MethodTurnWaiting` dropped from `Notifications()`): `methods_test.go:28: [R143] Notifications()
+  lacks "_gobble/turn_waiting": it is ["_gobble/compaction" "_gobble/personality" "_gobble/retry"]`. Pass 1's eleven plants
+  ran again: 11 caught, PL143's first line now `methods_test.go:28: [R143] Notifications() lacks "_gobble/turn_waiting"`.
+
+| Gate | Host | Exit |
+| :--- | :--- | :--- |
+| g1 `go -C acpext test -count=1 ./...` | this Mac | 0 |
+| g2 `run-heavy -- make pre-add-check FILES="acpext/methods.go acpext/methods_test.go acpext/roundtrip_test.go acpext/doc.go"` | this Mac | 0: "4 file(s) clean", after the last change |
+| g13 `make check-acpext-deps` | this Mac | 0 |
+| `go test -count=1 ./internal/cli/` at the root | this Mac | 0 |
+| g7 `make check-records`, `make markdownlint`, the record-profile delta, on a scratch clone with the files `git add`ed | this Mac | 0, 0, 0; each gate's plant caught |
 
 ## History
 

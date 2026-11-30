@@ -61,7 +61,7 @@ W6 needs 0081 P3; it is tested in this PLAN's P3.
 
 ### P1. The offer and the answer
 
-**Needs.** `acpext/v0.7.0` tagged (0076 P3); `go.mod` moved to it if no earlier phase did.
+**Needs.** `acpext/v0.7.0` tagged (0076 P3); `go.mod` moved to it if no earlier phase did. *(2026-11-30, gobble-cli 0076-PLAN P3 pass 2, the owner's rulings "Add both to the lists before the tag (Recommended)" and "Recorded exception until P11b (Recommended)": `acpext/v0.7.0` lists `_gobble/cancel_minion` in `Requests()` and `_gobble/turn_waiting` in `Notifications()`. If this phase moves the require, it also excludes each by name, with a comment naming 0076-PLAN's P3 pass-2 amendment: `_gobble/cancel_minion` from `internal/cli`'s `TestAcpextRequestsAreServed` (0076 P10b removes it) and `_gobble/turn_waiting` from `TestAcpextNotificationsAreSent` (0076 P11b removes it).)*
 
 **Files.** `acpserver/agent.go`, `acpserver/coalesce.go`, `acpserver/coalesce_0082_test.go` (new).
 

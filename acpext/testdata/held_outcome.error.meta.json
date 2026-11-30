@@ -1,0 +1,8 @@
+{
+  "error": {
+    "error": "llm: api status 529: overloaded",
+    "httpStatus": 529,
+    "kind": "unavailable",
+    "provider": "claude"
+  }
+}

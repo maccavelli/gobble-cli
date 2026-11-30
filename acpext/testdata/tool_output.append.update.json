@@ -1,0 +1,9 @@
+{
+  "toolCallId": "call_1",
+  "_meta": {
+    "gobble": {
+      "append": "ok\n",
+      "offset": 0
+    }
+  }
+}

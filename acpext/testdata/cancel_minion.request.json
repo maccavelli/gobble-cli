@@ -1,0 +1,9 @@
+{
+  "jsonrpc": "2.0",
+  "id": 7,
+  "method": "_gobble/cancel_minion",
+  "params": {
+    "sessionId": "01a1af2b-6e2b-7506-9453-fc02bf6b155b",
+    "minion": "m-3"
+  }
+}

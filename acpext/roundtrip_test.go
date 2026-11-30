@@ -7,6 +7,7 @@ import (
 	jsonv2 "encoding/json/v2"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -96,12 +97,146 @@ var frames = map[string]frame{
 	// The value of _meta.gobble on an authenticate request (0051-MADR D4,
 	// D7), written from its JSON tags.
 	"authenticate-meta.request.json": {"authenticate", of[acpext.AuthenticateMeta]()},
+
+	// Minions (0076-PLAN P3), written from the JSON tags: _meta.gobble.minion
+	// with every member set; SessionStats with its minions; a held turn's
+	// outcome, an error and a stop reason; a failed minion's
+	// _meta.gobble.error; and the two methods, each a whole JSON-RPC message
+	// so the method's name is held too.
+	"minion.meta.json":                      {"", of[acpext.MinionMeta]()},
+	"get_session_stats.minions.result.json": {acpext.MethodGetSessionStats, of[acpext.SessionStats]()},
+	"held_outcome.error.meta.json":          {"", of[acpext.HeldOutcome]()},
+	"held_outcome.stop.meta.json":           {"", of[acpext.HeldOutcome]()},
+	"minion_error.meta.json":                {"", of[acpext.MinionError]()},
+	"turn_waiting.notice.json":              {acpext.MethodTurnWaiting, of[message[acpext.TurnWaiting]]()},
+	"cancel_minion.request.json":            {acpext.MethodCancelMinion, of[message[acpext.CancelMinion]]()},
+
+	// Live tool output and the coalescing window (0081-MADR and 0082-MADR
+	// AD10, carried into 0076-PLAN P3), written from the JSON tags: the
+	// client's offer, gobble's answer to it, an append and a stop marker.
+	"client_capabilities.meta.json":     {"initialize", of[acpext.ClientCapabilitiesMeta]()},
+	"capabilities.offers.meta.json":     {"initialize", of[acpext.CapabilitiesMeta]()},
+	"tool_output.append.update.json":    {"session/update", of[toolCallUpdate]()},
+	"tool_output.cancelled.update.json": {"session/update", of[toolCallUpdate]()},
+}
+
+// message is a whole JSON-RPC request or notification whose params are P.
+type message[P any] struct {
+	JSONRPC string `json:"jsonrpc"`
+	ID      int64  `json:"id,omitzero"`
+	Method  string `json:"method"`
+	Params  P      `json:"params"`
+}
+
+func (m *message[P]) wireMethod() string { return m.Method }
+
+// toolCallUpdate is a tool_call_update that carries only its call's id and
+// _meta.gobble, as 0081-MADR D5 sends an append.
+type toolCallUpdate struct {
+	ToolCallID string `json:"toolCallId"`
+	Meta       struct {
+		Gobble acpext.ToolOutputMeta `json:"gobble"`
+	} `json:"_meta"`
+}
+
+// rows names the row of gobble-cli's records a frame asserts, so that a
+// failure begins with it, as 0076-PLAN's "Row tags" asks: whole is the
+// frame's row, and members gives a top-level member a row of its own, which
+// a failure in that member names instead. A frame with neither is
+// untagged.
+type rows struct {
+	whole   string
+	members map[string]string
+}
+
+// frameRows are the tagged frames. MinionMeta's members are R63's but for
+// those R106, R196 and R268 added; parentSession stays R63's, as 0076-PLAN
+// P3's PL63 plants it. capabilities.meta.json offers nothing, so it holds
+// AD10's two members to their omitzero (0081-MADR CD9).
+var frameRows = map[string]rows{
+	"minion.meta.json": {"R63", map[string]string{
+		"model": "R106", "depth": "R106", "workspace": "R196", "queued": "R268",
+	}},
+	"get_session_stats.minions.result.json": {whole: "R70"},
+	"held_outcome.error.meta.json":          {whole: "R147"},
+	"held_outcome.stop.meta.json":           {whole: "R147"},
+	"minion_error.meta.json":                {whole: "R149"},
+	"turn_waiting.notice.json":              {whole: "R143"},
+	"cancel_minion.request.json":            {whole: "R280"},
+	"client_capabilities.meta.json":         {whole: "AD10"},
+	"capabilities.offers.meta.json":         {whole: "AD10"},
+	"tool_output.append.update.json":        {whole: "AD10"},
+	"tool_output.cancelled.update.json":     {whole: "AD10"},
+	"capabilities.meta.json":                {members: map[string]string{"toolOutputAppend": "AD10", "coalesce": "AD10"}},
+}
+
+// tag is the prefix of a failure in member, "" for the whole frame.
+func (r rows) tag(member string) string {
+	row := r.members[member]
+	if row == "" {
+		row = r.whole
+	}
+	if row == "" {
+		return ""
+	}
+	return "[" + row + "] "
+}
+
+// members are a JSON object's top-level members, or nil when it is not one.
+func members(b []byte) map[string]jsontext.Value {
+	var m map[string]jsontext.Value
+	if jsonv2.Unmarshal(b, &m) != nil {
+		return nil
+	}
+	return m
+}
+
+// decodeTags are the tags of a frame that c cannot decode: each top-level
+// member that c cannot decode alone names its row.
+func (r rows) decodeTags(raw []byte, f frame, c codec) []string {
+	var tags []string
+	for k, v := range members(raw) {
+		one, err := jsonv2.Marshal(map[string]jsontext.Value{k: v})
+		if err == nil && c.decode(one, f.value()) == nil {
+			continue
+		}
+		tags = append(tags, r.tag(k))
+	}
+	return distinct(tags, r)
+}
+
+// diffTags are the tags of a frame that encodes back as got, not want:
+// each top-level member that differs, or is in one alone, names its row.
+func (r rows) diffTags(got, want []byte) []string {
+	g, w := members(got), members(want)
+	var tags []string
+	for k, v := range w {
+		if !bytes.Equal(g[k], v) {
+			tags = append(tags, r.tag(k))
+		}
+	}
+	for k := range g {
+		if _, ok := w[k]; !ok {
+			tags = append(tags, r.tag(k))
+		}
+	}
+	return distinct(tags, r)
+}
+
+// distinct sorts tags and drops repeats; none at all is the whole frame's.
+func distinct(tags []string, r rows) []string {
+	if len(tags) == 0 {
+		return []string{r.tag("")}
+	}
+	slices.Sort(tags)
+	return slices.Compact(tags)
 }
 
 // emptyResults are the requests whose result is {}, which has no type.
 var emptyResults = []string{
 	acpext.MethodSetSteeringMode, acpext.MethodSetFollowUpMode, acpext.MethodSetSessionName,
 	acpext.MethodSetAutoRetry, acpext.MethodAbortRetry, acpext.MethodSetAutoCompaction,
+	acpext.MethodCancelMinion, // 0076-PLAN P3 pass 2: no result is named, so {}, as abort_retry's
 }
 
 // codec is one of the two encoders a client may use. Each decode rejects a
@@ -136,30 +271,84 @@ func canonical(t *testing.T, b []byte) []byte {
 
 // Every recorded frame decodes into its acpext type, with no member left
 // over, and encodes back to the same JSON, compared canonically, under both
-// encoders (0042-MADR Confirmation 8).
+// encoders (0042-MADR Confirmation 8). A whole JSON-RPC message names its
+// method as acpext does. A tagged frame's failure begins with its row
+// (frameRows).
 func TestFramesRoundTrip(t *testing.T) {
+	for name := range frameRows {
+		if _, ok := frames[name]; !ok {
+			t.Errorf("frameRows tags %s, which is not a frame", name)
+		}
+	}
 	for name, f := range frames {
 		raw, err := os.ReadFile(filepath.Join("testdata", name))
 		if err != nil {
 			t.Fatal(err)
 		}
 		want := canonical(t, raw)
+		r := frameRows[name]
 		for _, c := range codecs {
 			v := f.value()
 			if err := c.decode(raw, v); err != nil {
-				t.Errorf("%s, %s: decode: %v", name, c.name, err)
+				for _, tag := range r.decodeTags(raw, f, c) {
+					t.Errorf("%s%s, %s: decode: %v", tag, name, c.name, err)
+				}
 				continue
 			}
 			b, err := c.encode(v)
 			if err != nil {
-				t.Errorf("%s, %s: encode: %v", name, c.name, err)
+				t.Errorf("%s%s, %s: encode: %v", r.tag(""), name, c.name, err)
 				continue
 			}
 			if got := canonical(t, b); !bytes.Equal(got, want) {
-				t.Errorf("%s, %s: encodes back as\n%s\nwant\n%s", name, c.name, got, want)
+				for _, tag := range r.diffTags(got, want) {
+					t.Errorf("%s%s, %s: encodes back as\n%s\nwant\n%s", tag, name, c.name, got, want)
+				}
+			}
+			if m, ok := v.(interface{ wireMethod() string }); ok && m.wireMethod() != f.method {
+				t.Errorf("%s%s, %s: the frame's method is %q, acpext names it %q", r.tag("method"), name, c.name,
+					m.wireMethod(), f.method)
 			}
 		}
 	}
+}
+
+// FuzzMinionMeta_0076: a MinionMeta decoded, encoded and decoded again is
+// the same value, and encodes to the same bytes, under both encoders; no
+// input panics (0076-PLAN P3).
+func FuzzMinionMeta_0076(f *testing.F) {
+	seed, err := os.ReadFile(filepath.Join("testdata", "minion.meta.json"))
+	if err != nil {
+		f.Fatal(err)
+	}
+	f.Add(seed)
+	f.Add([]byte(`{"session":"m-1","agent":"a","description":"d","model":"p/m","depth":1,"parentSession":"s"}`))
+	f.Add([]byte(`{"workspace":null,"queued":false}`))
+	f.Add([]byte(`{"workspace":{},"depth":-1}`))
+	f.Add([]byte(`{"session":"é😀","workspace":{"kind":"shared"}}`))
+	f.Fuzz(func(t *testing.T, b []byte) {
+		for _, c := range codecs {
+			var first acpext.MinionMeta
+			if c.decode(b, &first) != nil {
+				continue
+			}
+			enc, err := c.encode(first)
+			if err != nil {
+				t.Fatalf("[R63] %s: encode %+v: %v", c.name, first, err)
+			}
+			var second acpext.MinionMeta
+			if err := c.decode(enc, &second); err != nil {
+				t.Fatalf("[R63] %s: %s does not decode again: %v", c.name, enc, err)
+			}
+			again, err := c.encode(second)
+			if err != nil {
+				t.Fatalf("[R63] %s: encode %+v again: %v", c.name, second, err)
+			}
+			if !reflect.DeepEqual(first, second) || !bytes.Equal(enc, again) {
+				t.Fatalf("[R63] %s: %s decodes and encodes again as %s", c.name, enc, again)
+			}
+		}
+	})
 }
 
 // The frames are the testdata files, every one, and they cover every
