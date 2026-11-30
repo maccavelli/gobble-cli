@@ -883,7 +883,7 @@ spawn; only the decisions on its calls change. Not a contradiction.
 | R93 | Q11: ChatGPT plan consent | decided *(Q11)* | a minion's turns are not gated; its automatic compaction is gated as today; 0052-MADR D2 gets a dated note (PLAN P0) | `TestMinionPlanConsent_0076` | PL93: the gate applied to a minion's turn |
 | R94 | Q12 with N4: the ceiling, fully live | decided *(Q12)* | at each decision: the stricter of the parent's current effective mode and the definition's; loosening never past the parent's current mode; `bypass` only while the parent is in it; rule changes apply at once both ways; the tool list fixed at spawn | `TestMinionCeiling_0076/live_tighten`, `…/live_loosen`, `…/never_past_parent`, `…/depth2_chain` | PL94a: the ceiling cached at spawn; PL94b: the definition's mode alone once the parent loosens; PL94c: a depth-2 minion bounded by its parent's definition, not the root's current mode |
 | R95 | C1: O10's 50 | decided *(coordinator)* | as R34 | as R34 | as R34 |
-| R96 | C2: `scripts/plant.py` | decided *(coordinator)* | built in P1; no ignore rule added (C2) | `python3 scripts/plant.py --self-test` (a broken anchor and a test that passes, each reported) | its self-test's own plants |
+| R96 | C2: `scripts/plant.py` | decided *(coordinator)* *(2026-11-29: amended by R288, Amendment 13: the tool is go-shared's, which gobble consumes)* | built in P1; no ignore rule added (C2) | `python3 scripts/plant.py --self-test` (a broken anchor and a test that passes, each reported) | its self-test's own plants |
 | R97 | N1: minions that survive a turn ended by error, `max_turn_requests` or refusal: their reports, questions and open calls | **open (Q13)** *(2026-11-28: ruled; R98, Amendment 2)* | | | |
 
 ### Q13. Minions that survive their parent's turn (N1)
@@ -1742,5 +1742,23 @@ failure names that row (the PLAN's rule).
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | R286 | Q28: the acp-go-sdk2 release gobble moves to (amends R56; O12) | decided *(2026-11-29: "v1.38.0 now (Recommended)")* | the PLAN's P1 pins acp-go-sdk2 `v1.38.0` (`0e11912`) in place of `v1.37.0`, in one bump; it changes no behaviour: none of the 17 names `v1.37.0` removed is used (F9), and `StateUpdateIdle.Error` and `Extra`, which `v1.38.0` adds, stay unused until R287; the `SA1019` ignores stay; the PLAN re-pins every K row at the tag | the existing suite and goldens byte-identical at `v1.38.0`; `make check-libs`; `scripts/check_staticcheck_ignored.py` | none: a dependency bump changes no behaviour, said so |
 | R287 | Q29: a minion ends in an error, in spec mode (amends R149, A5) | decided *(2026-11-29: "Both: spec error + gobble metadata (Recommended)")* | the `idle` state with `stopReason: error` carries the failure as a JSON-RPC error object in the spec's `error` (`StateUpdateIdle.Error`; W19's "when available") and, as R149 decides, in `_meta.gobble.error` (`acpext.MinionError{Code, Message}`, kept for gobble's own UI); the two hold the same code and message; R149's follow-up is met, so `_meta.gobble.error` no longer stands in for the spec's field | `TestMinionSpecMode_0076/error_state` (unchanged: `_meta.gobble.error`), `TestMinionSpecMode_0076/error_state_spec_error` (the same state's `error` holds the failure's code and message, equal to `_meta.gobble.error`'s; its golden passes `ValidateGolden`) | PLA5 (unchanged); PL287: the spec's `error` left nil on a failed minion's idle state |
+
+Every row is decided or out of scope; the record is `accepted`.
+
+## Amendment 13 (2026-11-29): the plant tool and the claims checker are go-shared's
+
+During the PLAN's P1 the owner asked why the plant tooling was not in go-shared, the repository that already holds the fleet's shared tooling (`check_records.py`, `check_disclosure.py` and `check_libs.py`), and ruled; the coordinator relayed the ruling from AskUserQuestion, quoted exactly below. It amends R96 and the coordinator's call C2, as row R288. No row is open; the record stays `accepted`. The text above is unchanged but for dated annotations.
+
+### Rulings
+
+| Row | Question | Ruling and its option's text, quoted | What it decides |
+| :--- | :--- | :--- | :--- |
+| Q30 | Why is the plant tooling not in go-shared, which exists for shared Go tooling? | **"House it in go-shared now; consumers use that (Recommended)"**: "A go-shared record builds one plant tool (and the claims checker, if it is shared too) from the best of the three copies, with its tests. gobble 0076 P1 and magic-cli-remote 0251 consume it instead of their own; the SDK and acp-go-sdk2 copies retire in their next records. 0076 P1 pauses its tool step until go-shared's lands and gets a small amendment." | R288 |
+
+### Rows
+
+| Row | Condition | Status | Outcome | Test | Plant |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| R288 | Q30: where the plant tool and the claims checker live (amends R96 and C2) | decided *(2026-11-29: "House it in go-shared now; consumers use that (Recommended)")* | go-shared's record builds one plant tool and the claims checker, with their tests and self-tests (R96's five cases among them: a missing anchor, tests that all pass, the row's own test catching, the wire check alone catching, a failure naming another row); gobble adds no copy of either and runs go-shared's from the sibling checkout, never vendored; the PLAN's P1 pins acp-go-sdk2 and runs its gates now, and its tool step, R96's test and the claims check's test wait for go-shared's record, when P1 is amended with how gobble runs them; every later phase's plants and claims checks use go-shared's tools, or scratch copies until they land | go-shared's own tests and self-tests, in its record; in gobble, the P1 amendment's run of both against this PLAN | go-shared's, in its record |
 
 Every row is decided or out of scope; the record is `accepted`.

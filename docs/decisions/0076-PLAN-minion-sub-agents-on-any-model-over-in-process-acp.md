@@ -82,7 +82,7 @@ this PLAN leans on is a row of the evidence index, checked by a script.
 
 ### In scope
 
-* acp-go-sdk2 `v1.36.0` → `v1.37.0` (R56) *(2026-11-29: `v1.38.0`, R286)*; `scripts/plant.py` (C2, R96); `scripts/check_claims.py` (proposed in P1, the same
+* acp-go-sdk2 `v1.36.0` → `v1.37.0` (R56) *(2026-11-29: `v1.38.0`, R286)*; `scripts/plant.py` (C2, R96) *(2026-11-29: go-shared's, consumed from the sibling checkout, R288)*; `scripts/check_claims.py` (proposed in P1, the same
   reasoning as C2).
 * The new core package `subagent`; `tool` (`Concurrent`, `Progress`, `Env.Progress`); `agent` (`Background`, `MaxToolCalls`,
   `Progress`, the batch in `runTools`); `acpserver` (per-connection peers, the minion link, runner and client, the session-bound
@@ -127,7 +127,7 @@ The MADR's citations were re-grounded at `31d4624` for this PLAN: every one hold
 ## Rules for every phase
 
 * **Re-ground first.** Re-run `python3 scripts/check_claims.py docs/decisions/0076-PLAN-minion-sub-agents-on-any-model-over-in-process-acp.md`
-  (from P1; before it, the scratch copy) and re-read each `path:line` the phase cites at the phase's base; record each moved line in the
+  (from P1; before it, the scratch copy) *(2026-11-29: go-shared's claims checker once its record lands, R288; until then the scratch copy)* and re-read each `path:line` the phase cites at the phase's base; record each moved line in the
   execution record and refresh its evidence row.
 * **Red, then green.** A test of existing behaviour fails at the phase's base on its assertion, never on a compile error. A test of a
   new name takes its red from its plant. A guard passes at the base and is held by its plant.
@@ -155,6 +155,7 @@ The MADR's citations were re-grounded at `31d4624` for this PLAN: every one hold
   host, after `pick-host`. Every `-race` run, a single package or a compile-only one included, runs on the Linux machine through
   `run-on-host --need linux --race`, never WSL. A run that falls back to this Mac does not count for another host. Long output goes to
   a scratch file and the exit code is captured before any filter.
+* **The Windows suite (2026-11-29, the owner's ruling).** Every phase ends with g16: the whole suite on the Windows laptop through `run-on-host --need windows`, exiting 0, and `acpext`'s suite there too when the phase touches `acpext`. A run `run-on-host` reports as a fallback to this Mac does not count.
 * **Live calls:** none, but P15's `TestLiveMinion_0076`, with `ANTHROPIC_API_KEY`, `GEMINI_API_KEY`, `OPENAI_API_KEY` and
   `XAI_API_KEY` read from the environment by name (G113, G114), never read, printed, measured or compared; only status codes, stop
   reasons, counts, enum values and booleans are kept.
@@ -169,6 +170,8 @@ The MADR's citations were re-grounded at `31d4624` for this PLAN: every one hold
 ### The gate set
 
 Each phase names its gates from this list by number.
+
+*(2026-11-29, the owner's ruling, relayed by the coordinator during P1: "Amend 0076's gates: Windows `go test ./...` each phase (Recommended)" (its option text: "Every phase ends with the full suite on the Windows laptop through run-on-host; no Makefile change."). The reason, from an audit: `make preflight` (`Makefile:178-210`) runs no package tests on any host, so Windows unit tests ran only in CI. g16 is added, a new gate rather than g3 or g6 amended, so g3 keeps placing the suite by load and g6 stays `make preflight`; every phase from P1 on ends with g16, whether or not its Gates line names it. The MADR states no gates, so it takes no amendment for this.)* *(2026-11-29, the owner's go-shared ruling, R288: g10's and g11's tools are go-shared's, run from the sibling checkout; until its record lands, a phase uses scratch copies, as records 0077 to 0080 did.)*
 
 | # | Gate | Where |
 | :--- | :--- | :--- |
@@ -187,6 +190,7 @@ Each phase names its gates from this list by number.
 | g13 | `make archtest`, `make check-acpext-deps`, `make check-libs` (network) where the phase names them | this Mac |
 | g14 | fuzz: `run-heavy -- go test -run '^$' -fuzz '^<Fuzz name>$' -fuzztime 60s <package>` | this Mac |
 | g15 | `code-reviewer` on the staged diff, at most two passes | this Mac |
+| g16 | `run-on-host --need windows -- go test -count=1 ./...` exiting 0 at the phase's end, the full suite, and `run-on-host --need windows -- go -C acpext test -count=1 ./...` too where the phase touches `acpext` *(2026-11-29, the owner's ruling)* | the Windows laptop |
 
 ## Command and API surface
 
@@ -1173,6 +1177,8 @@ the as-written option amends them, and that amendment is recorded before P1 star
 
 **Goal.** gobble on acp-go-sdk2 `v1.37.0` with no behaviour change (R56); the two process tools every later phase uses. *(2026-11-29, P0: `v1.38.0` is current; the version waits for Q28.)* *(2026-11-29: ruled, "v1.38.0 now (Recommended)": the bump is to `v1.38.0`, R286, MADR Amendment 12.)*
 
+*(2026-11-29, deviation, the owner's ruling, relayed by the coordinator during P1: "House it in go-shared now; consumers use that (Recommended)" (its option text: "A go-shared record builds one plant tool (and the claims checker, if it is shared too) from the best of the three copies, with its tests. gobble 0076 P1 and magic-cli-remote 0251 consume it instead of their own; the SDK and acp-go-sdk2 copies retire in their next records. 0076 P1 pauses its tool step until go-shared's lands and gets a small amendment."). So P1 adds neither `scripts/plant.py` nor `scripts/check_claims.py`, nor the `check-plant` and `check-claims` targets, nor their lines in `AGENTS.md` and `docs/guides/developing.md`: go-shared's record builds both tools, with their tests and self-tests, and P1 consumes them from the sibling checkout (MADR Amendment 13, R288). P1's draft of both, written before the ruling, was moved out of the tree as input for that record. What moves: R96's test and its five self-test plants, and the claims check's test and its two false rows (below), each open until go-shared's record lands, when P1 gets a small amendment naming how gobble runs them; `Makefile`'s two targets and the docs lines go with them. What stays in P1 and is done: the bump (R56, R286), its checks, g16 and the gates. Steps 4 and the tools' half of the exit wait. P1's rows need no production plant (R56 and R286 are "none, said so"), so no scratch plant script was needed.)*
+
 **Files.** `go.mod`, `go.sum`; `scripts/plant.py` (new, C2, R96; none exists, E9; no ignore rule is added, G116);
 `scripts/check_claims.py` (new; proposed here on C2's reasoning, since every phase re-runs it); `Makefile` (`check-plant`, in `preflight`
 beside `check-go-precheck`; `check-claims RECORD=…`, not in `preflight`, since a moved line fails it by design); `AGENTS.md` (the two
@@ -1211,11 +1217,12 @@ is this PLAN's scratch checker (Verification), with repositories and placeholder
 | :--- | :--- | :--- | :--- |
 | R56 | the whole suite and every golden, byte-identical, `ValidateGolden` passing | not red: a dependency bump changes no behaviour | none, said so |
 | R286 | the same run at `v1.38.0`, R56's version as amended: the suite and every golden byte-identical, `ValidateGolden` passing; `StateUpdateIdle.Error` unused until P10a | not red: a dependency bump changes no behaviour | none, said so |
-| R96 | `python3 scripts/plant.py --self-test`, on a fixture module: a plant whose anchor is missing (`FAIL`), one whose tests all pass (`FAIL`), one its own test catches (`CAUGHT`), one only the wire check catches with a failure naming its row (`CAUGHT`), and one whose failures also name another row (`FAIL`), each reported | new | its own five plants |
-| (tool) | `python3 scripts/check_claims.py --self-test`: two false rows in a temporary copy, each a `FAIL` line, and exit 1 | new | its own two rows |
+| R96 | `python3 scripts/plant.py --self-test`, on a fixture module: a plant whose anchor is missing (`FAIL`), one whose tests all pass (`FAIL`), one its own test catches (`CAUGHT`), one only the wire check catches with a failure naming its row (`CAUGHT`), and one whose failures also name another row (`FAIL`), each reported | new | its own five plants *(2026-11-29: open, pending go-shared's record; R288, MADR Amendment 13)* |
+| (tool) | `python3 scripts/check_claims.py --self-test`: two false rows in a temporary copy, each a `FAIL` line, and exit 1 | new | its own two rows *(2026-11-29: open, pending go-shared's record; R288, MADR Amendment 13)* |
+| R288 *(2026-11-29)* | go-shared's plant tool and claims checker, run from the sibling checkout against this PLAN, as P1's amendment will name once go-shared's record lands; until then R96's and the claims check's rows above are open | new (in go-shared) | go-shared's, in its record |
 
-**Gates.** g2, g3, g4 (`make race`), g5, g6, g7, g8, g9, g13 (`make check-libs`), g15. **Docs.** `docs/architecture.md:199` (the pin
-row, G124) — fixed; `AGENTS.md` — the two tools; `docs/guides/developing.md` — how to write a plants file. **Exit.** Every gate 0; both
+**Gates.** g2, g3, g4 (`make race`), g5, g6, g7, g8, g9, g13 (`make check-libs`), g15 *(2026-11-29: and g16, the owner's ruling; the task brief added g12's `make probe-conpty`)*. **Docs.** `docs/architecture.md:199` (the pin
+row, G124) — fixed *(2026-11-29, P1: the row is at `:203`, G124, now G172; `README.md:458` named the pin too, now G173; the tools' docs lines wait for go-shared, R288)*; `AGENTS.md` — the two tools; `docs/guides/developing.md` — how to write a plants file. **Exit.** Every gate 0; both
 self-tests seen failing on their planted inputs. **Size.** S (the bump; about 250 lines of Python with self-tests).
 
 ### P2. One connection's state per peer (Q6, R88)
@@ -2991,7 +2998,7 @@ R124 to R240 are MADR Amendment 8's, R241 to R275 Amendment 9's, R276 to R282 Am
 | R93 | P5d | `TestMinionPlanConsent_0076` | PL93 |
 | R94 | P5d, P7 | `TestMinionCeiling_0076/live_tighten`, `…/live_loosen`, `…/never_past_parent`, `…/depth2_chain` | PL94a, PL94b, PL94c |
 | R95 | (R34) | | |
-| R96 | P1 | `python3 scripts/plant.py --self-test` | its self-test's five plants |
+| R96 | P1 | `python3 scripts/plant.py --self-test` | its self-test's five plants *(2026-11-29: open, pending go-shared's record; R288, MADR Amendment 13)* |
 | R97 | (R98) | | |
 | R98 | P6 | `TestMinionLifecycle_0076/error_end_holds_response`, `…/question_while_held`, `…/cancel_while_held` | PL98a, PL98b, PL98c |
 | R99 | P11a | `TestCLIMinionRouting_0076/registered_first`, `…/not_taken_by_pending`, `…/depth2_chain`; `TestCLIMinionClient_0076/unknown_state_kept` | PL99a, PL99b, PLM1c |
@@ -3183,6 +3190,7 @@ R124 to R240 are MADR Amendment 8's, R241 to R275 Amendment 9's, R276 to R282 Am
 | R285 | P7c | `TestMinionWorktree_0076/drivers_no_worktree` | PL285 |
 | R286 | P1 | the suite and goldens byte-identical at `v1.38.0`; `make check-libs`; `scripts/check_staticcheck_ignored.py` | none, said so |
 | R287 | P10a | `TestMinionSpecMode_0076/error_state_spec_error` | PL287 |
+| R288 | P1 | go-shared's plant tool and claims checker, run from the sibling checkout against this PLAN, by P1's amendment once go-shared's record lands *(2026-11-29: open, pending that record)* | go-shared's, in its record |
 
 ## Test strategy
 
@@ -3533,6 +3541,9 @@ Dated entries for changes to this PLAN after it was first presented, each citing
   `TestMinionSpecMode_0076/error_state_spec_error` and PL287; the row map gains R286 and R287; ACP-9 and its count, the extension
   surface, A5, the risk register and the follow-ups are annotated. Every K row is re-pinned at acp-go-sdk2 `v1.38.0`, 15 at moved
   lines; K10 and K11, which say an idle state has no error object, are restated as superseded by K38, and K12 and K28 are restated.
+* **2026-11-29, P1: the owner's ruling on the Windows suite, relayed by the coordinator.** "Amend 0076's gates: Windows `go test ./...` each phase (Recommended)" (its option text: "Every phase ends with the full suite on the Windows laptop through run-on-host; no Makefile change."). "The gate set" gains g16 and its dated note, "Rules for every phase" a bullet, and P1's Gates line a note; the MADR states no gates, so it takes no amendment for this. P1 ran g16 itself ("P1, pass 1").
+* **2026-11-29, P1: deviation, the owner's go-shared ruling, relayed by the coordinator.** "House it in go-shared now; consumers use that (Recommended)" (its option text: "A go-shared record builds one plant tool (and the claims checker, if it is shared too) from the best of the three copies, with its tests. gobble 0076 P1 and magic-cli-remote 0251 consume it instead of their own; the SDK and acp-go-sdk2 copies retire in their next records. 0076 P1 pauses its tool step until go-shared's lands and gets a small amendment."). MADR Amendment 13 records it as R288 (amends R96 and C2). Notes are added to Scope, "Re-ground first", the gate set (g10, g11), P1 (goal, tests, docs) and the row map's R96; R96's and the claims check's P1 tests are open until go-shared's record lands. P1's tool draft left the tree ("P1, pass 1").
+* **2026-11-29, P1: evidence P1 moves.** G102 and G124 keep the base's `v1.36.0` with a dated note, and G171 to G173 read `v1.38.0` in P1's tree; E1 and E3 re-pinned at today's checkouts, each now past its tag by documentation commits only; E9 noted; E36 added. `Makefile` is unchanged, so no G row citing it moved.
 
 ## Evidence index
 
@@ -3639,7 +3650,7 @@ Dated entries for changes to this PLAN after it was first presented, each citing
 | G99 | The session stats result | `acpext/types.go:288` | `type SessionStats struct {` | gobble-cli `c447458` | read |
 | G100 | `_gobble/get_session_stats` | `acpext/methods.go:41` | `MethodGetSessionStats = "_gobble/get_session_stats"` | gobble-cli `c447458` | read |
 | G101 | `_gobble/steer` | `acpext/methods.go:9` | `MethodSteer = "_gobble/steer"` | gobble-cli `c447458` | read |
-| G102 | gobble pins acp-go-sdk2 `v1.36.0` (F8) | `go.mod:15` | `github.com/maccavelli/acp-go-sdk2 v1.36.0` | gobble-cli `c447458` | read |
+| G102 | gobble pins acp-go-sdk2 `v1.36.0` (F8) *(2026-11-29, P1: `v1.38.0` in P1's tree, G171)* | `go.mod:15` | `github.com/maccavelli/acp-go-sdk2 v1.36.0` | gobble-cli `c447458` | read |
 | G103 | gobble requires `acpext` `v0.6.0` | `go.mod:20` | `github.com/maccavelli/gobble-cli/acpext v0.6.0` | gobble-cli `c447458` | read |
 | G104 | `make check-records` | `Makefile:258` | `$(PYTHON) scripts/check_records.py --check-all` | gobble-cli `c447458` | read |
 | G105 | `make markdownlint` | `Makefile:282` | `npx --yes markdownlint-cli2@0.23.2` | gobble-cli `c447458` | read |
@@ -3660,7 +3671,7 @@ Dated entries for changes to this PLAN after it was first presented, each citing
 | G121 | The acpserver tests connect a client to the agent through gobble's `acptest` | `acpserver/agent_test.go:94` | `c := acptest.Connect(t, agent, client)` | gobble-cli `c447458` | read |
 | G122 | and give sessions counter ids, so goldens are stable | `acpserver/agent_test.go:88` | `NewID: counterIDs()` | gobble-cli `c447458` | read |
 | G123 | Import rule 1 names the core packages, which `subagent` joins | `docs/architecture.md:168` | ``1. The core packages (`agent`, `llm`, `tool`, `session`, `skill`, `hook`, `compaction`, `prompt`,`` | gobble-cli `c447458` | read |
-| G124 | The architecture note's pin row for acp-go-sdk2 | `docs/architecture.md:203` | `` `github.com/maccavelli/acp-go-sdk2` \| `v1.36.0` `` | gobble-cli `c447458` | read |
+| G124 | The architecture note's pin row for acp-go-sdk2 *(2026-11-29, P1: `v1.38.0` in P1's tree, G172)* | `docs/architecture.md:203` | `` `github.com/maccavelli/acp-go-sdk2` \| `v1.36.0` `` | gobble-cli `c447458` | read |
 | G125 | `session/new` reads the one connection | `acpserver/agent.go:672` | `conn := a.conn` | gobble-cli `c447458` | read |
 | G126 | `Prompt` reads it | `acpserver/agent.go:766` | `conn := a.conn` | gobble-cli `c447458` | read |
 | G127 | `Prompt` reads the one client capability set | `acpserver/agent.go:939` | `client := a.client` | gobble-cli `c447458` | read |
@@ -3856,16 +3867,16 @@ Dated entries for changes to this PLAN after it was first presented, each citing
 | V6 | v2: `session/cancel` stops foreground work only | `<https://agentclientprotocol.com/rfds/v2/background-work.md>:213` | ``**`session/cancel` cancels foreground work only.**`` | fetched 2026-11-28, sha256 `07dd07547b3e6c4f` | fetched |
 | V7 | v2: the agent cancels the permission requests it stops waiting for | `<https://agentclientprotocol.com/rfds/v2/background-work.md>:404` | ``the Agent **MUST** send `$/cancel_request` for each pending permission request it stops waiting for.`` | fetched 2026-11-28, sha256 `07dd07547b3e6c4f` | fetched |
 | V8 | The v2 RFDs are in Preview | `<https://agentclientprotocol.com/rfds/v2/background-work.md>:392` | `Moved to Preview with the other v2 RFDs.` | fetched 2026-11-28, sha256 `07dd07547b3e6c4f` | fetched |
-| E1 | acp-go-sdk2's checkout describes as the tag `v1.38.0` (P0) | `git -C <acp-go-sdk2> describe --tags HEAD` | `v1.38.0` | this Mac, 2026-11-29 | run |
+| E1 | acp-go-sdk2's checkout describes as the tag `v1.38.0` (P0) *(2026-11-29, P1: two commits past it, `89083a5` and `f263ee7`, which touch only `docs/`)* | `git -C <acp-go-sdk2> describe --tags HEAD` | `v1.38.0-2-gf263ee7` | this Mac, 2026-11-29 | run |
 | E2 | and `v1.38.0` is commit `0e11912` (P0) | `git -C <acp-go-sdk2> log -1 --format=%h v1.38.0` | `0e11912` | this Mac, 2026-11-29 | run |
-| E3 | go-llmprovider-sdk's checkout is two commits past `v1.35.0` (P0) | `git -C <go-llmprovider-sdk> describe --tags HEAD` | `v1.35.0-2-g4b6810b` | this Mac, 2026-11-29 | run |
+| E3 | go-llmprovider-sdk's checkout is two commits past `v1.35.0` (P0) *(2026-11-29, P1: three, the third `b468122` touching only `docs/`)* | `git -C <go-llmprovider-sdk> describe --tags HEAD` | `v1.35.0-3-gb468122` | this Mac, 2026-11-29 | run |
 | E4 | and `v1.35.0` is still its latest tag, so gobble's pin is the current release (P0) | `git -C <go-llmprovider-sdk> describe --tags --abbrev=0 HEAD` | `v1.35.0` | this Mac, 2026-11-29 | run |
 | E5 | gobble's HEAD descends from `12240d6`, pass 3's last look: the owner's records commit, 0073's code and a docs commit on the base (pass 3) | `git -C <gobble> merge-base --is-ancestor 12240d6 HEAD` | `exit=0` | this Mac, 2026-11-29 | run |
 | E16 | and the commits from the base to `12240d6` touch none of the packages this PLAN changes, so every row pinned at `31d4624` reads their code as it is there | `git -C <gobble> diff --name-only 31d4624 12240d6 -- acpserver agent tool acpclient internal session skill prompt permission acpext subagent` | `(empty)` | this Mac, 2026-11-29 | run |
 | E6 | 0074 is committed as `04a46c8`, which touches `acpserver` and `agent` (pass 5) | `git -C <gobble> diff --name-only 12240d6 04a46c8 -- acpserver agent` | `agent/agent.go` | this Mac, 2026-11-29 | run |
-| E7 | None of the 17 names acp-go-sdk2 `v1.37.0` removes is used (F9); re-run at `c447458` (P0) | `git -C <gobble> grep -n -E PlanFile\|PlanUpdateContentFile\|SessionMessageChunk\|StateUpdateIdle\|IdleStateUpdate\|RecipientSessionId\|SenderSessionId c447458 -- *.go` | `exit=1` | this Mac, 2026-11-29 | run |
+| E7 | None of the 17 names acp-go-sdk2 `v1.37.0` removes is used (F9); re-run at `c447458` (P0) *(2026-11-29, P1 pass 2: the search widened, as E36's, to every name through which one of the 17 can be reached, field accesses such as `u.PlanUpdate.Content.File` included)* | `git -C <gobble> grep -n -E PlanFile\|PlanUpdate\|SessionMessage\|StateUpdate\|SubagentUpdate\|RecipientSessionId\|SenderSessionId c447458 -- *.go` | `exit=1` | this Mac, 2026-11-29 | run |
 | E8 | The search above can match: its probe word is found (at `c447458`, P0) | `git -C <gobble> grep -c -w module c447458 -- go.mod` | `c447458:go.mod:1` | this Mac, 2026-11-29 | run |
-| E9 | There is no `scripts/plant.py` yet (C2), at `c447458` (P0) | `git -C <gobble> cat-file -e c447458:scripts/plant.py` | `exit=128` | this Mac, 2026-11-29 | run |
+| E9 | There is no `scripts/plant.py` yet (C2), at `c447458` (P0) *(2026-11-29: nor will there be; go-shared houses it, R288)* | `git -C <gobble> cat-file -e c447458:scripts/plant.py` | `exit=128` | this Mac, 2026-11-29 | run |
 | E10 | The latest `acpext` tag is `v0.6.0` | `git -C <gobble> tag -l acpext/v0.6.0 acpext/v0.7.0` | `acpext/v0.6.0` | this Mac, 2026-11-28 | run |
 | E11 | `acpext/v0.7.0` is not tagged | `git -C <gobble> tag -l acpext/v0.7.0` | `(empty)` | this Mac, 2026-11-28 | run |
 | E12 | The latest gobble release is `v0.12.0`, at `c447458` (P0) | `git -C <gobble> describe --tags --abbrev=0 c447458` | `v0.12.0` | this Mac, 2026-11-29 | run |
@@ -3890,6 +3901,10 @@ Dated entries for changes to this PLAN after it was first presented, each citing
 | E33 | and the form the check uses reads the repository's own file with them (R285) | `git -C <gobble> config --local --includes --get-regexp ^core` | `^core.` | this Mac, 2026-11-29 | run |
 | E34 | gobble's HEAD descends from `c447458`, the tag `v0.12.0`, P0's base | `git -C <gobble> merge-base --is-ancestor c447458 HEAD` | `exit=0` | this Mac, 2026-11-29 | run |
 | E35 | dotfiles' landed section is 3,817 bytes and passes its checker (P0) | `python3 -I <dotfiles>/scripts/check-gobble-section.py section <dotfiles>/claude/.claude/skills/coordinator-agents/SKILL.md` | `3817 bytes, OK` | this Mac, 2026-11-29 | run |
+| G171 | gobble pins acp-go-sdk2 `v1.38.0` (P1, R286) | `go.mod:15` | `github.com/maccavelli/acp-go-sdk2 v1.38.0` | gobble-cli working tree | read |
+| G172 | and the architecture note's pin row says so (P1) | `docs/architecture.md:203` | `` `github.com/maccavelli/acp-go-sdk2` \| `v1.38.0` `` | gobble-cli working tree | read |
+| G173 | and the README's protocols line (P1) | `README.md:458` | `` [ACP Go SDK](https://github.com/maccavelli/acp-go-sdk2) `v1.38.0` `` | gobble-cli working tree | read |
+| E36 | None of the 17 names acp-go-sdk2 `v1.37.0` removes is used in P1's tree, untracked files included (F9, R286): each of the 17 is a type named here or a field reached only through `PlanUpdate`, `SubagentUpdate`, a `StateUpdate` type or a `SessionMessage` type, or is `RecipientSessionId` or `SenderSessionId` itself *(2026-11-29, P1 pass 2: widened from the type names alone)* | `git -C <gobble> grep -n --untracked -E PlanFile\|PlanUpdate\|SessionMessage\|StateUpdate\|SubagentUpdate\|RecipientSessionId\|SenderSessionId -- *.go` | `exit=1` | this Mac, 2026-11-29 | run |
 
 ## Execution Record
 
@@ -3945,6 +3960,119 @@ Base: gobble `c447458`, the tag `v0.12.0` (E15, E34), a clean tree. Only records
 | the 15 changed files under the record profile, compared with their `c447458` text | this Mac | 0 new issues; 427 issues predate P0, all in 0005-MADR and 0005-PLAN; plant: 9 new, each named |
 | denyscan `--changed` | this Mac | 0: 0 hits in 15 files; plant (a home path in the MADR and in a new file made intent-to-add): 1, 4 hits in 16 files |
 | the disclosure hook's `redact`, dry run (no untracked file here; the plant's new file intent-to-add) | this Mac | 0: "would edit 0 file(s)"; plant: "would edit 2 file(s)" |
+
+### P1, pass 1 (2026-11-29)
+
+Base: gobble `1a2d0e0` on `main`, a clean tree (P0's records committed on `c447458`). Nothing is staged; the coordinator
+stages and the owner commits. P1's files: `go.mod`, `go.sum`, `README.md`, `docs/architecture.md`, `AGENTS.md`, this
+PLAN and the MADR. Untracked records of another stream (0081 and 0082) appeared in the shared tree during the phase; they
+are not P1's and were not touched, and the text gates ran on a clone without them.
+
+* **Deviation (2026-11-29), the owner's go-shared ruling**, relayed by the coordinator mid-phase (P1's dated note, MADR
+  Amendment 13, R288): P1 had written `scripts/plant.py` and `scripts/check_claims.py`, with self-tests, the
+  `check-plant` and `check-claims` targets and their docs lines. All of it left the tree, as input for go-shared's
+  record: the two scripts, and copies of P1's `Makefile`, `AGENTS.md` and `docs/guides/developing.md` drafts, are in the
+  session's scratch `tools-draft` directory; `Makefile` and `docs/guides/developing.md` are back to their base text, and
+  `scripts/` and its cache hold no trace of either script. R96's test and the claims check's test are open until
+  go-shared's record lands; P1 is not complete until then. Before the ruling both self-tests passed (9 of 9, 5 of 5)
+  and were seen failing on plants of their own code; that evidence goes to go-shared with the drafts and is not a P1
+  result.
+* **Step 1, re-ground.** The claims check at the base: 351 of 352 rows, the one failure E3, whose checkout is now three
+  commits past `v1.35.0`, the third (`b468122`) documentation only; E1's checkout is two documentation commits
+  (`89083a5`, and `f263ee7`, which landed during the phase) past `v1.38.0`. Both are re-pinned. E7's search, re-run on P1's tree, exits 1 (E36), and its probe word
+  is found (E8). G102 reads `v1.36.0` at the base. The twelve `SA1019` sites citing 0035-MADR D6 (G27) are unchanged
+  (step 3).
+* **Step 2, the bump.** `go get github.com/maccavelli/acp-go-sdk2@v1.38.0`, `go mod tidy`: one line of `go.mod` (G171)
+  and two of `go.sum`; nothing else moved, and `acpext` (no acp-go-sdk2 import) is untouched. `go build ./...` and
+  `go vet ./...` are clean.
+* **What `v1.37.0` and `v1.38.0` change on the wire, against every gobble use** (their CHANGELOG, K28, K39):
+  * the 17 removed names: none is used (E36);
+  * a tool call's `session` content is refused without the client's `subagents`: gobble sends none (no
+    `ToolSessionRef`, `ToolCallContentSession`, `SessionReference` or `unstable` import in the tree), and its CLI
+    advertises no `subagents` (G65), so it receives none;
+  * absolute paths in `SubagentUpdate.Cwd`, `.AdditionalDirectories` and `PlanMarkdown.Path`: gobble sends no
+    `subagent_update` and no `plan_update`; its plan goes out through `acp.UpdatePlan` (`acpserver/modes.go:244`,
+    `acpserver/prompt.go:227`), the `plan` notification of entries, which carries no path;
+  * `minItems`: `SystemPrompt.content`'s empty array was refused at `v1.36.0` already (the same `validate` at both
+    tags), and `v1.38.0`'s `RuleMinItems` change refuses nothing at schema 1.35.0;
+  * `StateUpdateIdle.Error` and `Extra`, and the `idle` decode: gobble decodes and sends no `StateUpdate`; unused until
+    P10a (R287);
+  * the promotions to stable: none of gobble's twelve 0035-MADR D6 directives names a promoted type, so each still
+    matches (step 3).
+* **Step 3, `run-heavy -- make staticcheck`** (staticcheck 2026.2.2): exit 0; for linux, darwin and windows,
+  "17 directive(s), 22 ignored finding(s), each recorded and paired": the twelve sites (K30) and the other five all
+  still match.
+* **Step 4, the two tools:** waits for go-shared's record (R288).
+* **Rows, red then green.**
+
+| Row | Red | Green |
+| :--- | :--- | :--- |
+| R56, R286 | not red: a dependency bump changes no behaviour, said so | the whole suite at `v1.38.0`: this Mac exit 0 (38 packages ok), the Windows laptop exit 0 (g16), `make race` on the Linux machine exit 0, `make check-test-isolation` exit 0; no golden or `testdata` file changed, so every golden is byte-identical and `ValidateGolden` passed where the suite calls it; `make check-libs` exit 0, "0 failing checks" (acp-go-sdk2 pinned and checked at `v1.38.0`); staticcheck as step 3; `StateUpdateIdle.Error` unused |
+| R96, the claims check's test, R288 | open: pending go-shared's record (R288) | open |
+
+* **Plants.** None in P1 as it stands: R56 and R286 are "none, said so", so no scratch plant script was needed; R96's
+  and the claims check's plants move to go-shared with their tests.
+* **Docs.** `docs/architecture.md:203`, the pin row (G124, G172) — fixed; `README.md:458`, the protocols line, which
+  named `v1.36.0` too (G173) — fixed; `AGENTS.md:149`, the list of preflight's gates, which left out the `check-icon`
+  preflight runs — fixed; `AGENTS.md` and `docs/guides/developing.md` on the two tools, and `docs/architecture.md`'s
+  `scripts/` row — open: they wait for go-shared's record (R288). Searched: `README.md`, `AGENTS.md`,
+  `docs/README.md`, `docs/architecture.md`, `docs/guides/`, `.github/workflows/`, the Go doc comments (no other
+  `v1.36.0` outside the records). There is no changelog; release notes are written at a release.
+* **The claims check after the refresh** (the scratch checker, until go-shared's lands): 356 of 356 rows; its plant
+  (G1's line moved by one, K38's field renamed) exit 1 with exactly those two FAIL lines. The scratch row checks: R1 to
+  R288 mapped once; 261 row-map rows over 31 phases; 356 ids, every one cited, none unknown; 95 tables, none malformed.
+* **Not done here:** g15, `code-reviewer`, is the coordinator's, since the program brief allows no sub-agents. The
+  Linux `make preflight` was placed by `run-on-host --need linux` on the Windows laptop's WSL `Ubuntu-24.04`, the Linux
+  machine being busy; the race run was on the Linux machine. The first preflights on Linux and Windows ran on the tree
+  with P1's tool draft and were run again after it left the tree; only the second runs are counted.
+* **Gates:**
+
+| Gate | Host | Exit |
+| :--- | :--- | :--- |
+| g2 `run-heavy -- make pre-add-check` (every tracked Go file; P1 changes none) | this Mac | 0: "go-precheck: 828 file(s) clean (gofmt, golangci-lint, govulncheck)." |
+| g3 `run-heavy -- go test -count=1 ./...` | this Mac | 0: 38 packages ok |
+| g4 `run-on-host --need linux --race -- make race` (both modules) | the Linux machine | 0 |
+| g5 `run-heavy -- make check-test-isolation` | this Mac | 0: "check-test-isolation: ok", nothing written above the temp roots |
+| g6 `run-on-host --need darwin -- make preflight` | this Mac | 0: "preflight passed", on the tree after the tool draft left it |
+| g6 `run-on-host --need linux -- make preflight` | the Windows laptop's WSL `Ubuntu-24.04` | 0: "preflight passed" |
+| g6 `run-on-host --need windows -- make preflight` | the Windows laptop | 0: "preflight passed" |
+| g16 `run-on-host --need windows -- go test -count=1 ./...` (the owner's ruling; `acpext` untouched) | the Windows laptop | 0: 38 packages ok |
+| g12 `run-on-host --need windows -- make probe-conpty` (the task brief's) | the Windows laptop | 0: 25 cases `result=pass`, none `fail` |
+| step 3 `run-heavy -- make staticcheck` | this Mac | 0: 17 directives, 22 ignored findings, each paired, for three GOOS |
+| g13 `make check-libs` (network) | this Mac | 0: "0 failing checks" |
+| g7 `make check-records`, `make markdownlint`, and the changed Markdown under the record profile against `HEAD`, on a clone of `1a2d0e0` with P1's files | this Mac | 0, 0, 0 (0 new issues); plants (a broken link, trailing spaces and blank lines in `docs/architecture.md`): 2 naming it, 2 naming it, 1 with 3 new issues |
+| g8 denyscan `--changed` | this Mac | 0: 0 hits in 7 files; plant (a home path in `README.md` and in a new intent-to-add file): 1, 4 hits in 8 files |
+| g9 the disclosure hook's `redact`, dry run (no untracked file of P1's; the plant's new file intent-to-add) | this Mac | 0: "would edit 0 file(s)"; plant: "would edit 2 file(s)" |
+| g10 the claims check (the scratch checker) | this Mac | 0: 356 of 356 |
+
+### P1, pass 2 (2026-11-29)
+
+The coordinator relayed g15's review: FIX REQUIRED, the code side clean; three docs and records fixes, made here. Nothing
+is staged.
+
+* **`docs/README.md:171-172`.** The MADR's index row named Amendments 1 to 12 and rows R1 to R287; it now names
+  Amendments 1 to 13, rows R1 to R288, and Amendment 13 (the plant tool and the claims checker are go-shared's). The
+  PLAN's row now names P1's pass 1: the pin, g16 and the go-shared deviation.
+* **`AGENTS.md:146-149`.** The list of what `make preflight` runs now matches `Makefile:178-210` step for step: it
+  gains `check-cgo-off` (the target's prerequisite) and `check-acpext-deps`, beside pass 1's `check-icon`.
+* **E7 and E36, widened.** The search named the removed types only, so a field access such as
+  `u.PlanUpdate.Content.File` or `u.SubagentUpdate.State.Idle.Usage` would have passed it. Each of the 17 names is a type
+  the search now names or a field reached only through `PlanUpdate`, `SubagentUpdate`, a `StateUpdate` type or a
+  `SessionMessage` type, or is `RecipientSessionId` or `SenderSessionId`, so both rows search for those, and E36 reads
+  untracked files too. Both exit 1: P1's tree and `c447458` are clean. Planted on clones of `HEAD`, each in an untracked
+  Go file: `_ = u.PlanUpdate.Content.File` (widened search exit 0, naming the file; the old pattern exit 1, a miss),
+  `_ = u.SubagentUpdate.State.Idle.Usage` (exit 0; the old pattern missed it too) and `_ = c.SenderSessionId` (exit 0;
+  the old pattern caught it as well). The compile backstop holds as before: no removed name exists in `v1.38.0`, and the
+  suite, `make race` and staticcheck for three GOOS built every package at it.
+* **Gates**, on a clone of `1a2d0e0` with P1's files (the other stream's untracked records left out):
+
+| Gate | Host | Exit |
+| :--- | :--- | :--- |
+| g7 `make check-records`, `make markdownlint`, the record-profile delta against `HEAD` | this Mac | 0, 0, 0 (0 new issues); plants (a broken link, trailing spaces and blank lines in `docs/architecture.md`): 2 naming it, 2 naming it, 1 with 3 new issues |
+| g8 denyscan `--changed` | this Mac | 0: 0 hits in 8 files; plant (a home path in `README.md` and in a new intent-to-add file): 1, 4 hits in 9 files |
+| g9 the disclosure hook's `redact`, dry run | this Mac | 0: "would edit 0 file(s)"; plant: "would edit 2 file(s)" |
+| g10 the claims check (the scratch checker), and its plant (G1's line moved, K38's field renamed) | this Mac | 0: 356 of 356; plant: exit 1, exactly G1 and K38 |
+| E36's plants (`plant_e36.py`, scratch) | this Mac | 0: 3 of 3 caught |
 
 ## History
 

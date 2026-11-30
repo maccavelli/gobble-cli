@@ -143,10 +143,10 @@ fails; the same holds for a tracked file missing from the working tree when `FIL
 (`go tool govulncheck`), not from a global install. A file
 that fails is not committed.
 
-Before every commit, run `make preflight`. It runs every gate: gofmt drift,
+Before every commit, run `make preflight`. It runs every gate: `check-cgo-off`, gofmt drift,
 `go mod tidy`, the pre-add check, `go vet`, `staticcheck` for linux, darwin and
-windows, `golangci-lint` (v2.15.0), `govulncheck`, `go fix -diff`, `archtest`,
-`apidiff`, `verify-build-metadata`, `check-records`, `check-go-precheck`, and `markdownlint`.
+windows, `golangci-lint` (v2.15.0), `govulncheck`, `check-acpext-deps`, `go fix -diff`, `archtest`,
+`apidiff`, `verify-build-metadata`, `check-records`, `check-go-precheck`, `check-icon`, and `markdownlint`.
 
 Run `make` from Git Bash, or from PowerShell. The Makefile uses Git's bash when
 `OS` is `Windows_NT` (set `GIT_BASH` if Git is installed elsewhere) and

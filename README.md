@@ -455,7 +455,7 @@ error messages written in one style throughout
 - **Modes:** a native terminal CLI mode, the default, and an enhanced terminal TUI mode, not built
   yet.
 - **CLI:** [Kong](https://github.com/alecthomas/kong) `v1.16.1`.
-- **Protocols:** the [ACP Go SDK](https://github.com/maccavelli/acp-go-sdk2) `v1.36.0`, and the
+- **Protocols:** the [ACP Go SDK](https://github.com/maccavelli/acp-go-sdk2) `v1.38.0`, and the
   [MCP Go SDK](https://github.com/modelcontextprotocol/go-sdk) `v1.8.0`.
 - **Models:** [go-llmprovider-sdk](https://github.com/maccavelli/go-llmprovider-sdk) `v1.35.0`,
   behind gobble's own `llm` facade. Only `llm/provider` imports it, but for its data-only
