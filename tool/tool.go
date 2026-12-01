@@ -167,6 +167,15 @@ type Image struct {
 	Data      []byte
 }
 
+// Progress is a running call's latest state, for the client's display
+// only, such as a minion's (0076-MADR "Packages and types", R289).
+type Progress struct {
+	Title   string   // e.g. "explore: grep 'Retry' agent/"
+	Lines   []string // the last few minion steps
+	Session string   // the minion's session id, once it exists
+	Queued  bool     // waiting for a pool slot
+}
+
 // Notes a prepared image leaves when it is not sent (Pi's read and
 // image-process, as 0036-MADR D8 rewords the text-only note).
 const (

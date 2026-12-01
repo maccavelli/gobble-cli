@@ -61,6 +61,15 @@ stays `accepted`. See "Amendment 11" at the end.)*
 and a failed minion's idle state carries the spec's `error` beside `_meta.gobble.error`; rows R286 and R287. No row is open; the
 record stays `accepted`. See "Amendment 12" at the end.)*
 
+*(2026-11-30, Amendment 14: the PLAN's P4a re-ground found five cases the types could not build as written; the owner ruled them and
+accepted six readings: rows R289 to R299. No row is open; the record stays `accepted`. See "Amendment 14" at the end.)*
+
+*(2026-11-30, Amendment 15: P4a's review; the owner ruled a slash after a known provider and R295's close matches: rows R300 and
+R301. No row is open; the record stays `accepted`. See "Amendment 15" at the end.)*
+
+*(2026-11-30, Amendment 16: P4a's pass-2 delta check; the owner ruled tests for R300 and R301, provider aliases and case, and what
+`Defaults.States` lists: rows R302 and R303. No row is open; the record stays `accepted`. See "Amendment 16" at the end.)*
+
 ## Context and Problem Statement
 
 The owner asked for sub-agents in gobble, with one requirement named: "ensuring that the main agent can call subagents that will use any
@@ -153,7 +162,9 @@ A fact for the record, not a reopening of O5: running a minion's turn beside the
 ### Packages and types
 
 New core package **`subagent`** (import rule 1's list in `docs/architecture.md` gains it): it imports `llm`, `tool`, `internal/frontmatter`
-and the standard library; nothing of ACP, MCP or a provider SDK.
+and the standard library; nothing of ACP, MCP or a provider SDK. *(2026-11-30, P4a: `llm` includes `llm/catalog`, for `Clamp`; the
+minion tool's schema also imports `github.com/google/jsonschema-go`, which `tool.WithSchema` takes and gobble already requires; rule 1
+allows both.)*
 
 ```go
 package subagent
@@ -263,6 +274,9 @@ func (p *Pool) Release()
 // Inbox holds one session's finished background minions' reports until its
 // loop takes them (Q1). It satisfies agent.Background by its method set.
 type Inbox struct{ /* … */ }
+
+// (2026-11-30, Amendment 14: Source is {Kind, Path string}, R293; Choice gains Tools bool, R291; Defaults gains
+// States map[string]string, R290, and Small string, R292; tool.Progress lands in P4a, R289.)
 
 // Registry is the loaded definitions, built-ins last.
 type Registry struct{ /* by name, with diagnostics */ }
@@ -410,7 +424,9 @@ A deferred tool (its name is Q10), found by `tool_search` and named in `minion`'
 Output: at most 20 rows of `provider/model`, window, max output, price per million in and out when priced, thinking levels, and whether it is
 the asking session's model. It reads `Runner.Usable`, which `acpserver` fills from `ModelChoice.Providers` in usable states
 (`acpserver/choice.go:39-46`) and `provider.KnownModels`, so only tool-calling models appear (`llm/provider/model.go:264-288`); the
-`subagents.models` allowlist filters it.
+`subagents.models` allowlist filters it. *(2026-11-30: `Runner.Usable` now lists models that cannot call tools too, each with
+`Choice.Tools` false, so `Resolve` can give R9's refusal (R291, Amendment 14); this tool, the description's model list (R14) and
+the price classes (R154) read only the choices with `Tools` true, as do R6's close matches (R301, Amendment 15).)*
 
 ### Definitions
 
@@ -1760,5 +1776,91 @@ During the PLAN's P1 the owner asked why the plant tooling was not in go-shared,
 | Row | Condition | Status | Outcome | Test | Plant |
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | R288 | Q30: where the plant tool and the claims checker live (amends R96 and C2) | decided *(2026-11-29: "House it in go-shared now; consumers use that (Recommended)")* | go-shared's record builds one plant tool and the claims checker, with their tests and self-tests (R96's five cases among them: a missing anchor, tests that all pass, the row's own test catching, the wire check alone catching, a failure naming another row); gobble adds no copy of either and runs go-shared's from the sibling checkout, never vendored; the PLAN's P1 pins acp-go-sdk2 and runs its gates now, and its tool step, R96's test and the claims check's test wait for go-shared's record, when P1 is amended with how gobble runs them; every later phase's plants and claims checks use go-shared's tools, or scratch copies until they land | go-shared's own tests and self-tests, in its record; in gobble, the P1 amendment's run of both against this PLAN | go-shared's, in its record |
+
+Every row is decided or out of scope; the record is `accepted`.
+
+## Amendment 14 (2026-11-30): P4a's re-ground; the types completed
+
+The PLAN's P4a re-grounded "Packages and types" at gobble `dc81a8a` and found five cases it could not build as written: `Runner` names
+`tool.Progress`, which P5b adds; R7's refusal names a provider's state, which `Resolve`'s inputs do not hold; R9's refusal needs a model
+that cannot call tools, which `Runner.Usable` did not list; nothing P4a names carries `smallModel` for `explore` (R44); and `Source` is
+named but not defined. It also put six readings to the owner. The owner ruled each; the coordinator relayed the rulings, quoted exactly
+below. The text above is unchanged but for dated annotations.
+
+### Rulings
+
+| Row | Question | Ruling and its option's text, quoted | What it decides |
+| :--- | :--- | :--- | :--- |
+| Q31 | `Runner` needs `tool.Progress`, which P5b adds | **"P4a adds just the tool.Progress struct (Recommended)"**: "The MADR's struct lands in tool/tool.go now; Env.Progress and agent.Config.Progress stay in P5b; signatures stay verbatim." | R289 |
+| Q32 | R7's refusal names a state `Resolve` cannot see | **"Defaults gains provider states (Recommended)"**: "A map from provider id to its state text (e.g. 'signed out'), filled by the caller; Resolve quotes it." | R290 |
+| Q33 | R9 needs a model that cannot call tools | **"Choice gains `Tools bool` (Recommended)"**: "Usable also lists non-tool models with Tools false; R9's message stays distinct and accurate." | R291 |
+| Q34 | `explore`'s `smallModel` has no carrier | **"Defaults.Small (Recommended)"**: "Resolve uses it for explore's definition step, falling through like any bad definition value when unusable." | R292 |
+| Q35 | `Source` is not defined | **"Source{Kind, Path string} (Recommended)"**: "Kind is built-in, user or project; Path the definition file (empty for built-ins)." | R293 |
+| Q36 | P4a's six readings | **"Accept all six as rows (Recommended)"** | R294 to R299 |
+
+### Rows
+
+| Row | Condition | Status | Outcome | Test | Plant |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| R289 | Q31: `Runner.Start`'s `func(tool.Progress)` in P4a | decided | `tool.Progress` (`Title`, `Lines`, `Session`, `Queued`, as "Packages and types" gives it) lands in `tool/tool.go` in P4a; `Env.Progress` and `agent.Config.Progress` stay in P5b; `Runner`, `NewTool` and every other signature stay verbatim | none: a type with no behaviour, which the build holds; P5b's R58 tests exercise it | none, said so |
+| R290 | Q32: the call names a provider that is not usable | decided | `Defaults.States` maps a provider id to its state text, filled by the caller; R7's refusal quotes it: "Provider b is not usable (<state>). Usable providers: …"; a provider with no entry is "not configured" | `TestResolve_0076/unusable` | PL7 |
+| R291 | Q33: a model that cannot call tools | decided *(2026-11-30: R6's close matches read only `Tools` true too, R301; Amendment 15)* | `Choice.Tools` is true for a tool-calling model; `Runner.Usable` lists models that cannot call tools too, with `Tools` false; `Resolve` refuses one with R9's text; the discovery tool, the description's list and the classes read only `Tools` true | `TestResolve_0076/no_tools_model` | PL9 |
+| R292 | Q34: `explore`'s model | decided | `Defaults.Small` is `smallModel`; `Resolve`'s definition step for the built-in `explore` uses it when it is set, usable and allowed, and otherwise falls through as a bad definition value does (to the setting, then the parent's) | `TestBuiltinMinions_0076`, `TestResolve_0076/explore_small`, `…/explore_small_unusable` | PL292: `Defaults.Small` ignored |
+| R293 | Q35: `Source` | decided | `Source{Kind, Path string}`: `Kind` is `built-in`, `user` or `project`; `Path` is the definition file, empty for a built-in | `TestBuiltinMinions_0076` | none: a value type, held by its test |
+| R294 | Q36: R8's and R11's warning when a definition's or the setting's value falls through | decided | `Resolve` falls through silently; its caller warns once, seeing the fall-through in `Resolved.Source` | `TestResolve_0076/precedence_setting` (a bad definition value gives source `setting`) | PL294: a bad definition value refused instead of falling through |
+| R295 | Q36: R6's close matches | decided *(2026-11-30: amended by R301, Amendment 15: tool-calling refs only)* | up to 3 usable refs whose model id contains the id asked for, or is contained in it, without regard to case, as `tool/builtin/readdir.go`'s `didYouMean`; none, and the "Close matches" sentence is left out | `TestResolve_0076/unknown` | PL6 |
+| R296 | Q36: how a `subagents.models` pattern matches | decided | `path.Match` against `provider/model` | `TestResolve_0076/not_allowed` (`openai/*`) | PL8 |
+| R297 | Q36: R12's list of agents | decided | sorted by name | `TestMinionTool_0076/unknown_agent` | PL12 |
+| R298 | Q36: a P4a call that passes every check | decided | refused: "running a minion is not built yet", until P5b builds the run | `TestMinionTool_0076/not_built` | none: P5b replaces it |
+| R299 | Q36: `Report`'s frame in P4a | decided | R24's frame and R116's and R117's framing; `workspace=`, `Changed:`, `merge=`, `changed=`, `tasks=` and `format=` come with their phases | `TestMinionReportFraming_0076/three_sentences` (the whole text) | PL117 |
+
+Every row is decided or out of scope; the record is `accepted`.
+
+## Amendment 15 (2026-11-30): P4a's review; a slash after a known provider; close matches
+
+P4a's review found that `Resolve` read a name with a slash that no `provider/model` matched as a bare id, so `openai/gpt-6-nova` with
+openai unusable reached kilo's model of that id; and that R295's close matches left out models that cannot call tools, which R295's
+text did not say. The owner ruled both; the coordinator relayed the rulings, quoted exactly below. The text above is unchanged but for
+dated annotations.
+
+### Rulings
+
+| Row | Question | Ruling and its option's text, quoted | What it decides |
+| :--- | :--- | :--- | :--- |
+| Q37 | A name with a slash whose prefix is a provider, when that provider lacks the model or is not usable | **"Never fall back when the prefix is a known provider (Recommended)"**: "`openai/…` always means openai: unknown model → R6, unusable provider → R7. Kilo's slash ids are reached as `kilo/openai/gpt-6-nova` or as a bare id with no provider prefix match. No silent account switch." | R300 |
+| Q38 | R295's close matches and models that cannot call tools | **"Suggest only tool-capable models; amend R295 (Recommended)"**: "Suggesting a model that would then be refused for lacking tools is unhelpful; the record's text changes to match the code." | R301 |
+
+### Rows
+
+| Row | Condition | Status | Outcome | Test | Plant |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| R300 | Q37: a name with a slash, `p/rest` | decided *(2026-11-30: `p` is read by `llm/catalog`'s resolver, aliases and case included, R302; `Defaults.States` lists every configured provider, R303; tests added, Amendment 16)* | `p/rest` names model `rest` on provider `p` when `p` is a known provider (one with a usable choice *(2026-11-30, P4a pass 4: struck; every configured provider is in `Defaults.States`, R303, so this source is redundant and is removed)*, one in `Defaults.States`, or one of `llm/catalog`'s built-in ids): with `p` not usable, R7's refusal; with `p` usable and no model `rest` on it, R6's; never another provider's model. Only when `p` is no known provider is the whole name tried as a bare id (R4, R5), then R7 | `TestResolve_0076/slash_known_unusable`, `…/slash_known_lacks`, `…/slash_qualified`, `…/slash_unknown_prefix` | PL300: the bare-id fallback before R7 for any prefix *(2026-11-30, P4a pass 3: narrowed to gobble's built-in providers; see the PLAN's "P4a, pass 3")* |
+| R301 | Q38: R6's close matches (amends R295 and R291) | decided | up to 3 usable, tool-calling refs (`Tools` true) whose model id contains the id asked for, or is contained in it, without regard to case; R6 joins R291's readers of `Tools` true | `TestResolve_0076/unknown` | PL6 |
+
+Every row is decided or out of scope; the record is `accepted`.
+
+## Amendment 16 (2026-11-30): P4a's pass-2 delta check; aliases, case and every configured provider
+
+The delta check of P4a's pass 2 found the code right but two rows' tests unable to fail: no case of R301 asked for a model whose only
+close match cannot call tools, and no case of R300 reached a provider known only to `llm/catalog`. It asked too whether an alias or a
+prefix in another case counts as known, and how a custom provider counts. The owner ruled; the coordinator relayed the rulings,
+quoted exactly below. The text above is unchanged but for dated annotations.
+
+### Rulings
+
+| Row | Question | Ruling and its option's text, quoted | What it decides |
+| :--- | :--- | :--- | :--- |
+| Q39 | R300's and R301's tests that cannot fail | **"Pass 3: the two tests and plants (Recommended)"**: "An `embed`-style ask expecting no non-tool suggestion; an empty-States catalogue provider expecting R7; plus the stale `bare_with_slash` citation fixed in the record." | R300's and R301's tests |
+| Q40 | An alias or a prefix in another case | **"Yes: aliases and case count as known (Recommended)"**: "Use the catalogue's own resolver, so `anthropic/…` means claude, never another provider's account; matches how the rest of gobble reads names." | R302 |
+| Q41 | A custom provider, one only `models.json` names | **"The caller puts every configured provider in States (Recommended)"**: "A row: Defaults.States lists every configured provider, usable or not, so all count as known; tested with a models.json-only provider." | R303 |
+
+### Rows
+
+| Row | Condition | Status | Outcome | Test | Plant |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| R301 *(tests)* | Q39: an ask whose only close match cannot call tools (`embed`, against `openai/text-embed`) | decided | R6's refusal with no close matches | `TestResolve_0076/unknown` (`embed`) | PL301: the `Tools` filter of the close matches dropped |
+| R300 *(tests)* | Q39: `huggingface/foo` with `States` empty, huggingface one of `llm/catalog`'s ids and kilo holding a model `huggingface/foo` | decided | R7's refusal, "not configured"; never kilo's model | `TestResolve_0076/slash_catalog_provider` | PL300b: `llm/catalog`'s ids not counted as known |
+| R302 | Q40: a prefix that is an alias (`anthropic`, `google`, `xai`) or in another case (`OpenAI`) | decided | read by `llm/catalog.ProviderID`, so it names its provider (`claude`, `gemini`, `grok`; `openai`); a prefix that names a configured provider in another case names it too; the refusals name the provider's own id | `TestResolve_0076/slash_alias`, `…/slash_case` | PL302a: aliases not read; PL302b: the prefix used as typed |
+| R303 | Q41: a provider only `models.json` configures | decided | `Defaults.States` lists every configured provider, usable or not (a usable one with its state too), so each counts as known; the caller (P5b) fills it so; `myprov/x` with `myprov` not usable is R7's refusal, never another provider's model | `TestResolve_0076/slash_custom_provider`, `…/slash_custom_provider_case` *(2026-11-30, P4a pass 4)* | PL303: `Defaults.States` not counted as known; PL303b: a `States` id matched with case *(P4a pass 4)* |
 
 Every row is decided or out of scope; the record is `accepted`.

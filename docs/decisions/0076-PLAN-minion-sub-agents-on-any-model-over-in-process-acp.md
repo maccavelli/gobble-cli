@@ -1408,7 +1408,7 @@ description. Nothing of ACP; the tool is hidden.
 
 **Files.** `subagent/doc.go`, `subagent/spec.go`, `subagent/resolve.go`, `subagent/pool.go`, `subagent/builtin.go`, `subagent/tool.go`,
 `subagent/report.go`, `subagent/describe/minion.md`, `subagent/*_test.go`; `internal/archtest` (rule 1's list gains `subagent`);
-`llm/llmtest/router.go` (new, test seam).
+`llm/llmtest/router.go` (new, test seam). *(2026-11-30: and `tool/tool.go`, the `Progress` struct alone, R289.)*
 
 **Types and functions.** The MADR's, verbatim (`Spec`, `Request`, `Ref`, `Choice`, `Defaults`, `Resolved`, `Resolve`, `Job`, `Status`,
 `Outcome`, `Run`, `Runner`, `Pool`, `NewPool`, `Registry`, `NewTool`), with these additions, each mechanical:
@@ -1475,6 +1475,114 @@ func Report(o Outcome, agent, model string, spec bool) string
 **Gates.** g1 (`./subagent ./llm/llmtest`), g2, g4, g7, g8, g9, g10, g11, g13 (`make archtest`), g14 (60 s), g15. **Docs.**
 `docs/architecture.md:164` (rule 1 gains `subagent`, G123) and the package table's `subagent` row — fixed; doc comments. **Exit.**
 `make archtest` 0 with `subagent` in rule 1; plants caught. **Size.** M (about 500 lines of Go, 700 of tests).
+
+*(2026-11-30, P4a's re-ground at `dc81a8a`, before any code.)* Moved lines: G17 `acpserver/agent.go:872` is `:883`, G18 `:877` is
+`:888`, G123 `docs/architecture.md:168` is `:177` (this phase's Docs line, `:164`, means that line); the MADR's `skill/skill.go:50-78`
+(P9's `Load`) is `:54-79`. Every other row P4a cites holds (G7, G8, G35, G58 to G62, G93). Five cases the phase cannot build as
+written, put to the owner; P4a waits for them:
+
+1. `Runner.Start` takes `func(tool.Progress)`, and `NewTool` takes a `Runner`, but `tool.Progress` is P5b's (its step 2 and Files), so
+   P4a's verbatim `Runner` does not compile.
+2. R7's refusal names the provider's state, but `Resolve` sees only `usable []Choice`, which holds no unusable provider or its state.
+3. R9's refusal needs a model that exists but cannot call tools, but `Choice` has no such flag and `Runner.Usable` lists only
+   tool-calling models, so such a model reads as R6's unknown one.
+4. `explore` runs on `smallModel` when it is set and usable (R44), but no type P4a names (`Spec`, `Defaults`, `Options`, `Registry`)
+   carries `smallModel`.
+5. `Spec.Source` is of type `Source`, which the MADR names ("built-in, user or project, and the file") but does not define.
+
+*(2026-11-30: ruled the same day; the amendment below.)*
+
+**Amendment (2026-11-30): P4a's five cases and six readings, ruled.** The owner's rulings, relayed by the coordinator, quoted exactly;
+MADR Amendment 14 records them as rows R289 to R299 (Q31 to Q36):
+
+1. **"P4a adds just the tool.Progress struct (Recommended)"**. Option text: "The MADR's struct lands in tool/tool.go now; Env.Progress
+   and agent.Config.Progress stay in P5b; signatures stay verbatim." P4a's Files gain `tool/tool.go`.
+2. **"Defaults gains provider states (Recommended)"**. Option text: "A map from provider id to its state text (e.g. 'signed out'),
+   filled by the caller; Resolve quotes it."
+3. **"Choice gains `Tools bool` (Recommended)"**. Option text: "Usable also lists non-tool models with Tools false; R9's message stays
+   distinct and accurate."
+4. **"Defaults.Small (Recommended)"**. Option text: "Resolve uses it for explore's definition step, falling through like any bad
+   definition value when unusable."
+5. **"Source{Kind, Path string} (Recommended)"**. Option text: "Kind is built-in, user or project; Path the definition file (empty for
+   built-ins)."
+6. **"Accept all six as rows (Recommended)"**: the caller warns on a fall-through, from `Resolved.Source`; R6's close matches as
+   `didYouMean`'s; `path.Match` for `subagents.models`; R12's agents sorted; "running a minion is not built yet" at the end of a P4a call;
+   `Report` without the later phases' attributes.
+
+```go
+// tool: the MADR's Progress, verbatim (R289).
+// subagent: Defaults gains States map[string]string (R290) and Small string (R292); Choice gains Tools bool (R291);
+type Source struct{ Kind, Path string } // Kind "built-in", "user" or "project"; Path empty for a built-in (R293)
+```
+
+| Row | Condition | Outcome | Test | Plant |
+| :--- | :--- | :--- | :--- | :--- |
+| R289 | `Runner` names `tool.Progress` in P4a | the struct lands in `tool/tool.go`; `Env.Progress`, `Config.Progress` stay P5b's | none: a type with no behaviour; the build holds it | none, said so |
+| R290 | the call names an unusable provider | R7's text quotes `Defaults.States[provider]`, "not configured" with no entry | `TestResolve_0076/unusable` | PL7 |
+| R291 | the call names a model that cannot call tools | R9's text | `TestResolve_0076/no_tools_model` | PL9 |
+| R292 | `explore` with `smallModel` set | usable and allowed: that model, source `definition`; else falls through | `TestBuiltinMinions_0076`, `TestResolve_0076/explore_small`, `…/explore_small_unusable` | PL292: `Defaults.Small` ignored |
+| R293 | a built-in's `Source` | `{Kind: "built-in"}`, `Path` empty | `TestBuiltinMinions_0076` | none: a value type |
+| R294 | a bad definition value | falls through silently; source `setting` or `parent` | `TestResolve_0076/precedence_setting` | PL294: refused instead of falling through |
+| R295 | an unknown model with near names | up to 3 close matches, `didYouMean`'s rule | `TestResolve_0076/unknown` | PL6 |
+| R296 | an allowlist pattern | `path.Match` on `provider/model` | `TestResolve_0076/not_allowed` | PL8 |
+| R297 | an unknown agent | the agents listed sorted | `TestMinionTool_0076/unknown_agent` | PL12 |
+| R298 | a call that passes every check | "running a minion is not built yet" | `TestMinionTool_0076/not_built` | none: P5b replaces it |
+| R299 | `Report`'s frame | R24's frame, R116's and R117's framing only | `TestMinionReportFraming_0076/three_sentences` (the whole text) | PL117 |
+
+**Amendment (2026-11-30, pass 2): a slash after a known provider, close matches, and a cancelled waiter.** The owner's rulings on two
+record gaps P4a's review found, relayed by the coordinator, quoted exactly; MADR Amendment 15 records them as R300 and R301 (Q37, Q38):
+
+1. **"Never fall back when the prefix is a known provider (Recommended)"**. Option text: "`openai/…` always means openai: unknown model →
+   R6, unusable provider → R7. Kilo's slash ids are reached as `kilo/openai/gpt-6-nova` or as a bare id with no provider prefix match.
+   No silent account switch."
+2. **"Suggest only tool-capable models; amend R295 (Recommended)"**. Option text: "Suggesting a model that would then be refused for
+   lacking tools is unhelpful; the record's text changes to match the code." Records only.
+
+The coordinator's in-row finding on R33: a waiter whose turn and context end together returns the context's cause and gives the slot
+on, never nil. A known provider is one with a usable choice, one in `Defaults.States`, or one of `llm/catalog`'s built-in ids.
+
+| Row | Condition | Outcome | Test | Plant |
+| :--- | :--- | :--- | :--- | :--- |
+| R300 | `openai/gpt-6-nova`, openai not usable | R7's refusal | `TestResolve_0076/slash_known_unusable` | PL300: the bare-id fallback before R7 for any prefix *(2026-11-30, pass 3: narrowed to gobble's built-in providers; "P4a, pass 3")* |
+| R300 | `openai/gpt-6-nova`, openai usable without it | R6's refusal | `TestResolve_0076/slash_known_lacks` | PL300 *(narrowed, as above)* |
+| R300 | `kilo/openai/gpt-6-nova` | kilo's model | `TestResolve_0076/slash_qualified` | none: the split already holds |
+| R300 | `meta-llama/llama-5`, no provider `meta-llama` | the bare match on kilo | `TestResolve_0076/slash_unknown_prefix` | none: the fallback kept |
+| R301 | R6's close matches | tool-calling refs only | `TestResolve_0076/unknown` | PL6 |
+| R33 | a waiter's turn and its context's end ready together | the cause returned, the slot given on | `TestPool_0076/cancel_and_turn_together` | PL33b: the context not checked after the turn |
+
+**Amendment (2026-11-30, pass 3): tests that can fail, aliases and case, every configured provider.** The delta check of pass 2 found
+two rows' tests unable to fail. The owner's rulings, relayed by the coordinator, quoted exactly; MADR Amendment 16 records them (Q39 to
+Q41, R302, R303):
+
+1. **"Pass 3: the two tests and plants (Recommended)"**. Option text: "An `embed`-style ask expecting no non-tool suggestion; an
+   empty-States catalogue provider expecting R7; plus the stale `bare_with_slash` citation fixed in the record."
+2. **"Yes: aliases and case count as known (Recommended)"**. Option text: "Use the catalogue's own resolver, so `anthropic/…` means
+   claude, never another provider's account; matches how the rest of gobble reads names."
+3. **"The caller puts every configured provider in States (Recommended)"**. Option text: "A row: Defaults.States lists every configured
+   provider, usable or not, so all count as known; tested with a models.json-only provider."
+
+| Row | Condition | Outcome | Test | Plant |
+| :--- | :--- | :--- | :--- | :--- |
+| R301 | `embed`, whose only close match `openai/text-embed` cannot call tools | R6's refusal with no close matches | `TestResolve_0076/unknown` | PL301: the close matches' `Tools` filter dropped |
+| R300 | `huggingface/foo`, `States` empty, kilo holding `huggingface/foo` | R7's refusal, "not configured" | `TestResolve_0076/slash_catalog_provider` | PL300b: `llm/catalog`'s ids not known |
+| R302 | `anthropic/claude-haiku-4-5` | claude's model | `TestResolve_0076/slash_alias` | PL302a: aliases not read |
+| R302 | `OpenAI/gpt-5.5` | openai's model | `TestResolve_0076/slash_case` | PL302b: the prefix used as typed |
+| R303 | `myprov/x`, `myprov` in `States` and not usable, kilo holding `myprov/x` | R7's refusal, naming `myprov`'s state | `TestResolve_0076/slash_custom_provider` | PL303: `States` not known |
+
+`…/bare_with_slash`, cited in pass 1's record, is gone: pass 2 replaced it with `…/slash_unknown_prefix` (R300), a slash id whose
+prefix is no provider.
+
+**Amendment (2026-11-30, pass 4, a record failure): every branch tested; a redundant source removed.** The delta check of pass 3 was
+BLOCKED. The reviewer replaced `providerOf`'s `strings.EqualFold` calls with `==` and deleted its usable-choice loop; with each change the
+whole suite still passed, so neither branch was held by a test. Pass 3 counted that as done; it was not. The owner's ruling, relayed by
+the coordinator, quoted exactly: **"Pass 4: test (1); delete the redundant source (Recommended)"**. Option text: "Add a `MyProv/x` case
+with its plant; remove the usable-model branch and its mention in R300 (R303 covers it); annotate PL300's narrowed text. Less code,
+every branch tested."
+
+| Row | Condition | Outcome | Test | Plant |
+| :--- | :--- | :--- | :--- | :--- |
+| R303 | `MyProv/x`, `myprov` in `States` and not usable, kilo holding `myprov/x` | R7's refusal naming `myprov` | `TestResolve_0076/slash_custom_provider_case` | PL303b: `strings.EqualFold` read as `==` |
+| R300 | a usable provider that is neither in `States` nor `llm/catalog`'s | no longer known by its choice; R303 has the caller list it in `States` | none: a source removed | none |
 
 ### P4b. The `subagents.*` settings (R35, R135, R230, R262)
 
@@ -1622,7 +1730,10 @@ func (r *minionRunner) Usable(ctx context.Context) []subagent.Choice
 **Steps.**
 
 1. Re-ground G1, G20 to G26, G33, G55 to G57, G61 to G63.
-2. `tool.Progress`, `Env.Progress`; `agent.Config.Progress`, bound per call in `runTool` (G56).
+2. `tool.Progress`, `Env.Progress`; `agent.Config.Progress`, bound per call in `runTool` (G56). *(2026-11-30: `tool.Progress` itself
+   lands in P4a, R289; this step adds `Env.Progress` and `Config.Progress`. Step 5 fills `Defaults.States` from the providers'
+   states and `Defaults.Small` from `smallModel`, R290, R292.)* *(2026-11-30, P4a pass 3: `Defaults.States` lists every configured
+   provider, usable or not, `models.json`'s own included, each with its state, so each counts as known to R300, R303.)*
 3. `builtin.Tail`, used by `subagent.Report` (P4a); `Report` now also writes each `<minion_report` and `</minion_report` in the
    minion's text as `&lt;minion_report` and `&lt;/minion_report` (R128).
 4. The runner: `Start` chooses the minion's session id first, from the Agent's own id source (G9; R124), then acquires the level's
@@ -2472,6 +2583,8 @@ func (c Classes) Representative(name string) (Ref, bool)
 1. Re-ground G45, G90 to G92, G148, G149.
 2. `Usable`: each usable provider's known models (G45, G90), priced from the session's document (G91, G92) with `models.json`'s `cost`
    over it (G148), cut by `subagents.models`; a model with no price there and none in `models.json` is unpriced (G149, R156).
+   *(2026-11-30: `Usable` also lists models that cannot call tools, with `Choice.Tools` false (R291); `minion_models`, the classes and
+   the description's list read only `Tools` true.)*
 3. The classes (R154, R156): `ClassesOf` over the priced choices; an unpriced model is in no class; with none priced, every class is
    empty.
 4. Class names (R155, R156): in a call, a definition or `subagents.model`, a class name resolves before R2 to R9 to its representative,
@@ -3306,6 +3419,21 @@ R124 to R240 are MADR Amendment 8's, R241 to R275 Amendment 9's, R276 to R282 Am
 | R286 | P1 | the suite and goldens byte-identical at `v1.38.0`; `make check-libs`; `scripts/check_staticcheck_ignored.py` | none, said so |
 | R287 | P10a | `TestMinionSpecMode_0076/error_state_spec_error` | PL287 |
 | R288 | P1 | go-shared's plant tool and claims checker, run from the sibling checkout against this PLAN, by P1's amendment once go-shared's record lands *(2026-11-29: open, pending that record)* | go-shared's, in its record |
+| R289 *(2026-11-30)* | P4a | none: a type the build holds | none |
+| R290 | P4a | `TestResolve_0076/unusable` | PL7 |
+| R291 | P4a, P8 | `TestResolve_0076/no_tools_model` | PL9 |
+| R292 | P4a | `TestBuiltinMinions_0076`, `TestResolve_0076/explore_small`, `…/explore_small_unusable` | PL292 |
+| R293 | P4a | `TestBuiltinMinions_0076` | none |
+| R294 | P4a | `TestResolve_0076/precedence_setting` | PL294 |
+| R295 | P4a | `TestResolve_0076/unknown` | PL6 |
+| R296 | P4a | `TestResolve_0076/not_allowed` | PL8 |
+| R297 | P4a | `TestMinionTool_0076/unknown_agent` | PL12 |
+| R298 | P4a | `TestMinionTool_0076/not_built` | none |
+| R299 | P4a | `TestMinionReportFraming_0076/three_sentences` | PL117 |
+| R300 *(2026-11-30)* | P4a | `TestResolve_0076/slash_known_unusable`, `…/slash_known_lacks`, `…/slash_qualified`, `…/slash_unknown_prefix` | PL300 |
+| R301 | P4a | `TestResolve_0076/unknown` | PL6, PL301 |
+| R302 *(2026-11-30)* | P4a | `TestResolve_0076/slash_alias`, `…/slash_case` | PL302a, PL302b |
+| R303 | P4a, P5b | `TestResolve_0076/slash_custom_provider`, `…/slash_custom_provider_case` | PL303, PL303b |
 
 ## Test strategy
 
@@ -3431,6 +3559,9 @@ R124 to R240 are MADR Amendment 8's, R241 to R275 Amendment 9's, R276 to R282 Am
 | ACP v2 | V1 to V8 | a later record, when gobble follows v2 |
 | *(2026-11-29, P2 pass 1)* A request on one peer naming a session another peer opened: no row decides it; P2 sends that session's updates and requests through the peer that opened it, whichever peer asked, and refuses nothing | P2's finding; R88 decides only that an outer cancel finds a minion | a later record, not built |
 | *(2026-11-30, P3 pass 2's delta check)* `TestCapabilitiesMetaIsRequests` (`acpext/roundtrip_test.go`) checks only `capabilities.meta.json` against `Requests()`; `capabilities.offers.meta.json` agrees today but is not pinned | P3 pass 2 | loop the test over both advertisement frames, in the next phase that touches `acpext` |
+| *(2026-11-30, P4a pass 2)* (C) a `subagents.models` pattern cannot admit kilo's slash ids by `kilo/*`: `path.Match`'s `*` does not match `/` (`subagent/resolve.go`, `allowed`) | P4a's delta review; R296 | a later ruling on the pattern form, not built |
+| *(2026-11-30, P4a pass 2)* (a) `Spec.small` is unexported, so a `Spec` rebuilt from stored data loses it; P14's resume keeps the definitions loaded at the session's first prompt (R134), so this is probably moot | P4a's review | checked when P14 is built |
+| *(2026-11-30, P4a pass 2)* (c) the `minion` tool's rule subject (the agent's name) and its title are not built | P4a's review; R50 | P5d, its row |
 
 ## Verification
 
@@ -3664,6 +3795,9 @@ Dated entries for changes to this PLAN after it was first presented, each citing
 * **2026-11-30, P3: 0081-MADR's and 0082-MADR's AD10, carried in on the owner's ruling, relayed by the coordinator.** "Approve; build alongside 0076 (Recommended)" (its option text: "Their acpext names ship in 0076 P3's acpext/v0.7.0; their own phases build after the 0076 phases they depend on (P2, P10a)."). P3 gains a dated amendment holding AD10 word for word, with the plant CD9 and CD2 add (PL0082b), a test row tagged `[AD10]` and its five plants; the phase table's P3 row and "The ACP extension surface" carry dated notes pointing to it. P5d stops being `acpext/v0.7.0`'s first use, and P5b and R21 read AD10 there. The MADR lists no `acpext` surface and AD10 changes none of its rows, so it takes no amendment. P3's cited lines, re-grounded at `1e809e5`, hold.
 * **2026-11-30, P3 pass 2: the method lists, on the owner's ruling, relayed by the coordinator.** **"Add both to the lists before the tag (Recommended)"**. Option text: "One small change in P3 now, with the frozen-list tests updated; v0.7.0 then describes the full surface; gobble serves cancel_minion from P10b with no new tag. gobble's served-set test must not fail before P10b: it gets a dated, recorded exception until then." P3's pass-2 amendment adds the row (`MethodCancelMinion` in `Requests()`, `MethodTurnWaiting` in `Notifications()`, the frozen-list tests updated), records the served-set exception for `_gobble/cancel_minion` (added by the phase that moves the root to `v0.7.0`, removed in P10b, whose text now says so), assumes `{}` as the request's result, and puts `TestAcpextNotificationsAreSent`'s case to the owner. The MADR lists no method set and takes no amendment.
 * **2026-11-30, P3 pass 2: the owner's rulings on its two open items, relayed by the coordinator.** **"Empty `{}` like abort_retry (Recommended)"**. Option text: "Cancellation's outcome reaches the client through the minion's own idle state and `MinionError`; the request only acknowledges. Matches the existing pattern." **"Recorded exception until P11b (Recommended)"**. Option text: "The phase that moves the require excludes turn_waiting by name with a comment naming the record; P11b removes it; same shape as the cancel_minion served-set exception." P3's pass-2 amendment records both as rows; 0076 P11b, 0081-PLAN P3a and 0082-PLAN P1 carry dated notes. Records only.
+* **2026-11-30, P4a: the re-ground's five cases and six readings, ruled by the owner, relayed by the coordinator.** P4a's amendment
+  quotes each ruling and its option text; MADR Amendment 14 records them as R289 to R299 (Q31 to Q36). P4a's Files gain `tool/tool.go`;
+  P5b and P8 carry dated notes; the row map gains R289 to R299.
 
 ## Evidence index
 
@@ -4400,6 +4534,211 @@ The delta review of pass 1 passed; the owner ruled its open question, "Add both 
 | g13 `make check-acpext-deps` | this Mac | 0 |
 | `go test -count=1 ./internal/cli/` at the root | this Mac | 0 |
 | g7 `make check-records`, `make markdownlint`, the record-profile delta, on a scratch clone with the files `git add`ed | this Mac | 0, 0, 0; each gate's plant caught |
+
+### P4a, pass 1 (2026-11-30)
+
+Base: gobble `dc81a8a` on `main`, a clean tree. Nothing is staged. P4a's files, with `tool/tool.go` (R289): `subagent/` (new),
+`llm/llmtest/router.go` and its test, `internal/archtest/check.go`, `docs/architecture.md`, and the two records.
+
+* **Re-ground first.** G17, G18 and G123 had moved, and the MADR's `skill/skill.go:50-78` too (P4a's dated entry). Five cases could not
+  be built as written. They were put to the owner and ruled with six readings: P4a's amendment, MADR Amendment 14, R289 to R299. The
+  claims check (g10) was by hand for P4a's rows (G7, G8, G17, G18, G35, G58 to G62, G93, G123): go-shared has no claims checker yet.
+* **Red.** Every row names new names, so each red is its plant's. go-shared's committed `scripts/plant.py` (`02b9b00`, its P1a) reports
+  each plant "not judged until P1b", so the plants ran through a scratch runner with the same rule. Each plant gets its own copy of
+  the tree's git file set, the whole package's tests run, and a plant is caught when every failing line begins with its row. The
+  runner was seen failing a no-op plant (`not caught`) and one tagged with the wrong row (`a failure names another row`).
+* **Built.** The MADR's types verbatim with the PLAN's additions and Amendment 14's fields. `Spec` carries an unexported `small` for
+  `explore`. `Resolve` is pure; a name with a slash that no `provider/model` matches is read as a bare id (kilo's `openai/gpt-6-nova`), as
+  `llm/catalog`'s resolver reads one. `Pool` serves its waiters in order under one lock. The tool's schema equals this PLAN's JSON
+  (`TestMinionToolSpec_0076` compares it with a golden copied from "The `minion` tool"). Its description is the MADR's with Amendment 8's
+  changes. The Models section waits for P8, and a blank line follows "Use it for:" and "Do not use it for:", which markdownlint's
+  MD032 asks of `describe/minion.md`. The built-ins' descriptions are this phase's words. `TestTree_0076` (R85 at unit level, step 2)
+  and `TestPool_0076/hand_over_in_order` go beyond the table.
+* **g15, pass 1** (`code-reviewer`, the unstaged diff): FIX REQUIRED, two important and four minor findings. Fixed:
+  * Plants judged over the whole package: PL2, PL4 and PL294 narrowed to the faults their rows name alone. PL2 ignores an accepted
+    call's model with no definition or setting. PL4 refuses a single bare match. PL294 propagates a definition's fault other than the
+    allowlist's. `bare_one` reads its bare id from the setting. The fuzz target's two checks are tagged `[R6]` and `[R9]`.
+    `precedence_setting` no longer checks the level.
+  * The slash-bearing bare id (above).
+  * The pool's refusal window: now all state is under one lock.
+  * The import wording in `doc.go`, `docs/architecture.md` and a dated note in the MADR's "Packages and types".
+  * The not-built refusals tagged `[R231]`, R140's text `[R140]`.
+  * `Tree` tested.
+
+  Its open questions: `Choice.Levels` is `catalog.Levels`' order (now in its doc comment). R295's close matches leave out models
+  that cannot call tools. `small` is lost by a `Spec` rebuilt from stored data (P14's concern). R50's subject and the title are
+  P5d's. The coordinator holds the last three.
+
+| Row | Test | Plant: its first failing line |
+| :--- | :--- | :--- |
+| R1, R231 | `TestMinionToolSpec_0076` | PL1: `[R1] name = "task", want minion` |
+| R2 | `TestResolve_0076/call_exact` | PL2: `[R2] got {Ref:{Provider:claude Model:claude-sonnet-4-5} Thinking:high Source:parent}, want openai/gpt-5.5 from the call` |
+| R4 | `…/bare_one`, `…/bare_with_slash` *(2026-11-30, pass 2: `bare_with_slash` became `…/slash_unknown_prefix`, R300)* | PL4: `[R4] got {Ref:{Provider:claude Model:claude-sonnet-4-5} Thinking:high Source:parent}, want claude/claude-haiku-4-5` |
+| R5 | `…/bare_many` | PL5: `[R5] Resolve(model "gpt-5.5") = {Ref:{Provider:openai Model:gpt-5.5} …}, <nil>; want the refusal "Model gpt-5.5 is on several providers: …"` |
+| R6, R295 | `…/unknown` | PL6: `[R6] Resolve(model "openai/gpt-9") = {Ref:{Provider:openai Model:gpt-9} …}, <nil>; want the refusal "Unknown model openai/gpt-9. Search with minion_models."` |
+| R7, R290 | `…/unusable` | PL7: `[R7] Resolve(model "gemini/gemini-3-pro") = …, Unknown model gemini/gemini-3-pro. …; want the refusal "Provider gemini is not usable (no credential). …"` |
+| R8, R296 | `…/not_allowed` | PL8: `[R8] a definition and a setting outside claude/*: {… Source:definition}, want both passed over for the parent's` |
+| R9, R291 | `…/no_tools_model` | PL9: `[R9] Resolve(model "openai/text-embed") = {…}, <nil>; want the refusal "openai/text-embed cannot call tools, so it cannot run a minion."` |
+| R10 | `…/thinking_clamped` | PL10: `[R10] medium on [default low high] = "medium", want high` |
+| R11 | `…/precedence_call`, `…_definition`, `…_parent` | PL11: `[R11] got {Ref:{Provider:claude Model:claude-haiku-4-5} Thinking:low Source:definition}, want openai/gpt-5.5 at low from the call` |
+| R12, R297 | `TestMinionTool_0076/unknown_agent` | PL12: `[R12] result "running a minion is not built yet" (error true), want the error "Unknown agent reviewer. Agents: explore, general."` |
+| R15 | `TestMinionDescriptionText_0076` | PL15: `[R15] minion_description_root differs from its golden:` |
+| R33 | `TestPool_0076/*` | PL33: `[R33] at most 5 ran at once, want 4` |
+| R44, R292, R293 | `TestBuiltinMinions_0076` | PL44: `[R44] explore = {… Tools:[read grep find tree write] …}, want read, grep, find and tree, mode plan, omitContext` |
+| R117, R299 | `TestMinionReportFraming_0076/three_sentences` | PL117: `[R117] Report =` |
+| R292 | `TestResolve_0076/explore_small`, `…_unusable` | PL292: `[R292] explore with smallModel set: {… Source:parent}, want smallModel from the definition` |
+| R294 | `…/precedence_setting` | PL294: `[R294] Resolve(…): Provider nowhere is not usable (not configured). …` |
+| R298 | `TestMinionTool_0076/not_built` | none: P5b replaces it |
+| R289 | none: a type the build holds | none |
+| (fuzz) | `FuzzResolve_0076` | none; its checks seen failing on scratch copies: `[R9] model "openai/text-embed" accepted …, which cannot call tools` (the tool check dropped) and `[R8] model "openai/gpt-5.5" under "claude/*" accepted …` (the allowlist dropped) |
+
+17 plants run, 17 caught; every failure of each names its row. `make archtest` was seen failing on a scratch copy whose `subagent`
+imports acp-go-sdk2 (`unexpected edge:`).
+
+| Gate | Host | Exit |
+| :--- | :--- | :--- |
+| g1 `go test -count=1 ./subagent ./llm/llmtest` (and `./tool`) | this Mac | 0 |
+| g2 `run-heavy -- make pre-add-check FILES="<P4a's 15 Go files>"` | this Mac | 0: "15 file(s) clean (gofmt, golangci-lint, govulncheck)", after S1016 and a `gocognit` finding were fixed in the code |
+| g13 `make archtest` | this Mac | 0 |
+| g14 `run-heavy -- go test -run '^$' -fuzz '^FuzzResolve_0076$' -fuzztime 60s ./subagent` | this Mac | 0: 9,463,242 executions, no failure (after g15's fixes) |
+| g4 `run-on-host --need linux --race -- sh -c 'go test -race -count=1 ./subagent ./llm/llmtest && make race'` | the Linux machine | 0, after g15's code fixes; then the two packages again with `-race` on the final tree, 0 |
+| g7 `make check-records`, `make markdownlint`, the record-profile delta, on a scratch clone with the files `git add`ed | this Mac | 0, 0, 0 new; plant (a broken link and trailing spaces): 2, 2, 3 new |
+| g8 denyscan `--changed` | this Mac | 0: 0 hits in 22 files |
+| g9 the disclosure hook's `redact`, dry run | this Mac | 0: "would edit 0 file(s)" |
+| g10 the claims check, by hand for P4a's rows | this Mac | three moved (G17, G18, G123), recorded; the rest hold |
+| g11 the plants, the scratch runner | this Mac | 0: 17 run, 17 caught |
+| g16 `run-on-host --need windows -- go test -count=1 ./...` | the Windows laptop | 0: 39 packages ok, on the final tree |
+
+* **Not done here:** g15's second pass is the coordinator's; the coordinator stages, the owner commits.
+
+### P4a, pass 2 (2026-11-30)
+
+The delta review of pass 1 passed. The owner ruled two record gaps: P4a's pass-2 amendment and MADR Amendment 15 (R300, R301). The
+coordinator found an in-row R33 gap. Nothing is staged.
+
+* **Record first.** The amendment, the row map's R300 and R301, the MADR's R291 and R295 annotated, and the coordinator's follow-ups
+  (C), (a) and (c) in "Follow-ups and out of scope".
+* **Red, then green.** With pass 1's code, the new subtests failed on their assertions:
+  * `resolve_test.go:88: [R300] openai/gpt-6-nova with openai signed out = {Ref:{Provider:kilo Model:openai/gpt-6-nova} …}, <nil>; want the refusal "Provider openai is not usable (no credential). …"`;
+  * `resolve_test.go:92: [R300] Resolve(model "openai/gpt-6-nova") = {Ref:{Provider:kilo …}}, <nil>; …`;
+  * `pool_test.go:101: [R33] run 1: Acquire with its turn and its cancel ready together = <nil>, want context.Canceled`.
+
+  Then:
+  * `pick` tries a bare id only after a prefix that is no known provider (`knownProvider`: a usable choice, `Defaults.States`, or
+    `catalog.ProviderIDs()`).
+  * `Acquire` checks `ctx` after its turn and gives the slot on.
+  * R301 needs no code.
+* **Tests as built.**
+  * Each slash subtest checks R300's own decision first: never another provider's model, `[R300]`. R7's and R6's texts follow, tagged
+    `[R7]` and `[R6]`, so PL6 and PL7 stay their rows' alone.
+  * `slash_qualified` reads its name from the setting, as `bare_one` does, so PL2 stays R2's.
+  * `cancel_and_turn_together` forces both cases ready through `Pool.beforeWait`, an unexported test seam that runs between queueing and
+    the select, 200 times.
+  * The four slash subtests sit in `slashNames`, called from `TestResolve_0076`, for `gocognit`. Their names are unchanged.
+
+| Row | Test | Plant: its first failing line |
+| :--- | :--- | :--- |
+| R300 | `TestResolve_0076/slash_known_unusable`, `…/slash_known_lacks`, `…/slash_qualified`, `…/slash_unknown_prefix` | PL300: `[R300] openai/gpt-6-nova with openai signed out reached {Ref:{Provider:kilo Model:openai/gpt-6-nova} …}, another provider's model` |
+| R33 | `TestPool_0076/cancel_and_turn_together` | PL33b: `[R33] run 1: Acquire with its turn and its cancel ready together = <nil>, want context.Canceled` |
+| R301 | `TestResolve_0076/unknown` | PL6, unchanged |
+
+All 19 plants (pass 1's 17 and these two) ran again over the whole package: 19 caught, every failure naming its row. A first run had
+PL2, PL6 and PL7 failing an R300 line, and PL33 hanging in the new test. That run led to the tags and the setting above, and to a
+bounded wait for the waiter.
+
+| Gate | Host | Exit |
+| :--- | :--- | :--- |
+| g1 `go test -count=1 ./subagent ./llm/llmtest` | this Mac | 0 |
+| g2 `run-heavy -- make pre-add-check FILES="subagent/resolve.go subagent/resolve_test.go subagent/pool.go subagent/pool_test.go"` | this Mac | 0: "4 file(s) clean", after a `gocognit` finding was fixed |
+| g4 `run-on-host --need linux --race -- go test -race -count=1 ./subagent ./llm/llmtest` | the Linux machine | 0 |
+| g7 `make check-records`, `make markdownlint`, the record-profile delta, on a scratch clone with the files `git add`ed | this Mac | 0, 0, 0 new |
+| g8 denyscan `--changed` | this Mac | 0: 0 hits in 22 files |
+| g13 `make archtest` | this Mac | 0 |
+| g16 `run-on-host --need windows -- go test -count=1 ./...` | the Windows laptop | 0: 39 packages ok, on the final tree |
+
+### P4a, pass 3 (2026-11-30)
+
+The delta check of pass 2 was BLOCKED: two rows' tests could not fail. The owner ruled three items: P4a's pass-3 amendment and MADR
+Amendment 16 (R302, R303). Nothing is staged.
+
+* **Record first.** The amendment, the row map's R302 and R303, R300 annotated in the MADR, a dated note in P5b's step 2 (the caller
+  fills `Defaults.States` with every configured provider), and pass 1's stale `…/bare_with_slash` citation annotated.
+* **Red.**
+  * R302 failed on its assertions with pass 2's code: `resolve_test.go:245: [R302] anthropic/claude-haiku-4-5 = {… Source:parent}, want claude's from the setting` and `resolve_test.go:252: [R302] OpenAI/gpt-5.5 = {… Source:parent}, want openai's from the setting`.
+  * R301's `embed`, R300's `huggingface/foo` and R303's `myprov/x` describe what pass 2 already did, so their red is their plants'.
+* **Built.**
+  * `pick` reads a prefix through `providerOf`: `catalog.ProviderID` first (Pi's aliases and case), then, without case, a provider
+    `Defaults.States` lists, then one with a usable choice.
+  * The refusals name the provider's own id, so `xai/grok-5` would now say `grok`. `TestResolve_0076/unusable`'s second case asks for
+    `together/llama-5` instead, a built-in id that is not an alias.
+  * `Defaults.States`' doc comment says it lists every configured provider.
+  * The new subtests sit in `slashProviders`, called from `slashNames`.
+* **Plants.** PL300 is narrowed to pass 1's fault, the bare-id fallback for gobble's built-in providers (`catalog.ProviderID`). Its
+  broader form also broke R303's case, which PL303 alone must hold. Two first drafts did not compile (PL300's and PL303's), and the
+  runner reported each with no assertion line. They were rewritten.
+
+| Row | Test | Plant: its first failing line |
+| :--- | :--- | :--- |
+| R301 | `TestResolve_0076/unknown` (`embed`) | PL301: `[R301] Resolve(model "embed") = …, Unknown model embed. Close matches: openai/text-embed. …; want the refusal "Unknown model embed. Search with minion_models."` |
+| R300 | `…/slash_catalog_provider` | PL300b: `[R300] huggingface/foo with huggingface not configured reached {Ref:{Provider:kilo Model:huggingface/foo} …}, another provider's model` |
+| R300 | `…/slash_known_unusable`, `…/slash_known_lacks` | PL300: `[R300] openai/gpt-6-nova with openai signed out reached {Ref:{Provider:kilo …}}, another provider's model` |
+| R302 | `…/slash_alias` | PL302a: `[R302] anthropic/claude-haiku-4-5 = {… Source:parent}, want claude's from the setting` |
+| R302 | `…/slash_alias`, `…/slash_case` | PL302b: the same line, and `OpenAI/gpt-5.5`'s |
+| R303 | `…/slash_custom_provider` | PL303: `[R303] myprov/x with myprov not usable reached {Ref:{Provider:kilo Model:myprov/x} …}, another provider's model` |
+
+All 24 plants ran over the whole package: 24 caught, every failure naming its row.
+
+| Gate | Host | Exit |
+| :--- | :--- | :--- |
+| g1 `go test -count=2 ./subagent ./llm/llmtest` | this Mac | 0 |
+| g2 `run-heavy -- make pre-add-check FILES="subagent/resolve.go subagent/resolve_test.go subagent/spec.go"` | this Mac | 0: "3 file(s) clean" |
+| g4 `run-on-host --need linux --race -- go test -race -count=1 ./subagent ./llm/llmtest` | the Linux machine | 0 |
+| g7 `make check-records`, `make markdownlint`, the record-profile delta, on a scratch clone with the files `git add`ed | this Mac | 0, 0, 0 new |
+| g8 denyscan `--changed` | this Mac | 0: 0 hits in 22 files |
+| g13 `make archtest` | this Mac | 0 |
+| g16 `run-on-host --need windows -- go test -count=1 ./...` | the Windows laptop | a first run did not run: `run-on-host`'s copy failed (`archive extraction failed: TypeError: bad operand type for unary -: 'function'`, exit 75, `"ran":false`); the retry, 0: 39 packages ok, on the final tree |
+
+### P4a, pass 4 (2026-11-30): a record failure
+
+The delta check of pass 3 was BLOCKED, and this pass counts as a record failure. Pass 3 reported every plant caught, but two of
+`providerOf`'s branches had no test that could fail. The reviewer replaced the `strings.EqualFold` calls with `==` and deleted the
+usable-choice loop, and with each change the whole suite still passed. The owner's ruling is P4a's pass-4 amendment.
+
+* **Record first.** The pass-4 amendment (the ruling, the reviewer's evidence, the new case), R300's usable-choice source struck in the
+  MADR, R303's tests and plants extended, and PL300's narrowing annotated in the MADR and P4a's pass-2 rows.
+* **Built.**
+  * `TestResolve_0076/slash_custom_provider_case` (`MyProv/x`, `myprov` unusable in `States`, R303).
+  * `providerOf` loses its usable-choice loop and its `usable` parameter. No test relied on it: the suite passed at once.
+  * The test fixture's `States` now lists every configured provider, usable ones as `live`, as R303 has the caller fill it. Without that,
+    PL300b also failed `slash_case` (`[R302]`), which had leaned on the deleted loop.
+  * PL302b is narrowed to `llm/catalog`'s canonical id, since its first form also failed the `MyProv` case (`[R303]`), which PL303b
+    alone must hold.
+* **Every branch, each against a test that fails without it** (scratch copies, the whole package; the failing line's row):
+
+| Branch | Removed or broken | A failing test |
+| :--- | :--- | :--- |
+| `providerOf`: `catalog.ProviderID` | the branch skipped | `[R300]` `slash_known_lacks` (and PL300b: `slash_catalog_provider`) |
+| `providerOf`: the canonical id it returns | the typed prefix returned | `[R302]` `slash_alias`, `slash_case` (PL302b) |
+| `providerOf`: the `States` loop | the loop skipped | `[R303]` `slash_custom_provider` (PL303) |
+| `providerOf`: `strings.EqualFold` | read as `==` | `[R303]` `slash_custom_provider_case` (PL303b) |
+| `providerOf`: an unknown prefix returns false | returns true | `[R300]` `slash_unknown_prefix` |
+| `pick`: the split's provider and model match | never matches | `[R2]` `call_exact` |
+| `pick`: the bare fallback after an unknown prefix | skipped | `[R300]` `slash_unknown_prefix` |
+| `pick`: R7's block | skipped | `[R7]` `slash_known_unusable` (PL7) |
+| `pick`: a name with no slash, the bare match | skipped | `[R4]` `bare_one` |
+
+All 25 plants ran over the whole package: 25 caught, every failure naming its row. PL303b's first line is
+`[R303] MyProv/x's refusal "Provider MyProv is not usable (not configured). …" does not name myprov and its state`.
+
+| Gate | Host | Exit |
+| :--- | :--- | :--- |
+| g1 `go test -count=1 ./subagent ./llm/llmtest` | this Mac | 0 |
+| g2 `run-heavy -- make pre-add-check FILES="subagent/resolve.go subagent/resolve_test.go"` | this Mac | 0: "2 file(s) clean", on the final tree |
+| g4 `run-on-host --need linux --race -- go test -race -count=1 ./subagent ./llm/llmtest` | the Linux machine | 0, on the final tree |
+| g7 `make check-records`, `make markdownlint`, the record-profile delta, on a scratch clone with the files `git add`ed | this Mac | 0, 0, 0 new |
+| g8 denyscan `--changed` | this Mac | 0: 0 hits in 22 files |
+| g13 `make archtest` | this Mac | 0 |
+| g16 `run-on-host --need windows -- go test -count=1 ./...` | the Windows laptop | 0, 39 packages; a run copied before the fixture change was not counted |
 
 ## History
 

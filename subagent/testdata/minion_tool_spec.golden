@@ -1,0 +1,18 @@
+{
+  "type": "object",
+  "properties": {
+    "agent": { "type": "string", "description": "The agent to run, from the list below. Omit for general." },
+    "description": { "type": "string", "description": "A 3-5 word label shown to the user." },
+    "prompt": { "type": "string", "description": "The whole task. The minion sees nothing else of this conversation. With tasks, instructions for every task." },
+    "model": { "type": "string", "description": "provider/model from any configured provider, or a class: cheap, standard or strong. Omit to use the agent's model, then the setting's, then yours." },
+    "thinking": { "type": "string", "description": "A thinking level for that model. Omit for the agent's, then the model's default." },
+    "background": { "type": "boolean", "description": "Default true: the call returns at once and the report arrives as a message when the minion ends. false waits for the report." },
+    "resume": { "type": "string", "description": "A minion session id this session started. A running minion reads prompt at its next step; an idle one takes it as its next task; an interrupted one restarts." },
+    "isolation": { "type": "string", "enum": ["auto", "worktree", "shared"], "description": "Where a writing minion works: auto (the default) lets gobble choose; worktree, its own git worktree, merged back when it ends or, with tasks, at each task_done; shared, this tree." },
+    "paths": { "type": "array", "items": { "type": "string" }, "description": "Globs of the files this minion will change. It works in this tree and may write only there." },
+    "tasks": { "type": "boolean", "description": "true: the minion takes the next ready task of your task_plan and pulls the next when it finishes one." },
+    "schema": { "type": "object", "description": "A JSON Schema its report must match. gobble checks it." }
+  },
+  "required": ["description"],
+  "additionalProperties": false
+}
