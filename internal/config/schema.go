@@ -56,6 +56,7 @@ func Schema() ([]byte, error) {
 				p.Maximum = new(float64(k.Max))
 			}
 		}
+		minionSchema(k, p)
 		if k.Scope == ScopeGlobalOnly {
 			if p.Extra == nil {
 				p.Extra = map[string]any{}
@@ -68,6 +69,25 @@ func Schema() ([]byte, error) {
 		return nil, fmt.Errorf("config: schema: %w", err)
 	}
 	return append(b, '\n'), nil
+}
+
+// minionSchema gives the subagents keys the loader's own rules (0076-MADR
+// R304, R305, R317): a list item is non-empty, model has its form, and
+// budget is a number or R305's text, since a YAML number is read by its
+// text.
+func minionSchema(k Key, p *jsonschema.Schema) {
+	if k.Kind == KindList && p.Items != nil {
+		p.Items.MinLength = new(1)
+	}
+	switch k.Path {
+	case pathMinionModel:
+		p.Pattern = minionModelText.String()
+	case pathBudget:
+		p.Type, p.Types = "", []string{"number", "string"}
+		p.Default = []byte("0")
+		p.Minimum = new(float64(0))
+		p.Pattern = budgetText.String()
+	}
 }
 
 // propertyAt is the schema of the key at a dotted path.

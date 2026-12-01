@@ -98,12 +98,13 @@ func TestEditCommentedKey(t *testing.T) {
 }
 
 // Every key of the shipped template is set through case 2, and only its
-// lines change; the rules, a list, are refused, since config set takes one
-// value (0005-PLAN F6-2).
+// lines change; the rules and the lists of strings are refused, since
+// config set takes one value (0005-PLAN F6-2; 0076-MADR R307).
 func TestEditEveryTemplateKey(t *testing.T) {
 	for _, k := range Keys {
-		if k.Kind == KindRules {
-			if err := Check(k.Path, "[]", LayerGlobal); err == nil || !strings.Contains(err.Error(), "is a list of rules") {
+		if k.Kind == KindRules || k.Kind == KindList {
+			want := map[Kind]string{KindRules: "is a list of rules", KindList: "is a list: write it in settings.yaml"}[k.Kind]
+			if err := Check(k.Path, "[]", LayerGlobal); err == nil || !strings.Contains(err.Error(), want) {
 				t.Errorf("%s: Check = %v, want the list refused", k.Path, err)
 			}
 			continue
@@ -150,8 +151,13 @@ func sample(k Key) string {
 	case KindPath:
 		return "~/sessions"
 	}
-	if k.Path == pathSmallModel {
+	switch k.Path {
+	case pathSmallModel:
 		return "openai/gpt-5-nano"
+	case pathMinionModel:
+		return "openai/gpt-5-nano"
+	case pathBudget:
+		return "5.50"
 	}
 	return "sample text"
 }

@@ -214,6 +214,146 @@
       },
       "additionalProperties": false
     },
+    "subagents": {
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "description": "Whether the main agent may start minions, sessions of their own on any configured model; false offers no minion tool.",
+          "default": true
+        },
+        "model": {
+          "type": "string",
+          "description": "The provider/model or class (cheap, standard or strong) a minion runs on when neither its call nor its agent names one; empty takes the main agent's.",
+          "default": "",
+          "pattern": "^([^\t\n\u000b\f\r                  　/]+(/[^\t\n\u000b\f\r                  　]+)?)?$"
+        },
+        "models": {
+          "type": [
+            "null",
+            "array"
+          ],
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "description": "The provider/model patterns a minion may run on, such as openai/*; empty allows every model gobble can use. A project's list narrows this one, never widens it.",
+          "default": []
+        },
+        "maxConcurrent": {
+          "type": "integer",
+          "description": "How many minions run at once at each level, and how many more may wait; 0 is 1.",
+          "default": 4,
+          "minimum": 0,
+          "x-gobble-global-only": true
+        },
+        "maxDepth": {
+          "type": "integer",
+          "description": "How deep minions nest: 1, the main agent's own, or 2, which lets them start their own.",
+          "default": 2,
+          "minimum": 1,
+          "maximum": 2,
+          "x-gobble-global-only": true
+        },
+        "maxToolCalls": {
+          "type": "integer",
+          "description": "How many tool calls one task run may make; at the bound the minion writes its report.",
+          "default": 50,
+          "minimum": 1,
+          "x-gobble-global-only": true
+        },
+        "budget": {
+          "type": [
+            "number",
+            "string"
+          ],
+          "description": "US dollars of minion spend after which this session starts no new minion, such as 5 or 5.50; 0 is off.",
+          "default": 0,
+          "minimum": 0,
+          "pattern": "^\\d+(\\.\\d+)?$",
+          "x-gobble-global-only": true
+        },
+        "isolation": {
+          "type": "string",
+          "description": "auto gives a writing minion its own git worktree when another writer may run beside it; shared never does.",
+          "default": "auto",
+          "enum": [
+            "auto",
+            "worktree",
+            "shared"
+          ]
+        },
+        "worktree": {
+          "type": "object",
+          "properties": {
+            "root": {
+              "type": "string",
+              "description": "Where minions' worktrees go, an absolute path outside the repository, or one starting with ~; empty is gobble's state directory.",
+              "default": "",
+              "x-gobble-global-only": true
+            },
+            "include": {
+              "type": [
+                "null",
+                "array"
+              ],
+              "items": {
+                "type": "string",
+                "minLength": 1
+              },
+              "description": "Globs of ignored files to copy into a minion's worktree, such as .env.",
+              "default": []
+            },
+            "keepDays": {
+              "type": "integer",
+              "description": "Days a finished worktree's snapshot is kept.",
+              "default": 7,
+              "minimum": 0
+            }
+          },
+          "additionalProperties": false
+        },
+        "lockWaitMs": {
+          "type": "integer",
+          "description": "How long, in milliseconds, a minion waits for a lockfile, generator or git lock another session holds; 0 refuses at once.",
+          "default": 120000,
+          "minimum": 0
+        },
+        "resources": {
+          "type": [
+            "null",
+            "array"
+          ],
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "description": "Names of more locks minions take one at a time, such as a database.",
+          "default": []
+        },
+        "tasks": {
+          "type": "object",
+          "properties": {
+            "max": {
+              "type": "integer",
+              "description": "The most tasks a session's task board may hold, finished ones included.",
+              "default": 40,
+              "minimum": 1,
+              "x-gobble-global-only": true
+            },
+            "perMinion": {
+              "type": "integer",
+              "description": "How many tasks one minion takes before it ends.",
+              "default": 5,
+              "minimum": 1,
+              "x-gobble-global-only": true
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
     "shellPath": {
       "type": "string",
       "description": "The bash the bash tool runs. Empty finds one: Git's bash on Windows, bash on PATH elsewhere.",

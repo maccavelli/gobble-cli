@@ -116,6 +116,17 @@ func TestResolve_0076(t *testing.T) {
 		refused(t, "R8", Request{}, Spec{}, bounded,
 			"Model claude/claude-sonnet-4-5 is not allowed by subagents.models (openai/gpt-5.5-*).")
 	})
+	t.Run("not_allowed_slash_id", func(t *testing.T) {
+		bounded := d
+		bounded.Allowed = []string{"kilo/*"}
+		if r := resolveOK(t, "R316", Request{Model: "kilo/huggingface/foo"}, Spec{}, bounded); r.Ref != (Ref{"kilo", "huggingface/foo"}) {
+			t.Errorf("[R316] kilo/huggingface/foo under kilo/* = %+v, want it allowed", r)
+		}
+		bounded.Allowed = []string{"kilo/openai/*"}
+		resolveOK(t, "R316", Request{Model: "kilo/openai/gpt-6-nova"}, Spec{}, bounded)
+		refused(t, "R316", Request{Model: "kilo/meta-llama/llama-5"}, Spec{}, bounded,
+			"Model kilo/meta-llama/llama-5 is not allowed by subagents.models (kilo/openai/*).")
+	})
 	t.Run("no_tools_model", func(t *testing.T) {
 		refused(t, "R9", Request{Model: "openai/text-embed"}, Spec{}, d,
 			"openai/text-embed cannot call tools, so it cannot run a minion.")

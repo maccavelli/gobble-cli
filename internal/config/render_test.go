@@ -49,6 +49,24 @@ retry:
   maxDelayMs: 60000
   offlineWaitMs: 300000
   retryAfterCut: true
+subagents:
+  enabled: true
+  model: ""
+  models: []
+  maxConcurrent: 4
+  maxDepth: 2
+  maxToolCalls: 50
+  budget: "0"
+  isolation: auto
+  worktree:
+    root: ""
+    include: []
+    keepDays: 7
+  lockWaitMs: 120000
+  resources: []
+  tasks:
+    max: 40
+    perMinion: 5
 shellPath: ""
 shellCommandPrefix: ""
 tools:

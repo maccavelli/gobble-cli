@@ -432,6 +432,10 @@ and results are framed and escaped as reports are (R261).
 
 ### Settings (R35, R135, R230)
 
+*(2026-12-01, P4b's amendment: `budget`'s default is `"0"` in Go, written `budget: 0` in the template (R304); its text is R305's,
+the list keys' shapes R306 and R307, `models` narrowed by a project R308, the model and patterns checked R309, `worktree.root`
+absolute R310. The block and the table below are as written at P0; the code follows these rows.)*
+
 The template block, after "Retry" in `internal/config/settings.yaml`, in the template's own style (one paragraph, then the commented
 block):
 
@@ -1566,7 +1570,7 @@ Q41, R302, R303):
 | R301 | `embed`, whose only close match `openai/text-embed` cannot call tools | R6's refusal with no close matches | `TestResolve_0076/unknown` | PL301: the close matches' `Tools` filter dropped |
 | R300 | `huggingface/foo`, `States` empty, kilo holding `huggingface/foo` | R7's refusal, "not configured" | `TestResolve_0076/slash_catalog_provider` | PL300b: `llm/catalog`'s ids not known |
 | R302 | `anthropic/claude-haiku-4-5` | claude's model | `TestResolve_0076/slash_alias` | PL302a: aliases not read |
-| R302 | `OpenAI/gpt-5.5` | openai's model | `TestResolve_0076/slash_case` | PL302b: the prefix used as typed |
+| R302 | `OpenAI/gpt-5.5` | openai's model | `TestResolve_0076/slash_case` | PL302b: the prefix used as typed *(2026-11-30, P4b's records step: narrowed in pass 4 to `llm/catalog`'s canonical id not returned; see "P4a, pass 4", `:4714` at `ed9f596`)* |
 | R303 | `myprov/x`, `myprov` in `States` and not usable, kilo holding `myprov/x` | R7's refusal, naming `myprov`'s state | `TestResolve_0076/slash_custom_provider` | PL303: `States` not known |
 
 `…/bare_with_slash`, cited in pass 1's record, is gone: pass 2 replaced it with `…/slash_unknown_prefix` (R300), a slash id whose
@@ -1604,14 +1608,213 @@ every branch tested."
 | Row | Test | Red at the base because | Plant |
 | :--- | :--- | :--- | :--- |
 | R35, R230 | `internal/config`'s template, schema and field tests | a key without its block, schema or field fails them (G83) | PL35a: `subagents.maxToolCalls` without its template line; PL230: `subagents.tasks.perMinion` without its schema |
-| R35 | `TestMinionSettings_0076/max_depth_3_refused`, `…/max_concurrent_0_is_1`, `…/models_replaced_not_joined`, `…/global_only_from_project_refused` | new | PL35: `maxDepth` 3 accepted |
+| R35 | `TestMinionSettings_0076/max_depth_3_refused`, `…/max_concurrent_0_is_1`, `…/models_replaced_not_joined`, `…/global_only_from_project_refused` *(2026-12-01: `max_concurrent_0_is_1` is R311's, in `internal/cli`; `models_replaced_not_joined` is R308's `…/models_narrowed_not_widened`; the amendment below)* | new | PL35: `maxDepth` 3 accepted *(and PL35b, PL35c)* |
 | R135 | `TestMinionSettings_0076/max_tool_calls_0_refused` | new | PLM3a: 0 accepted |
-| R230 | `TestMinionSettings_0076/new_keys` (each default; `budget` from a project refused; `isolation: nested` refused; a negative budget refused) | new | PL230b: `budget` settable from a project |
-| R262 | `TestMinionSettings_0076/global_only_keys` (a project's value for each of the four refused, as R35's are) | new | PL262a: a project's `maxToolCalls` raises the cap |
+| R230 | `TestMinionSettings_0076/new_keys` (each default; `budget` from a project refused; `isolation: nested` refused; a negative budget refused) *(2026-12-01: the negative budget is R305's `…/budget_grammar`)* | new | PL230b: `budget` settable from a project *(and PL230c, PL230d)* |
+| R262 | `TestMinionSettings_0076/global_only_keys` (a project's value for each of the four refused, as R35's are) | new | PL262a: a project's `maxToolCalls` raises the cap *(and PL262c to PL262e)* |
 
-**Gates.** g1 (`./internal/config ./acpserver`), g2, g7, g8, g9, g10, g11, g15. **Docs.** The template's block is the doc; `README.md`'s
+**Gates.** g1 (`./internal/config ./acpserver`), g2, g7, g8, g9, g10, g11, g15 *(2026-12-01: and g4, g16, and `./internal/cli` in g1; the amendment below)*. **Docs.** The template's block is the doc; `README.md`'s
 settings section, if it lists keys — checked. **Exit.** `gobble config schema` prints the fifteen; `gobble config validate` refuses
 `maxDepth: 3` and a negative budget. **Size.** M (about 250 lines of Go, 350 of tests).
+
+*(2026-11-30, P4b's re-ground at `ed9f596`, before any code.)* Every line P4b cites holds: G80 `internal/config/keys.go:85`, G81
+`:25`, G82 `:16`, G83 `:83`, G161 `:13`, G162 `:126`, G84 `internal/config/genschema/main.go:16`, and the gate rows G104 to G106 and
+G108 (`Makefile:258`, `:277`, `:282`, `:175`). Drift beside the lines: the global-only refusal is `leaves`' warning at
+`internal/config/merge.go:68-69`, the value ignored (D7), which `config validate` exits 1 on; a session's settings reach `acpserver`
+through `internal/cli/agent.go:189` (`toSession`), a file P4b's Files do not name; and P4b's Gates line names neither g4 nor g16, which
+the rules for every phase apply anyway. Cases the phase cannot build, or test, as written, put to the owner; P4b waits for them:
+
+1. `budget`'s ``Default: `"0"` `` holds the quotes, so `defaultValue` gives the text `"0"`, while the template's `budget: "0"`
+   uncommented reads as `0`: `TestTemplateUncommentedIsDefaults` and `TestTemplateDefaultsMatch` cannot both pass.
+2. "Parsed as a decimal": no row says which texts are one (`1e3`, `NaN`, `Inf`, `$5`, an empty string, YAML's unquoted `5.50`), nor
+   the refusal's words; a negative budget's refusal has no plant (PL230b is `budget`'s scope).
+3. `KindList`'s shapes: a scalar (`models: openai/*`), an item that is not a string, an empty item; no row.
+4. `KindList` outside a file: `--set subagents.models=[…]`, `gobble config set` (which refuses `KindRules` with `textList`), and
+   `config get`'s rendering (`scalarNode` has no list case); no row.
+5. A trusted project's `subagents.models: []` replaces the global list, and `[]` allows every model, so a project lifts the owner's
+   allowlist; R262 made the spend keys global-only, not this one. No row.
+6. `subagents.model`, `models` and `worktree.include` are unchecked: a bad `path.Match` pattern (`[`) or a model text that is neither a
+   class nor `provider/id`; `smallModel` is checked (`merge.go:172`), these have no row.
+7. `worktree.root` is `KindPath`: no row says whether a relative path is refused, as `sessionDir`'s is (`merge.go:170`).
+8. `…/max_concurrent_0_is_1` can pass with no P4b code: config stores 0 (`Min: 0`), and the clamp is P4a's `Pool`
+   (`TestPool_0076/zero_clamps_to_one`). No row says where P4b's 1 is observed.
+9. `acpserver` carrying the values has no row, test or plant; which keys go to `Options` (the two `ReadProcess` ones) and which to
+   `SessionSettings`, in what types (`budget` as text or parsed), and `internal/cli` is not in Files.
+
+Tests that could pass with their rule removed, or that have no plant: `…/global_only_from_project_refused`, `…/global_only_keys` and
+`new_keys`' project `budget` run one existing branch (`merge.go:68`), held per key only by its `Scope`; PL262a and PL230b plant two of
+the seven keys, so `maxConcurrent`, `maxDepth`, `tasks.max`, `tasks.perMinion` and `worktree.root` have none. `…/models_replaced_not_joined`
+has no plant (lists joined as the rules are). `new_keys`' "each default" and "`isolation: nested` refused" have none (a default
+changed; `isolation` as `KindString`). `…/max_concurrent_0_is_1` is case 8.
+
+*(2026-12-01: ruled; the amendment below.)*
+
+**Amendment (2026-12-01): P4b's nine cases, ruled.** The owner's rulings of 2026-11-30, relayed by the coordinator, quoted exactly;
+MADR Amendment 17 records them as rows R304 to R312 (Q42 to Q50):
+
+1. **"Default 0, template `budget: 0` (Recommended)"**. Option text: "A plain number default; both template tests pass as written."
+2. **"Digits with an optional fraction, ≥ 0 (Recommended)"**. Option text: "e.g. `5`, `5.50`; everything else refused with a stated
+   message; a plant for negatives."
+3. **"Non-empty strings only; else refuse (Recommended)"**. Option text: "A wrong shape is refused with a message and the layer below
+   applies."
+4. **"--set takes a flow list; config set refuses; get prints YAML (Recommended)"**. Option text: "Matches how rules lists already
+   behave."
+5. **"A project can only narrow the global list (Recommended)"**. Option text: "The effective list is the intersection; a project can
+   restrict, never widen. Row, test and plant."
+6. **"Check shapes at load (Recommended)"**. Option text: "`model` is empty, a price class, or `provider/id` (provider not checked, per
+   R303); patterns and globs must be valid `path.Match` patterns; refusals with messages."
+7. **"Absolute or ~ required (Recommended)"**. Option text: "As for sessionDir; a relative path is refused."
+8. **"Clamp the value acpserver receives (Recommended)"**. Option text: "P4b clamps in the hand-off, with a test and plant that fail
+   without it."
+9. **"Add it to P4b with a 'carried' test (Recommended)"**. Option text: "internal/cli joins Files; the two process-wide keys go in
+   Options, the rest in SessionSettings; a test and plant prove each value arrives."
+
+The coordinator also asked that the vacuity findings close within the rows (plants for the five global-only keys without one, the
+intersection, each default and `isolation: nested`) and that g4 and g16 join the Gates line.
+
+**Files, amended.** `internal/config/edit.go` and `override.go` (a list from `--set`, refused by `config set`), `render.go` (a list
+printed); `internal/cli/settings.go` and `agent.go` (the hand-off); `acpserver/agent.go` and `config.go` (`Options.Subagents`,
+`SessionSettings.Subagents`). **Types.** The fields are `int64`, as every int key's field is (`Settings.set` takes `*int64`); the
+names are the PLAN's (`SubagentsSettings`, `WorktreeSettings`, `TaskSettings`) with R308's `ProjectModels` and `ModelAllowed`, and
+R312's `acpserver.SubagentLimits{MaxConcurrent, MaxDepth int}` and `acpserver.SubagentSettings`.
+
+**Plants and untagged tests.** The template, schema and field tests (`TestTemplate*`, `TestSchemaCommitted`, `TestKeysMatchSettings`,
+`TestRenderDocument`) predate row tags; a failure in one counts as any row that cites it (R35, R230, R304).
+
+| Row | Condition | Outcome | Test | Plant |
+| :--- | :--- | :--- | :--- | :--- |
+| R304 | `budget`'s default | `"0"`, template `budget: 0`; the schema takes a number or a string | `TestTemplateDefaultsMatch`, `TestTemplateUncommentedIsDefaults`, `TestMinionSettings_0076/budget_schema` | PL304: the default written `"0"`, quotes kept |
+| R305 | `5`, `5.50`, unquoted `5.50`; `1e3`, `.nan`, `.inf`, `$5`, `""`, `-1` from a file, `--set` and `config set` | the first three taken; the rest refused, "must be a number of US dollars, such as 5 or 5.50, at least 0" | `TestMinionSettings_0076/budget_grammar` | PL305: a leading `-` taken; PL305b: an empty `--set` value taken |
+| R306 | a scalar, a non-string item, an empty item | refused; the layer below applies | `…/list_shape` | PL306a: a scalar as a one-item list; PL306b: an empty item taken |
+| R307 | `--set` flow list; `--set` empty; `config set`; `config get` | taken; refused; refused; a YAML sequence | `…/list_set_flow`, `…/list_config_set_refused`, `…/list_get_yaml` | PL307a: `config set` writes a list; PL307b: a list printed as a scalar |
+| R308 | global `[openai/*, claude/*]`, trusted project `[claude/*, gemini/*]`; a project's `[]` | `claude/x` allowed, `openai/x` and `gemini/x` not; `[]` narrows nothing; the owner's list unchanged | `…/models_narrowed_not_widened` | PL308a: the project's list replaces the owner's; PL308b: either list allows |
+| R309 | `model: gpt`, `model: openai/`, `model: cheap`, `model: myprov/x`; a pattern `[` in `models` or `worktree.include` | refused, refused, taken, taken; refused | `…/model_shape`, `…/pattern_shape` | PL309a: `model` unchecked; PL309b: patterns unchecked |
+| R310 | `worktree.root: wt` | refused | `…/worktree_root_relative_refused` | PL310: a relative root taken |
+| R311 | `maxConcurrent: 0` | `Options.Subagents.MaxConcurrent` is 1 | `TestMinionSettingsCarried_0076/max_concurrent_0_is_1` | PL311: the clamp removed |
+| R312 | every key set to a value not its default | each arrives in `Options.Subagents` or `SessionSettings.Subagents` | `TestMinionSettingsCarried_0076/carried` | PL312: `maxToolCalls` not handed on |
+| R35 | `maxConcurrent`, `maxDepth` from a project | refused, the default kept | `…/global_only_from_project_refused` | PL35b, PL35c: each without `ScopeGlobalOnly` |
+| R262 | `tasks.max`, `tasks.perMinion`, `worktree.root` from a project | refused, the default kept | `…/global_only_keys` | PL262c, PL262d, PL262e: each without `ScopeGlobalOnly` |
+| R230 | each default; `isolation: nested` | the MADR's defaults; refused | `…/new_keys` | PL230c: `tasks.max` default 41; PL230d: `isolation` a `KindString` |
+
+**Amendment (2026-12-01, the build): a nested group in `gobble config update`; a bare id.** The build stopped on
+`TestUpdatePartialBlock` (`update_test.go:97`: `line 231 "#     root: \"\"": added [subagents.worktree.root]`, the line restored
+above `#   worktree:`), from `siblingPoint` (`internal/config/update.go:233`), and on R309 refusing a bare id that R4 resolves. The
+owner's rulings, relayed by the coordinator, quoted exactly; MADR Amendment 18 records them (Q51, Q52; R313, R309 amended):
+
+1. **"Fix it in P4b with a row and plant (Recommended)"**. Option text: "update.go joins P4b's Files; a missing key stays inside its
+   parent group; ~15 lines plus a case; the existing test then guards it."
+2. **"Allow a bare id at load; R4 resolves it (Recommended)"**. Option text: "R309's shape check also accepts a bare id; ambiguity is
+   refused at use by R5, as P4a already does."
+
+Files gain `internal/config/update.go`. The template, schema and field tests R35 and R230 name, updated for the fifteen keys:
+`TestKeysMatchSettings` (50 keys), `TestRenderDocument` (the subagents block), `TestEditEveryTemplateKey` (a list key refused as the
+rules are, R307; a sample for `model` and `budget`).
+
+| Row | Condition | Outcome | Test | Plant |
+| :--- | :--- | :--- | :--- | :--- |
+| R313 | the template without `#     root: ""`, or without `#     max: 40` | restored inside `worktree:`, or `tasks:` | `TestUpdatePartialBlock`, `TestUpdateNestedGroupKey_0076` | PL313: the nearest earlier sibling taken whatever its group |
+| R309 | `model: gpt-5.5`; `model: openai/`; `model: /x` | taken; refused, refused, "must be empty, a class (cheap, standard or strong), a model id, or provider/id" | `TestMinionSettings_0076/model_shape` | PL309c: a bare id refused |
+
+**Open for P5b, not decided here (2026-12-01, the coordinator's instruction):** (a) P5b must apply both the owner's list and the
+project's (R308), but P4a's `subagent.Defaults` has a single `Allowed`; (b) R309, amended, and R4's bare id are now consistent: a bare
+`subagents.model` is resolved by R4 and an ambiguous one refused by R5 at use; (c) *(2026-12-01, pass 2)* whether P5b fills
+`SubagentSettings`' defaults when `Options.Settings` is nil, since its zero value is `Enabled` false, `MaxToolCalls` 0 and `Budget` ""
+(P4b's review).
+
+**Amendment (2026-12-01, pass 2): the review's five cases outside the rows, ruled.** The owner's rulings, relayed by the coordinator,
+quoted exactly; MADR Amendment 19 records them (Q53 to Q56; R314 to R317):
+
+1. **"Insert the missing group header, then the key (Recommended)"**. Option text: "config update adds `worktree:` inside `subagents:`
+   and places the key under it; a case and plant."
+2. **"Put it on each item, like rules lists (Recommended)"**. Option text: "Matches existing behaviour; a case."
+3. **"A trailing `/*` matches the rest of the id (Recommended)"**. Option text: "`kilo/*` allows every kilo model, slashes included;
+   other wildcards keep path.Match rules; a case and plant." Applied to both `ModelAllowed` and P4a's allowlist matcher, so they agree;
+   it closes follow-up (C).
+4. **"Fix both in P4b (Recommended)"**. Option text: "Refuse blank/space-containing model text; tighten the schema to the loader's
+   rules (pattern for budget, minLength for items); cases and plants."
+
+Files gain `subagent/resolve.go` and `subagent/resolve_test.go`; `subagent.ModelMatch(pattern, ref string) bool` is new and exported,
+so `internal/config` and `Resolve` share one rule (R316).
+
+| Row | Condition | Outcome | Test | Plant |
+| :--- | :--- | :--- | :--- | :--- |
+| R314 | `subagents:\n  maxDepth: 1\n`; `subagents:` with `enabled` and `tasks.max` only | `config update` succeeds; `#   worktree:` (and `#   tasks:`) inserted in `subagents:`, their keys under them, every key in the template's order | `TestUpdateNestedGroupKey_0076` (`no_group_line`) | PL314: the group line not inserted |
+| R315 | `get subagents --origin` with `resources: [db, cache]` from the global file | `- db # from …` on each item; `tasks:` with no comment of the list's | `TestMinionSettings_0076/list_get_origin` | PL315: the origin on the sequence |
+| R316 | `kilo/*`, `kilo/openai/*`, `*/*`, `openai/gpt-5.5-*` against `kilo/huggingface/foo`, `kilo/openai/gpt-6-nova`, `kilo/meta/x`, `openai/gpt-5.5-mini` | allowed as R316 says, in both matchers | `TestMinionSettings_0076/models_slash_ids`, `TestResolve_0076/not_allowed_slash_id` | PL316: the trailing `/*` read by `path.Match` |
+| R317 | `model: "  "`, `model: "a b"`; the schema's `subagents.model`, list items and `budget` | refused; pattern, `minLength: 1`, R305's pattern | `TestMinionSettings_0076/model_shape`, `…/schema_matches_loader` | PL317a: whitespace taken; PL317b: the items' `minLength` dropped |
+
+**Amendment (2026-12-01, pass 3, the last before the owner): `gobble config update`'s placement, Unicode spaces, `internal/modelmatch`.**
+Pass 2's delta review was FIX REQUIRED, and g4 could not run (the Linux machine's `/data` was full). The owner's rulings, relayed by
+the coordinator, quoted exactly; MADR Amendment 20 records them (Q57, Q58; R318 to R321):
+
+1. **"Pass 3 in P4b, scoped to config update (Recommended)"**. Option text: "Partial blocks follow whole-block placement, keys anchor on
+   the nested child's own line, an idempotency check (second update adds nothing), the literal example files as cases, plus the
+   Unicode-space fix; then the Linux race gate (disk is free again)."
+2. **"Move ModelMatch to a small shared package (Recommended)"**. Option text: "e.g. `internal/modelmatch`, imported by both; config
+   stays free of the minion package; archtest rule updated."
+
+Files gain `internal/modelmatch/` (new: `Match` and its test), `internal/archtest/check.go`, `check_test.go` and `doc.go` (rule 13),
+and `docs/architecture.md`'s rules list; `subagent.ModelMatch` is removed.
+
+| Row | Condition | Outcome | Test | Plant |
+| :--- | :--- | :--- | :--- | :--- |
+| R318 | `subagents:\n  maxDepth: 1\n`; `retry:\n  enabled: true\n` | every restored key under its group; a second update adds nothing, for every case of the test | `TestUpdateNestedGroupKey_0076` (`literal_files`) | PL318: one point's lines in the order they were made |
+| R319 | `subagents:` with `worktree.root` only; with `tasks.perMinion` then `tasks.max`; with `resources` and `worktree.root` | no key among a nested child's lines; idempotent | `TestUpdateNestedGroupKey_0076` (`nested_neighbour`) | PL319: the nested leaf taken as the anchor |
+| R320 | `model: "a b"`; every rune | refused; refused exactly when `unicode.IsSpace` | `TestMinionSettings_0076/model_shape`, `…/model_space_runes` | PL320: the class ASCII whitespace only |
+| R321 | `internal/config`'s imports; `Match`'s cases | no `subagent`; R316's cases | `TestImportRules` (`rule 13 …`), `TestModelMatch_0076` | PL321: `internal/config` imports `subagent` |
+
+**Amendment (2026-12-01, pass 4, a record failure): "before a neighbour" is its first line; the plants narrowed.** Pass 3's review
+found a missing key placed before a neighbour's last line (a block list's, or a value's on the next line), after which
+`gobble config set` refused the key; and pass 3 left five plants whose failures also named another row, and one branch (D10, the
+lead flag of a nested group's last line) with no failing test. Pass 3 reported its plants and audit as done; they were not. The
+owner's ruling, relayed by the coordinator, quoted exactly; MADR Amendment 21 records it (Q59, R322): **"Pass 4: fix it and tighten
+the plants (Recommended)"**. Option text: "'Before a neighbour' uses its first line; narrow each overlapping plant to its own row;
+a test for D10; re-run every gate. Strictly scoped; anything else new goes to a follow-up."
+
+| Row | Condition | Outcome | Test | Plant |
+| :--- | :--- | :--- | :--- | :--- |
+| R322 | `subagents:` with `models:` then `- openai/*`, `- claude/*`, the block's later keys all present; `retry:` with `maxDelayMs:` and `60000` on the next line, its later keys present; each file ending in a one-key block of a later section | no key inside the value; idempotent; `config set` edits the restored keys | `TestUpdateNestedGroupKey_0076` (`multiline_neighbour`) | PL322: the neighbour's last line |
+| R319 | D10: the lead flag `endOf` took from a nested group's last key | no input reaches it: a key inserted leading a line leads a neighbour inside the same group, whose line ends later, so the last line past the group's own always follows; the flag is removed (`endOf` keeps only the group line's own), which changes no output | none: no test can fail, said so | none |
+
+The narrowed plants: PL309c refuses a bare id in the convert step, not the pattern R320's test reads; PL317a takes ASCII spaces
+only; PL313 drops R313's group filter only where the group's line is in the file (R314's case is the line missing); PL314's
+refusal, which only a group with no line causes, is tagged R314 in the shared helper; R322's inputs hold every other key of their
+block, so no nested group or whole block takes part; and R319's and R322's inputs end in a one-key block of a later section, not at the file's end,
+so PL318's end-of-file ordering is R318's alone. *(2026-12-01, pass 5: "tagged R314" was wrong, a refusal has other causes; each
+case's refusal is now its own row's.)*
+
+**Amendment (2026-12-01, pass 5, a record failure): first lines from the YAML too; R322's test able to fail.** Pass 4's review was
+FIX REQUIRED, every finding in the rows: R322's `first` map came from the line scanner alone, so a quoted key or `key : v` was no
+anchor and an update that worked at `ed9f596` was refused; R322's two cases put the neighbour on the group's first line, where the
+group-line fallback gives the same point, so deleting the rule failed no R322 line; `updateTwice` tagged every refusal R314; the
+retry case did not run `config set` on `retry.maxRetries`; and the shared helper's untagged `t.Fatal` stopped later subtests. Pass 4
+reported its plants and audit as done; one rule had no failing test. The owner's ruling, relayed by the coordinator, quoted exactly;
+MADR Amendment 22 records it (Q60): **"Pass 5 scoped to items 1–5; accept the D10 removal (Recommended)"**. Option text: "Fill
+anchors from the YAML lookup, add the quoted-key and differing-point cases, tag refusals by case row, row-tag the shared helper, add
+the missing config set check; D10's removal recorded as a deviation."
+
+| Row | Condition | Outcome | Test | Plant |
+| :--- | :--- | :--- | :--- | :--- |
+| R322 | `"followUpMode": all`; `followUpMode : all`, each alone in its file | `steeringMode` restored before it; idempotent; `config set steeringMode` works | `TestUpdateNestedGroupKey_0076` (`quoted_neighbour`) | PL322b: first lines from the line scanner only |
+| R322 | `followUpMode:` with `all` on the next line, alone in its file | `steeringMode` before `followUpMode:`, the value kept; deleting R322's later-neighbour rule fails this case | `…/multiline_neighbour` | PL322, and the rule's removal (D6) |
+
+**Deviation (2026-12-01, pass 5): D10 removed, not tested, accepted by the owner.** The lead flag `endOf` took from a nested group's
+last key had no test that could fail. Pass 4 removed it, arguing no input reaches it (a key inserted leading a line leads a neighbour
+in the same group, whose line ends later). The pass-4 reviewer confirmed it on a scratch copy: with the flag restored and a panic
+whenever it was true, the whole `./internal/config` suite passed; removing it changes no output. The owner accepted the removal
+(Q60).
+
+**Amendment (2026-12-01, pass 6, a record failure): quoted and spaced key lines; group lines from the YAML.** Pass 5's review left
+follow-up (d), a regression against `ed9f596`. Pass 6 tried the ruled fill (Q61) on a scratch copy: the first update was right, but
+the second added `subagents.worktree.include` and `.keepDays` again, since the line scanner could not read `"worktree":` and so
+skipped the restored commented lines under it. The owner's rulings, relayed by the coordinator, quoted exactly; MADR Amendment 23
+records them (Q61 to Q63, R323): **"Pass 6 for this one case, then commit (Recommended)"**, **"Let it stand, recorded
+(Recommended)"** (follow-up (f) accepted) and **"Teach the line scanner quoted/spaced keys too (Recommended)"**. Their option texts
+are in the MADR. Files: `internal/config/update.go` (`activeKey`, `grow`) and `updategroup_0076_test.go`.
+
+| Row | Condition | Outcome | Test | Plant |
+| :--- | :--- | :--- | :--- | :--- |
+| R323 | `subagents:` with its keys up to `isolation`, then `"worktree":` and `root: x`, then `tasks:` and `max: 3`; the same with `'worktree':`; with `worktree :`; and with the escaped `"wor\x6btree":` (the keys before the group present, so R319's anchoring takes no part) | every key under its group in the template's order, no second `worktree:` line; a second update adds nothing, but for the escaped line, whose first update only is checked (MADR R323) | `TestUpdateNestedGroupKey_0076` (`quoted_group`) | PL323a: quoted keys unread; PL323b: `key :` unread; PL323c: group lines from the line scanner only |
 
 ### P5a. The minion link, its meta and its session (R18, R19, R22, R23, R126)
 
@@ -3165,7 +3368,7 @@ R124 to R240 are MADR Amendment 8's, R241 to R275 Amendment 9's, R276 to R282 Am
 | R32 | P7 | `TestMinionDepth_0076` | PL32 |
 | R33 | P4a, P7 | `TestPool_0076/*`; `TestMinionPool_0076` | PL33 |
 | R34 | P7 | `TestMinionToolCallCap_0076/counts_tool_calls` | PL34 |
-| R35 | P4b | `internal/config`'s tests, `TestMinionSettings_0076` | PL35, PL35a |
+| R35 | P4b | `internal/config`'s tests, `TestMinionSettings_0076` | PL35, PL35a *(2026-12-01: and PL35b, PL35c)* |
 | R36 | P5b | `TestMinionRepeatGuard_0076` | PL36 |
 | R37 | (R85) | | |
 | R38 | (R89) | | |
@@ -3360,7 +3563,7 @@ R124 to R240 are MADR Amendment 8's, R241 to R275 Amendment 9's, R276 to R282 Am
 | R227 | P14 | `TestMinionResume_0076/interrupted_task_reclaimed`, `…/interrupted_task_taken_refused` | PL227 |
 | R228 | P7h | `TestTaskCaps_0076/run_cap_limits_task` | PL228 |
 | R229 | P12 | `TestCoordinatorFallback_0076/golden` | PL121, PL229 |
-| R230 | P4b | `internal/config`'s tests, `TestMinionSettings_0076/new_keys` | PL230, PL230b |
+| R230 | P4b | `internal/config`'s tests, `TestMinionSettings_0076/new_keys` | PL230, PL230b *(2026-12-01: and PL230c, PL230d)* |
 | R231 | P4a | `TestMinionToolSpec_0076`, `TestMinionDescriptionText_0076` | PL1 |
 | R232 | P7f, P7h | `TestMinionTools_0076/task_tools` | PL232 |
 | R233 | P7g | `TestTaskPersist_0076/fork_copy_inert` | PL233 |
@@ -3392,7 +3595,7 @@ R124 to R240 are MADR Amendment 8's, R241 to R275 Amendment 9's, R276 to R282 Am
 | R259 | P7c | `TestMinionWorktree_0076/fsmonitor_not_run`, `…/hooks_path_not_run`, `TestMinionClaims_0076/common_dir_protected` | PL259a, PL259b, PL259c |
 | R260 | P3, P7c, P9, P10a | `TestMinionWorktree_0076/location_detached_lock`, `…/push_all_sends_nothing` | PL260 |
 | R261 | P7h, P7i | `TestTaskDone_0076/handoff_framed`, `TestTaskNote_0076/framed`, `TestTaskResultWakes_0076/escaped` | PL261a, PL261b, PL261c |
-| R262 | P4b, P7c | `TestMinionSettings_0076/global_only_keys`, `TestMinionWorktree_0076/root_inside_repo_refused` | PL262a, PL262b |
+| R262 | P4b, P7c | `TestMinionSettings_0076/global_only_keys`, `TestMinionWorktree_0076/root_inside_repo_refused` | PL262a, PL262b *(2026-12-01: and PL262c to PL262e)* |
 | R263 | P11b | `TestCLIMinionWaitInput_0076/question_takes_prompt` | PL263 |
 | R264 | P7c | `TestMinionPlacement_0076/non_git_parent_not_waited` | PL264 |
 | R265 | P7f, P7h, P11b | `TestTaskBoardFallback_0076/closed_at_turn_end`, `…/later_changes_in_minion_call`, `TestCLITaskBoard_0076/from_calls` | PL265a, PL265b, PL265c |
@@ -3434,6 +3637,26 @@ R124 to R240 are MADR Amendment 8's, R241 to R275 Amendment 9's, R276 to R282 Am
 | R301 | P4a | `TestResolve_0076/unknown` | PL6, PL301 |
 | R302 *(2026-11-30)* | P4a | `TestResolve_0076/slash_alias`, `…/slash_case` | PL302a, PL302b |
 | R303 | P4a, P5b | `TestResolve_0076/slash_custom_provider`, `…/slash_custom_provider_case` | PL303, PL303b |
+| R304 *(2026-12-01)* | P4b | `TestTemplateDefaultsMatch`, `TestTemplateUncommentedIsDefaults`, `TestMinionSettings_0076/budget_schema` | PL304 |
+| R305 | P4b | `TestMinionSettings_0076/budget_grammar` | PL305, PL305b |
+| R306 | P4b | `TestMinionSettings_0076/list_shape` | PL306a, PL306b |
+| R307 | P4b | `TestMinionSettings_0076/list_set_flow`, `…/list_config_set_refused`, `…/list_get_yaml` | PL307a, PL307b |
+| R308 | P4b, P5b | `TestMinionSettings_0076/models_narrowed_not_widened` | PL308a, PL308b |
+| R309 | P4b | `TestMinionSettings_0076/model_shape`, `…/pattern_shape` | PL309a, PL309b, PL309c |
+| R310 | P4b | `TestMinionSettings_0076/worktree_root_relative_refused` | PL310 |
+| R311 | P4b | `TestMinionSettingsCarried_0076/max_concurrent_0_is_1` | PL311 |
+| R312 | P4b | `TestMinionSettingsCarried_0076/carried` | PL312 |
+| R313 | P4b | `TestUpdatePartialBlock`, `TestUpdateNestedGroupKey_0076` | PL313 |
+| R314 *(2026-12-01, pass 2)* | P4b | `TestUpdateNestedGroupKey_0076` | PL314 |
+| R315 | P4b | `TestMinionSettings_0076/list_get_origin` | PL315 |
+| R316 | P4b | `TestMinionSettings_0076/models_slash_ids`, `TestResolve_0076/not_allowed_slash_id` | PL316 |
+| R317 | P4b | `TestMinionSettings_0076/model_shape`, `…/schema_matches_loader` | PL317a, PL317b |
+| R318 *(2026-12-01, pass 3)* | P4b | `TestUpdateNestedGroupKey_0076` (`literal_files`) | PL318 |
+| R319 | P4b | `TestUpdateNestedGroupKey_0076` (`nested_neighbour`) | PL319 |
+| R320 | P4b | `TestMinionSettings_0076/model_shape`, `…/model_space_runes` | PL320 |
+| R321 | P4b | `TestImportRules` (`rule 13 …`), `TestModelMatch_0076` | PL321 |
+| R322 *(2026-12-01, pass 4)* | P4b | `TestUpdateNestedGroupKey_0076` (`multiline_neighbour`, `quoted_neighbour`) | PL322, PL322b |
+| R323 *(2026-12-01, pass 6)* | P4b | `TestUpdateNestedGroupKey_0076` (`quoted_group`) | PL323a, PL323b, PL323c |
 
 ## Test strategy
 
@@ -3559,9 +3782,14 @@ R124 to R240 are MADR Amendment 8's, R241 to R275 Amendment 9's, R276 to R282 Am
 | ACP v2 | V1 to V8 | a later record, when gobble follows v2 |
 | *(2026-11-29, P2 pass 1)* A request on one peer naming a session another peer opened: no row decides it; P2 sends that session's updates and requests through the peer that opened it, whichever peer asked, and refuses nothing | P2's finding; R88 decides only that an outer cancel finds a minion | a later record, not built |
 | *(2026-11-30, P3 pass 2's delta check)* `TestCapabilitiesMetaIsRequests` (`acpext/roundtrip_test.go`) checks only `capabilities.meta.json` against `Requests()`; `capabilities.offers.meta.json` agrees today but is not pinned | P3 pass 2 | loop the test over both advertisement frames, in the next phase that touches `acpext` |
-| *(2026-11-30, P4a pass 2)* (C) a `subagents.models` pattern cannot admit kilo's slash ids by `kilo/*`: `path.Match`'s `*` does not match `/` (`subagent/resolve.go`, `allowed`) | P4a's delta review; R296 | a later ruling on the pattern form, not built |
+| *(2026-11-30, P4a pass 2)* (C) a `subagents.models` pattern cannot admit kilo's slash ids by `kilo/*`: `path.Match`'s `*` does not match `/` (`subagent/resolve.go`, `allowed`) | P4a's delta review; R296 | a later ruling on the pattern form, not built *(2026-12-01: closed by R316, MADR Amendment 19, built in P4b's pass 2)* |
 | *(2026-11-30, P4a pass 2)* (a) `Spec.small` is unexported, so a `Spec` rebuilt from stored data loses it; P14's resume keeps the definitions loaded at the session's first prompt (R134), so this is probably moot | P4a's review | checked when P14 is built |
 | *(2026-11-30, P4a pass 2)* (c) the `minion` tool's rule subject (the agent's name) and its title are not built | P4a's review; R50 | P5d, its row |
+| *(2026-12-01, P4b pass 5)* (d) a nested group line the line scanner cannot read (a quoted `"worktree":` under `subagents:`) makes `gobble config update` add that group's keys again on a second run, and place the keys before it out of order; idempotent at `ed9f596`, so a regression of P4b's group placement. Pass 5 filled first lines from the YAML for leaves only; groups need the same, one source of key lines for both maps. A quoted top-level group (`"retry":`) is not idempotent at `ed9f596` either | P4b pass 5's review (the owner scoped pass 5 to five items) | a row of its own, before P5b *(2026-12-01: closed by R323, P4b pass 6, for a nested group line; a quoted top-level group (`"retry":`) is idempotent now too, seen in the pass-6 review's probe, but no test pins it: follow-up (g))* |
+| *(2026-12-01, P4b pass 6)* (g) no test pins a quoted or spaced top-level group line (`"retry":`) through `gobble config update` | P4b pass 6's review | a case under R323, with the next change to `update.go` |
+| *(2026-12-01, P4b pass 6)* (h) `keyLines` reads any line that looks like a key, lines inside a multi-line block value (`\|`) included, and pass 6 widens this to `"x": y` and `x : y`; its doc comment says "last line" where it returns each path's key line. Both predate pass 6 in kind; `keepsEveryLine` and `readsSame` still guard the write | P4b pass 6's review | a row if wanted |
+| *(2026-12-01, P4b pass 4)* (e) archtest's `edges` counts an external test package's imports, so a future `package modelmatch_test` importing `internal/modelmatch` would break rule 13 | P4b pass 4's review | when such a test is wanted |
+| *(2026-12-01, P4b pass 5)* (f) with R322's later-neighbour rule removed, `literal_files`' Sessions case fails tagged R318 as well as R322's own cases, since a refusal carries its case's row (Q60) | P4b pass 5's review | the owner's call whether this overlap stands *(2026-12-01: accepted, "Let it stand, recorded (Recommended)", Q62)* |
 
 ## Verification
 
@@ -4739,6 +4967,31 @@ All 25 plants ran over the whole package: 25 caught, every failure naming its ro
 | g8 denyscan `--changed` | this Mac | 0: 0 hits in 22 files |
 | g13 `make archtest` | this Mac | 0 |
 | g16 `run-on-host --need windows -- go test -count=1 ./...` | the Windows laptop | 0, 39 packages; a run copied before the fixture change was not counted |
+
+### P4b, pass 1 (2026-12-01): stopped at its review
+
+Base: gobble `ed9f596` on `main`. Nothing is staged. The records step, the re-ground and the two rulings are P4b's dated entries and
+MADR Amendments 17 and 18.
+
+* **Red.** At the base, all 15 `TestMinionSettings_0076` subtests failed on their assertions (`[R230] subagents.enabled defaults to
+  <nil>, want true`). With the keys alone, the package panicked: `config: no setting subagents.enabled` (G83).
+  `TestUpdateNestedGroupKey_0076` failed with the old placement (`[R313] without "#     root: \"\""`). `model_shape` failed for
+  `gpt-5.5` before R309's amendment. `TestKeysMatchSettings`, `TestRenderDocument` and `TestEditEveryTemplateKey` failed before they
+  were updated (`50 keys, want …`; `got:`; `subagents.models is a list: …`). The hand-off and `ModelAllowed` tests name new names, so
+  their red is their plants'. `TestSessionSettingsReachAgent`, R312's existing hand-off test, gains the defaults of `Subagents`.
+* **Plants.** These ran on a scratch runner: each plant has its own copy of git's file set, and the plant's packages are tested
+  whole. The runner was seen failing a no-op plant (`not caught`) and a plant tagged with the wrong row (`a failure names another
+  row`). The untagged template, schema, field and update tests count as their rows' (P4b's amendment). 29 run, 29 caught.
+* **Branch audit.** 38 breaks on scratch copies, each failed by a test. The audit found that `listNode`'s flow style was dead, since
+  yaml.v3 writes an empty sequence as `[]` anyway; that line was removed.
+* **Review (g15, the coordinator's single pass): FIX REQUIRED.** Three Important and three Minor findings. The Minor one inside the
+  rows, untagged assertions in the `_0076` tests, is fixed. The rest fall outside the rows and are put to the owner: `config update`
+  refusing a file whose nested group line is missing; `config get --origin` placing a list's origin on the following key; `path.Match`'s
+  `*` not crossing `/` in slash ids, which R296 decided; whitespace in `subagents.model`; and the schema being looser than the loader.
+  The phase stops there.
+* **Gates so far:** g1 (`./internal/config`, the two hand-off tests of `./internal/cli`) 0; `./internal/cli` and `./acpserver` whole
+  0; g7 0, 0, and the records linted on a scratch copy with default rules show 0 issues at the base and now (a planted copy: 3); g8 0
+  hits in 29 files; g9 "would edit 0 file(s)"; g13 0. g2, g4 and g16 wait for the tree the rulings leave.
 
 ## History
 

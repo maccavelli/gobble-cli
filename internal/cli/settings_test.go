@@ -166,6 +166,8 @@ func TestSessionSettingsReachAgent(t *testing.T) {
 			Source: permission.RuleSource{Layer: permission.LayerGlobal, File: filepath.Join(home, "settings.yaml"), Line: 15}}},
 		// bypass offered (0005-PLAN F6-4 decision 2).
 		AllowBypass: true,
+		// The minion settings' defaults (0076-MADR R312).
+		Subagents: defaultSubagents,
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("Settings = %+v, want %+v", got, want)
@@ -176,7 +178,7 @@ func TestSessionSettingsReachAgent(t *testing.T) {
 	today := acpserver.SessionSettings{
 		SteeringMode: "one-at-a-time", FollowUpMode: "one-at-a-time", Thinking: "default", CacheRetention: "short", Compaction: compaction.DefaultSettings,
 		MCPStartupWait: 10 * time.Second, MCPStopGrace: 500 * time.Millisecond, MCPStopTimeout: 2 * time.Second,
-		Retry: llm.DefaultRetry, Personality: personality.Default,
+		Retry: llm.DefaultRetry, Personality: personality.Default, Subagents: defaultSubagents,
 	}
 	if got := toSession(config.Defaults()); !reflect.DeepEqual(got, today) {
 		t.Fatalf("toSession(Defaults()) = %+v, want %+v", got, today)

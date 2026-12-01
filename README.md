@@ -295,8 +295,9 @@ Where settings come from, lowest first: gobble's defaults, that file, a trusted 
 The blocks are `defaultProvider`, `defaultModel`, `smallModel` and `cacheRetention`; the session
 keys `defaultThinkingLevel`, `steeringMode`, `followUpMode` and `sessionDir`;
 `defaultProjectTrust`; `permissions.rules` and `permissions.allowBypass`; `personality` and
-`bombasticAccepted`; `compaction`; `retry`; `tools.bash`; `mcp`; `images.autoResize`;
-`modelData`; and `externalEditor`.
+`bombasticAccepted`; `compaction`; `retry`; `subagents`, the minions' settings, read but not yet
+used, since minions are still being built; `tools.bash`; `mcp`; `images.autoResize`; `modelData`;
+and `externalEditor`.
 
 Credentials never go in `settings.yaml`. They belong in `auth.json`.
 

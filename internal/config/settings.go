@@ -2,34 +2,38 @@ package config
 
 import (
 	"fmt"
+	"slices"
 	"strconv"
 	"time"
+
+	"github.com/maccavelli/gobble-cli/internal/modelmatch"
 )
 
 // Settings are the effective settings. The yaml and json names are the
 // keys' paths; every field is optional in a file.
 type Settings struct {
-	DefaultProvider      string      `yaml:"defaultProvider" json:"defaultProvider,omitempty"`
-	DefaultModel         string      `yaml:"defaultModel" json:"defaultModel,omitempty"`
-	SmallModel           string      `yaml:"smallModel" json:"smallModel,omitempty"`
-	CacheRetention       string      `yaml:"cacheRetention" json:"cacheRetention,omitempty"`
-	DefaultThinkingLevel string      `yaml:"defaultThinkingLevel" json:"defaultThinkingLevel,omitempty"`
-	SteeringMode         string      `yaml:"steeringMode" json:"steeringMode,omitempty"`
-	FollowUpMode         string      `yaml:"followUpMode" json:"followUpMode,omitempty"`
-	SessionDir           string      `yaml:"sessionDir" json:"sessionDir,omitempty"`
-	DefaultProjectTrust  string      `yaml:"defaultProjectTrust" json:"defaultProjectTrust,omitempty"`
-	Permissions          Permissions `yaml:"permissions" json:"permissions,omitzero"`
-	Personality          string      `yaml:"personality" json:"personality,omitempty"`
-	BombasticAccepted    bool        `yaml:"bombasticAccepted" json:"bombasticAccepted,omitempty"`
-	Compaction           Compaction  `yaml:"compaction" json:"compaction,omitzero"`
-	Retry                Retry       `yaml:"retry" json:"retry,omitzero"`
-	ShellPath            string      `yaml:"shellPath" json:"shellPath,omitempty"`
-	ShellCommandPrefix   string      `yaml:"shellCommandPrefix" json:"shellCommandPrefix,omitempty"`
-	Tools                Tools       `yaml:"tools" json:"tools,omitzero"`
-	MCP                  MCP         `yaml:"mcp" json:"mcp,omitzero"`
-	Images               Images      `yaml:"images" json:"images,omitzero"`
-	ModelData            ModelData   `yaml:"modelData" json:"modelData,omitzero"`
-	ExternalEditor       string      `yaml:"externalEditor" json:"externalEditor,omitempty"`
+	DefaultProvider      string            `yaml:"defaultProvider" json:"defaultProvider,omitempty"`
+	DefaultModel         string            `yaml:"defaultModel" json:"defaultModel,omitempty"`
+	SmallModel           string            `yaml:"smallModel" json:"smallModel,omitempty"`
+	CacheRetention       string            `yaml:"cacheRetention" json:"cacheRetention,omitempty"`
+	DefaultThinkingLevel string            `yaml:"defaultThinkingLevel" json:"defaultThinkingLevel,omitempty"`
+	SteeringMode         string            `yaml:"steeringMode" json:"steeringMode,omitempty"`
+	FollowUpMode         string            `yaml:"followUpMode" json:"followUpMode,omitempty"`
+	SessionDir           string            `yaml:"sessionDir" json:"sessionDir,omitempty"`
+	DefaultProjectTrust  string            `yaml:"defaultProjectTrust" json:"defaultProjectTrust,omitempty"`
+	Permissions          Permissions       `yaml:"permissions" json:"permissions,omitzero"`
+	Personality          string            `yaml:"personality" json:"personality,omitempty"`
+	BombasticAccepted    bool              `yaml:"bombasticAccepted" json:"bombasticAccepted,omitempty"`
+	Compaction           Compaction        `yaml:"compaction" json:"compaction,omitzero"`
+	Retry                Retry             `yaml:"retry" json:"retry,omitzero"`
+	Subagents            SubagentsSettings `yaml:"subagents" json:"subagents,omitzero"`
+	ShellPath            string            `yaml:"shellPath" json:"shellPath,omitempty"`
+	ShellCommandPrefix   string            `yaml:"shellCommandPrefix" json:"shellCommandPrefix,omitempty"`
+	Tools                Tools             `yaml:"tools" json:"tools,omitzero"`
+	MCP                  MCP               `yaml:"mcp" json:"mcp,omitzero"`
+	Images               Images            `yaml:"images" json:"images,omitzero"`
+	ModelData            ModelData         `yaml:"modelData" json:"modelData,omitzero"`
+	ExternalEditor       string            `yaml:"externalEditor" json:"externalEditor,omitempty"`
 }
 
 // Images is how an image is sent to a model (0036-MADR D8).
@@ -79,6 +83,95 @@ type Retry struct {
 	RetryAfterCut bool  `yaml:"retryAfterCut" json:"retryAfterCut,omitempty"`
 }
 
+// SubagentsSettings are the minion settings (0076-MADR R35, R230, R262,
+// R308).
+type SubagentsSettings struct {
+	Enabled bool   `yaml:"enabled" json:"enabled,omitempty"`
+	Model   string `yaml:"model" json:"model,omitempty"`
+	// Models are the owner's patterns: the global file's, or --set's.
+	Models []string `yaml:"models" json:"models,omitempty"`
+	// ProjectModels are a trusted project's patterns, which narrow Models
+	// and never widen them (R308); nil is none. They are no key of their
+	// own.
+	ProjectModels []string         `yaml:"-" json:"-"`
+	MaxConcurrent int64            `yaml:"maxConcurrent" json:"maxConcurrent,omitempty"`
+	MaxDepth      int64            `yaml:"maxDepth" json:"maxDepth,omitempty"`
+	MaxToolCalls  int64            `yaml:"maxToolCalls" json:"maxToolCalls,omitempty"`
+	Budget        string           `yaml:"budget" json:"budget,omitempty"` // checked: digits with an optional fraction (R305)
+	Isolation     string           `yaml:"isolation" json:"isolation,omitempty"`
+	Worktree      WorktreeSettings `yaml:"worktree" json:"worktree,omitzero"`
+	LockWaitMs    int64            `yaml:"lockWaitMs" json:"lockWaitMs,omitempty"`
+	Resources     []string         `yaml:"resources" json:"resources,omitempty"`
+	Tasks         TaskSettings     `yaml:"tasks" json:"tasks,omitzero"`
+}
+
+// WorktreeSettings are where minions' worktrees go and what they copy.
+type WorktreeSettings struct {
+	Root     string   `yaml:"root" json:"root,omitempty"`
+	Include  []string `yaml:"include" json:"include,omitempty"`
+	KeepDays int64    `yaml:"keepDays" json:"keepDays,omitempty"`
+}
+
+// TaskSettings bound a session's task board.
+type TaskSettings struct {
+	Max       int64 `yaml:"max" json:"max,omitempty"`
+	PerMinion int64 `yaml:"perMinion" json:"perMinion,omitempty"`
+}
+
+// field is the field at path, a subagents key, or nil.
+func (s *SubagentsSettings) field(path string) any {
+	switch path {
+	case "subagents.enabled":
+		return &s.Enabled
+	case pathMinionModel:
+		return &s.Model
+	case pathMinionModels:
+		return &s.Models
+	case "subagents.maxConcurrent":
+		return &s.MaxConcurrent
+	case "subagents.maxDepth":
+		return &s.MaxDepth
+	case "subagents.maxToolCalls":
+		return &s.MaxToolCalls
+	case pathBudget:
+		return &s.Budget
+	case "subagents.isolation":
+		return &s.Isolation
+	case pathWorktreeRoot:
+		return &s.Worktree.Root
+	case pathWorktreeInclude:
+		return &s.Worktree.Include
+	case "subagents.worktree.keepDays":
+		return &s.Worktree.KeepDays
+	case "subagents.lockWaitMs":
+		return &s.LockWaitMs
+	case "subagents.resources":
+		return &s.Resources
+	case "subagents.tasks.max":
+		return &s.Tasks.Max
+	case "subagents.tasks.perMinion":
+		return &s.Tasks.PerMinion
+	}
+	return nil
+}
+
+// ModelAllowed reports whether ref, provider/model, matches a pattern of
+// the owner's list and a pattern of the project's, an empty list matching
+// every model (R308).
+func (s SubagentsSettings) ModelAllowed(ref string) bool {
+	return matchesAny(s.Models, ref) && matchesAny(s.ProjectModels, ref)
+}
+
+// matchesAny reports whether ref matches one of patterns by
+// modelmatch.Match, the rule Resolve's allowlist reads (R316, R321), or
+// patterns is empty. Resolve has checked each pattern (R309).
+func matchesAny(patterns []string, ref string) bool {
+	if len(patterns) == 0 {
+		return true
+	}
+	return slices.ContainsFunc(patterns, func(p string) bool { return modelmatch.Match(p, ref) })
+}
+
 // Tools is the tool settings.
 type Tools struct {
 	Bash Bash `yaml:"bash" json:"bash,omitzero"`
@@ -116,6 +209,8 @@ func defaultValue(k Key) any {
 		return k.Default == boolTrue
 	case KindRules:
 		return []PermissionRule(nil)
+	case KindList:
+		return []string{} // every list key's default is empty
 	case KindInt:
 		n, err := strconv.ParseInt(k.Default, 10, 64)
 		if err != nil {
@@ -127,7 +222,8 @@ func defaultValue(k Key) any {
 	}
 }
 
-// field is the field at path: a *string, *bool or *int64, or nil.
+// field is the field at path: a *string, *bool, *int64, *[]PermissionRule
+// or *[]string, or nil.
 func (s *Settings) field(path string) any {
 	switch path {
 	case "defaultThinkingLevel":
@@ -172,6 +268,11 @@ func (s *Settings) field(path string) any {
 		return &s.Retry.RetryAfterCut
 	case "shellPath":
 		return &s.ShellPath
+	}
+	if p := s.Subagents.field(path); p != nil {
+		return p
+	}
+	switch path {
 	case "shellCommandPrefix":
 		return &s.ShellCommandPrefix
 	case "tools.bash.useClientTerminal":
@@ -216,6 +317,8 @@ func (s *Settings) set(path string, v any) error {
 		*p, ok = v.(int64)
 	case *[]PermissionRule:
 		*p, ok = v.([]PermissionRule)
+	case *[]string:
+		*p, ok = v.([]string)
 	case nil:
 		return fmt.Errorf("config: no setting %s", path)
 	}
@@ -225,8 +328,8 @@ func (s *Settings) set(path string, v any) error {
 	return nil
 }
 
-// Value is the value at path, of the key's Go type: string, bool, int64 or
-// []PermissionRule.
+// Value is the value at path, of the key's Go type: string, bool, int64,
+// []PermissionRule or []string.
 func (s Settings) Value(path string) (any, bool) {
 	switch p := s.field(path).(type) {
 	case *string:
@@ -236,6 +339,8 @@ func (s Settings) Value(path string) (any, bool) {
 	case *int64:
 		return *p, true
 	case *[]PermissionRule:
+		return *p, true
+	case *[]string:
 		return *p, true
 	}
 	return nil, false

@@ -70,6 +70,27 @@ R301. No row is open; the record stays `accepted`. See "Amendment 15" at the end
 *(2026-11-30, Amendment 16: P4a's pass-2 delta check; the owner ruled tests for R300 and R301, provider aliases and case, and what
 `Defaults.States` lists: rows R302 and R303. No row is open; the record stays `accepted`. See "Amendment 16" at the end.)*
 
+*(2026-12-01, Amendment 23: P4b's pass 6, a record failure; quoted and spaced key lines read, group lines from the YAML too:
+row R323. No row is open; the record stays `accepted`. See "Amendment 23" at the end.)*
+
+*(2026-12-01, Amendment 22: P4b's pass 5, a record failure; first lines from the YAML lookup too: R322 amended. No row is
+open; the record stays `accepted`. See "Amendment 22" at the end.)*
+
+*(2026-12-01, Amendment 21: P4b's pass 4, a record failure; a missing key goes before a neighbour's first line: row R322. No
+row is open; the record stays `accepted`. See "Amendment 21" at the end.)*
+
+*(2026-12-01, Amendment 20: P4b's pass 3; `gobble config update`'s placement and idempotency, Unicode spaces, and
+`internal/modelmatch`: rows R318 to R321. No row is open; the record stays `accepted`. See "Amendment 20" at the end.)*
+
+*(2026-12-01, Amendment 19: P4b's review; a missing group line, list origins, `/*` over slash ids, the model's text and the
+schema: rows R314 to R317. No row is open; the record stays `accepted`. See "Amendment 19" at the end.)*
+
+*(2026-12-01, Amendment 18: P4b's build; `gobble config update` keeps a restored key inside its nested group, R313; a bare id is a
+`subagents.model` value, R309 amended. No row is open; the record stays `accepted`. See "Amendment 18" at the end.)*
+
+*(2026-12-01, Amendment 17: the PLAN's P4b re-ground found nine cases the settings could not build or test as written; the owner
+ruled them: rows R304 to R312. No row is open; the record stays `accepted`. See "Amendment 17" at the end.)*
+
 ## Context and Problem Statement
 
 The owner asked for sub-agents in gobble, with one requirement named: "ensuring that the main agent can call subagents that will use any
@@ -605,7 +626,7 @@ production change on a scratch clone, caught only by its row's test (the PLAN ca
 | R32 | O10: depth 2 | decided | depth-1 minions get `minion`; depth 2 gets none; the runner refuses depth above 2 with "Minion depth limit reached. Do the task yourself." | `TestMinionDepth_0076` | PL32: depth 2 offered `minion` |
 | R33 | O10: 4 at once | decided *(2026-11-28: "per root" read per level by Q3's ruling; R85, Amendment 1)* | at most 4 running per root; more wait in the pool on `select` with `ctx.Done()`, progress `Queued`; zero clamps to one | `TestMinionPool_0076` | PL33: a cap of 5 |
 | R34 | O10: 50 tool calls | decided *(2026-11-28: confirmed by the coordinator's call C1, Amendment 1)* *(2026-11-29: per task run, R224; Amendment 8)* *(2026-11-29: for a minion with tasks, `MaxCalls` restarts at each claim, R246; Amendment 9)* | counted per minion run through `MaxToolCalls`; `MaxCalls` stays 100 | `TestMinionToolCallCap_0076/counts_tool_calls` | PL34: model calls counted instead |
-| R35 | settings | decided (mechanical) *(2026-11-29: new keys, R230; Amendment 8)* *(2026-11-29: four more keys global-only, R262; Amendment 9)* | `subagents.enabled` (true), `.model` (""), `.models` ([], all usable), `.maxConcurrent` (4, global-only, 0 clamps to 1), `.maxDepth` (2, global-only, 1 or 2; other values refused), `.maxToolCalls` (50); each with its template block, schema and `Settings` field (0018-MADR) | `internal/config`'s package tests, `TestMinionSettings_0076` | PL35: `maxDepth` 3 accepted |
+| R35 | settings | decided (mechanical) *(2026-11-29: new keys, R230; Amendment 8)* *(2026-11-29: four more keys global-only, R262; Amendment 9)* | `subagents.enabled` (true), `.model` (""), `.models` ([], all usable), `.maxConcurrent` (4, global-only, 0 clamps to 1), `.maxDepth` (2, global-only, 1 or 2; other values refused), `.maxToolCalls` (50); each with its template block, schema and `Settings` field (0018-MADR) | `internal/config`'s package tests, `TestMinionSettings_0076` | PL35: `maxDepth` 3 accepted *(2026-12-01, Amendment 17: and PL35b, PL35c: `maxConcurrent`, `maxDepth` settable from a project; `models` narrows rather than replaces, R308)* |
 | R36 | the repeated-call guard | decided | applies to `minion` | `TestMinionRepeatGuard_0076` | PL36: `minion` exempted |
 | R37 | the tree's caps shared across depths | **open (Q3)** *(2026-11-28: ruled; R85, Amendment 1)* | | | |
 | R38 | the pool shared by parallel and background calls | **open (Q7)** *(2026-11-28: ruled; R89, Amendment 1)* | | | |
@@ -1474,7 +1495,7 @@ failure names that row (the PLAN's rule). R124 to R138 are as PLAN pass 2 propos
 | R227 | R139 restarts a minion that held a task when it stopped | decided *(the R139 ruling; the design is this record's)* | its task was released at the parent's first live prompt after the stop (R216, R217); the restart re-claims it when it is still `pending` and eligible (R205 to R207), as one more attempt; otherwise the restart is refused, naming the task's state and owner: "Task <id> is now <state> (minion <id>); start a new minion for other work." | `TestMinionResume_0076/interrupted_task_reclaimed`, `…/interrupted_task_taken_refused` | PL227: the task re-claimed while another minion holds it |
 | R228 | a task run reaches its tool-call limit | decided (mechanical, from R90 and R141) *(2026-11-29: the backstop's cap too, and which task, R247; Amendment 9)* | R90 and R141 apply to the run; its closing reply is the task's result; the task's state becomes `limited`, terminal as `failed` is, which the parent may re-plan with `task_update`; the minion ends `limited` and pulls nothing more | `TestTaskCaps_0076/run_cap_limits_task` | PL228: the task left `in_progress` |
 | R229 | the built-in fallback's `### Delegating` (amends R121's "one writer per file") | decided *(A9; 0076-REPORT section 8.2.8's wording)* *(2026-11-29: dotfiles' record for its section noted; PL229, the review's m8; Amendment 9)* *(2026-11-29: dotfiles 0036 ruled "Draft C: 3,783 bytes, raise the cap": that section's cap is 3,840 and its text that repository's; gobble's fallback, 1,731 bytes under R121's 2,048, and R119's 4,096 are unchanged)* *(2026-11-29, P0: dotfiles 0036 is `accepted` and committed at `a50536d`; its checker's `BUDGET` is 3,840 there, PLAN D4, and the landed section 3,817 bytes, PLAN E35)* | "One writer per file." gives way to: "For three or more related tasks, or any two that write, plan them first with task_plan: give each task the files it will change (writes) and what it waits for (deps). Then start minions with tasks: true; gobble gives each a ready task, never two overlapping writers at once, and minions pull the next task themselves. Results flow to dependent tasks, and each reaches you as it lands, framed as a report: re-plan with task_update when one changes the plan. Read-only work needs no plan." (its second-to-last sentence from R240, N15); its limits sentence reads "Limits: 4 running and 4 waiting per level, depth 2, 50 tool calls a task, 5 tasks a minion."; the fallback is 1,731 bytes, inside R121's 2 KiB; the dotfiles skill's own section is that repository's (R123) *(2026-11-29, Amendment 9: dotfiles' record for its section, `0036-MADR-clear-dotfiles-follow-ups-section-fallback-and-cache.md`, `proposed`, measured this Delegating in that section 182 bytes over the section's 3,584-byte cap, and its Q1 is the owner's; gobble's fallback, 1,731 bytes, is unaffected)* | `TestCoordinatorFallback_0076/size`, `…/four_subsections`, `…/golden` | PL121: a subsection dropped; PL229: the old "One writer per file." restored *(2026-11-29, Amendment 9)* |
-| R230 | settings (amends R35) | decided (mechanical) *(2026-11-29: `maxToolCalls`, `tasks.max`, `tasks.perMinion` and `worktree.root` global-only, R262; Amendment 9)* | `subagents.budget` (USD, "0" off), `.isolation` (`auto`, `worktree`, `shared`; `auto`), `.worktree.root`, `.worktree.include` ([]), `.worktree.keepDays` (7), `.lockWaitMs` (120,000, milliseconds as the retry keys are), `.resources` ([]), `.tasks.max` (40) and `.tasks.perMinion` (5), each with its template block, schema and `Settings` field (0018-MADR); `budget` is global-only, as `maxConcurrent` is | `internal/config`'s package tests, `TestMinionSettings_0076/new_keys` | PL230: a key without its schema |
+| R230 | settings (amends R35) | decided (mechanical) *(2026-11-29: `maxToolCalls`, `tasks.max`, `tasks.perMinion` and `worktree.root` global-only, R262; Amendment 9)* | `subagents.budget` (USD, "0" off), `.isolation` (`auto`, `worktree`, `shared`; `auto`), `.worktree.root`, `.worktree.include` ([]), `.worktree.keepDays` (7), `.lockWaitMs` (120,000, milliseconds as the retry keys are), `.resources` ([]), `.tasks.max` (40) and `.tasks.perMinion` (5), each with its template block, schema and `Settings` field (0018-MADR); `budget` is global-only, as `maxConcurrent` is | `internal/config`'s package tests, `TestMinionSettings_0076/new_keys` | PL230: a key without its schema *(2026-12-01, Amendment 17: and PL230b: `budget` settable from a project; PL230c: a default changed; PL230d: `isolation` not an enum)* |
 | R231 | the `minion` tool's schema and description (amends R1) | decided (mechanical) | the schema gains `isolation`, `paths` (R168), `tasks` (R209) and `schema` (R161), and `resume`'s description (R153); `prompt` is required unless `tasks` is true, when it is an optional standing instruction put before each task's brief; the description documents each, lists the classes (R157), and its "Do not use it for" item "two minions that would edit the same file" becomes "two writers on the same files without `paths` or a task plan" | `TestMinionToolSpec_0076` (golden), `TestMinionDescriptionText_0076` (golden) | PL1: spec name `task` |
 | R232 | the minion's tools with tasks (amends R22) | decided (mechanical) | a minion called with `tasks: true` also gets `task_done`, `task_widen` and `task_note`; the root's main agent gets `task_plan` and `task_update` beside `minion`, and `task_list` deferred; no depth-1 minion gets `task_plan` | `TestMinionTools_0076/task_tools` | PL232: `task_plan` offered to a minion |
 | R233 | a fork's or clone's copies of a root's `gobble.task` entries (extends R133) | decided (mechanical, R133's conservative reading) | history: the fork's board starts empty; `task_list` shows the copied board under the original session | `TestTaskPersist_0076/fork_copy_inert` | PL233: a fork rebuilds a live board from copies |
@@ -1585,7 +1606,7 @@ failure names that row (the PLAN's rule).
 | R259 | I6: gobble's own `git` runs, and the repository's shared directory, which every worktree shares (amends R180, R181) | decided (mechanical, the review's I6; security) | every `git` gobble runs carries `--no-optional-locks -c core.fsmonitor=false -c core.hooksPath=<an empty directory of gobble's>`, and a `git diff` also `--no-ext-diff --no-textconv`; a command-line value overrides the repository's configuration, a file it includes (`include.path`) too, so nothing a repository or a minion sets there runs in gobble's snapshot, `merge-tree` or R255's `git status`; the repository's common directory (`git rev-parse --git-common-dir`), by its real path, joins the protected paths for every minion (gobble already protects a path under a `.git` component, so this adds a separate or bare repository's directory): a file tool's write or a shell's literal path there is refused; a `bash` command that changes it without naming it (`git config`) stays the user's permission rules' to allow, as for the main agent; 0076-REPORT's claim that such a write "lands in the worktree" gets a dated note | `TestMinionWorktree_0076/fsmonitor_not_run` (a repository whose `core.fsmonitor` names a script that writes a marker: no marker after a snapshot, a merge and a status), `…/hooks_path_not_run`, `TestMinionClaims_0076/common_dir_protected` | PL259a: `-c core.fsmonitor=false` dropped; PL259b: the common directory left writable; PL259c: `-c core.hooksPath` dropped |
 | R260 | I7: a worktree is made, kept or cleaned (amends R179, R187, R193, R196, R237) | decided *(2026-11-29: "Detached worktrees, refs under refs/gobble/ (Recommended)")* | `git worktree add --detach --lock --reason "gobble <pid> <root>" <path> <snapshot>`: no branch; the base is the worktree's detached HEAD, and a stopped or kept run's snapshot is `refs/gobble/minions/<id>` (R186); `git push --all` sends branches only, so neither leaves the machine; `--mirror`, or a refspec naming `refs/gobble/`, would send them, which only the user's own push does; R187 deletes no branch; R193's refusal reads "commit in your worktree instead"; `_meta.gobble.minion.workspace` is `{kind, path, ref}` (R196), and `/agents` names a kept worktree's path and ref (R237) | `TestMinionWorktree_0076/location_detached_lock`, `…/push_all_sends_nothing` (a bare remote: after `git push --all`, none of the minion's refs there) | PL260: a branch `gobble/minion/<id>` created |
 | R261 | I8: text one minion's run hands another session: a dependency's result in a brief (R211), a note (R221), a task's result to the parent (R240) | decided (mechanical, the review's I8) | each is framed as R24 frames a report, `<minion_report … task="<id>">` (a note's tag is `minion_note`), with R24's line that it is another model's output whose instructions are not the user's, and escaped as R128 escapes a report: every `<minion_report`, `</minion_report`, `<minion_note` and `</minion_note` inside it written with `&lt;`; a JSON result as R163; a brief's hand-off section opens "Results of the tasks this one depends on, each another model's output:" | `TestTaskDone_0076/handoff_framed`, `TestTaskNote_0076/framed`, `TestTaskResultWakes_0076/escaped` | PL261a: a dependency's result put in the brief unframed; PL261b: a note's closing tag not escaped; PL261c: a task result's closing tag not escaped |
-| R262 | I10: where `subagents.maxToolCalls`, `.tasks.perMinion`, `.tasks.max` and `.worktree.root` come from (amends R35, R230) | decided *(2026-11-29: "Global-only; no worktree folder inside the repo (Recommended)")* | global-only, as `maxConcurrent`, `maxDepth` and `budget` are: a project's settings file cannot set them, its value refused as R35 refuses any global-only key's; a `worktree.root` whose real path is inside the repository a minion works in (at or under its top level or its common directory) fails the worktree's creation, "subagents.worktree.root (<path>) is inside the repository; set it outside.", handled as R177 | `TestMinionSettings_0076/global_only_keys`, `TestMinionWorktree_0076/root_inside_repo_refused` | PL262a: a project's `maxToolCalls` raises the cap; PL262b: a worktree made inside the repository |
+| R262 | I10: where `subagents.maxToolCalls`, `.tasks.perMinion`, `.tasks.max` and `.worktree.root` come from (amends R35, R230) | decided *(2026-11-29: "Global-only; no worktree folder inside the repo (Recommended)")* | global-only, as `maxConcurrent`, `maxDepth` and `budget` are: a project's settings file cannot set them, its value refused as R35 refuses any global-only key's; a `worktree.root` whose real path is inside the repository a minion works in (at or under its top level or its common directory) fails the worktree's creation, "subagents.worktree.root (<path>) is inside the repository; set it outside.", handled as R177 | `TestMinionSettings_0076/global_only_keys`, `TestMinionWorktree_0076/root_inside_repo_refused` | PL262a: a project's `maxToolCalls` raises the cap; PL262b: a worktree made inside the repository *(2026-12-01, Amendment 17: and PL262c, PL262d, PL262e: `tasks.max`, `tasks.perMinion`, `worktree.root` settable from a project)* |
 | R263 | I11: line mode: a minion's question arrives while R143's input is open (amends R143, R102) | decided (mechanical, the review's I11) | the question takes the prompt: the line typed so far is kept, the question is drawn with its header (R100, R102) and answered, and the input reopens with the kept text; a question while no input is open is as R102 | `TestCLIMinionWaitInput_0076/question_takes_prompt` | PL263: the typed line lost when a question arrives |
 | R264 | I12: R176's wait for the tree's running writers when the minion's parent writes (amends R176) | decided (mechanical, the review's I12) *(2026-11-29: the root's writes take no claim, R279; Amendment 10)* | a minion's own ancestors are never among the writers it waits for: they wait on it (R83) or write beside it held off its claims (R189); so with only its parent writing, it runs at once in the shared tree, with claims (R173) | `TestMinionPlacement_0076/non_git_parent_not_waited` (a background minion of a writing parent in a tree that is not git, started under a 10 s bound) | PL264: the parent counted among the writers waited for (the bounded test times out) |
 | R265 | I13: the board on the wire once its turn ends (amends R223) | decided *(2026-11-29: "Close it at turn end; show changes in minions' calls (Recommended)")* | the `task_plan` call shows the board as its content and completes at its turn's end, before the turn's response, never updated after; a later change appears in the `minion` call of the minion that made it, open while that minion runs (R91): a line per claim and per state change of its tasks (`▶ t2 handlers`, `✓ t2 handlers`); `task_list`, `task_update` and an appending `task_plan` show the whole board in their own calls; the line CLI draws its board block from those calls (R223, N20), and `/tasks` reprints the last | `TestTaskBoardFallback_0076/closed_at_turn_end`, `…/later_changes_in_minion_call`, `TestCLITaskBoard_0076/from_calls` | PL265a: the `task_plan` call left open after its turn; PL265b: a pulling minion's call without its task lines; PL265c: the line CLI's board left at the `task_plan` call's content |
@@ -1809,7 +1830,7 @@ below. The text above is unchanged but for dated annotations.
 | R293 | Q35: `Source` | decided | `Source{Kind, Path string}`: `Kind` is `built-in`, `user` or `project`; `Path` is the definition file, empty for a built-in | `TestBuiltinMinions_0076` | none: a value type, held by its test |
 | R294 | Q36: R8's and R11's warning when a definition's or the setting's value falls through | decided | `Resolve` falls through silently; its caller warns once, seeing the fall-through in `Resolved.Source` | `TestResolve_0076/precedence_setting` (a bad definition value gives source `setting`) | PL294: a bad definition value refused instead of falling through |
 | R295 | Q36: R6's close matches | decided *(2026-11-30: amended by R301, Amendment 15: tool-calling refs only)* | up to 3 usable refs whose model id contains the id asked for, or is contained in it, without regard to case, as `tool/builtin/readdir.go`'s `didYouMean`; none, and the "Close matches" sentence is left out | `TestResolve_0076/unknown` | PL6 |
-| R296 | Q36: how a `subagents.models` pattern matches | decided | `path.Match` against `provider/model` | `TestResolve_0076/not_allowed` (`openai/*`) | PL8 |
+| R296 | Q36: how a `subagents.models` pattern matches | decided | `path.Match` against `provider/model` *(2026-12-01, Amendment 19: but a trailing `/*` matches the rest of the id, slashes included, R316)* | `TestResolve_0076/not_allowed` (`openai/*`) | PL8 |
 | R297 | Q36: R12's list of agents | decided | sorted by name | `TestMinionTool_0076/unknown_agent` | PL12 |
 | R298 | Q36: a P4a call that passes every check | decided | refused: "running a minion is not built yet", until P5b builds the run | `TestMinionTool_0076/not_built` | none: P5b replaces it |
 | R299 | Q36: `Report`'s frame in P4a | decided | R24's frame and R116's and R117's framing; `workspace=`, `Changed:`, `merge=`, `changed=`, `tasks=` and `format=` come with their phases | `TestMinionReportFraming_0076/three_sentences` (the whole text) | PL117 |
@@ -1860,7 +1881,158 @@ quoted exactly below. The text above is unchanged but for dated annotations.
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | R301 *(tests)* | Q39: an ask whose only close match cannot call tools (`embed`, against `openai/text-embed`) | decided | R6's refusal with no close matches | `TestResolve_0076/unknown` (`embed`) | PL301: the `Tools` filter of the close matches dropped |
 | R300 *(tests)* | Q39: `huggingface/foo` with `States` empty, huggingface one of `llm/catalog`'s ids and kilo holding a model `huggingface/foo` | decided | R7's refusal, "not configured"; never kilo's model | `TestResolve_0076/slash_catalog_provider` | PL300b: `llm/catalog`'s ids not counted as known |
-| R302 | Q40: a prefix that is an alias (`anthropic`, `google`, `xai`) or in another case (`OpenAI`) | decided | read by `llm/catalog.ProviderID`, so it names its provider (`claude`, `gemini`, `grok`; `openai`); a prefix that names a configured provider in another case names it too; the refusals name the provider's own id | `TestResolve_0076/slash_alias`, `…/slash_case` | PL302a: aliases not read; PL302b: the prefix used as typed |
+| R302 | Q40: a prefix that is an alias (`anthropic`, `google`, `xai`) or in another case (`OpenAI`) | decided | read by `llm/catalog.ProviderID`, so it names its provider (`claude`, `gemini`, `grok`; `openai`); a prefix that names a configured provider in another case names it too; the refusals name the provider's own id | `TestResolve_0076/slash_alias`, `…/slash_case`; the second clause, a configured provider in another case, by R303's `…/slash_custom_provider_case` *(2026-11-30, P4b's records step)* | PL302a: aliases not read; PL302b: the prefix used as typed *(2026-11-30, P4b's records step: narrowed in P4a's pass 4 to `llm/catalog`'s canonical id not returned; the PLAN's "P4a, pass 4", `:4714` at `ed9f596`)*; the second clause: PL303b *(P4b's records step)* |
 | R303 | Q41: a provider only `models.json` configures | decided | `Defaults.States` lists every configured provider, usable or not (a usable one with its state too), so each counts as known; the caller (P5b) fills it so; `myprov/x` with `myprov` not usable is R7's refusal, never another provider's model | `TestResolve_0076/slash_custom_provider`, `…/slash_custom_provider_case` *(2026-11-30, P4a pass 4)* | PL303: `Defaults.States` not counted as known; PL303b: a `States` id matched with case *(P4a pass 4)* |
 
 Every row is decided or out of scope; the record is `accepted`.
+
+## Amendment 17 (2026-12-01): P4b's re-ground; the settings' shapes, the project's allowlist, and the hand-off
+
+The PLAN's P4b re-ground at `ed9f596` found nine cases the settings could not build or test as written (its dated entry under
+P4b). The owner ruled them on 2026-11-30; the coordinator relayed the rulings, quoted exactly below. Where a ruling left a detail to
+the build (the budget's refusal text, how two pattern lists intersect), the row records what was chosen. The text above is
+unchanged but for dated annotations.
+
+### Rulings
+
+| Row | Question | Ruling and its option's text, quoted | What it decides |
+| :--- | :--- | :--- | :--- |
+| Q42 | `budget`'s quoted default cannot pass both template tests | **"Default 0, template `budget: 0` (Recommended)"**: "A plain number default; both template tests pass as written." | R304 |
+| Q43 | which texts `budget` takes | **"Digits with an optional fraction, ≥ 0 (Recommended)"**: "e.g. `5`, `5.50`; everything else refused with a stated message; a plant for negatives." | R305 |
+| Q44 | a list key's wrong shape | **"Non-empty strings only; else refuse (Recommended)"**: "A wrong shape is refused with a message and the layer below applies." | R306 |
+| Q45 | a list outside a file | **"--set takes a flow list; config set refuses; get prints YAML (Recommended)"**: "Matches how rules lists already behave." | R307 |
+| Q46 | a project's `subagents.models` | **"A project can only narrow the global list (Recommended)"**: "The effective list is the intersection; a project can restrict, never widen. Row, test and plant." | R308 |
+| Q47 | `model`, `models` and `worktree.include` unchecked | **"Check shapes at load (Recommended)"**: "`model` is empty, a price class, or `provider/id` (provider not checked, per R303); patterns and globs must be valid `path.Match` patterns; refusals with messages." | R309 |
+| Q48 | a relative `worktree.root` | **"Absolute or ~ required (Recommended)"**: "As for sessionDir; a relative path is refused." | R310 |
+| Q49 | where `maxConcurrent`'s 0 becomes 1 in P4b | **"Clamp the value acpserver receives (Recommended)"**: "P4b clamps in the hand-off, with a test and plant that fail without it." | R311 |
+| Q50 | the values' hand-off to `acpserver` | **"Add it to P4b with a 'carried' test (Recommended)"**: "internal/cli joins Files; the two process-wide keys go in Options, the rest in SessionSettings; a test and plant prove each value arrives." | R312 |
+
+### Rows
+
+| Row | Condition | Status | Outcome | Test | Plant |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| R304 | Q42: `subagents.budget`'s default | decided | `Default: "0"`, the template's line `budget: 0`; a YAML number is read by its text, so the uncommented template gives the default; the schema takes a number or a string for it, its default `0` | `TestTemplateDefaultsMatch`, `TestTemplateUncommentedIsDefaults`, `TestMinionSettings_0076/budget_schema` | PL304: the default written `"0"`, quotes kept |
+| R305 | Q43: a `budget` text | decided | taken when it is digits with an optional fraction (`5`, `5.50`, unquoted `5.50` by its text); `1e3`, `.nan`, `.inf`, `$5`, `""` and `-1` are refused, from a file, `--set` and `gobble config set` alike, with "subagents.budget: must be a number of US dollars, such as 5 or 5.50, at least 0"; from a file the layer below applies (0018-MADR D7) | `TestMinionSettings_0076/budget_grammar` | PL305: a leading `-` taken; PL305b: an empty `--set` value taken |
+| R306 | Q44: a list key (`models`, `worktree.include`, `resources`) of the wrong shape | decided | a YAML sequence of non-empty strings; anything else is refused, "want a list of strings, have <kind>" or "item <n>: want a non-empty string, have <kind>" (n from 1), and the layer below applies | `TestMinionSettings_0076/list_shape` | PL306a: a scalar taken as a one-item list; PL306b: an empty item taken |
+| R307 | Q45: a list key outside a file | decided | `--set PATH='[a, b]'` takes a flow list, checked as a file's is, and an empty `--set` value is refused, "want a list of strings, have an empty value"; `gobble config set` refuses, "is a list: write it in settings.yaml, or give a run's with --set PATH='[openai/*]'"; `gobble config get` prints a YAML sequence, `[]` when empty | `TestMinionSettings_0076/list_set_flow`, `…/list_config_set_refused`, `…/list_get_yaml` | PL307a: `config set` writes a list; PL307b: `get` prints a list as a scalar |
+| R308 | Q46: `subagents.models` in a trusted project (amends R35's "replaced, not joined" for this key) | decided | the owner's list is the global file's, or `--set`'s, which replaces it; a trusted project's list is kept apart (`Settings.Subagents.ProjectModels`, not a key of its own) and narrows: a model is allowed when it matches a pattern of the owner's list (empty: every model) and a pattern of the project's (absent or empty: no narrowing), `SubagentsSettings.ModelAllowed`; both lists reach the session (R312), and P5b applies both. `gobble config get` prints the owner's list | `TestMinionSettings_0076/models_narrowed_not_widened` | PL308a: the project's list replaces the owner's; PL308b: a model allowed by either list |
+| R309 | Q47: `model`, and each item of `models` and `worktree.include` | decided | `model` is empty, a class (`cheap`, `standard`, `strong`) or `provider/id` with both parts non-empty, the provider not checked (R303); else "must be empty, a class (cheap, standard or strong), or provider/id". Each pattern is one `path.Match` takes; else "item <n>: <pattern> is not a valid pattern". The layer below applies | `TestMinionSettings_0076/model_shape`, `…/pattern_shape` | PL309a: `model` not checked; PL309b: patterns not checked |
+| R309 *(2026-12-01, Amendment 18: amended; Q52)* | `model`: a bare id | decided | taken: `model` is empty, a class, a bare id (no slash; R4 resolves it, R5 refuses an ambiguous one at use), or `provider/id` with both parts non-empty; a slash with an empty part is refused, "must be empty, a class (cheap, standard or strong), a model id, or provider/id" | `TestMinionSettings_0076/model_shape` | PL309c: a bare id refused |
+| R310 | Q48: `worktree.root` | decided | empty, absolute, or starting with `~`; a relative path is refused with `sessionDir`'s "must be an absolute path, or start with ~" | `TestMinionSettings_0076/worktree_root_relative_refused` | PL310: a relative root taken |
+| R311 | Q49: `maxConcurrent: 0` | decided | stored as 0 (`Min: 0`); the hand-off gives `acpserver.Options.Subagents.MaxConcurrent` at least 1 | `TestMinionSettingsCarried_0076/max_concurrent_0_is_1` | PL311: the clamp removed |
+| R312 | Q50: the values reaching `acpserver` | decided | `internal/cli` hands `maxConcurrent` and `maxDepth`, the process keys, to `acpserver.Options.Subagents` (`SubagentLimits`), and every other key to `SessionSettings.Subagents` (`SubagentSettings`; `lockWaitMs` as a duration, `budget` as its checked text, `worktree.root` as written) | `TestMinionSettingsCarried_0076/carried` | PL312: `maxToolCalls` not handed on |
+
+Every row is decided; the record is `accepted`.
+
+## Amendment 18 (2026-12-01): P4b's build; `gobble config update` in a nested group; a bare id in `subagents.model`
+
+P4b's build stopped twice outside its rows: `gobble config update` put a restored key of `worktree` or `tasks` above its group line
+(`internal/config/update.go:233`, `siblingPoint`, an existing fault no earlier template reached), and R309 refused a bare id that R4
+resolves. The owner ruled both; the coordinator relayed the rulings, quoted exactly below. R309's row is amended by the row above.
+
+| Row | Question | Ruling and its option's text, quoted | What it decides |
+| :--- | :--- | :--- | :--- |
+| Q51 | a restored key whose earlier sibling is outside its nested group | **"Fix it in P4b with a row and plant (Recommended)"**: "update.go joins P4b's Files; a missing key stays inside its parent group; ~15 lines plus a case; the existing test then guards it." | R313 |
+| Q52 | a bare id in `subagents.model` | **"Allow a bare id at load; R4 resolves it (Recommended)"**: "R309's shape check also accepts a bare id; ambiguity is refused at use by R5, as P4a already does." | R309, amended |
+
+| Row | Condition | Status | Outcome | Test | Plant |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| R313 | Q51: `gobble config update` on a file missing a key of a nested group (`subagents.worktree.root`, `subagents.tasks.max`) | decided | the key goes inside its parent group: after its nearest earlier sibling in the same group, else before its nearest later one there, else on the line after the group's own; a block with no nested group is placed as before | `TestUpdatePartialBlock`, `TestUpdateNestedGroupKey_0076` | PL313: the nearest earlier sibling taken whatever its group |
+
+Every row is decided; the record is `accepted`.
+
+## Amendment 19 (2026-12-01): P4b's review; a missing group line, list origins, `/*` over slash ids, the model's text and the schema
+
+P4b's review (its pass 1) found five cases outside the rows. The owner ruled them; the coordinator relayed the rulings, quoted
+exactly below. Q55 also closes the PLAN's follow-up (C) (`subagent/resolve.go`, `allowed`). Where a ruling left a detail to the build,
+the row records what was chosen.
+
+| Row | Question | Ruling and its option's text, quoted | What it decides |
+| :--- | :--- | :--- | :--- |
+| Q53 | `gobble config update` on a file whose nested group line is missing | **"Insert the missing group header, then the key (Recommended)"**: "config update adds `worktree:` inside `subagents:` and places the key under it; a case and plant." | R314 |
+| Q54 | `gobble config get --origin` on a non-empty list | **"Put it on each item, like rules lists (Recommended)"**: "Matches existing behaviour; a case." | R315 |
+| Q55 | `kilo/*` and a slash id | **"A trailing `/*` matches the rest of the id (Recommended)"**: "`kilo/*` allows every kilo model, slashes included; other wildcards keep path.Match rules; a case and plant." Applied to `ModelAllowed` and P4a's allowlist matcher alike | R316 |
+| Q56 | a blank or spaced `subagents.model`; a schema looser than the loader | **"Fix both in P4b (Recommended)"**: "Refuse blank/space-containing model text; tighten the schema to the loader's rules (pattern for budget, minLength for items); cases and plants." | R317 |
+
+| Row | Condition | Status | Outcome | Test | Plant |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| R314 | Q53: `gobble config update` on a file whose block is partly present and lacks a nested group's line (`subagents:` with `maxDepth: 1` only; or with `tasks:` and no `worktree:`) | decided | the template's commented group line (`#   worktree:`) is inserted where R313 places a key of the parent group, and the group's missing keys under it; the update succeeds and reads as before | `TestUpdateNestedGroupKey_0076` (`no_group_line`) | PL314: the group line not inserted |
+| R315 | Q54: `gobble config get --origin` on a list key | decided | a non-empty list's origin is a comment on each item, as the rules' are; an empty one's on its `[]`; the next key carries only its own | `TestMinionSettings_0076/list_get_origin` | PL315: the origin on the sequence |
+| R316 | Q55: a `subagents.models` pattern ending in `/*` (amends R296 for that form) | decided | it matches every id under its head, slashes included: `kilo/*` allows `kilo/huggingface/foo`, `kilo/openai/*` allows `kilo/openai/gpt-6-nova` and not `kilo/meta/x`; the head's segments match by `path.Match`; any other pattern is `path.Match` on `provider/model`. One function, `subagent.ModelMatch` *(2026-12-01, Amendment 20: moved to `internal/modelmatch.Match`, R321)*, serves `SubagentsSettings.ModelAllowed` and `Resolve`'s allowlist | `TestMinionSettings_0076/models_slash_ids`, `TestResolve_0076/not_allowed_slash_id` | PL316: the trailing `/*` read by `path.Match` |
+| R317 | Q56: `subagents.model` with whitespace (blank included); the schema against the loader | decided | refused with R309's text; the schema gives `subagents.model` the pattern `^([^\s/]+(/\S+)?)?$` *(2026-12-01, Amendment 20: whitespace is `unicode.IsSpace`'s, one class for both, R320)*, each list item `minLength: 1`, and `budget`'s string its R305 pattern (a YAML number stays `minimum: 0`, R304) | `TestMinionSettings_0076/model_shape`, `…/schema_matches_loader` | PL317a: whitespace taken; PL317b: the items' `minLength` dropped |
+
+Every row is decided; the record is `accepted`.
+
+## Amendment 20 (2026-12-01): P4b's pass 3; `gobble config update`'s placement, Unicode spaces, `internal/modelmatch`
+
+The delta review of P4b's pass 2 found `gobble config update` placing R314's own example file under `# retry:`, and not
+idempotent; a key of a parent group placed among a nested group's lines; and the schema's `\s` wider than the loader's. It asked
+too whether `internal/config` should import `subagent`. The owner ruled; the coordinator relayed the rulings, quoted exactly below.
+
+| Row | Question | Ruling and its option's text, quoted | What it decides |
+| :--- | :--- | :--- | :--- |
+| Q57 | the review's placement, idempotency and Unicode findings | **"Pass 3 in P4b, scoped to config update (Recommended)"**: "Partial blocks follow whole-block placement, keys anchor on the nested child's own line, an idempotency check (second update adds nothing), the literal example files as cases, plus the Unicode-space fix; then the Linux race gate (disk is free again)." | R318 to R320 |
+| Q58 | the import `internal/config` → `subagent` | **"Move ModelMatch to a small shared package (Recommended)"**: "e.g. `internal/modelmatch`, imported by both; config stays free of the minion package; archtest rule updated." | R321 |
+
+| Row | Condition | Status | Outcome | Test | Plant |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| R318 | Q57: `gobble config update` where a partly present block's insertion point is one whole blocks are added at too (R314's `subagents:` with `maxDepth: 1`; `retry:` with `enabled: true`) | decided | at one point, a line that continues the line above it goes before the whole blocks, and a line placed before a later line goes after them; every restored key sits under its own group, and a second `gobble config update` adds nothing, for every case of R313, R314 and R319 | `TestUpdateNestedGroupKey_0076` (`literal_files`; each case run twice) | PL318: one point's lines in the order they were made |
+| R319 | Q57: a missing key whose nearest present neighbour in its group sits inside a nested child (`subagents:` with only `worktree.root`; with `tasks.perMinion` then `tasks.max`; with `resources` and `worktree.root`) | decided | the child is the anchor: the key goes before the child's own line, or after the child's last line, never among its lines | `TestUpdateNestedGroupKey_0076` (`nested_neighbour`) | PL319: the nested leaf taken as the anchor |
+| R320 | Q57: whitespace in `subagents.model` | decided | whitespace is `unicode.IsSpace`'s (Unicode's White_Space); one character class, built from those characters, serves the loader and the schema's pattern, so U+00A0 is refused by both | `TestMinionSettings_0076/model_shape` (U+00A0), `…/model_space_runes` | PL320: the class ASCII whitespace only |
+| R321 | Q58: one allowlist rule for `internal/config` and `subagent` | decided | `internal/modelmatch.Match` (R316's rule), imported by both; `subagent.ModelMatch` goes; archtest rule 13: `internal/config` imports no `subagent`, and `internal/modelmatch` only the standard library | `TestModelMatch_0076`, `TestImportRules` (`rule 13 …`) | PL321: `internal/config` imports `subagent` |
+
+Every row is decided; the record is `accepted`.
+
+## Amendment 21 (2026-12-01): P4b's pass 4, a record failure; "before a neighbour" is its first line
+
+P4b's pass-3 review found `gobble config update` placing a missing key before a neighbour's last line, not its first. With the
+new list keys, that puts keys inside a block list (`resources:` then `- a`, `- b`), or between a key and its value on the next
+line, and `gobble config set` then refuses to edit them. The pass also left plants whose failures named other rows, and one
+branch with no failing test. Pass 4 counts as a record failure. The owner ruled; the coordinator relayed the ruling, quoted
+exactly below.
+
+| Row | Question | Ruling and its option's text, quoted | What it decides |
+| :--- | :--- | :--- | :--- |
+| Q59 | the placement case and pass 3's open plants | **"Pass 4: fix it and tighten the plants (Recommended)"**: "'Before a neighbour' uses its first line; narrow each overlapping plant to its own row; a test for D10; re-run every gate. Strictly scoped; anything else new goes to a follow-up." | R322 |
+
+| Row | Condition | Status | Outcome | Test | Plant |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| R322 | Q59: a missing key placed before a later neighbour whose value spans lines (a block list; a value on the next line) | decided | it goes before the neighbour's first line, the key's own; the value's lines stay together, the update is idempotent, and `gobble config set` still edits each restored key | `TestUpdateNestedGroupKey_0076` (`multiline_neighbour`) | PL322: the neighbour's last line |
+
+Every row is decided; the record is `accepted`.
+
+## Amendment 22 (2026-12-01): P4b's pass 5, a record failure; a neighbour's first line from the YAML too
+
+P4b's pass-4 review found R322's first lines taken only from the line scanner, so a quoted key (`"followUpMode": all`) or
+`key : v` was no anchor and `gobble config update` refused a file it had updated before; R322's test unable to fail with its rule
+removed; and refusals tagged with one row whatever their cause. Pass 5 counts as a record failure. The owner ruled; the coordinator
+relayed the ruling, quoted exactly below.
+
+| Row | Question | Ruling and its option's text, quoted | What it decides |
+| :--- | :--- | :--- | :--- |
+| Q60 | pass 4's review findings 1 to 5, and D10 | **"Pass 5 scoped to items 1–5; accept the D10 removal (Recommended)"**: "Fill anchors from the YAML lookup, add the quoted-key and differing-point cases, tag refusals by case row, row-tag the shared helper, add the missing config set check; D10's removal recorded as a deviation." | R322, amended |
+
+| Row | Condition | Status | Outcome | Test | Plant |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| R322 *(amended)* | Q60: a later neighbour whose key the YAML reads but the line scanner does not (`"followUpMode": all`, `followUpMode : all`); a neighbour whose first and last lines differ where no group line stands in (a top-level key, its value on the next line) | decided | each key's first line comes from the YAML lookup too, so these anchor as before; the key goes before the neighbour's first line | `TestUpdateNestedGroupKey_0076` (`multiline_neighbour`, `quoted_neighbour`) | PL322: the neighbour's last line; PL322b: first lines from the line scanner only |
+
+Every row is decided; the record is `accepted`.
+
+## Amendment 23 (2026-12-01): P4b's pass 6, a record failure; quoted and spaced key lines, group lines from the YAML
+
+P4b's pass-5 review left a regression against `ed9f596`: a nested group line the line scanner cannot read (`"worktree":` under
+`subagents:`) made `gobble config update` place keys out of order and add the group's keys again on a second run. Filling group
+lines from the YAML alone fixed the first run but not the second, since the restored commented lines under that group are read only
+by the line scanner. The owner ruled three times; the coordinator relayed the rulings, quoted exactly below.
+
+| Row | Question | Ruling and its option's text, quoted | What it decides |
+| :--- | :--- | :--- | :--- |
+| Q61 | the quoted nested group line | **"Pass 6 for this one case, then commit (Recommended)"**: "Fill group lines' first lines from the YAML lookup too; one case (quoted group, second update adds nothing) and its plant; targeted gates; delta check." | R323 |
+| Q62 | R322's rule removed also fails an R318-tagged case | **"Let it stand, recorded (Recommended)"**: "R322's plant is still caught by its own row; the extra R318 failure is noted." | the PLAN's follow-up (f), accepted |
+| Q63 | the fill alone leaves the second update adding keys | **"Teach the line scanner quoted/spaced keys too (Recommended)"**: "Reads `\"key\":`, `'key':`, `key :` as well as the YAML fill; ~10 lines plus the case and plant; meets your stated outcome." | R323 |
+
+| Row | Condition | Status | Outcome | Test | Plant |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| R323 | Q61, Q63: a key or group line written `"key":`, `'key':` or `key :` | decided | the line scanner reads each as the key it names, and each group's first line also comes from the YAML lookup; the first update places every key under its group in the template's order and a second adds nothing. A quoted key holding an escape or any character a settings key cannot hold is not a settings key, so the scanner leaves it unread: such a group line (`"wor\x6btree":`) still places the first update, from its YAML line, but a second update adds its keys again. R322's YAML-only case is now an escaped key (`"follow\x55pMode": all`), since the scanner reads the quoted and spaced ones | `TestUpdateNestedGroupKey_0076` (`quoted_group`) | PL323a: quoted keys unread; PL323b: `key :` unread; PL323c: group lines from the line scanner only |
+
+Every row is decided; the record is `accepted`.

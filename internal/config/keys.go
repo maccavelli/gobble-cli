@@ -14,6 +14,7 @@ const (
 	KindPath    // ~ is the home directory; sessionDir must be absolute
 	KindCommand // a command line, split as the editor chain splits one
 	KindRules   // permission rules, a list joined across layers (0005-PLAN F6-2)
+	KindList    // a list of non-empty strings a later layer replaces whole (0076-MADR R306)
 )
 
 // Scope says which files may set a key.
@@ -63,6 +64,15 @@ const pathSessionDir = "sessionDir"
 // pathSmallModel is the small model, provider/id (0005-PLAN F5-5).
 const pathSmallModel = "smallModel"
 
+// The minion keys a check of their own reads (0076-MADR R305, R308 to R310).
+const (
+	pathBudget          = "subagents.budget"
+	pathMinionModel     = "subagents.model"
+	pathMinionModels    = "subagents.models"
+	pathWorktreeRoot    = "subagents.worktree.root"
+	pathWorktreeInclude = "subagents.worktree.include"
+)
+
 // queueModes are steeringMode's and followUpMode's values, the default
 // first.
 var queueModes = []string{"one-at-a-time", "all"}
@@ -78,8 +88,9 @@ var thinkingLevels = []string{levelDefault, "off", "minimal", "low", "medium", "
 // 0021-MADR D3's cacheRetention, 0005-PLAN F4-2c's defaultModel, F5-1's
 // retry keys, F5-2's compaction keys, F5-5's smallModel, F6-1's
 // defaultProjectTrust, F6-2's permissions.rules, 0022-PLAN P3's
-// personality keys, 0036-PLAN P7's images.autoResize and 0072-MADR D11's
-// two modelData keys, in the template's order. Every other part of the package reads them; a key added here
+// personality keys, 0036-PLAN P7's images.autoResize, 0072-MADR D11's
+// two modelData keys and 0076-MADR R35's and R230's fifteen subagents
+// keys, in the template's order. Every other part of the package reads them; a key added here
 // without its template block, schema or Settings field fails the package's
 // tests.
 var Keys = []Key{
@@ -131,6 +142,36 @@ var Keys = []Key{
 		Doc: "How long, in milliseconds, a turn waits for the network to come back; 0 does not wait, and a call that fails offline before its reply ends the turn. A reply cut offline is still sent again after the retry delay (retry.retryAfterCut)."},
 	{Path: "retry.retryAfterCut", Kind: KindBool, Default: boolTrue, Read: ReadSession,
 		Doc: "Whether a model call cut by a dropped connection, an idle timeout or a server error after its reply began is sent again from the start, at most 3 times in a row; the cut part stays in the session as a failed attempt."},
+	{Path: "subagents.enabled", Kind: KindBool, Default: boolTrue, Read: ReadSession,
+		Doc: "Whether the main agent may start minions, sessions of their own on any configured model; false offers no minion tool."},
+	{Path: pathMinionModel, Kind: KindString, Read: ReadSession,
+		Doc: "The provider/model or class (cheap, standard or strong) a minion runs on when neither its call nor its agent names one; empty takes the main agent's."},
+	{Path: pathMinionModels, Kind: KindList, Default: "[]", Read: ReadSession,
+		Doc: "The provider/model patterns a minion may run on, such as openai/*; empty allows every model gobble can use. A project's list narrows this one, never widens it."},
+	{Path: "subagents.maxConcurrent", Kind: KindInt, Default: "4", Min: 0, Scope: ScopeGlobalOnly, Read: ReadProcess,
+		Doc: "How many minions run at once at each level, and how many more may wait; 0 is 1."},
+	{Path: "subagents.maxDepth", Kind: KindInt, Default: "2", Min: 1, Max: 2, Scope: ScopeGlobalOnly, Read: ReadProcess,
+		Doc: "How deep minions nest: 1, the main agent's own, or 2, which lets them start their own."},
+	{Path: "subagents.maxToolCalls", Kind: KindInt, Default: "50", Min: 1, Scope: ScopeGlobalOnly, Read: ReadSession,
+		Doc: "How many tool calls one task run may make; at the bound the minion writes its report."},
+	{Path: pathBudget, Kind: KindString, Default: "0", Scope: ScopeGlobalOnly, Read: ReadSession,
+		Doc: "US dollars of minion spend after which this session starts no new minion, such as 5 or 5.50; 0 is off."},
+	{Path: "subagents.isolation", Kind: KindEnum, Default: "auto", Enum: []string{"auto", "worktree", "shared"}, Read: ReadSession,
+		Doc: "auto gives a writing minion its own git worktree when another writer may run beside it; shared never does."},
+	{Path: pathWorktreeRoot, Kind: KindPath, Scope: ScopeGlobalOnly, Read: ReadSession,
+		Doc: "Where minions' worktrees go, an absolute path outside the repository, or one starting with ~; empty is gobble's state directory."},
+	{Path: pathWorktreeInclude, Kind: KindList, Default: "[]", Read: ReadSession,
+		Doc: "Globs of ignored files to copy into a minion's worktree, such as .env."},
+	{Path: "subagents.worktree.keepDays", Kind: KindInt, Default: "7", Min: 0, Read: ReadSession,
+		Doc: "Days a finished worktree's snapshot is kept."},
+	{Path: "subagents.lockWaitMs", Kind: KindInt, Default: "120000", Min: 0, Read: ReadSession,
+		Doc: "How long, in milliseconds, a minion waits for a lockfile, generator or git lock another session holds; 0 refuses at once."},
+	{Path: "subagents.resources", Kind: KindList, Default: "[]", Read: ReadSession,
+		Doc: "Names of more locks minions take one at a time, such as a database."},
+	{Path: "subagents.tasks.max", Kind: KindInt, Default: "40", Min: 1, Scope: ScopeGlobalOnly, Read: ReadSession,
+		Doc: "The most tasks a session's task board may hold, finished ones included."},
+	{Path: "subagents.tasks.perMinion", Kind: KindInt, Default: "5", Min: 1, Scope: ScopeGlobalOnly, Read: ReadSession,
+		Doc: "How many tasks one minion takes before it ends."},
 	{Path: "shellPath", Kind: KindPath, Scope: ScopeGlobalOnly, Read: ReadProcess,
 		Doc: "The bash the bash tool runs. Empty finds one: Git's bash on Windows, bash on PATH elsewhere."},
 	{Path: "shellCommandPrefix", Kind: KindString, Scope: ScopeGlobalOnly, Read: ReadProcess,

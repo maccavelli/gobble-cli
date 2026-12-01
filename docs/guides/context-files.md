@@ -129,7 +129,12 @@ Inside a session, `/trust` shows the decision and saves an answer for the next s
 
 A project's settings can never set the ones that decide for other projects. These are the global
 file's alone: `smallModel`, `sessionDir`, `defaultProjectTrust`, `permissions.allowBypass`,
-`personality`, `bombasticAccepted`, `shellPath`, `shellCommandPrefix`, `modelData.refreshHours` and
-`modelData.warnDays`. Under `gobble acp`, a project may not set `tools.bash.useClientTerminal` or
-`tools.bash.maxTimeoutMs` either. A project's own `permissions.rules` are joined after the global
+`personality`, `bombasticAccepted`, `shellPath`, `shellCommandPrefix`, `modelData.refreshHours`,
+`modelData.warnDays`, and the minions' `subagents.maxConcurrent`, `.maxDepth`, `.maxToolCalls`,
+`.budget`, `.worktree.root`, `.tasks.max` and `.tasks.perMinion`. A project's `subagents.models`
+narrows the global list and never widens it: a minion's model must match both. A pattern ending in
+`/*`, such as `kilo/*`, takes every model under it, slash ids such as `kilo/openai/gpt-6-nova`
+included. Under `gobble acp`, a
+project may not set `tools.bash.useClientTerminal` or `tools.bash.maxTimeoutMs` either. A project's
+own `permissions.rules` are joined after the global
 ones, not replaced.

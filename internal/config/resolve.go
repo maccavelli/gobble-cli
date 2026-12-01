@@ -80,6 +80,14 @@ func Resolve(o Options) (Resolved, []Diagnostic) {
 			if l.null {
 				continue // a null clears to the layer below: that layer's value stays
 			}
+			if path == pathMinionModels && l.src.Layer == LayerProject {
+				// A project's models narrow the owner's, never replace
+				// them (0076-MADR R308).
+				if list, ok := l.value.([]string); ok { // convertList's, always
+					r.Settings.Subagents.ProjectModels = list
+				}
+				continue
+			}
 			if rules, ok := l.value.([]PermissionRule); ok {
 				// The rules of every layer are joined, not replaced: the
 				// last that matches decides (0005-PLAN F6-2 decision 4).

@@ -184,6 +184,8 @@ func (e *runEnv) agentOptions() acpserver.Options {
 			Config: mcpConfigPath(), Off: e.mcpOff, Allow: e.mcpAllow, UserAgent: identity().UserAgent(),
 		},
 		Prompt: e.promptOptions(),
+		// The minion limits, process keys read once (0076-MADR R311, R312).
+		Subagents: subagentLimitsOf(e.processSettings("").Settings.Subagents),
 		// Each session's settings, when it starts (0018-MADR D17), its
 		// personality resolved (0022-PLAN P3).
 		Settings: func(cwd string) acpserver.SessionSettings {

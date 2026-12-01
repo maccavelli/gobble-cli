@@ -54,9 +54,28 @@ func valueOf(r Resolved, k Key, origin bool) *yaml.Node {
 	if rules, ok := v.([]PermissionRule); ok {
 		return rulesNode(rules, origin)
 	}
-	n := scalarNode(v)
+	comment := ""
 	if origin {
-		n.LineComment = Origin(r.Origins[k.Path])
+		comment = Origin(r.Origins[k.Path])
+	}
+	if list, ok := v.([]string); ok {
+		return listNode(list, comment)
+	}
+	n := scalarNode(v)
+	n.LineComment = comment
+	return n
+}
+
+// listNode is a list key's value as a YAML sequence; yaml.v3 writes an
+// empty one as [] (0076-MADR R307). The comment, an origin, goes on each
+// item, as the rules' do, or on the [] (R315).
+func listNode(list []string, comment string) *yaml.Node {
+	n := &yaml.Node{Kind: yaml.SequenceNode}
+	if len(list) == 0 {
+		n.LineComment = comment
+	}
+	for _, s := range list {
+		n.Content = append(n.Content, &yaml.Node{Kind: yaml.ScalarNode, Tag: tagStr, Value: s, LineComment: comment})
 	}
 	return n
 }

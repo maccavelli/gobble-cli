@@ -103,7 +103,26 @@ func toSession(s config.Settings) acpserver.SessionSettings {
 		MCPStartupWait: s.MCPStartupWait(), MCPStopGrace: s.MCPStopGrace(), MCPStopTimeout: s.MCPStopTimeout(),
 		Retry: retryOf(s.Retry), AutoCompactionOff: !s.Compaction.Enabled, NoAutoResize: !s.Images.AutoResize, Personality: s.Personality,
 		BombasticAccepted: s.BombasticAccepted, Rules: rulesOf(s.Permissions.Rules), AllowBypass: s.Permissions.AllowBypass,
+		Subagents: subagentsOf(s.Subagents),
 	}
+}
+
+// subagentsOf are a session's minion settings as acpserver takes them
+// (0076-MADR R312).
+func subagentsOf(s config.SubagentsSettings) acpserver.SubagentSettings {
+	return acpserver.SubagentSettings{
+		Enabled: s.Enabled, Model: s.Model, Models: s.Models, ProjectModels: s.ProjectModels,
+		MaxToolCalls: int(s.MaxToolCalls), Budget: s.Budget, Isolation: s.Isolation,
+		WorktreeRoot: s.Worktree.Root, WorktreeInclude: s.Worktree.Include, WorktreeKeepDays: int(s.Worktree.KeepDays),
+		LockWait: time.Duration(s.LockWaitMs) * time.Millisecond, Resources: s.Resources,
+		TasksMax: int(s.Tasks.Max), TasksPerMinion: int(s.Tasks.PerMinion),
+	}
+}
+
+// subagentLimitsOf are the process's minion limits as acpserver takes
+// them; maxConcurrent's 0 is 1 (0076-MADR R311, R312).
+func subagentLimitsOf(s config.SubagentsSettings) acpserver.SubagentLimits {
+	return acpserver.SubagentLimits{MaxConcurrent: max(1, int(s.MaxConcurrent)), MaxDepth: int(s.MaxDepth)}
 }
 
 // rulesOf are the settings' permission rules as the engine takes them, each

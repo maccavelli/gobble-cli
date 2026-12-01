@@ -39,6 +39,9 @@ const tagStr = "!!str"
 // textList is a list key's refusal where only a single value is taken.
 const textList = "is a list of rules: write it in settings.yaml, or give a run's with --set PATH='[{allow: read}]'"
 
+// textStringList is a list of strings' refusal there (0076-MADR R307).
+const textStringList = "is a list: write it in settings.yaml, or give a run's with --set PATH='[openai/*]'"
+
 // convertRules reads a permissions.rules node: a sequence of one-key
 // mappings, each allow, ask or deny of a rule permission.ParseSpec takes.
 // A rule that is not one is left out with an error naming its line, and

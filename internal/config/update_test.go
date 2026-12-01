@@ -119,7 +119,9 @@ func TestUpdateMissingSection(t *testing.T) {
 			t.Errorf("heading %q %d times", h, n)
 		}
 	}
-	if !strings.HasPrefix(string(out), "steeringMode: all\n\n# ---") {
+	// The old line stays first, its block's missing key after it, before
+	// the blocks added at the end (0076-MADR R318).
+	if !strings.HasPrefix(string(out), "steeringMode: all\n# followUpMode: one-at-a-time\n\n# ---") {
 		t.Fatalf("the old line moved:\n%s", out)
 	}
 	r, ds := resolveText(t, out)

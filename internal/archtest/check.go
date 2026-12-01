@@ -576,6 +576,33 @@ func checkRule12(pkgs []modPkg) []Violation {
 	return vs
 }
 
+// checkRule13: internal/config imports no minion package, and
+// internal/modelmatch, the allowlist rule config and subagent share,
+// imports only the standard library (0076-MADR R321).
+func checkRule13(pkgs []modPkg) []Violation {
+	var vs []Violation
+	for _, e := range edges(pkgs) {
+		rel, ok := relOf(e.from)
+		if !ok {
+			continue
+		}
+		switch {
+		case under(rel, "internal/config") && pathUnder(e.to, modulePath+"/subagent"):
+			vs = add(vs, 13, e)
+		case under(rel, "internal/modelmatch") && !isStdlib(e.to):
+			vs = add(vs, 13, e)
+		}
+	}
+	return vs
+}
+
+// isStdlib reports whether imp is a standard library package: its first
+// path element has no dot.
+func isStdlib(imp string) bool {
+	first, _, _ := strings.Cut(imp, "/")
+	return !strings.Contains(first, ".")
+}
+
 func checkRule(rule int, pkgs []modPkg) []Violation {
 	switch rule {
 	case 1:
@@ -602,6 +629,8 @@ func checkRule(rule int, pkgs []modPkg) []Violation {
 		return checkRule11(pkgs)
 	case 12:
 		return checkRule12(pkgs)
+	case 13:
+		return checkRule13(pkgs)
 	default:
 		return []Violation{{Rule: rule, From: "archtest", To: "unknown rule"}}
 	}

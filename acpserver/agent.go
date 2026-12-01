@@ -174,6 +174,9 @@ type Options struct {
 	Now func() time.Time
 	// MCP configures the MCP servers sessions connect to.
 	MCP MCPOptions
+	// Subagents are the minion limits read once at process start (0076-MADR
+	// R312): subagents.maxConcurrent and subagents.maxDepth.
+	Subagents SubagentLimits
 	// Compaction is /compact's settings. Zero is Pi's defaults
 	// (compaction.DefaultSettings).
 	Compaction compaction.Settings

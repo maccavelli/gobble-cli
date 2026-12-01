@@ -186,6 +186,58 @@
 #   retryAfterCut: true
 
 # ---------------------------------------------------------------------
+# Minions
+# ---------------------------------------------------------------------
+
+# Whether the main agent may start minions: gobble sessions of their
+# own, each with its own context, tools and model, which work on one
+# task beside it and report back; false offers no minion tool. model is
+# the provider/model, or the class cheap, standard or strong, a minion
+# runs on when neither its call nor its agent names one; empty takes
+# the main agent's. models are the provider/model patterns a minion may
+# run on, such as openai/* or claude/claude-haiku-*; empty allows every
+# model gobble can use, and a model no pattern matches is refused
+# however it was chosen. A project's models narrow this list and never
+# widen it. maxConcurrent minions run at once at each level, the main
+# agent's own and theirs, and as many more may wait; 0 is 1. maxDepth
+# is 1, the main agent's minions only, or 2, which lets them start
+# their own. maxToolCalls bounds one task's tool calls; at the bound the
+# minion writes its report. budget, in US dollars such as 5 or 5.50,
+# stops new minions once this session's minions have cost that much; 0
+# is off. isolation is auto, where gobble gives a writing minion its
+# own git worktree when another writer may run beside it, worktree, or
+# shared, which never makes one. worktree.root is where worktrees go,
+# an absolute path or one starting with ~ (empty: gobble's state
+# directory); worktree.include lists ignored files to copy into one,
+# such as .env; worktree.keepDays keeps a finished worktree's snapshot
+# that many days. lockWaitMs is how long, in milliseconds, a minion
+# waits for a lockfile, generator or git lock another holds; resources
+# names more locks, such as a database. tasks.max bounds a session's
+# task board, finished tasks included; tasks.perMinion is how many
+# tasks one minion takes. A project's settings cannot set
+# maxConcurrent, maxDepth, maxToolCalls, budget, worktree.root,
+# tasks.max or tasks.perMinion; this file and --set can, and
+# worktree.root must be outside the repository.
+# subagents:
+#   enabled: true
+#   model: ""
+#   models: []
+#   maxConcurrent: 4
+#   maxDepth: 2
+#   maxToolCalls: 50
+#   budget: 0
+#   isolation: auto
+#   worktree:
+#     root: ""
+#     include: []
+#     keepDays: 7
+#   lockWaitMs: 120000
+#   resources: []
+#   tasks:
+#     max: 40
+#     perMinion: 5
+
+# ---------------------------------------------------------------------
 # Tools
 # ---------------------------------------------------------------------
 

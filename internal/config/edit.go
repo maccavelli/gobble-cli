@@ -138,12 +138,15 @@ func valueNode(path, text string) (*yaml.Node, error) {
 	if !known {
 		return nil, fmt.Errorf("unknown setting %q", path)
 	}
-	if k.Kind == KindRules {
+	switch k.Kind {
+	case KindRules:
 		return nil, fmt.Errorf("%s %s", path, textList)
+	case KindList:
+		return nil, fmt.Errorf("%s %s", path, textStringList)
 	}
 	if text == "" {
-		if k.Kind == KindInt || k.Kind == KindBool {
-			return nil, fmt.Errorf("%s: want %s, have an empty value", path, want(k))
+		if d := emptyRefusal(k); d != "" {
+			return nil, fmt.Errorf("%s: %s", path, d)
 		}
 		return scalarNode(""), nil
 	}

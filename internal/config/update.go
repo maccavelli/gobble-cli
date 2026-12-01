@@ -62,7 +62,8 @@ var ruler = regexp.MustCompile(`^# -+$`)
 type tmplBlock struct {
 	section int
 	text    []string
-	keys    []tmplKey // leaf keys, in order
+	keys    []tmplKey         // leaf keys, in order
+	groups  map[string]string // each group's commented line, by path
 }
 
 type tmplKey struct {
@@ -80,7 +81,7 @@ func templateLayout() (headings [][]string, blocks []tmplBlock) {
 		case len(run) == 3 && ruler.MatchString(run[0]) && ruler.MatchString(run[2]):
 			headings = append(headings, run)
 		case len(run) > 0:
-			b := tmplBlock{section: len(headings) - 1, text: run}
+			b := tmplBlock{section: len(headings) - 1, text: run, groups: map[string]string{}}
 			for _, line := range run {
 				ind, key, rest, ok := commentedKey(line)
 				if !ok || ind%2 != 0 || ind/2 > len(stack) {
@@ -89,6 +90,8 @@ func templateLayout() (headings [][]string, blocks []tmplBlock) {
 				stack = append(stack[:ind/2], key)
 				if strings.TrimSpace(rest) != "" {
 					b.keys = append(b.keys, tmplKey{path: strings.Join(stack, "."), line: line})
+				} else {
+					b.groups[strings.Join(stack, ".")] = line
 				}
 			}
 			if len(b.keys) > 0 {
@@ -108,8 +111,11 @@ func templateLayout() (headings [][]string, blocks []tmplBlock) {
 	return headings, blocks
 }
 
-// activeKey is an uncommented key line, as far as its name and indentation.
-var activeKey = regexp.MustCompile(`^( *)([A-Za-z][A-Za-z0-9_-]*):`)
+// activeKey is an uncommented key line, as far as its name and indentation:
+// the name plain, "double-quoted" or 'single-quoted', and spaces allowed
+// before the colon (0076-MADR R323). A quoted name holding an escape, or
+// any character a settings key cannot hold, is no settings key: unread.
+var activeKey = regexp.MustCompile(`^( *)(?:"([A-Za-z][A-Za-z0-9_-]*)"|'([A-Za-z][A-Za-z0-9_-]*)'|([A-Za-z][A-Za-z0-9_-]*)) *:`)
 
 // keyLines is the 0-based last line each key occupies in the file, active
 // or commented-out, by path. Paths are built from the key lines above by
@@ -120,7 +126,7 @@ func keyLines(l *lines) map[string]int {
 	for i, line := range l.text {
 		ind, key, ok := 0, "", false
 		if m := activeKey.FindStringSubmatch(line); m != nil {
-			ind, key, ok = len(m[1]), m[2], true
+			ind, key, ok = len(m[1]), m[2]+m[3]+m[4], true // one of the three is the name
 		} else if cind, ckey, _, cok := commentedKey(line); cok {
 			ind, key, ok = cind, ckey, true
 		}
@@ -134,12 +140,23 @@ func keyLines(l *lines) map[string]int {
 }
 
 // insertion is lines to put before the file's line at; a block is set off
-// by blank lines, a single key line is not.
+// by blank lines, a single key line is not. Insertions at one point go in
+// rank order, then in the order they were made (0076-MADR R318).
 type insertion struct {
 	at, order int
 	text      []string
 	block     bool
+	rank      int
 }
+
+// The ranks of insertions at one point: a key or group line that follows
+// the line above, then whole blocks, then a line that leads the file's
+// line at.
+const (
+	rankFollows = iota
+	rankBlock
+	rankLeads
+)
 
 // grow computes Update's result: the new file, the keys added and the
 // preview, and checks that every old line is kept, in order, and that the
@@ -150,9 +167,21 @@ func grow(file string, data []byte) ([]byte, []string, []byte, error) {
 		return nil, nil, nil, diagnosticsError(ds)
 	}
 	l := splitLines(data)
-	present := keyLines(l)
+	first := keyLines(l) // each path's own line, which a line placed before it precedes (R322)
+	present := maps.Clone(first)
 	for _, k := range Keys {
-		if steps, err := lookup(root, k.Path); err == nil && len(steps) == len(strings.Split(k.Path, ".")) {
+		steps, err := lookup(root, k.Path)
+		if err != nil {
+			continue
+		}
+		// The YAML's own key lines too, for a key or group line the line
+		// scanner cannot read, such as an escaped one (R322, R323).
+		segs := strings.Split(k.Path, ".")
+		for i, s := range steps {
+			path := strings.Join(segs[:i+1], ".")
+			first[path], present[path] = s.key.Line-1, s.key.Line-1
+		}
+		if len(steps) == len(segs) { // a leaf's last line, its value's
 			s := steps[len(steps)-1]
 			present[k.Path] = lastLine(l, s.key, s.value) - 1
 		}
@@ -189,16 +218,14 @@ func grow(file string, data []byte) ([]byte, []string, []byte, error) {
 			added = append(added, k.path)
 		}
 		if len(missing) < len(b.keys) {
+			p := partial{block: b, after: after, first: first, pos: pos, led: map[string]bool{}, add: add}
 			for ki, k := range b.keys {
 				if !slices.Contains(missing, k) {
 					continue
 				}
-				at, ok := siblingPoint(b.keys, ki, after, present)
-				if !ok {
-					return nil, nil, nil, unsafeEdit(file, k.path)
+				if path, ok := p.placeKey(ki); !ok {
+					return nil, nil, nil, unsafeEdit(file, path)
 				}
-				add(insertion{at: at, text: []string{k.line}})
-				pos[k.path] = at
 			}
 			continue
 		}
@@ -209,11 +236,11 @@ func grow(file string, data []byte) ([]byte, []string, []byte, error) {
 		if !ok {
 			at = len(l.text)
 			if !headed[b.section] {
-				add(insertion{at: at, text: headings[b.section], block: true})
+				add(insertion{at: at, text: headings[b.section], block: true, rank: rankBlock})
 				headed[b.section] = true
 			}
 		}
-		add(insertion{at: at, text: b.text, block: true})
+		add(insertion{at: at, text: b.text, block: true, rank: rankBlock})
 		for _, k := range b.keys {
 			pos[k.path] = at
 		}
@@ -228,20 +255,135 @@ func grow(file string, data []byte) ([]byte, []string, []byte, error) {
 	return out, added, preview, nil
 }
 
-// siblingPoint is where a missing key of a partly present block goes: after
-// its nearest earlier sibling, or else before its nearest later one.
-func siblingPoint(keys []tmplKey, ki int, after func(string) (int, bool), present map[string]int) (int, bool) {
+// partial places the missing keys of a partly present block.
+type partial struct {
+	block tmplBlock
+	after func(string) (int, bool)
+	first map[string]int // each path's own line in the file, its key's (R322)
+	pos   map[string]int
+	led   map[string]bool // an inserted line that leads the file's line at its point
+	add   func(insertion)
+}
+
+// point is where a line goes: before the file's line at. lead marks a
+// line placed before a later key's, which goes after any whole block
+// added at the same point; any other follows the line above, and goes
+// before them (0076-MADR R318).
+type point struct {
+	at   int
+	lead bool
+}
+
+// insert adds line for path at pt.
+func (p partial) insert(path, line string, pt point) {
+	rank := rankFollows
+	if pt.lead {
+		rank = rankLeads
+	}
+	p.add(insertion{at: pt.at, text: []string{line}, rank: rank})
+	p.pos[path], p.led[path] = pt.at, pt.lead
+}
+
+// placeKey inserts the block's key ki, and first its group's line when the
+// file has none (0076-MADR R313, R314). It returns the path it could not
+// place.
+func (p partial) placeKey(ki int) (string, bool) {
+	k := p.block.keys[ki]
+	group := groupOf(k.path)
+	p.placeGroup(group)
+	pt, ok := p.siblingPoint(ki, group)
+	if !ok {
+		return k.path, false
+	}
+	p.insert(k.path, k.line, pt)
+	return "", true
+}
+
+// placeGroup inserts the template's line for group when the file has none,
+// where a key of its parent group would go (R314). A group it cannot place
+// leaves its key without an anchor, which placeKey refuses.
+func (p partial) placeGroup(group string) {
+	if group == "" {
+		return
+	}
+	if _, ok := p.after(group); ok {
+		return
+	}
+	first := slices.IndexFunc(p.block.keys, func(k tmplKey) bool { return strings.HasPrefix(k.path, group+".") })
+	if pt, ok := p.siblingPoint(first, groupOf(group)); ok {
+		p.insert(group, p.block.groups[group], pt)
+	}
+}
+
+// groupOf is the group a dotted path sits in, "" at the top.
+func groupOf(path string) string {
+	if group, _, ok := strings.CutLast(path, "."); ok {
+		return group
+	}
+	return ""
+}
+
+// siblingPoint is where the block's key ki goes, inside group: after its
+// nearest earlier key in the group, or else before its nearest later one
+// there, or else after the group's own line (0076-MADR R313, R314). A
+// neighbour inside a nested group of group stands for that whole child:
+// after the child's last line, or before its own (R319).
+func (p partial) siblingPoint(ki int, group string) (point, bool) {
+	keys := p.block.keys
+	in := func(path string) bool { return group == "" || strings.HasPrefix(path, group+".") }
 	for j := ki - 1; j >= 0; j-- {
-		if at, ok := after(keys[j].path); ok {
-			return at, true
+		if !in(keys[j].path) {
+			continue
+		}
+		if _, ok := p.after(keys[j].path); ok {
+			return p.endOf(childOf(group, keys[j].path)), true
 		}
 	}
 	for j := ki + 1; j < len(keys); j++ {
-		if line, ok := present[keys[j].path]; ok {
-			return line, true
+		if !in(keys[j].path) {
+			continue
+		}
+		if line, ok := p.first[childOf(group, keys[j].path)]; ok {
+			return point{at: line, lead: true}, true
 		}
 	}
-	return 0, false
+	if group != "" {
+		at, ok := p.after(group)
+		return point{at: at, lead: p.led[group]}, ok
+	}
+	return point{}, false
+}
+
+// endOf is the point after c's last line: c's own for a key, the last of
+// its keys' for a nested group (R319). It leads when that line does.
+func (p partial) endOf(c string) point {
+	at, _ := p.after(c)
+	end := point{at: at, lead: p.led[c]}
+	for _, k := range p.block.keys {
+		if !strings.HasPrefix(k.path, c+".") {
+			continue
+		}
+		// A key past c's own line follows: one inserted leading a line
+		// leads a neighbour in c, whose line ends later still.
+		if at, ok := p.after(k.path); ok && at > end.at {
+			end = point{at: at}
+		}
+	}
+	return end
+}
+
+// childOf is the path directly under group that holds path: path itself,
+// or the nested group it sits in (R319).
+func childOf(group, path string) string {
+	rest := path
+	if group != "" {
+		rest = strings.TrimPrefix(path, group+".")
+	}
+	head, _, _ := strings.Cut(rest, ".")
+	if group == "" {
+		return head
+	}
+	return group + "." + head
 }
 
 // blockPoint is after the nearest earlier block of the same section that
@@ -282,9 +424,15 @@ func place(l *lines, ins []insertion) ([]byte, []byte) {
 	var ops []op
 	var preview bytes.Buffer
 	for _, at := range slices.Sorted(maps.Keys(groups)) {
+		here := groups[at]
+		slices.SortStableFunc(here, func(a, b insertion) int { return a.rank - b.rank }) // R318
 		var text []string
 		block := false
-		for _, i := range groups[at] {
+		for _, i := range here {
+			if block && !i.block {
+				text = append(text, "") // a leading line after a block starts its own
+				block = false
+			}
 			if i.block {
 				text = append(text, "")
 				block = true

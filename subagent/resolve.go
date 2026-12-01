@@ -4,10 +4,10 @@ import (
 	"cmp"
 	"fmt"
 	"maps"
-	"path"
 	"slices"
 	"strings"
 
+	"github.com/maccavelli/gobble-cli/internal/modelmatch"
 	"github.com/maccavelli/gobble-cli/llm/catalog"
 )
 
@@ -156,17 +156,15 @@ func unknownModel(name string, usable []Choice) error {
 	return refusef("Unknown model %s. Close matches: %s. Search with %s.", name, strings.Join(matches, ", "), modelsTool)
 }
 
-// allowed reports whether ref matches one of patterns, by path.Match on
-// provider/model; no patterns allow every model (R8, R296).
+// allowed reports whether ref matches one of patterns by modelmatch.Match,
+// the rule internal/config's allowlist shares; no patterns allow every
+// model (R8, R296, R316, R321).
 func allowed(ref Ref, patterns []string) bool {
 	if len(patterns) == 0 {
 		return true
 	}
 	text := refText(ref)
-	return slices.ContainsFunc(patterns, func(p string) bool {
-		ok, err := path.Match(p, text)
-		return err == nil && ok
-	})
+	return slices.ContainsFunc(patterns, func(p string) bool { return modelmatch.Match(p, text) })
 }
 
 // providerOf is the provider a name's prefix names, and whether it is one

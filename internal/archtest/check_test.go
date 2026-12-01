@@ -257,6 +257,23 @@ func TestImportRules(t *testing.T) {
 			{ImportPath: modulePath + "/acpclient", Imports: []string{acpextPath}},
 			{ImportPath: modulePath + "/internal/cli", TestImports: []string{acpextPath}},
 		}},
+		{name: "rule 13 module", rule: 13},
+		{name: "rule 13 config subagent", rule: 13, want: "internal/config imports " + modulePath + "/subagent", pkgs: []modPkg{{
+			ImportPath: modulePath + "/internal/config",
+			Imports:    []string{modulePath + "/subagent"},
+		}}},
+		{name: "rule 13 modelmatch a leaf", rule: 13, want: "internal/modelmatch imports " + modulePath + "/jsonx", pkgs: []modPkg{{
+			ImportPath: modulePath + "/internal/modelmatch",
+			Imports:    []string{modulePath + "/jsonx"},
+		}}},
+		{name: "rule 13 modelmatch no third party", rule: 13, want: "internal/modelmatch imports github.com/google/jsonschema-go/jsonschema", pkgs: []modPkg{{
+			ImportPath: modulePath + "/internal/modelmatch",
+			Imports:    []string{"path", "strings", "github.com/google/jsonschema-go/jsonschema"},
+		}}},
+		{name: "rule 13 both may import modelmatch", rule: 13, pkgs: []modPkg{
+			{ImportPath: modulePath + "/internal/config", Imports: []string{modulePath + "/internal/modelmatch"}},
+			{ImportPath: modulePath + "/subagent", Imports: []string{modulePath + "/internal/modelmatch"}},
+		}},
 		{name: "rule 10 acpext is another module, not one of jsonx's", rule: 10, pkgs: []modPkg{{
 			ImportPath: modulePath + "/jsonx",
 			Imports:    []string{acpextPath},

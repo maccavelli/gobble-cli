@@ -32,8 +32,8 @@ func ParseOverride(arg string) (Override, error) {
 		return Override{}, fmt.Errorf("unknown setting %q", path)
 	}
 	if text == "" {
-		if k.Kind == KindInt || k.Kind == KindBool {
-			return Override{}, fmt.Errorf("--set %s: want %s, have an empty value", path, want(k))
+		if d := emptyRefusal(k); d != "" {
+			return Override{}, fmt.Errorf("--set %s: %s", path, d)
 		}
 		return Override{Path: path, value: ""}, nil
 	}
@@ -52,12 +52,27 @@ func ParseOverride(arg string) (Override, error) {
 	return Override{Path: path, value: v}, nil
 }
 
+// emptyRefusal is why an empty value cannot be k's, or "": an integer,
+// a boolean or a list needs one, and budget's form has none (0076-MADR
+// R305, R307).
+func emptyRefusal(k Key) string {
+	switch {
+	case k.Kind == KindInt || k.Kind == KindBool || k.Kind == KindList:
+		return "want " + want(k) + ", have an empty value"
+	case k.Path == pathBudget:
+		return textBudget
+	}
+	return ""
+}
+
 func want(k Key) string {
 	switch k.Kind {
 	case KindInt:
 		return "an integer"
 	case KindBool:
 		return "a boolean"
+	case KindList:
+		return "a list of strings"
 	}
 	return "a string"
 }

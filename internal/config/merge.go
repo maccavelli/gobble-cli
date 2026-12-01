@@ -3,9 +3,12 @@ package config
 import (
 	"cmp"
 	"fmt"
+	"path"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
+	"unicode"
 
 	"go.yaml.in/yaml/v3"
 )
@@ -159,6 +162,8 @@ func convert(k Key, n *yaml.Node) (any, string) {
 			return nil, fmt.Sprintf("must be at most %d", k.Max)
 		}
 		return v, ""
+	case KindList:
+		return convertList(k, n)
 	}
 	if n.Kind != yaml.ScalarNode {
 		return nil, "want a string, have " + kindOf(n)
@@ -167,12 +172,72 @@ func convert(k Key, n *yaml.Node) (any, string) {
 	switch {
 	case k.Kind == KindEnum && !slices.Contains(k.Enum, s):
 		return nil, "must be one of " + enumList(k.Enum)
-	case k.Path == pathSessionDir && s != "" && !isAbsOrHome(s):
+	case (k.Path == pathSessionDir || k.Path == pathWorktreeRoot) && s != "" && !isAbsOrHome(s):
 		return nil, "must be an absolute path, or start with ~"
 	case k.Path == pathSmallModel && s != "" && !smallModelValid(s):
 		return nil, "must be provider/id, with one of " + strings.Join(modelProviders(), ", ")
+	case k.Path == pathBudget && !budgetText.MatchString(s):
+		return nil, textBudget
+	case k.Path == pathMinionModel && !minionModelText.MatchString(s):
+		return nil, "must be empty, a class (cheap, standard or strong), a model id, or provider/id"
 	}
 	return s, ""
+}
+
+// budgetText is subagents.budget's form: digits with an optional fraction,
+// so never negative (0076-MADR R305).
+var budgetText = regexp.MustCompile(`^\d+(\.\d+)?$`)
+
+// textBudget is R305's refusal.
+const textBudget = "must be a number of US dollars, such as 5 or 5.50, at least 0"
+
+// minionModelText is subagents.model's form, which the schema gives too:
+// empty, a price class or a bare id (no slash; R4 resolves a bare id at
+// use), or provider/id with both parts non-empty, never with whitespace;
+// the provider is not checked, since models.json may name any (0076-MADR
+// R303, R309 as amended, R317). Whitespace is unicode.IsSpace's, written
+// as literal characters, which Go's regexp and a JSON Schema pattern read
+// alike, where \s differs between them (R320).
+var minionModelText = regexp.MustCompile(`^([^` + spaceClass() + `/]+(/[^` + spaceClass() + `]+)?)?$`)
+
+// spaceClass is unicode.IsSpace's characters, Unicode's White_Space, as the
+// literal body of a character class (R320).
+func spaceClass() string {
+	var b strings.Builder
+	for _, r := range unicode.White_Space.R16 {
+		for c := rune(r.Lo); c <= rune(r.Hi); c += rune(r.Stride) {
+			b.WriteRune(c)
+		}
+	}
+	return b.String()
+}
+
+// convertList checks a list key's node: a sequence of non-empty strings,
+// each a path.Match pattern for the pattern keys (0076-MADR R306, R309).
+func convertList(k Key, n *yaml.Node) (any, string) {
+	if n.Kind != yaml.SequenceNode {
+		return nil, "want a list of strings, have " + kindOf(n)
+	}
+	out := make([]string, 0, len(n.Content))
+	for i, item := range n.Content {
+		item = resolveAlias(item)
+		switch {
+		case item.Kind != yaml.ScalarNode || item.ShortTag() != "!!str":
+			return nil, fmt.Sprintf("item %d: want a non-empty string, have %s", i+1, kindOf(item))
+		case item.Value == "":
+			return nil, fmt.Sprintf("item %d: want a non-empty string, have an empty string", i+1)
+		case (k.Path == pathMinionModels || k.Path == pathWorktreeInclude) && !validPattern(item.Value):
+			return nil, fmt.Sprintf("item %d: %s is not a valid pattern", i+1, item.Value)
+		}
+		out = append(out, item.Value)
+	}
+	return out, ""
+}
+
+// validPattern reports whether path.Match takes p.
+func validPattern(p string) bool {
+	_, err := path.Match(p, "")
+	return err == nil
 }
 
 // enumList is an enum's values for a message, the empty one as "".

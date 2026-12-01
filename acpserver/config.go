@@ -121,10 +121,49 @@ type SessionSettings struct {
 	AllowBypass bool
 	// NoAutoResize is images.autoResize off. Zero resizes (0036-MADR D8).
 	NoAutoResize bool
+	// Subagents are the session's minion settings (0076-MADR R312).
+	Subagents SubagentSettings
 	// Home and ConfigDir place gobble's protected paths, ~/.ssh and the
 	// config directory's files (decision 5); "" is the user's home and
 	// PromptOptions.ConfigDir.
 	Home, ConfigDir string
+}
+
+// SubagentLimits are the minion settings read once at process start
+// (0076-MADR R312).
+type SubagentLimits struct {
+	// MaxConcurrent minions run at once at each level; the hand-off gives at
+	// least 1 (R311).
+	MaxConcurrent int
+	// MaxDepth is 1 or 2.
+	MaxDepth int
+}
+
+// SubagentSettings are a session's minion settings, as the subagents.*
+// keys give them (0076-MADR R35, R230, R308, R312).
+type SubagentSettings struct {
+	Enabled bool
+	// Model is the provider/model, bare id or class a minion runs on when
+	// neither its call nor its agent names one; empty is the parent's.
+	Model string
+	// Models are the owner's patterns and ProjectModels a trusted
+	// project's: a model must match both lists, an empty one matching
+	// every model (R308).
+	Models, ProjectModels []string
+	MaxToolCalls          int
+	// Budget is US dollars as checked text, digits with an optional
+	// fraction; "0" is off (R305).
+	Budget    string
+	Isolation string
+	// WorktreeRoot is as written, ~ unexpanded; empty is gobble's state
+	// directory.
+	WorktreeRoot     string
+	WorktreeInclude  []string
+	WorktreeKeepDays int
+	LockWait         time.Duration
+	Resources        []string
+	TasksMax         int
+	TasksPerMinion   int
 }
 
 // sessionSettings are the settings for a session in cwd: Options.Settings',
