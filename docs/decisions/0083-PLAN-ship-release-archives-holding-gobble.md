@@ -1,0 +1,193 @@
+---
+status: proposed
+date: 2026-12-02
+associated-madr: "0083-MADR-ship-release-archives-holding-gobble.md"
+---
+<!-- markdownlint-disable MD013 MD024 MD033 MD036 MD060 -->
+
+# Implement shipping release archives holding `gobble`
+
+Associated MADR: [0083-MADR-ship-release-archives-holding-gobble.md](0083-MADR-ship-release-archives-holding-gobble.md)
+
+*(2026-12-02: drafted while the MADR is `proposed` with O1 open. Nothing here runs until the owner rules O1, accepts the MADR, approves
+this PLAN and says `proceed`. O1's options each list their steps below; the chosen one joins Phase 1 and Phase 3.)*
+
+*(2026-12-02: approved. The owner, quoted exactly: **"Approve; build after 0076 P5a lands (Recommended)"**, the option's text: "Avoids two
+writers on docs/architecture.md; ships in the next gobble release." The owner ruled O1 the same day, option 1, "No bridge: replace each
+install by hand once (Recommended)" (MADR row G6), so the test rows drafted for O1 options 2 and 3 are removed and G6's row replaces option 1's. The status stays `proposed` until the
+build starts, as this repository's PLANs do. The build gate is under "Build gate".)*
+
+## Build gate
+
+Phase 0 starts only after the 0076 P5a commit is on `main`. That is the 0076 builder's commit for PLAN phase P5a in
+`0076-PLAN-minion-sub-agents-on-any-model-over-in-process-acp.md`, which includes its `docs/architecture.md` change. Before Phase 0, confirm
+the commit with `git log` and record its hash in the execution record. Also confirm that `git status --porcelain` shows no other writer's
+change to any file this PLAN edits. If such a change exists, stop and ask the owner.
+
+## Goal
+
+Every gobble release ships five archives, `gobble-<os>-<arch>.tar.gz` (darwin, linux) and `.zip` (windows), each holding exactly one
+file, `gobble` or `gobble.exe`. `gobble update` selects, checks and unpacks them. The README tells a user to keep the name `gobble`.
+
+## Scope
+
+### In scope
+
+* `internal/cli/selfupdate-release.json`: `"packaging": "archive"`, no `format` (MADR G1, G2, G9).
+* `internal/cli/update.go`: `spec.Unpacker()` as `Config.Unpacker`; `NewImageVerifier` removed from `Verifiers` (G5). Doc comments cite
+  0083-MADR G5.
+* Tests: `internal/cli/release_test.go` (`TestReleaseSpec` becomes `TestReleaseSpec_0083` with subtests), `internal/cli/update_test.go`
+  (fixtures serve archives; the new tests below; `TestUpdateIgnoresArchive` replaced by `TestUpdateRefusesBareRelease_0083`).
+* Docs: the rows below, and dated pointers in `0048-MADR-gobble-update-command.md` and `0048-PLAN-gobble-update-command.md`.
+* O1 as ruled (option 1): the README's Updating bullet (MADR G6) and the developing guide's after-release check; no code.
+
+### Out of scope
+
+* MADR G12 to G16 and follow-ups FU1 to FU3. No change to `.github/workflows/ci.yml`, `scripts/verify_build_metadata.py`, the Makefile,
+  `go.mod` or `go.sum` (G9; go-selfupdate-lib `v1.26.3` already supports archives, MADR L1 to L8).
+* The 0076 work now uncommitted in the tree (`acpserver/*`, `prompt/*`, `internal/config/genminion/*`, `docs/architecture.md`, the
+  `0076-*` records). This PLAN builds after the 0076 P5a commit (Build gate), since one docs row edits `docs/architecture.md`.
+* O1 options 2 and 3 (not ruled).
+
+## Implementation Steps
+
+### Phase 0: re-ground
+
+1. At the phase's base, confirm each line the MADR cites: `internal/cli/selfupdate-release.json:13-16`; `internal/cli/update.go:20-31`,
+   `:94-151`; `internal/cli/release_test.go:12-50`; `internal/cli/update_test.go:60-73`, `:89-123`, `:242-306`; `.github/workflows/ci.yml:152-211`;
+   `scripts/verify_build_metadata.py:91-97`; `Makefile:77`; `README.md:19-32`, `:304-328`; `docs/architecture.md:277-284`;
+   `docs/guides/developing.md:218-219`, `:278-283`; `docs/README.md:361`; and in go-selfupdate-lib at `v1.26.3` (read-only), L1 to L8's
+   lines. Confirm `go.mod` still requires go-selfupdate-lib `v1.26.3` and `ci.yml` still calls its workflows at `1dffdc9`. Record any drift; a
+   drift that changes a row is a deviation (stop).
+2. Search again, outside `docs/decisions` and `docs/reports`, for text that names a release asset or calls the release binaries
+   (`release binar`, `raw-binary`, `five binaries`, `five release binaries`, `gobble-<`, `SHA256SUMS`), and add any hit not in the docs rows
+   below to the record before Phase 1 (a deviation entry).
+
+### Phase 1: the spec, the updater, the tests and the docs
+
+1. **Red.** Write the tests below. Run `go test ./internal/cli -run 'ReleaseSpec|Update' -count=1` on this Mac (a single package).
+   `TestReleaseSpec_0083/formats` and `/names` fail on their assertions at the base (`packaging` is `binary`); `TestUpdateApplyArchive_0083`,
+   `TestUpdateKeepsName_0083` and `TestUpdateDryRunArchive_0083` fail because the base selects only bare binaries;
+   `TestUpdateRefusesBareRelease_0083` fails because the base installs the bare binary. Quote each failing line.
+2. **Code.**
+   * `internal/cli/selfupdate-release.json:13`: `"packaging": "archive"`.
+   * `internal/cli/update.go`: after `spec.AssetSelector()`, `unpack, err := spec.Unpacker()` (an error returns as the selector's does);
+     drop `selfupdate.NewImageVerifier`; `selfupdate.Config` gets `Unpacker: unpack` and no `Verifiers`. The `newUpdater` doc comment
+     names 0048-MADR D2 and 0083-MADR G5.
+3. **Test fixtures.** `update_test.go` gains `archiveRelease(t, tag, body)`, which replaces `gobbleRelease`. It builds each target's asset
+   under `spec.AssetName`, as an archive in `spec.FormatFor`'s format, using the standard library's `archive/tar`, `compress/gzip` and
+   `archive/zip`. The running platform's archive holds `body` as `gobble[.exe]` with mode 0755; every other platform's holds a few bytes of
+   text. `SHA256SUMS` lists each archive. A variant takes the member name and the `SHA256SUMS` digest, for the wrong-member and checksum
+   tests. Every existing update test moves to it unchanged in what it asserts.
+4. **Existing tests.** `go test ./internal/cli -count=1`. Every existing test passes, with only the fixture change of step 3. A test that
+   needs any other change is a stop.
+5. **Plants** (table below), each on a scratch clone at the phase's change.
+6. **Docs step** (rows below).
+7. **Gates** (Verification).
+
+### Tests (one per decided row)
+
+| Row | Test | Asserts |
+| :--- | :--- | :--- |
+| G1 | `TestReleaseSpec_0083/formats` | `spec.Packaging == releasespec.PackagingArchive`; `spec.FormatFor` gives `tar.gz` for darwin/arm64, linux/amd64, linux/arm64 and `zip` for windows/amd64, windows/arm64; no platform sets `format`; the products, platforms and prerelease checks of today's `TestReleaseSpec` are kept |
+| G2, G9 | `TestReleaseSpec_0083/names` | `spec.AssetName("gobble", p)` for the five targets equals `gobble-darwin-arm64.tar.gz`, `gobble-linux-amd64.tar.gz`, `gobble-linux-arm64.tar.gz`, `gobble-windows-amd64.zip`, `gobble-windows-arm64.zip` |
+| G4 | `TestReleaseSpec_0083/extras` | one extra, `gobble.spdx.json`, with no `path` (today's assertion, kept) |
+| G4 | `TestUpdateArchiveChecksum_0083` | the running platform's archive, with a `SHA256SUMS` line holding another file's digest: exit 1, stderr has `update failed:` and `integrity`, target unchanged |
+| G3, G5 | `TestUpdateApplyArchive_0083` | `update --yes` from `v0.3.1` to `v0.4.0`: exit 0, stderr has `gobble: updated v0.3.1 -> v0.4.0`, the target's bytes are the test binary's, the probe ran on a staged path and last on the target (today's `TestUpdateApply` assertions, on an archive) |
+| G5 | `TestUpdateArchiveBadImage_0083` | the archive's `gobble[.exe]` is `#!/bin/sh` text: exit 1, `update failed:` and `integrity`, target unchanged |
+| G5 | `TestUpdateArchiveWrongMember_0083` | the archive holds the test binary as `gobble-<os>-<arch>[.exe]` and nothing named `gobble[.exe]`: exit 1, `update failed:`, target unchanged |
+| G5 | `TestUpdateDryRunArchive_0083` | `--dry-run --yes`: exit 0, target unchanged, the probe ran once on a staged path and never on the target |
+| G17 | `TestUpdateDryRunArchive_0083/json` | `--dry-run --yes --json`: a stdout line with `kind` `unpacking` and `asset` the running platform's archive name; the last line has `kind` `result` |
+| G5 | `TestUpdateCheck`, `TestUpdateJSON`, `TestUpdateRelease`, `TestUpdateAgentGuard`, `TestUpdateSymlink`, `TestUpdateOutsideHome` | unchanged assertions, on archive releases |
+| G7 | `TestUpdateKeepsName_0083` | the target is `<home>/.local/bin/gobble-<os>-<arch>[.exe]`; after `update --yes`, that path holds the test binary, and the directory holds no `gobble` or `gobble.exe` |
+| G10 | `TestUpdateRefusesBareRelease_0083` (replaces `TestUpdateIgnoresArchive`) | a release holding only `gobble-<os>-<arch>[.exe]` (the test binary) and its `SHA256SUMS` line: exit 1, stderr has `update failed:`, the archive asset's name and `unsupported platform`; target unchanged |
+| G11 | the update tests above | run on macOS, Linux and Windows (Verification) |
+| G8 | the docs search and the command runs of Phase 2 | |
+| G6 | none new | `v0.12.0`'s own `TestUpdateIgnoresArchive` pins the old side (MADR F4, L7); G10's test pins the new side; Phase 3 step 3 checks each replaced install |
+
+### Plants (each on a scratch clone, one production change, caught by its row's test)
+
+| Plant | Change | Caught by |
+| :--- | :--- | :--- |
+| GP1 | windows/amd64 gains `"format": "tar.gz"` in the spec | `TestReleaseSpec_0083/formats`, `/names` |
+| GP2 | `"packaging": "binary"` again | `/names`, `/formats`, `TestUpdateRefusesBareRelease_0083` (the bare binary installs, exit 0) |
+| GP3 | the spec's `extras` removed | `/extras` |
+| GP4 | `Unpacker` left out of `selfupdate.Config` | `TestUpdateApplyArchive_0083` (a `Packed` selection with no Unpacker fails before the download), `TestUpdateDryRunArchive_0083/json` |
+| GP5 | `NewImageVerifier` kept in `Verifiers` | `TestUpdateApplyArchive_0083` (`selfupdate.New` refuses it beside an Unpacker) |
+| GP6 | `newUpdater` sets `TargetPolicy.ExecutablePath` to `gobble[.exe]` in the same directory when a path is given | `TestUpdateKeepsName_0083` |
+
+`TestUpdateArchiveChecksum_0083`, `TestUpdateArchiveBadImage_0083`, `TestUpdateArchiveWrongMember_0083` and `TestUpdateDryRunArchive_0083`
+have no gobble plant: each refusal is go-selfupdate-lib's, and gobble has no code that could skip it. Each test is seen to fail by
+running it against a fixture that breaks only the test's premise (a correct digest, a real image, the right member, no `--dry-run`), on the
+scratch clone, and the failing line is quoted.
+
+gobble has no `tools/plant.py`. Each plant is applied by a Python script in the scratch directory to a scratch clone at the phase's change.
+The tree is never dirtied.
+
+### Docs rows to produce
+
+* `README.md:19-25`: the MADR's outline, "The README's Install section, outline", items 1 to 5.
+* `README.md:306-308`: "Each download, your platform's archive, is checked against the release's `SHA256SUMS`; the `gobble` inside must
+  be an executable for your platform, and runs `gobble version --json` before it replaces the old file and again after."
+* `README.md:318-319`: after "A binary anywhere else is left alone", add: "An update keeps the file's name."
+* `README.md:325-326`: the MADR row G6's bullet, "**v0.12.x and earlier cannot read the archives.** …", beside the v0.4.0 bullet.
+* `README.md:328`: "The design is 0048-MADR; the archives are 0083-MADR", with both links.
+* `docs/guides/developing.md:218-219`: "`build` builds the five release binaries, packs each into its archive (`tar.gz`; `zip` on Windows)
+  holding `gobble` or `gobble.exe`, writes `SHA256SUMS` over the archives, and runs `gobble version --identity` on the program unpacked from
+  each."
+* `docs/guides/developing.md:278-283`: the release has seven assets (five archives, `SHA256SUMS`, `gobble.spdx.json`); the update check
+  starts with the release after the first archive release, since `v0.12.x` cannot read archives (MADR G6).
+* `docs/architecture.md:277-284`: `build` "packs each into an archive holding `gobble` (`gobble.exe`), checks that the client's unpacker
+  reads it back, writes `SHA256SUMS` over the archives"; cite 0083-MADR.
+* `docs/README.md:361`: the "know how `gobble update` and GitHub releases work" row adds 0083-MADR; this pair's index rows move with the
+  record's status.
+* `0048-MADR-gobble-update-command.md` (`:37` and D2's `Verifiers` bullet) and `0048-PLAN-gobble-update-command.md` (`:135`): one dated
+  italic pointer each, "*(2026-MM-DD: changed by 0083-MADR G1/G5/G10; see there.)*". The text itself is not rewritten.
+* `internal/cli/release_test.go:12-16`: the comment says five archive targets, tar.gz and zip, and cites 0083-MADR.
+
+### Phase 2: the rehearsal's archives (after the owner pushes Phase 1)
+
+The owner commits and pushes Phase 1. CI's `build` job then rehearses the release from the new spec.
+
+1. One bounded wait on the run: `gh run watch <run> --exit-status`, with a timeout. A failing `build` is a deviation (stop).
+2. Download the staged artifact into a new, empty scratch directory: `gh run download <run> -n <artifact-name>`.
+3. List each archive's members, one command each: `tar -tvzf` for each `.tar.gz` and `tar -tvf` for each `.zip` (macOS's bsdtar reads zip).
+   Each lists exactly one entry, `gobble` or `gobble.exe`, mode `-rwxr-xr-x` (G3). Read `SHA256SUMS`: five lines, the five archive names
+   (G4).
+4. Run the README's commands as written, each on its own OS, against the downloaded archives in a scratch directory: on this Mac
+   `shasum -a 256 -c --ignore-missing SHA256SUMS` and `tar -xzf gobble-darwin-arm64.tar.gz -C <scratch>`, then `<scratch>/gobble version`;
+   on Linux `sha256sum -c --ignore-missing SHA256SUMS` and `tar -xzf gobble-linux-amd64.tar.gz -C <scratch>`; on Windows `Get-FileHash` and
+   `Expand-Archive … -DestinationPath <scratch> -Force`, then `<scratch>\gobble.exe version`. The files reach the Linux and Windows hosts
+   over ssh. A command that does not work as written is a deviation: the README is corrected under this record before the release.
+
+### Phase 3: the first archive release (on the owner's tag)
+
+1. `gh release view vX.Y.Z --json assets,isImmutable`: seven assets, the five archive names, `SHA256SUMS` and `gobble.spdx.json`;
+   `isImmutable` is `true`.
+2. Phase 2's member listing and `SHA256SUMS` check, on the released assets.
+3. MADR G6 (O1 option 1): the owner's installs (this Mac, the Linux machine, the Windows laptop, WSL if gobble is installed there) are
+   replaced by hand once, following the new README. The laptop gets its steps the way the owner's laptop steps are scripted. From each
+   replaced install, `gobble update --check` exits 0 (up to date). The developing guide's after-release check runs from the next release
+   on.
+
+## Verification
+
+* Exit criterion for each phase: no blocker, every decided row tested, every plant caught, the docs rows produced.
+* Single package on this Mac: `go test ./internal/cli -count=1`; `make pre-add-check FILES="internal/cli/update.go internal/cli/update_test.go internal/cli/release_test.go"`.
+* Suite runs, one heavy run per host at a time, host from `~/.agents/skills/available-dev-hosts/scripts/pick-host`:
+  `~/.agents/skills/available-dev-hosts/scripts/run-heavy -- go test -count=1 ./...` on this Mac (tar.gz path);
+  `scripts/run-on-host --need linux --race -- make preflight race` (tar.gz path);
+  `scripts/run-on-host --need windows -- make preflight`, and `scripts/run-on-host --need windows -- go test -count=1 ./internal/cli` for
+  the zip path (G11), because `make preflight` does not run the tests.
+* `make check-records`; `make markdownlint`; the denyscan and redaction dry run on the staged set.
+* `code-reviewer` on the staged code before the owner commits.
+
+## Rollout and Rollback
+
+Ships in the next gobble release after Phase 1, a minor version. The tag is the owner's. Under G6 (O1 option 1), older installs are replaced
+by hand once. Rollback: a release is immutable, so a bad archive release is fixed by the next patch version. Going back to bare binaries
+is a new record. It would strand every archive-reading gobble the same way (MADR G10).
+
+## Execution record
+
+Not started.
