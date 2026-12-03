@@ -123,6 +123,10 @@ func pick(name string, d Defaults, usable []Choice) (Choice, error) {
 	if !allowed(c.Ref, d.Allowed) {
 		return Choice{}, refusef("Model %s is not allowed by subagents.models (%s).", refText(c.Ref), strings.Join(d.Allowed, ", "))
 	}
+	if !allowed(c.Ref, d.ProjectAllowed) {
+		return Choice{}, refusef("Model %s is not allowed by the project's subagents.models (%s).", refText(c.Ref),
+			strings.Join(d.ProjectAllowed, ", "))
+	}
 	return c, nil
 }
 

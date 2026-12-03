@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"text/template"
+	"unicode/utf8"
 
 	"github.com/google/jsonschema-go/jsonschema"
 
@@ -26,6 +27,13 @@ type Options struct {
 	Depth                                                 int  // the asking session's: 0 for a root
 	CanNest                                               bool // a depth-1 minion's own minion tool, when MaxDepth is 2
 	SpecClient                                            bool // the client advertised subagents: R116's last clause
+	// Defaults are the asking session's sources below the call and the
+	// definition, read at each call, so a model switch counts (R132,
+	// R345). Tools are the tools a minion of the definition may have, or
+	// R13's refusal (R22, R345). The session fills both; a tool with
+	// either nil, or no Runner, runs no minion (R298).
+	Defaults func() Defaults
+	Tools    func(ctx context.Context, spec Spec) ([]string, error)
 }
 
 // Registry is the loaded definitions, built-ins last. The zero Registry
@@ -80,15 +88,25 @@ type minionInput struct {
 // coordinator section is built (R142). A call naming an unknown agent is
 // refused listing the agents (R12); a field whose phase has not landed
 // refuses the call that uses it; prompt is required unless tasks is true;
-// a call that passes every check is refused, "running a minion is not
-// built yet", until the runner lands (R298).
-func NewTool(_ Runner, reg *Registry, o Options) tool.Tool {
+// background runs are P6's (R342). A call that passes every check runs a
+// foreground minion over r with o's defaults and tools (R26, R345); with
+// no runner, defaults or tools it is refused, "running a minion is not
+// built yet" (R298).
+func NewTool(r Runner, reg *Registry, o Options) tool.Tool {
 	description, err := describe(reg, o)
 	if err != nil {
 		panic(fmt.Sprintf("subagent: minion description: %v", err))
 	}
-	run := func(_ context.Context, in minionInput, _ tool.Env) (tool.Result, error) {
-		return tool.Result{}, check(reg, Request(in)) // minionInput has Request's fields, in its order
+	run := func(ctx context.Context, in minionInput, env tool.Env) (tool.Result, error) {
+		req := Request(in) // minionInput has Request's fields, in its order
+		spec, err := check(reg, req)
+		if err != nil {
+			return tool.Result{}, err
+		}
+		if r == nil || o.Defaults == nil || o.Tools == nil {
+			return tool.Result{}, refusal("running a minion is not built yet")
+		}
+		return runForeground(ctx, r, spec, req, o, env)
 	}
 	return tool.New(toolName, description, run,
 		tool.WithKind(tool.KindOther),
@@ -100,20 +118,22 @@ func NewTool(_ Runner, reg *Registry, o Options) tool.Tool {
 	)
 }
 
-// check is a call's refusal: an unknown agent (R12), a field not built yet,
-// a missing prompt (R231), and, past those, the run itself (R298).
-func check(reg *Registry, req Request) error {
+// check is the call's definition, or its refusal: an unknown agent (R12),
+// a field not built yet, a missing prompt (R231), and a background run,
+// which P6 builds (R342).
+func check(reg *Registry, req Request) (Spec, error) {
 	agent := req.Agent
 	if agent == "" {
 		agent = "general"
 	}
-	if _, ok := reg.lookup(agent); !ok {
+	spec, ok := reg.lookup(agent)
+	if !ok {
 		var names []string
 		for _, s := range reg.all() {
 			names = append(names, s.Name)
 		}
 		slices.Sort(names)
-		return refusef("Unknown agent %s. Agents: %s.", agent, strings.Join(names, ", "))
+		return Spec{}, refusef("Unknown agent %s. Agents: %s.", agent, strings.Join(names, ", "))
 	}
 	for _, f := range []struct {
 		name string
@@ -126,13 +146,68 @@ func check(reg *Registry, req Request) error {
 		{"schema", req.Schema != nil},
 	} {
 		if f.set {
-			return refusef("%s is not built yet", f.name)
+			return Spec{}, refusef("%s is not built yet", f.name)
 		}
 	}
 	if req.Prompt == "" {
-		return refusal("prompt is required unless tasks is true")
+		return Spec{}, refusal("prompt is required unless tasks is true")
 	}
-	return refusal("running a minion is not built yet")
+	if req.Background == nil || *req.Background {
+		return Spec{}, refusal("background is not built yet")
+	}
+	return spec, nil
+}
+
+// runForeground runs a foreground minion (R26): its model resolved against
+// the usable models with the session's defaults, read now (R132), its
+// tools the session's for the definition (R22, R13), then started and
+// waited for; a cancelled call cancels it. The result is its report (R24):
+// titled by the description, summarized by its first line, located at the
+// files it changed.
+func runForeground(ctx context.Context, r Runner, spec Spec, req Request, o Options, env tool.Env) (tool.Result, error) {
+	resolved, err := Resolve(req, spec, o.Defaults(), r.Usable(ctx))
+	if err != nil {
+		return tool.Result{}, err
+	}
+	tools, err := o.Tools(ctx, spec)
+	if err != nil {
+		return tool.Result{}, err
+	}
+	// ParentCall stays empty until P5e's entries read it (R346).
+	run, err := r.Start(ctx, Job{Depth: o.Depth + 1, Spec: spec, Request: req, Model: resolved, Tools: tools, Mode: spec.Mode}, env.Progress)
+	if err != nil {
+		return tool.Result{}, err
+	}
+	select {
+	case <-run.Done():
+	case <-ctx.Done():
+		run.Cancel()
+		<-run.Done()
+	}
+	out := run.Outcome()
+	text := Report(out, spec.Name, refText(resolved.Ref), o.SpecClient)
+	res := tool.TextResult(text)
+	res.Title = req.Description
+	first, _, _ := strings.Cut(text, "\n")
+	res.Summary = cutBytes(first, maxSummary)
+	for _, p := range out.Touched {
+		res.Locations = append(res.Locations, tool.Location{Path: p})
+	}
+	return res, nil
+}
+
+// maxSummary is a result's summary's bound, in bytes (R24).
+const maxSummary = 400
+
+// cutBytes is s cut to at most n bytes on a UTF-8 boundary.
+func cutBytes(s string, n int) string {
+	if len(s) <= n {
+		return s
+	}
+	for n > 0 && !utf8.RuneStart(s[n]) {
+		n--
+	}
+	return s[:n]
 }
 
 // describeData is what describe/minion.md may name. The models, the price

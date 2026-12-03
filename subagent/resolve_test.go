@@ -127,6 +127,20 @@ func TestResolve_0076(t *testing.T) {
 		refused(t, "R316", Request{Model: "kilo/meta-llama/llama-5"}, Spec{}, bounded,
 			"Model kilo/meta-llama/llama-5 is not allowed by subagents.models (kilo/openai/*).")
 	})
+	t.Run("project_allowlist", func(t *testing.T) {
+		// The owner's list and a trusted project's: a model must match both
+		// (R308, R343).
+		both := d
+		both.Allowed = []string{"claude/*", "openai/*"}
+		both.ProjectAllowed = []string{"openai/*", "kilo/*"}
+		if r := resolveOK(t, "R343", Request{Model: "openai/gpt-5.5"}, Spec{}, both); r.Ref != (Ref{"openai", "gpt-5.5"}) {
+			t.Errorf("[R343] openai/gpt-5.5 under both lists = %+v, want it allowed", r)
+		}
+		refused(t, "R343", Request{Model: "claude/claude-haiku-4-5"}, Spec{}, both,
+			"Model claude/claude-haiku-4-5 is not allowed by the project's subagents.models (openai/*, kilo/*).")
+		refused(t, "R343", Request{Model: "kilo/meta-llama/llama-5"}, Spec{}, both,
+			"Model kilo/meta-llama/llama-5 is not allowed by subagents.models (claude/*, openai/*).")
+	})
 	t.Run("no_tools_model", func(t *testing.T) {
 		refused(t, "R9", Request{Model: "openai/text-embed"}, Spec{}, d,
 			"openai/text-embed cannot call tools, so it cannot run a minion.")

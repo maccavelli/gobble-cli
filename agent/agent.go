@@ -98,6 +98,11 @@ type Config struct {
 	// llm.APIError.Observed, at least 1 and below the limit sent. Nil records
 	// none, and the call is still sent again (0071-MADR P19).
 	SaveObservation func(llm.LimitObservation)
+	// Progress takes a running call's state, such as a minion's steps, for
+	// the client's display; nil drops it. The loop binds each call's
+	// tool.Env.Progress to it, since a tool.Progress does not name its call
+	// (0076-MADR R58).
+	Progress func(call tool.Call, p tool.Progress)
 }
 
 // Compacted is the session after a compaction (Config.Compact): its
@@ -1118,6 +1123,9 @@ func (t *turn) runTool(c llm.ToolCallDone) (tool.Result, bool) {
 	}
 	env := t.env
 	env.Deferred = t.deferredSpecs()
+	if progress := t.a.cfg.Progress; progress != nil {
+		env.Progress = func(p tool.Progress) { progress(call, p) }
+	}
 	env.Rerouted = rerouted
 	var outside []string
 	if c, ok := tl.(tool.Confined); ok {

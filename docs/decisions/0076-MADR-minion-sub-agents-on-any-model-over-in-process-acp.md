@@ -88,6 +88,23 @@ a warning (R337). No row is open; the record stays `accepted`. See "Amendment 26
 minion loaded over a link (R338, until P14), a minion's fork as an ordinary session (R339), a close a misbehaving turn holds about
 10 s (R340). No row is open; the record stays `accepted`. See "Amendment 27" at the end.)*
 
+*(2026-12-02, Amendment 28: P5b's re-ground; the owner ruled four cases: a test-only switch offers the hidden tool (R341),
+`background` refused until P6 (R342), the project's allowlist as `Defaults.ProjectAllowed` (R343), and every listed model
+tool-capable until P8 (R344). No row is open; the record stays `accepted`. See "Amendment 28" at the end.)*
+
+*(2026-12-02, Amendment 29: the minion tool's reach into its session, `Options.Defaults` and `Options.Tools` (R345), and
+`Job.ParentCall` empty until P5e (R346). No row is open; the record stays `accepted`. See "Amendment 29" at the end.)*
+
+*(2026-12-03, Amendment 30: P5b's delta check; R58's wire tests on a fake tool (R347), the report may name its session (R348),
+and a cut reply with no text has no blank first line (R349). No row is open; the record stays `accepted`. See "Amendment 30"
+at the end.)*
+
+*(2026-12-03, Amendment 31: P5b's pass 3, its plants and audit run again on one tree (R350), and the report's tags escaped in
+any letter case (R351). No row is open; the record stays `accepted`. See "Amendment 31" at the end.)*
+
+*(2026-12-03, Amendment 32: `Choice.Parent` unread until P8 (R352). No row is open; the record stays `accepted`. See "Amendment
+32" at the end.)*
+
 *(2026-12-01, Amendment 22: P4b's pass 5, a record failure; first lines from the YAML lookup too: R322 amended. No row is
 open; the record stays `accepted`. See "Amendment 22" at the end.)*
 
@@ -2165,3 +2182,118 @@ annotations.
 | R340 | Q84: a minion turn that ignores its cancel when its root closes | out of scope: accepted | the root's close answers success after `closeWait` and then the SDK's bounds, about 10 s, with R337's warnings; a known limit of a misbehaving turn | none: `TestMinionLinkClosed_0076/turn_not_released` shows the close ending, which R337 holds | none |
 
 Every row is decided or out of scope with its reason; the record is `accepted`.
+
+## Amendment 28 (2026-12-02): P5b's re-ground; the hidden tool in tests, `background`, two allowlists, tool-capable models
+
+The PLAN's P5b re-ground at `8fdb51a` found four cases the runner could not build or test as written (its dated entry under P5b). The
+owner ruled them on 2026-12-02; the coordinator relayed the rulings, quoted exactly below, and had the re-ground's test notes settled
+in the rows. The text above is unchanged but for dated annotations.
+
+### Rulings
+
+| Row | Question | Ruling and its option's text, quoted | What it decides |
+| :--- | :--- | :--- | :--- |
+| Q85 | the hidden `minion` tool cannot be called by a scripted turn | **"An unexported test-only switch that offers it in tests (Recommended)"**: "~10 lines, no exported name; production stays hidden until P12." | R341 |
+| Q86 | `background` omitted is true, which P6 builds | **"Refuse 'background is not built yet' until P6 (Recommended)"**: "Same pattern as other unbuilt fields; tests pass false; a row and a test." | R342 |
+| Q87 | two allowlists, one `Defaults.Allowed` | **"Add a ProjectAllowed field; a model must match both (Recommended)"**: "Small; a new exported field; refusals name the right reason." | R343 |
+| Q88 | no source for R291's `Choice.Tools` | **"Treat every listed model as tool-capable until P8's discovery (Recommended)"**: "A row; the check stays tested in the resolver alone." | R344 |
+
+### Rows
+
+| Row | Condition | Status | Outcome | Test | Plant |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| R341 | Q85: the `minion` tool before P12 | decided | `acpserver` keeps it out of every turn's tools; an unexported switch, set only by tests, offers it as a direct tool, so a scripted turn calls it through the loop; production offers it from P12 (R142) | the P5b tests that call `minion` through a turn (R17, R26, R36, R58) | none: a test seam; R142's own test is P12's |
+| R342 | Q86: a call with `background` omitted or true, before P6 | decided | refused, "background is not built yet", as R298's other unbuilt fields; `background: false` runs the minion in the foreground (R26) | `TestMinionTool_0076/background_not_built` | PL342: the field's refusal dropped |
+| R343 | Q87: the owner's list and a trusted project's (R308) | decided | `Defaults.ProjectAllowed []string` beside `Allowed`; a model is allowed when it matches a pattern of `Allowed` (empty: every model) and one of `ProjectAllowed` (empty: no narrowing), by `internal/modelmatch`'s rule (R316); a model outside either is R8's refusal, naming the list | `TestResolve_0076/project_allowlist` | PL343: `ProjectAllowed` ignored |
+| R344 | Q88: whether a listed model can call tools | decided | until P8's discovery gives a source, `Runner.Usable` gives every listed model `Tools: true`; R9's refusal stays held by `TestResolve_0076/no_tools_model` alone | none: a constant, which P8 replaces with its row | none |
+
+Every row is decided; the record is `accepted`.
+
+## Amendment 29 (2026-12-02): the minion tool's reach into its session
+
+Before P5b's code: the tool's `Run`, in `subagent`, resolves with `Defaults` and takes the job's tools, but `NewTool(r Runner, reg
+*Registry, o Options)` passed neither, and `tool.Env` carries no call id (the PLAN's P5b entry). The owner ruled on 2026-12-02; the
+coordinator relayed the rulings, quoted exactly below. The text above is unchanged but for dated annotations.
+
+### Rulings
+
+| Row | Question | Ruling and its option's text, quoted | What it decides |
+| :--- | :--- | :--- | :--- |
+| Q89 | how `Run` reaches its session's defaults and tools | **"Two function fields on subagent.Options, filled per session (Recommended)"**: "Defaults() and Tools(); ~20 lines, two exported fields; the Runner interface stays as recorded." | R345 |
+| Q90 | `Job.ParentCall` with no call id in `tool.Env` | **"Leave it empty until P5e's entries need it (Recommended)"**: "A row records it; no API change now." | R346 |
+
+### Rows
+
+| Row | Condition | Status | Outcome | Test | Plant |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| R345 | Q89: a `minion` call's model and tools | decided | `subagent.Options` gains `Defaults func() Defaults`, read at each call so a model switch counts (R132), and `Tools func(ctx context.Context, spec Spec) ([]string, error)`, the session's resolver (R22, R13); `acpserver` fills both per session; `Runner` is unchanged (R289) | `TestMinionParentSwitch_0076`, `TestMinionTool_0076/no_tools` | PLI8a, PL13 |
+| R346 | Q90: `Job.ParentCall` | decided | empty until P5e's entries (R64) need it; nothing in P5b reads it | none: a field left empty, said so | none |
+
+Every row is decided; the record is `accepted`.
+
+## Amendment 30 (2026-12-03): P5b's delta check; progress fenced by its call, the report's session, a cut reply's first line
+
+P5b's delta check found a held progress timer that crashed the process, and progress sent after its call's end. Fencing progress
+by its call's life (the PLAN's P5b deviation) made plant PL26, a call that does not wait for its run, fail R58's wire tests too.
+The owner ruled on 2026-12-03; the coordinator relayed the rulings, quoted exactly below. The text above is unchanged but for
+dated annotations.
+
+### Rulings
+
+| Row | Question | Ruling and its option's text, quoted | What it decides |
+| :--- | :--- | :--- | :--- |
+| Q91 | R58's wire tests, which PL26 now fails too | **"Move the progress wire tests onto a fake tool that reports while running (Recommended)"**: "~60 lines of tests; tests the progress path without depending on the call's wait; plants and audit rerun." The coordinator added: keep a Start-level test over `minionRunner` for the minion-step-to-progress link. | R347 |
+| Q92 | whether R58's "no minion id on the wire" covers a result's text | **"No: the report may name its session"**: "Useful for debugging; recorded as intended." | R348 |
+| Q93 | a reply cut at the output limit with no text begins with a blank line | **"Fix it in P5b (Recommended)"**: "One line, a test and a plant." | R349 |
+
+### Rows
+
+| Row | Condition | Status | Outcome | Test | Plant |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| R347 | Q91: a running call's progress on the wire | decided | R58's wire behaviour (sent at once, held and coalesced to one per 250 ms, the last five lines, nothing after the call's end, nothing under another session) is tested through a fake tool that reports through `tool.Env.Progress` while it runs; a minion's steps reaching its run's progress sink is tested at `minionRunner.Start` | `TestMinionFallback_0076`, `TestMinionProgressAfterEnd_0076`, `TestMinionRunnerProgress_0076` | PL58, PL58b, PL58c, PL58d, PL116b |
+| R348 | Q92: the report's opening tag names the minion's session | decided | intended, for debugging; R58's "no minion id on the wire" covers the wire's frames (notifications under a minion's session id), not a result's text | none: as built | none |
+| R349 | Q93: a reply cut at the output limit with no text | decided | the report's text is the cut notice alone, with no blank line before it | `TestMinionResult_0076/cut_with_no_text` | PL349 |
+
+Every row is decided; the record is `accepted`.
+
+## Amendment 31 (2026-12-03): P5b's pass 3; the report's tags escaped in any case
+
+P5b stopped when its plants step failed a second time; the tests and the plants file were fixed but not rerun. The second delta
+check reported three findings outside the rows. The owner ruled on 2026-12-03; the coordinator relayed the rulings, quoted exactly
+below. The text above is unchanged but for dated annotations.
+
+### Rulings
+
+| Row | Question | Ruling and its option's text, quoted | What it decides |
+| :--- | :--- | :--- | :--- |
+| Q94 | the stopped plants step | **"Rerun all three sets on this tree; commit if all caught (Recommended)"**: "No code change; counted as pass 3 in the record; any miss stops again." The coordinator added: (2) below is the one code change, and it lands before the reruns. | R350 |
+| Q95 | the delta check's three findings: (1) a failed log append at a `ToolEnd` skips `endProgress`; (2) `Report`'s tag escaping is case-sensitive; (3) `no_minion_id_on_wire` over `stepper` catches only `Progress.Session` | **"Fix (2) in P5b now; (1) and (3) as follow-ups (Recommended)"**: "(2) is a one-line prompt-safety fix with a test and plant; the others are rare or test-only." | R351; (1) and (3) are the PLAN's follow-ups (i) and (j) |
+
+### Rows
+
+| Row | Condition | Status | Outcome | Test | Plant |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| R350 | Q94: P5b's pass 3 | decided | on one final tree (R351's change in it), every P5b plant, the full branch audit and P5a's plants are run again; any miss stops the phase again | the plant runs | none |
+| R351 | Q95 (2): the report's own tags in the minion's text, in any letter case | decided | `<minion_report` and `</minion_report`, in any mix of cases, are escaped (`&lt;` for their `<`), so the frame has one opening and one closing tag (R128) | `TestMinionResult_0076/tag_injection_any_case` | PL351 |
+
+Every row is decided; the record is `accepted`.
+
+## Amendment 32 (2026-12-03): `Choice.Parent` unread until P8
+
+P5b's pass-3 branch audit planted `Choice.Parent` false in `acpserver`'s `Usable` (entry D11) and nothing failed: in P5b, `subagent`
+reads `Defaults.Parent` only. The owner ruled on 2026-12-03; the coordinator relayed the ruling, quoted exactly below. The text
+above is unchanged but for dated annotations.
+
+### Rulings
+
+| Row | Question | Ruling and its option's text, quoted | What it decides |
+| :--- | :--- | :--- | :--- |
+| Q96 | `Choice.Parent`, which `Usable` sets and nothing in P5b reads | **"Record it as unread until the phase that uses it (Recommended)"**: "Name that phase and its test in the row; no code change; P5b commits after P5a's breaks finish." | R352 |
+
+### Rows
+
+| Row | Condition | Status | Outcome | Test | Plant |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| R352 | Q96: `Choice.Parent` | decided | set by `acpserver`'s `Usable` for the asking session's own model from P5b; unread until P8, whose minion tool description renders each of `{{.Models}}` with its `Parent` (the PLAN's P8, R15, R157) | P8's `TestMinionDescriptionText_0076` | P8's PL15; until then the branch audit's D11, uncaught and recorded |
+
+Every row is decided; the record is `accepted`.

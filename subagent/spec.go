@@ -66,9 +66,13 @@ type Choice struct {
 
 // Defaults are the sources below the call and the definition.
 type Defaults struct {
-	Setting        string   // subagents.model
-	Allowed        []string // subagents.models globs; empty allows every usable model
-	Parent         Ref      // the asking session's provider and model
+	Setting string   // subagents.model
+	Allowed []string // subagents.models globs; empty allows every usable model
+	// ProjectAllowed are a trusted project's subagents.models, which narrow
+	// Allowed and never widen it: a model must match both; empty narrows
+	// nothing (R308, R343).
+	ProjectAllowed []string
+	Parent         Ref // the asking session's provider and model
 	ParentThinking string
 	// States are every configured provider, usable or not, models.json's
 	// own included, by id, each with its state in gobble's words, such as

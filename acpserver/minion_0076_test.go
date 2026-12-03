@@ -97,6 +97,7 @@ func waitFrames(f *frameLog, ok func(wireFrame) bool) []wireFrame {
 type minionFixture struct {
 	a       *Agent
 	c       *acptest.Conn
+	outer   *acptest.Client // the outer client: its updates and permission requests
 	root    *liveSession
 	in, out *frameLog
 
@@ -132,7 +133,8 @@ func startMinions(t *testing.T, row string, opts Options, caps acp.ClientCapabil
 			t.Errorf("[%s] close: %v", row, err)
 		}
 	})
-	f.c = acptest.Connect(t, f.a, &acptest.Client{Allow: true})
+	f.outer = &acptest.Client{Allow: true}
+	f.c = acptest.Connect(t, f.a, f.outer)
 	f.a.SetConnection(f.c.Agent)
 	if _, err := f.c.Client.Initialize(t.Context(), acp.InitializeRequest{ProtocolVersion: acp.ProtocolVersionNumber, ClientCapabilities: caps}); err != nil {
 		t.Fatalf("[%s] initialize: %v", row, err)

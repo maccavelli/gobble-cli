@@ -159,6 +159,9 @@ type Env struct {
 	Images bool `json:"-"`
 	// NoAutoResize is images.autoResize off. Zero resizes.
 	NoAutoResize bool `json:"-"`
+	// Progress takes the running call's latest state, for the client's
+	// display only, such as a minion's steps; nil drops it (0076-MADR R58).
+	Progress func(Progress) `json:"-"`
 }
 
 // Image is one image a tool result carries to the model (0036-MADR D8).

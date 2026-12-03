@@ -302,6 +302,10 @@ type Agent struct {
 	linkMu    sync.Mutex
 	// taps, set by a test, copy every link's frames (K23).
 	taps *minionTaps
+	// offerMinions, set only by tests, offers a root session's minion tool,
+	// which production keeps out of every turn until P12 (0076-MADR R341,
+	// R142).
+	offerMinions bool
 }
 
 // liveSession is one open session: its log, the context rebuilt from it, the
@@ -431,6 +435,9 @@ type liveSession struct {
 	// allowBypass offers the bypass mode, from the settings at the start
 	// (0005-PLAN F6-4 decision 2).
 	allowBypass bool
+	// subagents are the session's minion settings, from its settings at the
+	// start (0076-MADR R312).
+	subagents SubagentSettings
 	// minion makes the session a minion; nil for any other (0076-MADR R18).
 	// It is set before the session is live and never changes.
 	minion *minionInfo
@@ -692,8 +699,8 @@ func (a *Agent) newSessionOn(ctx context.Context, pr *peer, p acp.NewSessionRequ
 	// a fork's history is set to it after its restore (0005-PLAN F4-2c).
 	s := &liveSession{id: acp.SessionId(id), peer: pr, cwd: p.Cwd, dirs: dirs, log: log, tree: session.NewTree(nil),
 		think: cmp.Or(a.override.Thinking, ss.Thinking), model: cmp.Or(a.override.Model, a.models().Default), mode: a.startMode(ss.AllowBypass),
-		allowBypass: ss.AllowBypass,
-		queue:       sessionQueue(ss), compaction: ss.Compaction, cache: cacheOf(ss.CacheRetention), retry: ss.Retry,
+		allowBypass: ss.AllowBypass, subagents: ss.Subagents,
+		queue: sessionQueue(ss), compaction: ss.Compaction, cache: cacheOf(ss.CacheRetention), retry: ss.Retry,
 		autoCompactOff: ss.AutoCompactionOff, noAutoResize: ss.NoAutoResize, voice: a.voiceOf(ss), insultsAccepted: ss.BombasticAccepted,
 		root: ss.ProjectRoot, trust: ss.Trust, project: projectOf(ss.Project),
 		rules: engineOf(ss, p.Cwd, a.storedRules(cmp.Or(ss.ProjectRoot, p.Cwd)))}
@@ -976,6 +983,7 @@ func (a *Agent) promptOn(ctx context.Context, pr *peer, p acp.PromptRequest) (ac
 		return acp.PromptResponse{}, appendFailed(w.err)
 	}
 	tools, mcpTools := a.turnTools(turnCtx, conn, s)
+	tools = a.withMinionTool(s, tools)
 	loaded := loadedTools(s.tree.Path())
 	if fresh := startLoads(tools, loaded); len(fresh) > 0 {
 		w.addEntry(toolsEntry(fresh, ""))
@@ -1016,6 +1024,7 @@ func (a *Agent) promptOn(ctx context.Context, pr *peer, p acp.PromptRequest) (ac
 		SaveObservation: func(o llm.LimitObservation) { a.learnedCap(s, w.provider, chosen, o) },
 	}
 	out := newUpdates(ctx, conn, p.SessionId)
+	cfg.Progress = out.progress // a running call's progress, a minion's (0076-MADR R58)
 	auto.out = out
 	a.sendNotices(out, s) // the start-up and MCP diagnostics, as notices (0016-MADR D8)
 	// The first call waits for its model's discovery (0066-MADR D1;
@@ -1548,8 +1557,8 @@ func (a *Agent) open(ctx context.Context, pr *peer, id acp.SessionId, cwd string
 	ss := a.sessionSettings(cwd)
 	// The history's thinking level wins: restore sets it (0018-MADR D17).
 	s := &liveSession{id: id, peer: pr, cwd: cwd, dirs: dirs, log: log, think: thinkingDefault, model: a.models().Default, mode: a.startMode(ss.AllowBypass),
-		allowBypass: ss.AllowBypass,
-		queue:       sessionQueue(ss), compaction: ss.Compaction, cache: cacheOf(ss.CacheRetention), retry: ss.Retry,
+		allowBypass: ss.AllowBypass, subagents: ss.Subagents,
+		queue: sessionQueue(ss), compaction: ss.Compaction, cache: cacheOf(ss.CacheRetention), retry: ss.Retry,
 		autoCompactOff: ss.AutoCompactionOff, noAutoResize: ss.NoAutoResize, voice: a.voiceOf(ss), insultsAccepted: ss.BombasticAccepted,
 		root: ss.ProjectRoot, trust: ss.Trust, project: projectOf(ss.Project),
 		rules: engineOf(ss, cwd, a.storedRules(cmp.Or(ss.ProjectRoot, cwd)))}

@@ -6,10 +6,17 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"slices"
+	"strings"
+	"sync"
 	"time"
 
 	acp "github.com/maccavelli/acp-go-sdk2"
 	"github.com/maccavelli/acp-go-sdk2/agentproc"
+
+	"github.com/maccavelli/gobble-cli/llm/catalog"
+	"github.com/maccavelli/gobble-cli/subagent"
+	"github.com/maccavelli/gobble-cli/tool"
 )
 
 // minionLink is a root session's in-process ACP connection to the same
@@ -18,10 +25,12 @@ import (
 // the root, or with the Agent (R331). Its minion sessions are those of the
 // Agent's sessions whose minionInfo names its root.
 type minionLink struct {
-	root *liveSession
-	proc *agentproc.Process        // the agent side runs in it (K22)
-	conn *acp.ClientSideConnection // proc.Conn(): the parent's side
-	peer *peer                     // the agent side's peer, internal
+	root   *liveSession
+	proc   *agentproc.Process        // the agent side runs in it (K22)
+	conn   *acp.ClientSideConnection // proc.Conn(): the parent's side
+	peer   *peer                     // the agent side's peer, internal
+	client *minionClient             // the parent's side's client, which follows each run
+	pools  *subagent.Tree            // one pool per level (O10)
 }
 
 // minionTaps are where a test copies the links' frames, each way (K23).
@@ -41,7 +50,8 @@ func (a *Agent) linkFor(ctx context.Context, root *liveSession) (*minionLink, er
 	if l != nil {
 		return l, nil
 	}
-	l = &minionLink{root: root, peer: &peer{internal: true}}
+	l = &minionLink{root: root, peer: &peer{internal: true}, client: &minionClient{runs: map[acp.SessionId]*minionRun{}},
+		pools: subagent.NewTree(a.limits.MaxConcurrent)}
 	run := &agentproc.InProcess{Serve: func(ctx context.Context, in io.Reader, out io.Writer) error {
 		return acp.ServeAgent(ctx, &endpoint{a: a, p: l.peer}, in, out, acp.WithLogger(a.logger),
 			acp.WithPromptOverlapPolicy(acp.PromptOverlapConcurrent))
@@ -50,7 +60,7 @@ func (a *Agent) linkFor(ctx context.Context, root *liveSession) (*minionLink, er
 		run.InputTap, run.OutputTap = a.taps.in, a.taps.out
 	}
 	// Start refuses only a nil Serve or client, and neither is.
-	proc, err := run.Start(&minionClient{})
+	proc, err := run.Start(l.client)
 	if err != nil {
 		return nil, err
 	}
@@ -162,4 +172,258 @@ wait:
 				slog.String("session", string(r.id)), slog.Duration("waited", closeWait))
 		}
 	}
+}
+
+// minionRunner is subagent.Runner for one parent session: it starts each
+// minion over the parent's root's link (0076-MADR O5, R18).
+type minionRunner struct {
+	a      *Agent
+	parent *liveSession
+}
+
+var _ subagent.Runner = (*minionRunner)(nil)
+
+// Start chooses the minion's session id from the Agent's own source, then
+// waits for its level's pool, opens its session over the link and sends
+// its prompt on a goroutine of its own (R124, R18). The run follows the
+// minion's updates until the prompt is answered; its slot is then given
+// back.
+func (r *minionRunner) Start(ctx context.Context, job subagent.Job, progress func(tool.Progress)) (subagent.Run, error) {
+	a := r.a
+	id := acp.SessionId(a.newID())
+	root := r.parent
+	if root.minion != nil {
+		root = root.minion.root
+	}
+	l, err := a.linkFor(ctx, root)
+	if err != nil {
+		return nil, err
+	}
+	pool := l.pools.For(job.Depth)
+	if err := pool.Acquire(ctx); err != nil {
+		return nil, err
+	}
+	if progress == nil {
+		progress = func(tool.Progress) {} // Env.Progress nil drops it
+	}
+	// The prompt's own context: a cancel ends the request, whether the
+	// minion's turn has begun or not, as session/cancel alone would not
+	// before it begins (R24).
+	promptCtx, stopPrompt := context.WithCancel(context.WithoutCancel(ctx))
+	run := &minionRun{id: id, label: job.Spec.Name, progress: progress, done: make(chan struct{}), changing: map[acp.ToolCallId][]string{}}
+	run.cancel = func() {
+		run.mu.Lock()
+		run.cancelled = true
+		run.mu.Unlock()
+		stopPrompt()
+	}
+	l.client.track(run)
+	if _, err := a.openMinion(ctx, r.parent, job, id); err != nil {
+		l.client.untrack(id)
+		pool.Release()
+		stopPrompt()
+		return nil, err
+	}
+	go func() {
+		defer pool.Release()
+		defer l.client.untrack(id)
+		defer stopPrompt()
+		resp, err := l.conn.Prompt(promptCtx, acp.PromptRequest{SessionId: id, Prompt: []acp.ContentBlock{acp.TextBlock(job.Request.Prompt)}})
+		run.finish(resp, err)
+	}()
+	return run, nil
+}
+
+// Usable is every model of every usable provider the run offers, each
+// with what its catalog row says, the parent's own marked; every one can
+// call tools until P8's discovery gives a source (R291, R344).
+func (r *minionRunner) Usable(context.Context) []subagent.Choice {
+	a, s := r.a, r.parent
+	model, _ := a.choices(s)
+	provider := a.provOf(s)
+	var out []subagent.Choice
+	for _, p := range a.models().providerList() {
+		if !p.State.Usable() {
+			continue
+		}
+		for _, m := range p.Models {
+			info := a.modelOf(s, p.ID, m)
+			out = append(out, subagent.Choice{Ref: subagent.Ref{Provider: p.ID, Model: m}, Window: info.ContextWindow,
+				MaxOutput: info.MaxTokens, Cost: info.Cost, Priced: info.Priced, Levels: catalog.Levels(info),
+				Parent: p.ID == provider && m == model, Tools: true})
+		}
+	}
+	return out
+}
+
+// minionDefaults are s's sources below a minion call and its definition,
+// read now: its subagents.* settings, its model and level at this spawn
+// (R132), every configured provider with its state (R290, R303), and
+// smallModel (R292).
+func (a *Agent) minionDefaults(s *liveSession) subagent.Defaults {
+	model, think := a.choices(s)
+	d := subagent.Defaults{Setting: s.subagents.Model, Allowed: s.subagents.Models, ProjectAllowed: s.subagents.ProjectModels,
+		Parent: subagent.Ref{Provider: a.provOf(s), Model: model}, ParentThinking: think, States: map[string]string{}}
+	for _, p := range a.models().providerList() {
+		d.States[p.ID] = string(p.State)
+	}
+	if a.titles.Model != "" {
+		d.Small = a.titles.ProviderID + "/" + a.titles.Model
+	}
+	return d
+}
+
+// withMinionTool is tools with s's minion tool after them when s is a root
+// and subagents.enabled, under the test switch until P12 offers it
+// (0076-MADR R341, R17).
+func (a *Agent) withMinionTool(s *liveSession, tools []tool.Tool) []tool.Tool {
+	if a.offerMinions && s.minion == nil && s.subagents.Enabled {
+		return append(tools, a.minionTool(s))
+	}
+	return tools
+}
+
+// minionTool is s's minion tool: its runner, its session's defaults and
+// tools, read at each call (R345), offered as a direct tool when the
+// Agent's test switch is on (R341).
+func (a *Agent) minionTool(s *liveSession) tool.Tool {
+	o := subagent.Options{MaxConcurrent: a.limits.MaxConcurrent, MaxToolCalls: s.subagents.MaxToolCalls, MaxDepth: a.limits.MaxDepth,
+		TasksPerMinion: s.subagents.TasksPerMinion,
+		Defaults:       func() subagent.Defaults { return a.minionDefaults(s) },
+		Tools:          func(ctx context.Context, spec subagent.Spec) ([]string, error) { return a.minionTools(ctx, s, spec) }}
+	return offered{subagent.NewTool(&minionRunner{a: a, parent: s}, &subagent.Registry{}, o)}
+}
+
+// offered is a hidden tool offered as a direct one: the minion tool under
+// the test switch, before P12 offers it (R341, R142).
+type offered struct{ tool.Tool }
+
+func (t offered) Spec() tool.Spec {
+	s := t.Tool.Spec()
+	s.Exposure = tool.ExposureDirect
+	return s
+}
+
+// minionRun is a started minion: it follows the minion's updates for its
+// report and progress, and ends when its prompt is answered (R24, R58,
+// R151).
+type minionRun struct {
+	id       acp.SessionId
+	label    string // the definition's name, its progress's title
+	progress func(tool.Progress)
+	cancel   func()
+	done     chan struct{}
+
+	mu      sync.Mutex
+	text    string // after the last tool call
+	lines   []string
+	calls   int
+	touched []string
+	// changing are the files each running changing call names, until it
+	// ends.
+	changing map[acp.ToolCallId][]string
+	// cancelled says Cancel was called: an answer cut short by it is the
+	// run's cancel, not its failure (R24).
+	cancelled bool
+	outcome   subagent.Outcome
+}
+
+var _ subagent.Run = (*minionRun)(nil)
+
+func (r *minionRun) Session() string           { return string(r.id) }
+func (r *minionRun) Done() <-chan struct{}     { return r.done }
+func (r *minionRun) Cancel()                   { r.cancel() }
+func (r *minionRun) Outcome() subagent.Outcome { r.mu.Lock(); defer r.mu.Unlock(); return r.outcome }
+
+// step is a minion tool call's start: the text so far is no report, the
+// call's title is a line of the parent's progress, the last five kept,
+// and a changing call's files wait for it to complete (R24, R58).
+func (r *minionRun) step(id acp.ToolCallId, title string, kind acp.ToolKind, locs []acp.ToolCallLocation) {
+	r.mu.Lock()
+	r.text = ""
+	r.calls++
+	r.lines = append(r.lines, title)
+	if len(r.lines) > maxProgressLines {
+		r.lines = r.lines[len(r.lines)-maxProgressLines:]
+	}
+	if slices.Contains(changing, kind) {
+		for _, l := range locs {
+			r.changing[id] = append(r.changing[id], l.Path)
+		}
+	}
+	p := tool.Progress{Title: r.label, Lines: slices.Clone(r.lines), Session: string(r.id)}
+	r.mu.Unlock()
+	r.progress(p)
+}
+
+// ended is a minion tool call's last status: a completed changing call's
+// files are the minion's, once each; a failed or refused one changed none
+// (R24).
+func (r *minionRun) ended(id acp.ToolCallId, status acp.ToolCallStatus) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if status == acp.ToolCallStatusCompleted {
+		for _, p := range r.changing[id] {
+			if !slices.Contains(r.touched, p) {
+				r.touched = append(r.touched, p)
+			}
+		}
+	}
+	delete(r.changing, id)
+}
+
+// say adds the minion's reply text.
+func (r *minionRun) say(text string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.text += text
+}
+
+// The status lines a run's end adds (R151).
+const cutAtLimit = "The reply was cut at the model's output limit."
+
+// reportLine is an error that is a report's status line, a sentence as
+// R151 words it.
+type reportLine string
+
+func (e reportLine) Error() string { return string(e) }
+
+const errRefused = reportLine("The model refused to continue.")
+
+// statusCancelled is a cancelled minion's status (R24).
+const statusCancelled subagent.Status = "cancelled"
+
+// cutReply is a reply cut at the output limit: its text, then the cut line,
+// which stands alone when the reply had no text (R349).
+func cutReply(text string) string {
+	if text = strings.TrimRight(text, "\n"); text == "" {
+		return cutAtLimit
+	}
+	return text + "\n" + cutAtLimit
+}
+
+// finish is the run's outcome from its prompt's answer, mapped as R151
+// maps a minion's end to R24's statuses.
+func (r *minionRun) finish(resp acp.PromptResponse, err error) {
+	r.mu.Lock()
+	o := subagent.Outcome{Session: string(r.id), Text: r.text, ToolCalls: r.calls, Touched: slices.Clone(r.touched)}
+	switch {
+	case err != nil && r.cancelled:
+		o.Status = statusCancelled
+	case err != nil:
+		o.Status, o.Err = "failed", err
+	case resp.StopReason == acp.StopReasonMaxTokens:
+		o.Status, o.Text = "completed", cutReply(o.Text)
+	case resp.StopReason == acp.StopReasonRefusal:
+		o.Status, o.Err = "failed", errRefused
+	case resp.StopReason == acp.StopReasonCancelled:
+		o.Status = statusCancelled
+	case resp.StopReason == acp.StopReasonMaxTurnRequests:
+		o.Status = "limited"
+	default:
+		o.Status = "completed"
+	}
+	r.outcome = o
+	r.mu.Unlock()
+	close(r.done)
 }

@@ -40,6 +40,13 @@ func countingLines(s string) []string {
 	return strings.Split(strings.TrimSuffix(s, "\n"), "\n")
 }
 
+// Tail is text bounded by the tools' line and byte limits, its tail kept
+// as a command's output is, and whether it was cut (0076-MADR R24).
+func Tail(text string) (kept string, cut bool) {
+	t := truncateTail(text, maxLines, maxBytes)
+	return t.content, t.truncated()
+}
+
 // truncateTail keeps the last whole lines of s within maxLines lines and
 // maxBytes bytes. When the last line alone is over maxBytes it keeps that
 // line's end, cut on a UTF-8 boundary, and sets lastLinePartial.

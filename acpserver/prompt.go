@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"math"
 	"strings"
+	"sync"
 	"time"
 	"unicode/utf8"
 
@@ -47,20 +48,105 @@ type updates struct {
 	// call created, which its updates carry (0005-PLAN F1d-3).
 	running acp.ToolCallId
 	terms   map[acp.ToolCallId]string
+	// mu makes each send one step, and guards calls and err against a
+	// running call's progress, sent from another goroutine, a minion's
+	// runner's (0076-MADR R58). Code that runs only between tool calls on
+	// the turn's goroutine, such as a compaction's report, reads err
+	// directly: no progress is sent then.
+	mu    sync.Mutex
+	calls map[acp.ToolCallId]*callProgress
 }
 
+// callProgress is one running call's progress: when its last update went,
+// and the newest one held back while the next may not go yet (R58).
+type callProgress struct {
+	last    time.Time
+	pending *tool.Progress
+	timer   *time.Timer
+	// ended is set as the call ends: nothing is sent for it after that.
+	ended bool
+}
+
+// progressEvery is how often one call's progress is sent at most (R58).
+const progressEvery = 250 * time.Millisecond
+
 func newUpdates(ctx context.Context, conn *acp.AgentSideConnection, id acp.SessionId) *updates {
-	u := &updates{conn: conn, ctx: context.WithoutCancel(ctx), session: id, terms: map[acp.ToolCallId]string{}}
+	u := &updates{conn: conn, ctx: context.WithoutCancel(ctx), session: id, terms: map[acp.ToolCallId]string{},
+		calls: map[acp.ToolCallId]*callProgress{}}
 	u.text = newCoalescer(func(s string) { u.send(acp.UpdateAgentMessageText(s)) })
 	u.thought = newCoalescer(func(s string) { u.send(acp.UpdateAgentThoughtText(s)) })
 	return u
 }
 
 func (u *updates) send(su acp.SessionUpdate) {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	u.sendLocked(su)
+}
+
+// sendLocked is send with u.mu held.
+func (u *updates) sendLocked(su acp.SessionUpdate) {
 	if u.err != nil || u.conn == nil {
 		return
 	}
 	u.err = u.conn.SessionUpdate(u.ctx, acp.SessionNotification{SessionId: u.session, Update: su})
+}
+
+// progress is a running call's progress, a minion's steps as the call's
+// content, its last lines: sent at once when the call's last went at least
+// progressEvery ago, else held, the newest only, until then. No minion id
+// goes on the wire (0076-MADR R58).
+func (u *updates) progress(call tool.Call, p tool.Progress) {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	id := acp.ToolCallId(call.ID)
+	cp := u.calls[id]
+	if cp == nil {
+		cp = &callProgress{}
+		u.calls[id] = cp
+	}
+	if cp.ended {
+		return
+	}
+	wait := progressEvery - time.Since(cp.last)
+	if cp.timer == nil && wait <= 0 {
+		cp.last = time.Now()
+		u.sendLocked(progressUpdate(id, p))
+		return
+	}
+	if cp.timer == nil {
+		cp.timer = time.AfterFunc(wait, func() { u.flushProgress(id, cp) })
+	}
+	cp.pending = &p
+}
+
+// flushProgress sends the progress entry cp holds for call id, unless cp is
+// no longer the call's entry: the call has ended, and its mark replaced it.
+// A timer is made with its update held, so cp holds one.
+func (u *updates) flushProgress(id acp.ToolCallId, cp *callProgress) {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	if u.calls[id] != cp {
+		return
+	}
+	cp.last, cp.timer = time.Now(), nil
+	u.sendLocked(progressUpdate(id, *cp.pending))
+	cp.pending = nil
+}
+
+// endProgress marks call id's progress ended as the call ends, so nothing
+// goes after its result: neither a held update, whose timer still to fire
+// finds its entry replaced, nor progress that arrives late, as a cancelled
+// minion's last step can. The mark stays for the turn, one per call.
+func (u *updates) endProgress(id acp.ToolCallId) {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	u.calls[id] = &callProgress{ended: true}
+}
+
+// progressUpdate is a call's progress as its content: the last lines.
+func progressUpdate(id acp.ToolCallId, p tool.Progress) acp.SessionUpdate {
+	return acp.UpdateToolCall(id, acp.WithUpdateContent([]acp.ToolCallContent{acp.ToolContent(acp.TextBlock(strings.Join(p.Lines, "\n")))}))
 }
 
 // notify sends an extension notification about the session, as send sends
@@ -68,6 +154,8 @@ func (u *updates) send(su acp.SessionUpdate) {
 // with encoding/json/v2, and the SDK splices them (0039-MADR D13); an
 // encode error is kept as a send's is, and nothing is sent.
 func (u *updates) notify(method string, params any) {
+	u.mu.Lock()
+	defer u.mu.Unlock()
 	if u.err != nil || u.conn == nil {
 		return
 	}
@@ -119,8 +207,9 @@ func (u *updates) event(ev agent.Event, last *llm.Usage) {
 			status = acp.ToolCallStatusFailed
 		}
 		// The terminal status goes alone in its update, with the content
-		// (0008-MADR D19 item 2).
+		// (0008-MADR D19 item 2); no progress goes after it.
 		id := acp.ToolCallId(ev.Call.ID)
+		u.endProgress(id)
 		content := resultContent(ev.Result)
 		if term := u.terms[id]; term != "" {
 			content = append([]acp.ToolCallContent{acp.ToolTerminalRef(term)}, content...)

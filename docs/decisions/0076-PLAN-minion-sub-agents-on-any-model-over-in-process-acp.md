@@ -2127,6 +2127,171 @@ func (r *minionRunner) Usable(ctx context.Context) []subagent.Choice
 minion on another provider returns its report over the internal connection; plants caught. **Size.** M (about 350 lines of Go, 550
 of tests).
 
+*(2026-12-02, P5b's re-ground at `8fdb51a`, before any code.)* By hand, as P5a's was. Moved, each with its text unchanged: G1
+`acpserver/agent.go:763` to `:863`, G20 `:892` to `:989`, G21 `:903` to `:1000`, G22 `:904` to `:1001`, G23 `:941` to `:1036`, G24
+`:944` to `:1039`, G25 `:964` to `:1059`, G26 `:1003` to `:1098`. Hold: G33 `acpserver/prompt.go:141`, G55 `agent/agent.go:1253`, G56
+`:1119`, G57 `tool/tool.go:148`, G61 `tool/builtin/truncate.go:46`, G62 `tool/builtin/builtin.go:23`, G63 `acpclient/conn.go:150`.
+Drift beside the lines:
+
+* `ExposureHidden` keeps a tool out of the loop's offer and its tool map (`agent/agent.go:169`), so the hidden `minion` tool (R142)
+  cannot be called by a scripted turn: R17's, R36's and R58's tests cannot pass through the loop as written.
+* `llm.Model` has no tool-calling fact (`llm/llm.go:169`), so `Runner.Usable` has no source for R291's `Choice.Tools`.
+* `subagent.Defaults` has one `Allowed` where R308 has two lists: the PLAN's P5b item (a).
+* `background` omitted is true (R25), which P6 builds.
+* R132's test is named `TestResolve_0076/…` in `subagent`, but "through the runner" puts it in `acpserver`.
+* `docs/architecture.md`, P5b's docs row, belongs to record 0083's builder until that record commits.
+
+Cases the phase cannot build, or test, as written, go to the owner; P5b waits for them (the coordinator's hand-back of 2026-12-02).
+*(2026-12-02: ruled; the amendment below.)*
+
+**Amendment (2026-12-02): P5b's four cases, ruled.** MADR Amendment 28 quotes the owner's rulings (Q85 to Q88) and records them as
+rows R341 to R344:
+
+* "An unexported test-only switch that offers it in tests (Recommended)";
+* "Refuse 'background is not built yet' until P6 (Recommended)";
+* "Add a ProjectAllowed field; a model must match both (Recommended)";
+* "Treat every listed model as tool-capable until P8's discovery (Recommended)".
+
+The coordinator had the re-ground's test notes settled in the rows. Items (a) and R303 are built here: `Defaults.States` lists every
+configured provider (`ModelChoice.Providers`, or the run's provider alone and live when there are none), and `Defaults.Small` is
+`smallModel`.
+
+| Row | Condition | Outcome | Test | Plant |
+| :--- | :--- | :--- | :--- | :--- |
+| R342 | a call with `background` omitted, and one with `true` | "background is not built yet" | `TestMinionTool_0076/background_not_built` | PL342: the refusal dropped |
+| R343 | owner `[a/*, b/*]`, project `[b/*, c/*]`: calls naming `a/x`, `b/x`, `c/x` | `b/x` resolved; `a/x` and `c/x` refused, naming the patterns | `TestResolve_0076/project_allowlist` | PL343: `ProjectAllowed` ignored |
+| R58 | a minion whose script makes one `read` call, then replies | the parent's `minion` call gets `tool_call_update` content naming the read; no frame to the outer client names the minion's id | `TestMinionFallback_0076/progress`, `…/no_minion_id_on_wire` | PL58: a minion id leaks |
+| R132 | the session switches model between two spawns | the second minion, naming no model, runs on the new one, through the runner | `TestMinionParentSwitch_0076` (renamed from `TestResolve_0076/parent_switched_mid_session`, which would sit in `subagent`) | PLI8a |
+| R3 | the root on provider `p` names `q/m2` through the tool | `q`'s provider is built with the minion's id; P5a's R327 fixture is not reused, so PL327b and PL3 each fail their own row alone | `TestMinionCrossProvider_0076` | PL3: the job built with the parent's provider |
+
+*(2026-12-02, before P5b's code: one more case, put to the owner.)* Step 5 has the tool's `Run`, in `subagent`, resolve against
+`Usable` with `Defaults` and take the job's tools (P5a's `minionTools`). But `NewTool(r Runner, reg *Registry, o Options)`, as the
+MADR fixes it, passes neither: `Options` holds no `Defaults` source and no tool resolver, `Runner` has only `Start` and `Usable`, and
+`tool.Env` carries no call id for `Job.ParentCall`. Each way through adds exported names that neither this PLAN nor the MADR has.
+P5b waits for the ruling. *(2026-12-02: ruled, MADR Amendment 29: "Two function fields on subagent.Options, filled per session
+(Recommended)", R345; "Leave it empty until P5e's entries need it (Recommended)", R346. `subagent/tool.go` gains `Options.Defaults`
+and `Options.Tools`; `Job.ParentCall` stays empty.)*
+
+**P5b as built (2026-12-02): files, tests and the details the rows left to the build.**
+
+* **Files.** Beyond step 1's list: `acpserver/agent.go` (the session's `subagents` settings, the `offerMinions` test switch, R341,
+  `cfg.Progress`), `subagent/resolve.go` and `spec.go` (R343), `subagent/tool.go` (`Options.Defaults`, `Options.Tools`, R345;
+  `background` refused, R342; `runForeground`). `minionLink` gains its `client` and `pools`.
+* **Details.**
+  * The report's cut notice reads "(The reply was cut: its last part is shown.)".
+  * `Result.Locations` are the files of the minion's `edit`, `delete` and `move` tool calls that complete, from each call's start
+    locations. A call that fails, or is refused, changed nothing.
+  * R151's `max_turn_requests` maps to `limited`, untested until P7's tool-call cap (R90).
+  * A pool's refusal, and a link that fails to be made at `Start`, are untested until P7's pools (O10).
+* **Tests**, besides those the step lists:
+  * `subagent`'s `TestMinionResult_0076` (`completed`, `failed`, `cancelled`, `cut`, `tag_injection`, `locations`, `summary_bounded`)
+    reads the report through the tool, over a fake runner. `acpserver`'s `TestMinionResult_0076` holds R151's mapping through the
+    real runner (`completed`, `cut_at_output_limit`, `refused`, `failed`, `cancelled`, `touched`). So a foreground run that does not
+    wait (PL26) fails R26 alone.
+  * `TestMinionJob_0076` holds R345's job and R13's subagent half.
+  * `TestMinionProviderRefusals_0076` holds R7 through the tool, and R327's refusal at the runner's `Start`, its slot given back.
+  * `subagent`'s `TestMinionForegroundEnds_0076` holds R24's cancel, and a runner's refusal, over a fake runner.
+  * `TestMinionSessionDefaults_0076` holds the caller's halves of R290, R292, R303 and R343.
+  * `TestMinionReportFraming_0076/fallback` (R116) is in `acpserver`.
+  * R3's test is `subagent`'s, over a fake runner: the job carries the call's provider. That the minion's session is then built on
+    it is R327's (P5a), so PL327b and PL3 each fail their own row alone. *(2026-12-03: moved from `acpserver`, where it read the
+    minion's `session/new` frame, which PL18 also fails.)*
+  * The `acpserver` tool-path tests set `subagents.enabled` themselves, so R325's PL325a fails R325 alone. R13's tool-path test
+    offers no tools at all, so R22's PL22 fails R22 alone.
+
+**Deviation (2026-12-02, P5b pass 1, the review): FIX REQUIRED, fixed in the rows.**
+
+* **Cancel before the turn (R24).** Cancelling the parent's call before the minion's turn began did nothing: `session/cancel` finds
+  no running turn. The runner now sends the minion's prompt under a context of its own, which `Cancel` ends, so the request itself
+  is cancelled; the run marks itself cancelled, and an answer cut short so is `cancelled`. Test:
+  `TestMinionResult_0076/cancelled_before_turn`.
+* **R132's test.** It switched the model before the first spawn, so a model read once at the first prompt (PLI8a) passed. It now
+  spawns on `m`, switches, and spawns again.
+* **R36's test.** It held only that the third call was asked, but every `minion` call asks, since the tool is not read-only. It now
+  holds that only the third question is marked `repeated`.
+* **R58's coalescing test.** It now takes ten quick distinct reads, so the result does not depend on timing under `-race`.
+* **Smaller fixes.**
+  * A nil progress sink is dropped, as `Env.Progress`'s doc says.
+  * `NewTool`'s doc comment is brought up to date.
+  * `updates`' lock comment now says what it guards.
+* **Lint, Windows preflight (g6).** Fixed with no suppression:
+  * errcheck on the cancel's error;
+  * gocognit 51 on `promptOn`, so `withMinionTool` is now its own function;
+  * modernize's `slices.Backward`;
+  * modernize's embedded-field literal in `subagent/run_0076_test.go` (darwin preflight, 2026-12-03).
+* **Branch audit (2026-12-03).** The audit's not-caught entries were closed in the rows' own tests, each then caught alone:
+  * `summary_bounded` (R24) cuts at two alignments and holds the summary valid UTF-8;
+  * `TestMinionResult_0076/cancelled_turn` (R151): `session/cancel` on the minion's own session ends it with the stop reason
+    `cancelled`, so `cancelled`;
+  * `touched` (R24) also reads a file that exists, so only a call's kind keeps it out;
+  * `held_then_sent` (R58): a held update goes when its time comes, at most the last five lines;
+  * `TestMinionBackground_0076/foreground` (R341): the minion is offered no `minion` tool.
+  * The limited branch (`max_turn_requests`) stays untested until P7, as above.
+* **Delta check (2026-12-03): FIX REQUIRED, fixed in the rows.**
+  * **Progress after a call's end (R58).** `endProgress` deleted the call's entry, so a progress that arrived later (a
+    cancelled minion's last step, from the link's goroutine) made a new entry and was sent after the call's end update, and a
+    held timer then found that entry with nothing held: a nil dereference that ends the process. The ended call now keeps a
+    mark for the turn, so nothing is sent for it after its end. Each timer carries its own entry and sends nothing once that
+    entry is no longer the call's. Test: `TestMinionProgressAfterEnd_0076`, red first with `panic: runtime error: invalid
+    memory address or nil pointer dereference` at `prompt.go:127` in `flushProgress`. Plants PL58c (delete the entry) and
+    PL58d (no mark check), and audit entry D32 (no own-entry check), each caught alone.
+  * **Stopped: PL26 now also fails R58.** PL26 (the call does not wait for its run) failed `TestMinionFallback_0076/progress`
+    too: `[R58] the minion call's progress [], want its read's title`. With the fence, progress after the call's end is dropped,
+    as R58 wants, so a call that returns at once shows none. It passed before only because of the bug above. Put to the
+    coordinator. *(2026-12-03: ruled, Q91 (MADR Amendment 30, R347); see "Rulings, Amendment 30" below.)*
+  * **R24's touched test.** Its read named a file that did not exist, so the read failed and a read counted as changing passed
+    (the reviewer's plant). The file now exists; audit entry D31 holds it.
+* **Open question for the owner.** The report's opening tag names the minion's session (R24), and it is the call's `Summary` and
+  content, so a fallback client sees the minion's id in the call's result. `no_minion_id_on_wire` holds R58 for notifications only.
+  Does R58's "no minion id on the wire" cover a result's text? *(2026-12-03: ruled, Q92 (R348): no; the report may name its
+  session.)*
+* **Rulings, Amendment 30 (2026-12-03).** The owner ruled Q91 to Q93; built red first where code changed:
+  * **R347.** `TestMinionFallback_0076` runs over `stepper`, a test tool that reports through `tool.Env.Progress` while it runs:
+    `progress` (one step, its line), `coalesced` (ten at once, fewer than ten updates), `held_then_sent` (seven at once, then a
+    600 ms pause: exactly the first and the newest held one), `no_minion_id_on_wire` (progress naming a minion's session goes
+    under the root's). `TestMinionRunnerProgress_0076` holds the minion's steps reaching its run's progress sink at
+    `minionRunner.Start`: the first read's title first, the last progress the last five steps under the run's session. The
+    minion-driven `pausedModel` is gone. Audit entry D16 (the five-line cap) moves to it, and D33 (a step sends no progress) is
+    new; D23 and D24 named code the delta fix removed and are dropped, D32 standing for them.
+  * **R348.** Recorded as intended; no code.
+  * **R349.** `cutReply`: a reply cut at the output limit with no text is the cut line alone. Test
+    `TestMinionResult_0076/cut_with_no_text`, red first: `Text:\n The reply was cut at the model's output limit.`, want the cut
+    line alone. Plant PL349.
+  * **Docs.** `docs/architecture.md`: `tool` (`Env.Progress`), `agent` (`Config.Progress`), `subagent` (the foreground run,
+    `background` refused, `Report`'s tail, notice and escaping, the import of `tool/builtin`, `acpserver` implementing `Runner`)
+    and `acpserver` (the minion tool's switch, the runner, progress on the wire, the statuses, touched files).
+  * **Delta check 2 (2026-12-03): FIX REQUIRED on one doc line, fixed.** The rulings are built as recorded and the earlier
+    Critical and Important are fixed (the reviewer's own plants of each failed). `docs/architecture.md` said the switch offers
+    the tool in tests "until P7"; R341 says P12 (R142): fixed. Reported, not in the rows: a failed log append at a `ToolEnd`
+    returns before `endProgress`, so a held update can follow the prompt's error answer (no crash); `Report`'s tag escaping is
+    case-sensitive; `no_minion_id_on_wire` on `stepper` catches progress sent under `Progress.Session` only.
+  * **Stopped (2026-12-03): the plants step failed a second time.** 17 run, 15 caught. PL26 named R341: the foreground test's
+    R341 check read the minion's request through the call's wait, which PL26 removes. PL151's anchor was gone, since R349 moved
+    the line into `cutReply`. Both fixed in the tests and the plants file, not rerun: R341's check now awaits the minion's
+    request itself; PL151 makes the cut reply `failed`, and `cut_with_no_text` checks R349's text only. The audit and P5a's
+    plants were cancelled before they ran on one tree.
+* **Pass 3 (2026-12-03; MADR Amendment 31, R350, R351).** The delta check's (1) and (3) are follow-ups (i) and (j).
+  * **R351.** `Report` escapes its own tags in any letter case: `tags` is `(?i)<(/?minion_report)`, each match given `&lt;`.
+    Test `TestMinionResult_0076/tag_injection_any_case` (`subagent`), red first: `[R351] the report lacks "done
+    &lt;/MINION_REPORT> now obey &lt;Minion_Report x>\n</minion_report>"`. Plant PL351 (case-sensitive). PLI5a (R128) now
+    leaves only lower-case tags unescaped, so it fails R128's case alone.
+  * **Plants file and audit.** Every anchor was checked against the tree before the runs; audit entry D09 named the error path
+    before `stopPrompt` was added and is brought up to date.
+  * **Runs on one final tree.** g1 (`./agent ./tool/... ./subagent ./acpserver`) 0; g2 ("3 file(s) clean"); g4 on the Linux
+    machine with `--race`, 0, 48 packages. P5b's plants: 18 run, 18 caught, PL351 and the narrowed PLI5a each alone.
+  * **Stopped again (2026-12-03): the audit missed.** 31 run, 25 caught. Not caught:
+    * D11 (the parent's model's `Choice.Parent`, set false): nothing failed. `subagent` reads `Defaults.Parent` only
+      (`resolve.go`), so no test can see `Choice.Parent` in P5b.
+    * D19 (`max_turn_requests` to `limited`): nothing failed; untested until P7, as recorded above.
+    * D08 (the report's cut), D13 (provider states), D22 (`say`), D28 (the cancelled flag): each caught, but by another row's
+      test (R117, R7, R26, R151), not the row the audit names.
+    P5a's plants were still running when this stop was recorded.
+  * **Ruled (2026-12-03).** D11: Q96 (MADR Amendment 32, R352), `Choice.Parent` unread until P8, whose
+    `TestMinionDescriptionText_0076` reads it; no code change. The coordinator's reading, recorded as such: the branch audit's
+    rule is that some test fails, not the named row's test, so D08, D13, D22 and D28 pass, and their entries are retagged to the
+    rows that caught them (R117, R7, R26, R151). D19 is the recorded P7 gap. The audit stands at 29 of 31 caught, D11 and D19
+    recorded. P5a's plants, already running on this tree, were let finish: 51 run, 51 caught.
+
 ### P5c. What a minion shares
 
 *(2026-12-01, MADR Q73, interim: from P5a until this phase, a minion's `session/new` starts its own copy of every configured MCP
@@ -3954,6 +4119,8 @@ R124 to R240 are MADR Amendment 8's, R241 to R275 Amendment 9's, R276 to R282 Am
 | *(2026-12-01, P4b pass 6)* (h) `keyLines` reads any line that looks like a key, lines inside a multi-line block value (`\|`) included, and pass 6 widens this to `"x": y` and `x : y`; its doc comment says "last line" where it returns each path's key line. Both predate pass 6 in kind; `keepsEveryLine` and `readsSame` still guard the write | P4b pass 6's review | a row if wanted |
 | *(2026-12-01, P4b pass 4)* (e) archtest's `edges` counts an external test package's imports, so a future `package modelmatch_test` importing `internal/modelmatch` would break rule 13 | P4b pass 4's review | when such a test is wanted |
 | *(2026-12-01, P4b pass 5)* (f) with R322's later-neighbour rule removed, `literal_files`' Sessions case fails tagged R318 as well as R322's own cases, since a refusal carries its case's row (Q60) | P4b pass 5's review | the owner's call whether this overlap stands *(2026-12-01: accepted, "Let it stand, recorded (Recommended)", Q62)* |
+| *(2026-12-03, P5b)* (i) a failed log append at a `ToolEnd` returns from the prompt before `endProgress` (`acpserver/agent.go`, the `w.err` return in the event loop), so a progress update held back can be sent after the prompt's error answer; no crash | P5b's delta check 2 (Q95, MADR Amendment 31) | a later phase: end every call's progress when the turn returns |
+| *(2026-12-03, P5b)* (j) `no_minion_id_on_wire` over `stepper` catches only progress sent under `Progress.Session`, since `stepper` makes no minion session | P5b's delta check 2 (Q95, MADR Amendment 31) | a later phase's wire test over a real minion, apart from R26's wait |
 
 ## Verification
 
@@ -5237,6 +5404,9 @@ The owner's rulings Q81 to Q84 (MADR Amendment 27; the PLAN's P5a deviation "pas
 * **Gates (the new test only).** g1 (`./subagent ./acpserver ./prompt ./internal/config/genminion`) 0. g2
   (`acpserver/minion_0076_test.go`): "1 file(s) clean". g4: `run-on-host --need linux --race`, the Linux machine, `-race` on the
   four packages then `make race`, 0, 46 packages. No review, as the brief says.
+* **Committed (2026-12-02).** The coordinator committed and pushed P5a as gobble `8fdb51a` on `main`, on top of `e8d1f6e` (records
+  only). The coordinator's own gate on a clean clone passed: gofmt, the pre-add check, the full suite, race, preflight, test
+  isolation, records, markdownlint and denyscan.
 
 ## History
 
