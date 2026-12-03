@@ -51,9 +51,10 @@ const usageKindTitle = "title"
 
 // titleWanted reports whether s's prompt is to name it: titles are on, s
 // was not given one to try, it has no name, and it has no conversation
-// yet (decision 4). It marks the attempt, so there is one a session.
+// yet (decision 4). It marks the attempt, so there is one a session. A
+// minion is never named (0076-MADR R23).
 func (a *Agent) titleWanted(s *liveSession) bool {
-	if a.titles.Provider == nil {
+	if a.titles.Provider == nil || s.minion != nil {
 		return false
 	}
 	a.mu.Lock()

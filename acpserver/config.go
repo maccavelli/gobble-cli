@@ -166,6 +166,26 @@ type SubagentSettings struct {
 	TasksPerMinion   int
 }
 
+// withSubagentDefaults is s with each zero field the settings' loader
+// refuses given its default; a zero it accepts, enabled false, keepDays 0
+// or lockWaitMs 0, is kept (0076-MADR R325).
+func withSubagentDefaults(s SubagentSettings) SubagentSettings {
+	d := subagentDefaults
+	s.MaxToolCalls = cmp.Or(s.MaxToolCalls, d.MaxToolCalls)
+	s.Budget = cmp.Or(s.Budget, d.Budget)
+	s.Isolation = cmp.Or(s.Isolation, d.Isolation)
+	s.TasksMax = cmp.Or(s.TasksMax, d.TasksMax)
+	s.TasksPerMinion = cmp.Or(s.TasksPerMinion, d.TasksPerMinion)
+	return s
+}
+
+// subagentLimits are l with each zero field its default, the settings'
+// (subagentdefaults_gen.go; 0076-MADR R325, R334).
+func subagentLimits(l SubagentLimits) SubagentLimits {
+	d := subagentLimitDefaults
+	return SubagentLimits{MaxConcurrent: cmp.Or(l.MaxConcurrent, d.MaxConcurrent), MaxDepth: cmp.Or(l.MaxDepth, d.MaxDepth)}
+}
+
 // sessionSettings are the settings for a session in cwd: Options.Settings',
 // each zero field filled from today's defaults, Options.Compaction and
 // MCPOptions.StartupWait among them, so a partial value never mixes
@@ -174,7 +194,10 @@ func (a *Agent) sessionSettings(cwd string) SessionSettings {
 	var s SessionSettings
 	if a.settings != nil {
 		s = a.settings(cwd)
+	} else {
+		s.Subagents = subagentDefaults
 	}
+	s.Subagents = withSubagentDefaults(s.Subagents)
 	s.SteeringMode = cmp.Or(s.SteeringMode, queueOneAtATime)
 	s.FollowUpMode = cmp.Or(s.FollowUpMode, queueOneAtATime)
 	s.Thinking = cmp.Or(s.Thinking, thinkingDefault)
@@ -493,6 +516,14 @@ func readNewSessionMeta(meta map[string]any) newSessionMeta {
 		return s
 	}
 	return newSessionMeta{SessionID: str("sessionId"), ForkFrom: str("forkFrom"), Name: str("name")}
+}
+
+// minionMember is session/new's _meta.gobble.minion as it was sent, and
+// whether it was sent at all, whatever its shape (0076-MADR R19, R328).
+func minionMember(meta map[string]any) (any, bool) {
+	g, _ := jsonx.Member[map[string]any](meta, gobble) // absent or not an object is none
+	v, ok := g[metaMinion]
+	return v, ok
 }
 
 // parseTimestamp reads an entry timestamp, or gives the zero time.

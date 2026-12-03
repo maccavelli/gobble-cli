@@ -50,8 +50,11 @@ type PromptOptions struct {
 // sections are the session's system prompt sections as its files make
 // them now: the agent's own tools, not the MCP servers', so they never wait
 // for one (0005-PLAN F3-1 deviation 2). Each diagnostic is logged once per
-// session.
+// session. A minion's are minionSections' (0076-MADR R324).
 func (a *Agent) sections(s *liveSession) []sysprompt.Section {
+	if s.minion != nil {
+		return a.minionSections(s)
+	}
 	o := a.prompt
 	system, appended, waiting := sysprompt.SystemFiles(o.ConfigDir, s.cwd, s.trust.Trusted)
 	if o.System != "" {

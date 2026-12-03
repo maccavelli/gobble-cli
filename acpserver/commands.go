@@ -743,7 +743,9 @@ func (a *Agent) copySession(ctx context.Context, s *liveSession, path []session.
 // a session response (2026-10-01 amendment): the commands, the mode, the
 // context's estimated use, the system prompt and the context, and the
 // personality (0022-MADR D6). The
-// session's templates are found here, once (0005-PLAN F3-3).
+// session's templates are found here, once (0005-PLAN F3-3). A minion's
+// have no commands and no personality: the mode, the context's use and the
+// notices (0076-MADR R329).
 func (a *Agent) startFrames(ctx context.Context, conn *acp.AgentSideConnection, s *liveSession) error {
 	templates := a.templates(s)
 	a.mu.Lock()
@@ -752,10 +754,14 @@ func (a *Agent) startFrames(ctx context.Context, conn *acp.AgentSideConnection, 
 	used := compaction.EstimateText(a.systemText(s)) + compaction.EstimateEntries(s.tree.Path())
 	a.setUsed(s, used)
 	out := newUpdates(ctx, conn, s.id)
-	out.send(acp.UpdateAvailableCommands(availableCommands(templates)))
+	if s.minion == nil {
+		out.send(acp.UpdateAvailableCommands(availableCommands(templates)))
+	}
 	out.send(modeUpdate(a.modeOf(s)))
 	out.send(a.contextUpdate(s, used))
-	out.notify(acpext.MethodPersonality, a.personalityNotice(s))
+	if s.minion == nil {
+		out.notify(acpext.MethodPersonality, a.personalityNotice(s))
+	}
 	a.sendNotices(out, s) // the start's prompt diagnostics, as notices (0016-MADR D8)
 	return out.err
 }

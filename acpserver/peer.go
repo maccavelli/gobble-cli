@@ -68,9 +68,9 @@ func (e *endpoint) ResumeSession(ctx context.Context, p acp.ResumeSessionRequest
 	return e.a.resumeSessionOn(ctx, e.p, p)
 }
 
-// Prompt is Agent.Prompt.
+// Prompt is Agent.Prompt, asked by this peer.
 func (e *endpoint) Prompt(ctx context.Context, p acp.PromptRequest) (acp.PromptResponse, error) {
-	return e.a.Prompt(ctx, p)
+	return e.a.promptOn(ctx, e.p, p)
 }
 
 // Cancel is Agent.Cancel.
@@ -78,9 +78,9 @@ func (e *endpoint) Cancel(ctx context.Context, p acp.CancelNotification) error {
 	return e.a.Cancel(ctx, p)
 }
 
-// CloseSession is Agent.CloseSession.
+// CloseSession is Agent.CloseSession, asked by this peer.
 func (e *endpoint) CloseSession(ctx context.Context, p acp.CloseSessionRequest) (acp.CloseSessionResponse, error) {
-	return e.a.CloseSession(ctx, p)
+	return e.a.closeSessionOn(ctx, e.p, p)
 }
 
 // DeleteSession is Agent.DeleteSession.
@@ -98,14 +98,31 @@ func (e *endpoint) Logout(ctx context.Context, p acp.LogoutRequest) (acp.LogoutR
 	return e.a.Logout(ctx, p)
 }
 
-// SetSessionConfigOption is Agent.SetSessionConfigOption.
+// SetSessionConfigOption is Agent.SetSessionConfigOption, asked by this
+// peer.
 func (e *endpoint) SetSessionConfigOption(ctx context.Context, p acp.SetSessionConfigOptionRequest) (acp.SetSessionConfigOptionResponse, error) {
-	return e.a.SetSessionConfigOption(ctx, p)
+	return e.a.setConfigOptionOn(ctx, e.p, p)
 }
 
-// SetSessionMode is Agent.SetSessionMode.
+// SetSessionMode is Agent.SetSessionMode, asked by this peer.
 func (e *endpoint) SetSessionMode(ctx context.Context, p acp.SetSessionModeRequest) (acp.SetSessionModeResponse, error) {
-	return e.a.SetSessionMode(ctx, p)
+	return e.a.setModeOn(ctx, e.p, p)
+}
+
+// refuseMinion refuses a session/* request naming a minion's id from a peer
+// that is not a minion link: a client reaches a minion only through its
+// parent (0076-MADR R148, R59, R333). nil serves it.
+func (a *Agent) refuseMinion(pr *peer, id acp.SessionId) error {
+	if pr.internal {
+		return nil
+	}
+	a.mu.Lock()
+	minion := a.minionIDs[id]
+	a.mu.Unlock()
+	if !minion {
+		return nil
+	}
+	return minionRefusal(id)
 }
 
 // HandleExtensionMethod is Agent.HandleExtensionMethod: every _gobble/

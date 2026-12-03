@@ -73,6 +73,21 @@ R301. No row is open; the record stays `accepted`. See "Amendment 15" at the end
 *(2026-12-01, Amendment 23: P4b's pass 6, a record failure; quoted and spaced key lines read, group lines from the YAML too:
 row R323. No row is open; the record stays `accepted`. See "Amendment 23" at the end.)*
 
+*(2026-12-01, Amendment 24: P5a's re-ground; the owner ruled nine cases of the minion link and session: rows R324 to R332, and the
+tests of R18 and R23 drive a prompt in P5a. No row is open; the record stays `accepted`. See "Amendment 24" at the end.)*
+
+*(2026-12-01, Amendment 25: P5a's review; the owner ruled four cases outside its rows: R148's refusals built in P5a (R333), the
+minion defaults generated from the settings template (R334), two interim states and three known gaps recorded with the phases that
+close them; R331 waits on a closing minion's turn. No row is open; the record stays `accepted`. See "Amendment 25" at the end.)*
+
+*(2026-12-02, Amendment 26: P5a's pass-2 review; the owner confirmed R333 and ruled three cases: a minion's own minions close with
+it (R335), a minion's file is marked and refused a load from outside (R336), and a root's close that a minion overran succeeds with
+a warning (R337). No row is open; the record stays `accepted`. See "Amendment 26" at the end.)*
+
+*(2026-12-02, Amendment 27: P5a's pass 3 stopped on a plant; the owner narrowed it (P5a's pass 4) and ruled three questions: a
+minion loaded over a link (R338, until P14), a minion's fork as an ordinary session (R339), a close a misbehaving turn holds about
+10 s (R340). No row is open; the record stays `accepted`. See "Amendment 27" at the end.)*
+
 *(2026-12-01, Amendment 22: P4b's pass 5, a record failure; first lines from the YAML lookup too: R322 amended. No row is
 open; the record stays `accepted`. See "Amendment 22" at the end.)*
 
@@ -2036,3 +2051,117 @@ by the line scanner. The owner ruled three times; the coordinator relayed the ru
 | R323 | Q61, Q63: a key or group line written `"key":`, `'key':` or `key :` | decided | the line scanner reads each as the key it names, and each group's first line also comes from the YAML lookup; the first update places every key under its group in the template's order and a second adds nothing. A quoted key holding an escape or any character a settings key cannot hold is not a settings key, so the scanner leaves it unread: such a group line (`"wor\x6btree":`) still places the first update, from its YAML line, but a second update adds its keys again. R322's YAML-only case is now an escaped key (`"follow\x55pMode": all`), since the scanner reads the quoted and spaced ones | `TestUpdateNestedGroupKey_0076` (`quoted_group`) | PL323a: quoted keys unread; PL323b: `key :` unread; PL323c: group lines from the line scanner only |
 
 Every row is decided; the record is `accepted`.
+
+## Amendment 24 (2026-12-01): P5a's re-ground; the minion's prompt, defaults, model, meta, start frames, link and listing
+
+The PLAN's P5a re-ground at `83f4f1f` found nine cases the minion link and session could not build or test as written (its dated
+entry under P5a). The owner ruled them on 2026-12-01; the coordinator relayed the rulings, quoted exactly below. Where a ruling left
+a detail to the build, the row records what was chosen. The coordinator also had the vacuity and overlap findings closed inside the
+rows, with no further ruling: R22's plants for every removal, fixtures that hold what R126's tests look for, and plants each caught
+by its own row alone. The text above is unchanged but for dated annotations.
+
+### Rulings
+
+| Row | Question | Ruling and its option's text, quoted | What it decides |
+| :--- | :--- | :--- | :--- |
+| Q64 | what a minion's system prompt holds, in what order | **"A new minion prompt builder (Recommended)"**: "Preamble, body, environment (rules with OS, then cwd), context files, tools; no SYSTEM/APPEND/skills. ~60 lines plus goldens; prompt package joins Files." | R324 |
+| Q65 | defaults when `Options.Settings` or `Options.Subagents` is unset | **"Fill template defaults centrally (Recommended)"**: "50 calls, depth 2, concurrency 4, etc. in sessionSettings and New; a row, test and plant; closes P5b's item (c)." | R325 |
+| Q66 | the run's `--model` and `--thinking` against a minion's job | **"Always the job's resolved model and level (Recommended)"**: "The override applies to the root only; a row, test and plant." | R326 |
+| Q67 | a job on another provider with no `ProviderFor` | **"Refuse the minion's session, naming the provider (Recommended)"**: "A row and test; no silent fallback." | R327 |
+| Q68 | `_meta.gobble.minion`'s fields and their checks | **"Build every field; refuse bad parent/depth/tools (Recommended)"**: "Unknown parent, parent not under its root, depth not 1 or 2, or empty tools → -32602; later-phase fields left to their phases; rows, tests, plants." | R328 |
+| Q69 | a minion session's start frames on the internal link | **"Option 1: no commands list or personality; keep notices (Recommended)"**: "Small 'is minion' branch at start-up; tests pinned once; P10a filters only real content." | R329 |
+| Q70 | testing R18's and R23's turn-time rules before P5b's runner | **"P5a's tests drive a prompt over the link (Recommended)"**: "A scripted provider; TestMinionOverACP records the prompt now, so the rows are really held." | R330 |
+| Q71 | the link's lifetime | **"Closing the root or Agent closes the link and its minions (Recommended)"**: "A row, a test and a leak plant." | R331 |
+| Q72 | minion sessions in `session/list` | **"Hide minion sessions from session/list from P5a (Recommended)"**: "A row and test now; P5e can refine how they're shown." | R332 |
+
+### Rows
+
+| Row | Condition | Status | Outcome | Test | Plant |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| R324 | Q64: a minion session's system prompt (amends R23's list) | decided | `prompt.BuildMinion(prompt.MinionOptions)`, in order: the minion preamble (`prompt/minion_preamble.md`, embedded, rendered with the session's `subagents.maxToolCalls` and whether it may nest: depth 1 with `maxDepth` 2), the definition's body as `<agent>` (none when empty), the environment (gobble's `<rules>` for the minion's tools and the OS, then `<cwd>`), `<project_context>` unless `omitContext` or `PromptOptions.NoContextFiles`, then `<tools>` for the minion's tools. Never `SYSTEM.md`, `APPEND_SYSTEM.md`, `--system-prompt`, `--append-system-prompt`, skills, a personality, a client's system prompt (R126), or the user's tools and rules section texts, which are the root's | `TestMinionSystemPrompt_0076/golden`, `…/no_system_append_skills` | PL324a: `SYSTEM.md` replaces the preamble; PL324b: the skills added |
+| R325 | Q65: `Options.Settings` nil; a field left zero; `Options.Subagents` zero | decided | nil settings give every `SubagentSettings` default (enabled, 50 tool calls, budget `"0"`, isolation `auto`, keepDays 7, lockWait 120 s, tasks 40 and 5); with settings, a zero field the loader refuses (`maxToolCalls`, `budget`, `isolation`, `tasks.max`, `tasks.perMinion`) takes its default, and a zero it accepts (`enabled` false, keepDays 0, lockWait 0) is kept; `New` gives a zero `MaxConcurrent` 4 and a zero `MaxDepth` 2. Closes the PLAN's P5b item (c) | `TestMinionDefaults_0076/settings_nil`, `…/zero_fields`, `…/limits` | PL325a: nil settings left zero; PL325b: a zero `maxToolCalls` kept; PL325c: a zero `MaxDepth` kept |
+| R326 | Q66: `Options.Override` set when a minion session opens | decided | the minion takes the job's model and level, never the run's override, which applies to the root; a job with no level runs at `default` (R11), not the override's or the settings' | `TestMinionModel_0076/override_root_only`, `…/no_level_is_default` | PL326a: the override's model; PL326b: the settings' level for a job with none |
+| R327 | Q67: the job's provider is not the run's | decided | with `ProviderFor` nil, the internal `session/new` is refused -32602, "minion: provider <id> cannot be built in this run: no provider switch is offered", and no session is made; with it, the session is the job's provider's, built by `ProviderFor` with the minion's id at its first prompt (G8) | `TestMinionModel_0076/no_provider_switch_refused`, `…/provider_switch_built` | PL327a: the refusal removed; PL327b: the job's provider not kept |
+| R328 | Q68: `_meta.gobble.minion` on the internal `session/new` | decided | P5a builds `session`, `root`, `parent`, `parentCall`, `depth`, `agent`, `description`, `provider`, `model`, `thinking`, `tools`, `mode`, `omitContext` and `body`; `background`, `placement` and `task` come with P6, P7c and P7f. Refused -32602 with no session made: a member that is not such an object, an unknown `parent`, a parent that is neither the live root `root` names nor a minion of it, a `depth` other than 1 or 2, or empty `tools` | `TestMinionMeta_0076/fields`, `…/malformed`, `…/unknown_parent`, `…/parent_not_under_root`, `…/bad_depth`, `…/empty_tools` | PL328a: an unknown parent taken; PL328b: another root's parent taken; PL328c: depth 3 taken; PL328d: empty tools taken; PL328e: `agent` not carried; PL328f: a malformed member read as none |
+| R329 | Q69: a minion session's start frames | decided | the mode, the context's use and the notices, as any session's; no `available_commands_update` and no `_gobble/personality` | `TestMinionStartFrames_0076` | PL329a: the commands sent; PL329b: the personality sent |
+| R330 | Q70: R18's and R23's turn-time rules in P5a | decided | P5a's tests send `session/prompt` over the link themselves, with `llmtest` scripts per session; `TestMinionOverACP_0076` records `initialize`, `session/new` with `_meta.gobble.minion` and `session/prompt` in P5a, not "from P5b" | `TestMinionOverACP_0076/frames` | PL18 |
+| R331 | Q71: the root session closes, or the Agent | decided | its link's minion sessions are closed and gone from the sessions map, and its in-process agent's `Process` is closed (`Done` closed), before `session/close` answers or `Close` returns | `TestMinionLinkClosed_0076/root_closed`, `…/agent_closed` | PL331a: `session/close` leaves the link; PL331b: `Close` leaves the link |
+| R331 *(2026-12-01, P5a's review: the same outcome, its race closed)* | Q71: a minion's `session/new`, or its root's link, still being made when the root or the Agent closes | decided | not published: `session/new` refuses -32602 and closes what it made when its root is no longer live at the moment it would publish the session, and `linkFor` closes the in-process agent and keeps no link when its root is no longer live | `TestMinionLinkClosed_0076/root_closed_while_opening`, `…/link_after_root_closed` | PL331c: the minion published after its root's sweep; PL331d: the link kept for a closed root |
+| R332 | Q72: `session/list` while minion sessions exist | decided | a minion session this process opened, live or closed, is not listed; which stored sessions are minions across a restart is read from R64's entry in P5e | `TestMinionListHidden_0076/live`, `…/closed` | PL332: the filter removed |
+
+Every row is decided; the record is `accepted`.
+
+## Amendment 25 (2026-12-01): P5a's review; R148's refusals now, generated defaults, interim states and known gaps
+
+P5a's pass-1 review raised four cases outside Amendment 24's rows (the PLAN's P5a deviation of 2026-12-01). The owner ruled them on
+2026-12-01; the coordinator relayed the rulings, quoted exactly below. A separate delta check of R331 passed, and two of its notes
+are taken inside R331: its new test waits for the root's sweep, and a closing minion's turn is waited for. The text above is
+unchanged but for dated annotations.
+
+### Rulings
+
+| Row | Question | Ruling and its option's text, quoted | What it decides |
+| :--- | :--- | :--- | :--- |
+| Q73 | each minion starting its own MCP servers before P5c (R20), and a minion starting in `Override.Mode` before R94 | **"Accept as interim, recorded with the phase that fixes each (Recommended)"**: "Notes in P5c and R94's phase; no P5a code." | the PLAN's notes in P5c and P5d |
+| Q74 | the outer client naming a minion's id in `session/*` | **"Refuse outer session/* calls on minion ids now (Recommended)"**: "A row, test and plant in P5a; minions are reachable only through their parent." | R333 |
+| Q75 | `subagentDefaults` beside `internal/config`'s template defaults | **"Generate subagentDefaults from the template"**: "One source; more code." | R334 |
+| Q76 | `minionClient.RequestPermission`, `SessionUpdate`'s error, and `openMinion`'s race-only error | **"Record them as known gaps closed by their phases (Recommended)"**: "P5d tests RequestPermission; the SDK-dropped error and the race branch are documented limits with reasons." | the PLAN's known gaps |
+
+### Rows
+
+| Row | Condition | Status | Outcome | Test | Plant |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| R333 | Q74: a request naming a minion's id from any peer but a minion link | decided | R148, with R59, built in P5a, the ruling read with R148, which decided the set: `session/prompt`, `session/load`, `session/resume`, `session/close`, `session/set_mode` and `session/set_config_option` are refused -32602, "session <id> is a minion: reach it through its parent", and nothing is done; `session/delete` is refused for every session already (gobble does not offer it); `_gobble/*` is served (N13), and `session/cancel` as R60. A minion link's own requests are served | `TestMinionClientLimits_0076` | PL59: `session/prompt` accepted; PLA4: a `_gobble/*` request refused |
+| R334 | Q75: where the minion defaults come from | decided | `acpserver`'s `subagentDefaults` and its limits' defaults are written by `go run ./internal/config/genminion` from `config.Defaults()`, the template's defaults, into `acpserver/subagentdefaults_gen.go`; `acpserver` imports no `internal/config`, and a test fails when the committed file is not what the generator writes | `TestMinionDefaultsGenerated_0076` | PL334: the generator's output changed, the committed file not |
+| R331 *(2026-12-01, Amendment 25)* | Q71: a minion's turn still running when its root or the Agent closes | decided | the turn is cancelled and waited for, up to `session/close`'s wait, before its log closes, so `session/close` and `Close` answer at once and without error *(2026-12-01, the pass-2 review: corrected; this said the SDK's 5 s wait cancels no turn, which is wrong: the connection cancels a running handler 5 s after its input ends, and the in-process agent's close then fails with ErrTerminated, so without this rule the close stalls 5 s and errs)* | `TestMinionLinkClosed_0076/turn_ended_before_log`, `…/agent_closed` (each: the turn ended, and the close answered nil in under 2 s) | PL331e: the minion's turn not cancelled |
+
+Every row is decided; the record is `accepted`.
+
+## Amendment 26 (2026-12-02): P5a's pass-2 review; R333 confirmed, a minion's minions, a marked file, an overrun close
+
+P5a's pass-2 review left three questions (the PLAN's P5a deviation "pass 2"), and R333 was read through R148. The owner ruled them on
+2026-12-02; the coordinator relayed the rulings, quoted exactly below. The text above is unchanged but for dated annotations.
+
+### Rulings
+
+| Row | Question | Ruling and its option's text, quoted | What it decides |
+| :--- | :--- | :--- | :--- |
+| Q77 | R333 read through R148: `session/cancel` and `_gobble/*` on a minion's id served | **"Confirm as built (Recommended)"**: "Cancel stays allowed so a user can always stop work; _gobble/* extension calls unaffected." | R333 as built |
+| Q78 | a depth-1 minion closed over its link while its depth-2 minions live | **"Closing a minion closes its children too (Recommended)"**: "A row, test and plant; no orphaned depth-2 work." | R335 |
+| Q79 | a minion stored by an earlier run loaded from outside | **"Mark minions in storage; refuse loading them (Recommended)"**: "A stored flag checked on load; row, test, plant." | R336 |
+| Q80 | `session/close` answering -32603 when a minion's turn overran `closeWait` | **"Succeed, and log the overrun (Recommended)"**: "The close did happen; the client sees success; a warning names the minion." | R337 |
+
+### Rows
+
+| Row | Condition | Status | Outcome | Test | Plant |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| R335 | Q78: a minion closed, by `session/close` over its link | decided | its own minions, those it is the parent of, close with it: their turns cancelled and waited for as R331's, their sessions closed and gone from the sessions map, before `session/close` answers; its root and siblings are untouched. *(2026-12-02, pass 3's review: and a child whose `session/new` is still being made as its parent closes is not published, as R331's for a root; one check serves both, that the minion's parent is still live, whose parent is the root at depth 1)* | `TestMinionLinkClosed_0076/children_closed`, `…/child_opening_as_parent_closes` | PL335: the children left live; PL335b: a child published after its parent's sweep |
+| R336 | Q79: where a minion is marked, and a load from outside | decided | a minion's session header carries the member `"gobble": {"minion": true}`, which `session.Header`'s unknown members keep and Pi's reader ignores; a `session/load` or `session/resume` of a file so marked, from any peer but a minion link, is refused -32602, "session <id> is a minion: reach it through its parent", and the file is left closed. A file without the member, every file written before this row and every ordinary session's, loads as today. `session/list` still lists such a stored minion across a restart until P5e (R332) | `TestMinionStoredRefused_0076/marked_refused`, `…/unmarked_loads` | PL336a: the mark not written; PL336b: the mark not checked |
+| R337 | Q80: a root's `session/close` whose link closed with an error, such as a minion turn past `closeWait` | decided | the root's close answers success; each minion whose turn did not release is named in a warning, "minion: a closing minion's turn did not release in time; closing its log", with `session` its id, and the link's error is logged as a warning naming the root; the root's own log's failure is still the close's error | `TestMinionLinkClosed_0076/turn_not_released` | PL337a: the link's error answered; PL337b: the warning without the minion's id |
+
+Every row is decided; the record is `accepted`.
+
+## Amendment 27 (2026-12-02): P5a's pass 3, stopped on a plant; three open questions
+
+P5a's pass 3 stopped when PL331e also failed R335's test (the PLAN's P5a execution record), and its review left three questions. The
+owner ruled them on 2026-12-02; the coordinator relayed the rulings, quoted exactly below. The text above is unchanged but for dated
+annotations.
+
+### Rulings
+
+| Row | Question | Ruling and its option's text, quoted | What it decides |
+| :--- | :--- | :--- | :--- |
+| Q81 | PL331e, `endTurns`'s cancel removed, also fails R335 | **"Narrow the break to closeLink's own call; rerun that one; commit (Recommended)"**: "A plant-only fix, no code change; counted as a 4th pass in the record; I gate and commit." | the PLAN's PL331e, P5a's pass 4 |
+| Q82 | a marked minion loaded over a link is opened with no `minionInfo` | **"Accept until P14; record it as a known gap (Recommended)"**: "P14 already owns resume." | R338 |
+| Q83 | `session/new` with `forkFrom` naming a minion copies its history into an ordinary session | **"Allow it: forking a minion's transcript is useful (Recommended)"**: "Record as intended; the fork is an ordinary session." | R339 |
+| Q84 | a root's close held about 10 s by a minion turn that ignores its cancel | **"Accept ~10 s; record it (Recommended)"**: "Rare (a misbehaving turn); the close still succeeds and logs the overrun." | R340 |
+
+### Rows
+
+| Row | Condition | Status | Outcome | Test | Plant |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| R338 | Q82: a marked minion's file loaded or resumed over a minion link | out of scope until P14 | served (R336), and opened as an ordinary session, with no `minionInfo`, so neither R22's tools nor R335's sweep apply to it; P14's resume restores a minion's state (R66, R139). A known gap: no minion runner loads a stored minion before P14 | none: recorded, with its reason | none |
+| R339 | Q83: `session/new` with `forkFrom` naming a minion, live or stored, from the outer client | decided | served: the fork is an ordinary session with the minion's history, no `minionInfo`, absent from `minionIDs`, its header unmarked (R336), so the outer client prompts, lists and loads it | `TestMinionFork_0076` | PL339: the fork's header takes the minion's mark |
+| R340 | Q84: a minion turn that ignores its cancel when its root closes | out of scope: accepted | the root's close answers success after `closeWait` and then the SDK's bounds, about 10 s, with R337's warnings; a known limit of a misbehaving turn | none: `TestMinionLinkClosed_0076/turn_not_released` shows the close ending, which R337 holds | none |
+
+Every row is decided or out of scope with its reason; the record is `accepted`.

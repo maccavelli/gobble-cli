@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -291,6 +292,16 @@ type Agent struct {
 	// insultsAccepted says the user agreed to a level-5 personality in this
 	// process (0022-MADR D10).
 	insultsAccepted bool
+	// limits are Options.Subagents, each zero its default (0076-MADR R325).
+	limits SubagentLimits
+	// links are the root sessions' minion links, by root (0076-MADR R18,
+	// R331); minionIDs every minion session this process opened, which
+	// session/list leaves out (R332). linkMu makes one link at a time.
+	links     map[acp.SessionId]*minionLink
+	minionIDs map[acp.SessionId]bool
+	linkMu    sync.Mutex
+	// taps, set by a test, copy every link's frames (K23).
+	taps *minionTaps
 }
 
 // liveSession is one open session: its log, the context rebuilt from it, the
@@ -420,6 +431,9 @@ type liveSession struct {
 	// allowBypass offers the bypass mode, from the settings at the start
 	// (0005-PLAN F6-4 decision 2).
 	allowBypass bool
+	// minion makes the session a minion; nil for any other (0076-MADR R18).
+	// It is set before the session is live and never changes.
+	minion *minionInfo
 	// grants are the user's request_permissions grants, the turn's and the
 	// session's, under mu, replaced rather than changed in place (F6-5).
 	grants []grant
@@ -461,7 +475,8 @@ func New(opts Options) *Agent {
 		planConsent: opts.PlanConsent,
 		override:    opts.Override, tools: opts.Tools, noGrants: opts.NoRequestPermissions, store: opts.Store, now: opts.Now, mcp: opts.MCP, logger: opts.Logger, prompt: opts.Prompt,
 		settings: opts.Settings, auth: opts.Auth, save: opts.SaveSetting, personalities: opts.Personalities, compactionPrompts: opts.CompactionPrompts, titles: opts.Title,
-		trust: opts.Trust, perms: opts.Permissions, outer: &peer{}, sessions: map[acp.SessionId]*liveSession{}}
+		trust: opts.Trust, perms: opts.Permissions, outer: &peer{}, sessions: map[acp.SessionId]*liveSession{},
+		limits: subagentLimits(opts.Subagents), links: map[acp.SessionId]*minionLink{}, minionIDs: map[acp.SessionId]bool{}}
 	if a.logger == nil {
 		a.logger = slog.New(slog.DiscardHandler)
 	}
@@ -498,17 +513,31 @@ func New(opts Options) *Agent {
 // calls it when the connection ends.
 func (a *Agent) Close() error {
 	a.mu.Lock()
-	sessions := a.sessions
-	a.sessions = map[acp.SessionId]*liveSession{}
+	sessions, links := a.sessions, a.links
+	a.sessions, a.links = map[acp.SessionId]*liveSession{}, map[acp.SessionId]*minionLink{}
 	a.mu.Unlock()
 	var errs []error
+	// The sessions and the links are taken in one step, so a minion or a
+	// link made meanwhile finds its root gone and is not published; the
+	// minions' turns end, then the links' agents close, so no request
+	// reaches a closed session (0076-MADR R331).
+	a.endTurns(slices.Collect(maps.Values(sessions)))
+	for _, l := range links {
+		errs = append(errs, l.proc.Close())
+	}
 	for _, s := range sessions {
-		a.endDiscovery(s)
-		a.closeMCP(s.mcp)
-		a.closeTitle(s)
-		errs = append(errs, s.log.Close())
+		errs = append(errs, a.closeLive(s))
 	}
 	return errors.Join(errs...)
+}
+
+// closeLive ends a session no longer in the sessions map: its discovery, its
+// MCP servers and its title, then its log.
+func (a *Agent) closeLive(s *liveSession) error {
+	a.endDiscovery(s)
+	a.closeMCP(s.mcp)
+	a.closeTitle(s)
+	return s.log.Close()
 }
 
 // SetConnection binds the agent's outer peer to the connection it answers
@@ -594,6 +623,21 @@ func (a *Agent) NewSession(ctx context.Context, p acp.NewSessionRequest) (acp.Ne
 // (0076-MADR R88).
 func (a *Agent) newSessionOn(ctx context.Context, pr *peer, p acp.NewSessionRequest) (acp.NewSessionResponse, error) {
 	meta := readNewSessionMeta(p.Meta)
+	// A minion is opened only over a minion link: its description, checked,
+	// gives its id (0076-MADR R19, R124, R328).
+	raw, isMinion := minionMember(p.Meta)
+	var mm minionNewMeta
+	var info *minionInfo
+	if isMinion {
+		if !pr.internal {
+			return acp.NewSessionResponse{}, invalidParams("", "_meta.gobble.minion is gobble's own: only a minion link opens a minion")
+		}
+		var err error
+		if mm, info, err = a.readMinion(raw); err != nil {
+			return acp.NewSessionResponse{}, invalidParams(acp.SessionId(mm.Session), err.Error())
+		}
+		meta.SessionID = mm.Session
+	}
 	id := session.ID(a.newID())
 	if meta.SessionID != "" {
 		id = session.ID(meta.SessionID)
@@ -616,6 +660,9 @@ func (a *Agent) newSessionOn(ctx context.Context, pr *peer, p acp.NewSessionRequ
 	}
 	var forked []session.Entry
 	h := session.Header{Type: session.TypeHeader, Version: session.Version, ID: id, Timestamp: session.Timestamp(a.now()), Cwd: p.Cwd}
+	if info != nil {
+		h.Unknown = minionMark // a minion's file is marked (0076-MADR R336)
+	}
 	if meta.ForkFrom != "" {
 		src, entries, _, err := a.store.Read(ctx, session.ID(meta.ForkFrom))
 		if err != nil {
@@ -650,6 +697,9 @@ func (a *Agent) newSessionOn(ctx context.Context, pr *peer, p acp.NewSessionRequ
 		autoCompactOff: ss.AutoCompactionOff, noAutoResize: ss.NoAutoResize, voice: a.voiceOf(ss), insultsAccepted: ss.BombasticAccepted,
 		root: ss.ProjectRoot, trust: ss.Trust, project: projectOf(ss.Project),
 		rules: engineOf(ss, p.Cwd, a.storedRules(cmp.Or(ss.ProjectRoot, p.Cwd)))}
+	if info != nil {
+		a.asMinion(s, mm, info, ss)
+	}
 	a.takeModelData(s) // its document, kept for its life (0072-MADR D19)
 	if len(forked) > 0 {
 		for _, e := range forked {
@@ -682,7 +732,19 @@ func (a *Agent) newSessionOn(ctx context.Context, pr *peer, p acp.NewSessionRequ
 	// (0071-PLAN Phase 2b's review, R5).
 	startModel, startProvider := s.model, a.provOf(s)
 	a.mu.Lock()
+	// A minion whose parent closed while it was being made is not published:
+	// the parent's close has already swept its minions. The parent is the
+	// root at depth 1 (0076-MADR R331; the Agent's close takes every
+	// session), and a minion closed with its own minions at depth 2, which a
+	// root's close takes too (R335).
+	if info != nil && a.sessions[info.parent.id] != info.parent {
+		a.mu.Unlock()
+		return acp.NewSessionResponse{}, errors.Join(invalidParams(s.id, "minion: parent "+string(info.parent.id)+" closed"), a.closeLive(s))
+	}
 	a.sessions[s.id] = s
+	if info != nil {
+		a.minionIDs[s.id] = true
+	}
 	a.mu.Unlock()
 	a.discoverModels(ctx, s, startProvider, startModel, true)
 	if err := a.startFrames(ctx, a.connOf(s), s); err != nil {
@@ -770,11 +832,44 @@ func appendFailed(err error) error {
 	return acp.NewInternalError(errData(acpext.ErrorData{Reason: err.Error()}))
 }
 
+// turnTools are the tools s's turn offers, and its MCP servers' among them:
+// the agent's, the MCP servers', exit_plan_mode in plan mode and
+// request_permissions, less the rules' hidden ones; a minion's are only
+// those it was given at spawn (0076-MADR R22, N4).
+func (a *Agent) turnTools(ctx context.Context, conn *acp.AgentSideConnection, s *liveSession) (tools, mcpTools []tool.Tool) {
+	mcpTools = a.mcpTools(ctx, s)
+	tools = append(a.toolsOf(s), mcpTools...)
+	if a.modeOf(s) == modePlan {
+		tools = append(tools, exitPlan{a: a, conn: conn, s: s})
+	}
+	// request_permissions, deferred until a declined call or tool_search
+	// loads it (0005-PLAN F6-5; 0012-MADR D9).
+	if !a.noGrants {
+		tools = append(tools, requestPermissions{a: a, conn: conn, s: s})
+	}
+	// The rules' hidden tools are neither sent nor found by tool_search
+	// (0005-PLAN F6-2 decision 6).
+	tools = visible(withDefaults(a.rulesOf(s), mcpTools, a.modeOf(s)), tools)
+	if s.minion != nil {
+		tools = onlyTools(tools, s.minion.tools)
+	}
+	return tools, mcpTools
+}
+
 // Prompt runs one turn of the session: the model, and the tools it asks
 // for, streamed as session updates. One prompt runs at a time per session.
 // Each message is written before the update that reports it is sent
 // (0008-MADR D19 item 6).
 func (a *Agent) Prompt(ctx context.Context, p acp.PromptRequest) (acp.PromptResponse, error) {
+	return a.promptOn(ctx, a.outer, p)
+}
+
+// promptOn is Prompt asked by peer pr: a minion's id is refused from any
+// peer but a minion link (0076-MADR R148, R333).
+func (a *Agent) promptOn(ctx context.Context, pr *peer, p acp.PromptRequest) (acp.PromptResponse, error) {
+	if err := a.refuseMinion(pr, p.SessionId); err != nil {
+		return acp.PromptResponse{}, err
+	}
 	a.mu.Lock()
 	s, ok := a.sessions[p.SessionId]
 	a.mu.Unlock()
@@ -880,19 +975,7 @@ func (a *Agent) Prompt(ctx context.Context, p acp.PromptRequest) (acp.PromptResp
 		// the gobble.tools entry replays, where the file holds the prompt.
 		return acp.PromptResponse{}, appendFailed(w.err)
 	}
-	mcpTools := a.mcpTools(turnCtx, s)
-	tools := append(a.toolsOf(s), mcpTools...)
-	if a.modeOf(s) == modePlan {
-		tools = append(tools, exitPlan{a: a, conn: conn, s: s})
-	}
-	// request_permissions, deferred until a declined call or tool_search
-	// loads it (0005-PLAN F6-5; 0012-MADR D9).
-	if !a.noGrants {
-		tools = append(tools, requestPermissions{a: a, conn: conn, s: s})
-	}
-	// The rules' hidden tools are neither sent nor found by tool_search
-	// (0005-PLAN F6-2 decision 6).
-	tools = visible(withDefaults(a.rulesOf(s), mcpTools, a.modeOf(s)), tools)
+	tools, mcpTools := a.turnTools(turnCtx, conn, s)
 	loaded := loadedTools(s.tree.Path())
 	if fresh := startLoads(tools, loaded); len(fresh) > 0 {
 		w.addEntry(toolsEntry(fresh, ""))
@@ -1457,6 +1540,11 @@ func (a *Agent) open(ctx context.Context, pr *peer, id acp.SessionId, cwd string
 		}
 		return nil, invalidParams(id, err.Error())
 	}
+	// A minion's file, marked when it was made, is reached only through its
+	// parent, whichever process made it (0076-MADR R336).
+	if !pr.internal && markedMinion(log.Header()) {
+		return nil, errors.Join(minionRefusal(id), log.Close())
+	}
 	ss := a.sessionSettings(cwd)
 	// The history's thinking level wins: restore sets it (0018-MADR D17).
 	s := &liveSession{id: id, peer: pr, cwd: cwd, dirs: dirs, log: log, think: thinkingDefault, model: a.models().Default, mode: a.startMode(ss.AllowBypass),
@@ -1490,8 +1578,12 @@ func (a *Agent) LoadSession(ctx context.Context, p acp.LoadSessionRequest) (acp.
 }
 
 // loadSessionOn is LoadSession on peer pr's connection: the session is pr's
-// (0076-MADR R88).
+// (0076-MADR R88); a minion's id from any peer but a minion link is refused
+// (R148, R333).
 func (a *Agent) loadSessionOn(ctx context.Context, pr *peer, p acp.LoadSessionRequest) (acp.LoadSessionResponse, error) {
+	if err := a.refuseMinion(pr, p.SessionId); err != nil {
+		return acp.LoadSessionResponse{}, err
+	}
 	s, err := a.open(ctx, pr, p.SessionId, p.Cwd, p.AdditionalDirectories, p.McpServers, p.SystemPrompt)
 	if err != nil {
 		return acp.LoadSessionResponse{}, err
@@ -1547,8 +1639,12 @@ func (a *Agent) ResumeSession(ctx context.Context, p acp.ResumeSessionRequest) (
 }
 
 // resumeSessionOn is ResumeSession on peer pr's connection: the session is
-// pr's (0076-MADR R88).
+// pr's (0076-MADR R88); a minion's id from any peer but a minion link is
+// refused (R148, R333).
 func (a *Agent) resumeSessionOn(ctx context.Context, pr *peer, p acp.ResumeSessionRequest) (acp.ResumeSessionResponse, error) {
+	if err := a.refuseMinion(pr, p.SessionId); err != nil {
+		return acp.ResumeSessionResponse{}, err
+	}
 	s, err := a.open(ctx, pr, p.SessionId, p.Cwd, p.AdditionalDirectories, p.McpServers, p.SystemPrompt)
 	if err != nil {
 		return acp.ResumeSessionResponse{}, err
@@ -1574,6 +1670,10 @@ func (a *Agent) ListSessions(ctx context.Context, p acp.ListSessionsRequest) (ac
 	if p.Cwd != nil {
 		f.Cwd = *p.Cwd
 	}
+	// A minion session this process opened is not listed (0076-MADR R332).
+	a.mu.Lock()
+	hidden := maps.Clone(a.minionIDs)
+	a.mu.Unlock()
 	seen := map[acp.SessionId]bool{}
 	out := []acp.SessionInfo{}
 	for sum, err := range a.store.List(ctx, f) {
@@ -1581,6 +1681,9 @@ func (a *Agent) ListSessions(ctx context.Context, p acp.ListSessionsRequest) (ac
 			return acp.ListSessionsResponse{}, acp.NewInternalError(errData(acpext.ErrorData{Reason: err.Error()}))
 		}
 		info := sessionInfo(sum)
+		if hidden[info.SessionId] {
+			continue
+		}
 		if err := info.Validate(); err != nil {
 			a.notListed(ctx, info, err)
 			continue
@@ -1590,7 +1693,7 @@ func (a *Agent) ListSessions(ctx context.Context, p acp.ListSessionsRequest) (ac
 	}
 	a.mu.Lock()
 	for id, s := range a.sessions {
-		if !seen[id] && (f.Cwd == "" || s.cwd == f.Cwd) {
+		if !seen[id] && !hidden[id] && (f.Cwd == "" || s.cwd == f.Cwd) {
 			out = append(out, acp.SessionInfo{SessionId: id, Cwd: s.cwd, AdditionalDirectories: s.dirs})
 		}
 	}
@@ -1688,6 +1791,15 @@ func sessionInfo(sum session.Summary) acp.SessionInfo {
 
 // CloseSession closes the session's log, releasing its writer lock.
 func (a *Agent) CloseSession(ctx context.Context, p acp.CloseSessionRequest) (acp.CloseSessionResponse, error) {
+	return a.closeSessionOn(ctx, a.outer, p)
+}
+
+// closeSessionOn is CloseSession asked by peer pr: a minion's id is refused
+// from any peer but a minion link (0076-MADR R148, R333).
+func (a *Agent) closeSessionOn(ctx context.Context, pr *peer, p acp.CloseSessionRequest) (acp.CloseSessionResponse, error) {
+	if err := a.refuseMinion(pr, p.SessionId); err != nil {
+		return acp.CloseSessionResponse{}, err
+	}
 	a.mu.Lock()
 	s, ok := a.sessions[p.SessionId]
 	delete(a.sessions, p.SessionId)
@@ -1711,10 +1823,20 @@ func (a *Agent) CloseSession(ctx context.Context, p acp.CloseSessionRequest) (ac
 		}
 		t.Stop()
 	}
-	a.endDiscovery(s)
-	a.closeMCP(s.mcp)
-	a.closeTitle(s)
-	if err := s.log.Close(); err != nil {
+	err := a.closeLive(s)
+	// A minion's own minions close with it (0076-MADR R335).
+	if s.minion != nil {
+		err = errors.Join(err, a.closeChildren(s))
+	}
+	// A root's minions and its link close with it (R331). The close has
+	// happened whatever the link's agent says, such as a minion turn past
+	// closeWait: its error is a warning, the minions named by endTurns
+	// (R337).
+	if lerr := a.closeLink(s); lerr != nil {
+		a.logger.WarnContext(ctx, "minion: the root's minion link closed with an error",
+			slog.String("session", string(s.id)), slog.String("error", lerr.Error()))
+	}
+	if err != nil {
 		return acp.CloseSessionResponse{}, acp.NewInternalError(errData(acpext.ErrorData{Reason: err.Error()}))
 	}
 	return acp.CloseSessionResponse{}, nil
@@ -1724,9 +1846,18 @@ func (a *Agent) CloseSession(ctx context.Context, p acp.CloseSessionRequest) (ac
 // session's next prompt, and records the change (model_change,
 // thinking_level_change).
 func (a *Agent) SetSessionConfigOption(ctx context.Context, p acp.SetSessionConfigOptionRequest) (acp.SetSessionConfigOptionResponse, error) {
+	return a.setConfigOptionOn(ctx, a.outer, p)
+}
+
+// setConfigOptionOn is SetSessionConfigOption asked by peer pr: a minion's
+// id is refused from any peer but a minion link (0076-MADR R148, R333).
+func (a *Agent) setConfigOptionOn(ctx context.Context, pr *peer, p acp.SetSessionConfigOptionRequest) (acp.SetSessionConfigOptionResponse, error) {
 	v := p.ValueId
 	if v == nil {
 		return acp.SetSessionConfigOptionResponse{}, acp.NewInvalidParams(errData(acpext.ErrorData{Reason: "only select options are offered"}))
+	}
+	if err := a.refuseMinion(pr, v.SessionId); err != nil {
+		return acp.SetSessionConfigOptionResponse{}, err
 	}
 	a.mu.Lock()
 	s, ok := a.sessions[v.SessionId]

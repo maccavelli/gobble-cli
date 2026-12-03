@@ -1719,7 +1719,7 @@ rules are, R307; a sample for `model` and `budget`).
 project's (R308), but P4a's `subagent.Defaults` has a single `Allowed`; (b) R309, amended, and R4's bare id are now consistent: a bare
 `subagents.model` is resolved by R4 and an ambiguous one refused by R5 at use; (c) *(2026-12-01, pass 2)* whether P5b fills
 `SubagentSettings`' defaults when `Options.Settings` is nil, since its zero value is `Enabled` false, `MaxToolCalls` 0 and `Budget` ""
-(P4b's review).
+(P4b's review). *(2026-12-01: (c) closed by R325, built in P5a; (a) stays P5b's, MADR Amendment 24.)*
 
 **Amendment (2026-12-01, pass 2): the review's five cases outside the rows, ruled.** The owner's rulings, relayed by the coordinator,
 quoted exactly; MADR Amendment 19 records them (Q53 to Q56; R314 to R317):
@@ -1903,6 +1903,162 @@ level down.{{end}}
 the minion link) — fixed; doc comments on every new type. **Exit.** A minion session exists on the internal link with its tools and
 system prompt; plants caught. **Size.** M (about 300 lines of Go, 400 of tests).
 
+*(2026-12-01, P5a's re-ground at `83f4f1f`, before any code.)* By hand, as P4a's and P4b's were: go-shared has no claims checker,
+and `scripts/check_claims.py` is not in this tree. Moved, each with its text unchanged: G14 `acpserver/agent.go:674` to `:688`, G16
+`:803` to `:817`, G17 `:872` to `:886`, G18 `:877` to `:891`, G19 `:881` to `:895`, G133 `:581` to `:598`, G134 `:587` to `:604`, G135
+`:592` to `:609`, G136 `:609` to `:626`. Hold: G7 `:83`, G8 `:90`, G9 `:71`, G15 `acpserver/commands.go:755`, G137 `:758`, G138 `:759`,
+G32 `acpserver/serve.go:47`, G96, G97, G121, G122; K20 to K23 and K31 at acp-go-sdk2 `v1.38.0`, which `go.mod:15` requires.
+Drift beside the lines: `NewSession` is `newSessionOn(ctx, pr, p)` on a peer since P2, and `peer.internal` exists
+(`acpserver/peer.go:21`), set only by `peer_0076_test.go:94`; the minion's system prompt is built by `prompt.Build`
+(`prompt/sections.go:157`), a package P5a's Files do not name, whose order (preamble or `SYSTEM.md`, personality, tools, rules,
+`APPEND_SYSTEM.md`, client, context files, skills, cwd) is not R23's; `newSessionOn` applies `Options.Override` to every new session
+(`acpserver/agent.go:647`); `SubagentSettings` (`acpserver/config.go:144`) is zero when `Options.Settings` is nil, and
+`SubagentLimits` zero when `Options.Subagents` is unset; the root requires `acpext v0.6.0` (`go.mod:20`), which P5a does not need,
+since `minionNewMeta` is `acpserver`'s own. Cases the phase cannot build, or test, as written, are put to the owner; P5a waits for
+them (the coordinator's hand-back of 2026-12-01). *(2026-12-01: ruled; the amendment below.)*
+
+**Amendment (2026-12-01): P5a's nine cases, ruled.** The owner's rulings of 2026-12-01, relayed by the coordinator, are quoted
+exactly with their option texts in MADR Amendment 24 (Q64 to Q72), which records them as rows R324 to R332: "A new minion prompt
+builder (Recommended)", "Fill template defaults centrally (Recommended)", "Always the job's resolved model and level
+(Recommended)", "Refuse the minion's session, naming the provider (Recommended)", "Build every field; refuse bad parent/depth/tools
+(Recommended)", "Option 1: no commands list or personality; keep notices (Recommended)", "P5a's tests drive a prompt over the link
+(Recommended)", "Closing the root or Agent closes the link and its minions (Recommended)" and "Hide minion sessions from
+session/list from P5a (Recommended)". The coordinator also had the vacuity and overlap findings closed in the build with no further
+ruling: R22's plants for `exit_plan_mode`, `request_permissions`, `disallowedTools` before `tools`, and the allowlist, with a fixture
+name in both lists; root fixtures with additional directories and a client system prompt for R126; PLA13 and PLI3b caught by their
+own rows, not R23's golden; and PL18 not failing R126. The PLAN's P5b items (a), applying both allowlists through `Defaults`, and
+R303's `Defaults.States` stay P5b's: P5a calls no `Resolve`. Item (c) is closed by R325.
+
+**Files, amended.** `prompt/minion.go` and `prompt/minion_preamble.md` (new: `MinionOptions`, `BuildMinion`, R324; the preamble moves
+here from `subagent/preamble.md`, since its only reader is the builder; its tests are `acpserver`'s, through a minion's request);
+`acpserver/config.go` (R325's
+defaults), `acpserver/commands.go` (R329), `acpserver/title.go` (no title), `acpserver/sysprompt.go` (a minion's sections),
+`acpserver/agent.go` (`newSessionOn`, `Prompt`'s filter, `ListSessions`, `CloseSession`, `Close`), and the tests
+`acpserver/minion_0076_test.go` with goldens under `acpserver/testdata/minion/`. **Unexported shapes.** `linkFor(ctx, root)` takes the
+context its `initialize` runs under; `minionTools(ctx, parent, spec)` reads the parent's offered tools itself through the helper
+`Prompt` now shares (`turnTools`), so it takes no `offered` list, and depth-2 removals arrive with P7's R32; `minionLink` holds no
+map of runs: its minion sessions are the sessions map's whose `minionInfo` names its root, P5b's `minionRun` and the link's `pools`
+arrive with P5b, and `minionClient` has no fields until P5b reads frames through it. `minionTools` returns R13's refusal for an empty
+set; P5b's `TestMinionTool_0076/no_tools` keeps R13's row, and P5a's `…/none_left` holds the helper's half. The existing
+`TestNilSettingsIsToday` gains R325's defaults, checked apart under `[R325]`, so R325's plants fail only R325-tagged lines.
+
+| Row | Condition | Outcome | Test | Plant |
+| :--- | :--- | :--- | :--- | :--- |
+| R18, R330 | a minion opened and prompted through the link | the internal frames: `initialize`, `session/new` with `_meta.gobble.minion`, `session/prompt` | `TestMinionOverACP_0076/frames` | PL18: the session opened by `newSessionOn` directly |
+| R21 (advertisement half) | the outer client offers `fs` read and write and `terminal`, and more | the internal `initialize` offers exactly its `fs` and `terminal` | `TestMinionOverACP_0076/initialize` | PL21: capabilities not advertised |
+| R19 | `_meta.gobble.minion` on the outer peer's `session/new` | -32602, no session | `TestMinionMetaRefusedOutside_0076` | PL19: accepted from any peer |
+| R22 | a parent in plan mode with `todo`, `request_permissions` and a hidden tool; `disallowedTools: [bash, read]`, `tools: [read, edit, grep, exit_plan_mode]` | `edit`, `grep` | `TestMinionTools_0076/offered` | PL22: `todo` kept; PL22b: `exit_plan_mode` kept; PL22c: `request_permissions` kept; PL22d: `tools` before `disallowedTools`; PL22e: `tools` ignored |
+| R22 | a minion's turn | the request's tools are its allowlist's | `TestMinionTools_0076/prompt_filter` | PL22f: `Prompt`'s filter skipped |
+| R13 (the helper's half) | nothing left | "the minion would run with no tools" | `TestMinionTools_0076/none_left` | PL13b: an empty set returned without an error |
+| R23, R324 | a minion's first request | the golden: preamble, body, rules, cwd, context, tools | `TestMinionSystemPrompt_0076/golden` | PL23c: the body before the preamble |
+| R324 | `SYSTEM.md`, `APPEND_SYSTEM.md` and a skill present | none in the minion's prompt | `…/no_system_append_skills` | PL324a, PL324b |
+| R23 | titles on | no title request | `…/no_title` | PL23: a title started |
+| R23 | the settings name a personality | the minion's voice is none | `…/no_voice` | PL23b: the voice from the settings |
+| R23 | `omitContext` | no `<project_context>` | `…/omit_context` | PL23d: `omitContext` ignored |
+| R23 | depth 1 with `maxDepth` 1 | the nesting sentence absent | `…/no_nest` | PL23e: may always nest |
+| R159 | two siblings, different descriptions and calls | the same system prompt | `…/siblings_share_prefix` | PLA13: the description before the body |
+| R126 | a root with additional directories and a client system prompt | the minion's cwd and directories the root's; no client prompt | `TestMinionDirs_0076/inherits_additional_dirs`, `TestMinionSystemPrompt_0076/no_client_system_prompt` | PLI3a: the directories dropped; PLI3b: the root's client prompt sent |
+| R325 to R332 | as MADR Amendment 24's rows | as there | as there | as there |
+
+The R23 golden's fixture has no description, explicit settings (7 tool calls) and limits (`maxDepth` 2), so PLA13 and R325's plants
+change no golden; PLI3b and R126's directories are read from the minion's session, not the recorded frames, so PL18 fails R18 alone.
+
+**Deviation (2026-12-01, P5a pass 1, the review): R331's race closed inside its row.** The `code-reviewer` pass (g15, one) was FIX
+REQUIRED: a minion's `session/new`, or a root's link, still being made when the root or the Agent closed was published after the
+close's sweep, which R331 rules out. Fixed in the row, no ruling needed: `newSessionOn` refuses and closes a minion whose root is no
+longer live as it would publish it, `linkFor` keeps no link for a root no longer live, and `openMinion` errs when its session is gone
+as it returns; MADR Amendment 24's dated R331 row adds `TestMinionLinkClosed_0076/root_closed_while_opening` (a store that holds the
+minion's file while the root closes) and `…/link_after_root_closed`, with PL331c and PL331d. The review's Minor row-tag finding is
+fixed: every assertion and setup failure in `minion_0076_test.go` names its row. The first plant run also found `…/none_left`
+failing under PL22 and PL22e (`[R13]`): its fixture now disallows every offered tool, so R22's other rules take no part; and PL328b's
+first form did not compile. Outside the rows, put to the owner, not built: a minion starts its own MCP servers until P5c's R20; a
+minion starts in `Override.Mode` until R94; the outer peer can `session/close`, `prompt` or `load` a minion by id (R19 covers
+`session/new`); and no test ties `subagentDefaults` to `internal/config`'s template defaults. *(2026-12-01: ruled; pass 2 below.)*
+
+**Deviation (2026-12-01, P5a pass 2): the owner's four rulings and the R331 delta check.** MADR Amendment 25 quotes the rulings (Q73
+to Q76) and records rows R333, R334 and R331's turn. Pass 2 builds:
+
+* **R333.** R148, with R59, moves here from P10b, read with R148, which decided the set: the six `session/*` methods gobble serves are
+  refused -32602 from any peer but a minion link (`session/delete` is not served at all); `_gobble/*` and `session/cancel` are served.
+  `Prompt`, `CloseSession`, `SetSessionMode` and `SetSessionConfigOption` gain `…On(ctx, pr, …)` forms, as `newSessionOn` has, and the
+  endpoint passes its peer. Files: `acpserver/agent.go`, `modes.go`, `peer.go`. P10b keeps R59's other cases, which name R148's test.
+  `TestMinionListHidden_0076/closed` now closes its minion over the link.
+* **R334.** The generator is `internal/config/genminion` (new, `main.go` and `main_test.go`), which writes
+  `acpserver/subagentdefaults_gen.go` from `config.Defaults()`. `acpserver` does not import `internal/config`: a generated file keeps the
+  SDK package free of the settings loader, and the settings hand-off cannot serve a nil `Options.Settings`. `acpserver/config.go`
+  loses its hand-written defaults.
+* **R331.** `closeLink` and `Close` cancel each closing minion's turn and wait for it, up to `closeWait`, before its log closes.
+  `…/root_closed_while_opening` now also waits for the root's link to leave the map, so the sweep has run before the held file is
+  released.
+
+| Row | Condition | Outcome | Test | Plant |
+| :--- | :--- | :--- | :--- | :--- |
+| R333 | each of the six methods on a minion's id from the outer client; `_gobble/get_state` on it | -32602 naming it a minion; served | `TestMinionClientLimits_0076` | PL59: `session/prompt` accepted; PLA4: a `_gobble/*` request refused |
+| R334 | the committed generated file beside the generator's output | equal | `TestMinionDefaultsGenerated_0076` | PL334: the generator's output changed |
+| R331 | a minion's turn held in its model call when its root, or the Agent, closes | the turn has ended, and the close answers nil within 2 s | `TestMinionLinkClosed_0076/turn_ended_before_log`, `…/agent_closed` | PL331e: the turn not cancelled |
+
+**Known gaps (Q76), closed by their phases.** `minionClient.RequestPermission` answers cancelled and no input reaches it in P5a; P5d
+forwards permission questions and tests them (R46). `minionClient.SessionUpdate`'s error has no effect: the SDK drops a
+notification handler's error. `openMinion`'s error for a session closed between `session/new`'s answer and its lookup is reachable
+only by a race, which no test makes; it errs rather than returning nil.
+
+**Pass 2's delta review (g15): FIX REQUIRED, fixed in R331's row.** Pass 2 recorded R331's reason wrongly: it said the SDK's 5 s
+wait cancels no turn. The SDK in fact cancels a running handler 5 s after the link's input ends, and the in-process agent's close
+then fails with ErrTerminated. The tests' "turn ended" assertions therefore held with `endTurns` removed, and PL331e was caught only
+through the close's error. The comment in `endTurns` and MADR Amendment 25's R331 row are corrected. Both turn subtests now assert
+what the rule guarantees: the close answers nil within 2 s, with the turn ended. Open questions the review raised, put to the owner
+and not built: closing a depth-1 minion over its link leaves its depth-2 minions live until the root closes; R333 knows only the
+minions this process opened, so a stored minion of an earlier run can be loaded (R332 defers that to P5e); and `session/close`
+answers -32603 when a minion's turn overruns `closeWait`, though the root is closed. Pass 2's branch audit found four branches with no
+failing test, now held: `TestMinionClientLimits_0076` also checks that `set_mode` and `set_config_option` over the link are
+served; `TestMinionLinkClosed_0076/ordinary_turn_left` checks that the Agent's close cancels no ordinary session's turn; and
+`…/turn_not_released` checks that a minion turn which ignores its cancel holds the root's close no longer than `closeWait`, then the
+SDK's bounds. *(2026-12-02: the three questions ruled; pass 3 below.)*
+
+**Deviation (2026-12-02, P5a pass 3, the last before the owner): R333 confirmed; R335 to R337.** MADR Amendment 26 quotes the
+rulings (Q77 to Q80). Pass 3 builds:
+
+* **R335.** `closeSessionOn` closes a closing minion's own minions, as `closeLink` does a root's, through one sweep
+  (`closeMinions(match)`) that `closeLink` now shares. Files: `acpserver/agent.go`, `minion.go`.
+* **R336.** The mark is a member of the session header, `"gobble": {"minion": true}`, set in `newSessionOn` for a minion and kept by
+  `session.Header.Unknown` (the store writes unknown header members back as read). It adds a header member, so it changes the session
+  file format for minion files alone. A file without it, every file written before this pass included, loads as today, and
+  `…/unmarked_loads` holds that. `open` checks the mark, after `store.Open`, for any peer but a minion link. Files:
+  `acpserver/agent.go`, `minionsession.go`.
+* **R337.** `closeSessionOn` logs the link's error as a warning and answers success. `endTurns` names each minion that did not
+  release.
+
+| Row | Condition | Outcome | Test | Plant |
+| :--- | :--- | :--- | :--- | :--- |
+| R335 | m0 at depth 1 with m1 at depth 2 under it, and a sibling m2; m0 closed over the link, while m1's turn is held | m0 and m1 gone, m1's turn ended, m2 and the root live | `TestMinionLinkClosed_0076/children_closed` | PL335: the children left live |
+| R335 *(2026-12-02, pass 3's review)* | m1's `session/new` under m0 held in its file's creation while m0 closes | m1 refused, not published | `…/child_opening_as_parent_closes` | PL335b: a child published after its parent's sweep |
+| R336 | a minion stored by one Agent, loaded and resumed by a second over the same store, and loaded over the second's link; the root's file, with no mark; a file whose header holds `"gobble": {"minion": false}` and another member | refused -32602 naming a minion, served over the link; loads; loads | `TestMinionStoredRefused_0076/marked_refused`, `…/unmarked_loads` | PL336a: the mark not written; PL336b: the mark not checked |
+| R337 | a minion turn that ignores its cancel, and a sibling's that heeds it, when their root closes | `session/close` answers nil; a warning holds `session=m1`, none `session=m2` | `TestMinionLinkClosed_0076/turn_not_released` | PL337a: the link's error answered; PL337b: the warning without the minion's id |
+
+**Pass 3's delta review (g15): PASS WITH NOTES, the note fixed in R335's row.** The review's Important: a depth-2 minion still being
+made as its parent closed was published with a dead parent. `newSessionOn`'s publish check now refuses a minion whose parent is no
+longer live. The parent is the root at depth 1, so this one check also holds R331's case, and the separate root check is gone.
+PL331c and PL335b each narrow that check to their own depth: PL331c skips it when the parent is the root, PL335b when it is not.
+The first plant run of pass 3 found two R331 plants also failing R337's lines in `…/turn_not_released`. That subtest now checks
+R331's work first, under `[R331]`, and stops if it fails: the link gone, and m2's turn cancelled within 2 s. Only then does it read
+R337's warnings. golangci-lint's gocognit refused `TestMinionLinkClosed_0076` at 76; each subtest's body is now a function of its
+own, and the subtests' names are unchanged. Open questions put to the owner, not built:
+
+* a marked minion loaded over a link is opened with no `minionInfo` (restoring it is P14's resume);
+* `session/new` with `forkFrom` naming a stored minion copies its history into an ordinary session;
+* a root's close waits `closeWait` and then the SDK's bounds, about 10 s, for a minion turn that ignores its cancel.
+
+*(2026-12-02: all three ruled; pass 4 below.)*
+
+**Deviation (2026-12-02, P5a pass 4): PL331e narrowed; R338 to R340.** MADR Amendment 27 quotes the rulings (Q81 to Q84).
+
+* **PL331e (Q81).** A plant-only change; no code changes. PL331e now removes `closeLink`'s own `a.endTurns(minions)` call. Its old
+  form removed the cancel inside `endTurns`, which `closeChildren` shares, so it also failed R335.
+* **R338 (Q82).** A known gap until P14: a marked minion loaded over a link opens with no `minionInfo`.
+* **R339 (Q83).** Built as a test of existing behaviour: a minion forked by the outer client is an ordinary session. New test
+  `TestMinionFork_0076`, plant PL339 (the fork's header takes the minion's mark). The test passes at pass 3's tree, as a guard.
+* **R340 (Q84).** A known limit, accepted: a turn that ignores its cancel holds a root's close about 10 s.
+
 ### P5b. The runner, the report and progress: a foreground minion (hidden)
 
 **Goal.** A minion runs its turn: `session/prompt` on the internal link, the turn `Agent.Prompt`'s, unchanged (R18); foreground and
@@ -1973,6 +2129,10 @@ of tests).
 
 ### P5c. What a minion shares
 
+*(2026-12-01, MADR Q73, interim: from P5a until this phase, a minion's `session/new` starts its own copy of every configured MCP
+server, as any session's does (`mcp.go`, `startMCP`). R20 here replaces that with its root's connections; its test must show no
+server started for a minion.)*
+
 **Goal.** A minion uses its root's MCP connections and its parent's model data, and the Agent's limits, retries and compaction apply
 to it as to any session (R20, R71 to R73, R88).
 
@@ -2003,6 +2163,10 @@ to it as to any session (R20, R71 to R73, R88).
 is offered. **Exit.** Plants caught. **Size.** M.
 
 ### P5d. Permissions, the ceiling, fallback questions, files and terminals
+
+*(2026-12-01, MADR Q73 and Q76: from P5a until this phase, a minion starts in `Override.Mode` as any new session does
+(`startMode`), and R94's ceiling here decides its mode at each decision; `minionClient.RequestPermission` answers cancelled, and this
+phase's forwarding replaces it, with its tests (R46).)*
 
 **Goal.** O9 and Q12 built: the parent's rules as a ceiling, fully live; questions forwarded and withdrawn with their minion; a
 client's files and terminals reached through the minion as through its parent (R21, R46 to R51, R93, R94, R127; A14).
@@ -4992,6 +5156,87 @@ MADR Amendments 17 and 18.
 * **Gates so far:** g1 (`./internal/config`, the two hand-off tests of `./internal/cli`) 0; `./internal/cli` and `./acpserver` whole
   0; g7 0, 0, and the records linted on a scratch copy with default rules show 0 issues at the base and now (a planted copy: 3); g8 0
   hits in 29 files; g9 "would edit 0 file(s)"; g13 0. g2, g4 and g16 wait for the tree the rulings leave.
+
+### P5a, pass 1 (2026-12-01)
+
+Base: gobble `83f4f1f` on `main`. Nothing is staged. The re-ground, the nine rulings (MADR Amendment 24) and the review's deviation
+are P5a's dated entries.
+
+* **Red.** Every P5a test names new code, so its red is its plant's. The one existing test R325 changes, `TestNilSettingsIsToday`,
+  failed on the build before it gained R325's check: `settings_test.go:118: nil Settings = {… Subagents:{Enabled:false …}}`.
+* **Plants.** These ran through go-shared's `plant.py` at `9b49120`, from a clean clone, over each plant's packages whole. All 40
+  were caught, every failure naming its row. The first run caught 34 of 38. Two plants also failed `[R13]` until `…/none_left`'s
+  fixture was narrowed; PL328b's first form did not compile; and one failure was in an unrelated test,
+  `TestAuthenticateCancelledDuringListingStoresNothing`, which passed alone and in the final run. PL23c was run again after g2's fix
+  to `prompt/minion.go`: caught.
+* **Branch audit.** 34 breaks on scratch copies, run through `plant.py`. Every branch added is failed by at least one test, a panic or
+  a hang counting, but two: `minionClient.SessionUpdate`'s error and `minionClient.RequestPermission`, which no input reaches in P5a.
+  The SDK drops a notification handler's error, and P5d forwards permission questions (R46). `openMinion`'s error for a session
+  closed between its response and its lookup is reachable only by a race; no test makes one.
+* **Review (g15, one pass): FIX REQUIRED.** Its finding is fixed in R331's row (the deviation above).
+* **Gates.** g1 (`./subagent ./acpserver ./prompt`) 0 on this Mac. g2 failed once: errcheck on the preamble's
+  `_ = minionTemplate.Execute(…)`. It was fixed with an unreachable panic, no suppression, and then gave "11 file(s) clean". g3:
+  `run-on-host --need any`, the Linux machine, 0, 40 packages. g4: the Linux machine, `-race` on the three packages, then `make race`,
+  0, 44 packages. g5: "check-test-isolation: ok". g7: `make check-records` 0, `make markdownlint` 0 (66 files), and the two records
+  linted with default rules on a scratch copy: 0 issues at the base and now (a planted copy: 1). g8: 0 hits in 16 files. g9: "would
+  edit 0 file(s)". g10: by hand (the re-ground). g13: `make archtest` 0. g16: the Windows laptop, 0, 40 packages. On the tree after
+  g2's fix: g1 0 again; g4 0 again (44 packages); g16 0 again (40 packages).
+
+### P5a, pass 2 (2026-12-01 to 2026-12-02)
+
+The owner's rulings on pass 1's out-of-row items are MADR Amendment 25, with the PLAN's P5a deviation "pass 2". Nothing is staged.
+
+* **Red.** `TestMinionClientLimits_0076` failed before R333 on its assertions: `[R148] session/prompt on a minion's id was served`,
+  and `session/load … -32600 "the session is already open", want -32602 naming it a minion`. `…/turn_ended_before_log` failed before
+  `endTurns`: `[R331] close the root: … "agentproc: agent terminated"`, after 5 s. `TestMinionDefaultsGenerated_0076` failed before
+  the file was generated: `[R334] open ../../../acpserver/subagentdefaults_gen.go: no such file or directory`.
+* **Plants.** These ran through go-shared's `plant.py` at `9b49120`, from its clean clone. All 44 were caught, every failure naming its
+  row: pass 1's 40 and PL59, PLA4, PL334 and PL331e. After the review's test changes, R148's, R331's and R332's eight were run again:
+  8 caught. PL331e's line: `[R331] the Agent's close took 10.004270666s and gave agentproc: agent terminated, want nil at once`.
+* **Branch audit.** Pass 1's 34 breaks were run again on pass 2's tree, plus 16 new ones. Every branch is failed by a test, but the
+  known gaps (Q76). Four new branches had no failing test until the review fixes (the deviation's note); a rerun caught each.
+* **Review (g15, one delta pass): FIX REQUIRED.** R331's recorded reason was wrong, and its turn assertions were vacuous (the
+  deviation). Both are fixed in the row; three open questions go to the owner.
+* **Gates on the final tree.** g1 (`./subagent ./acpserver ./prompt ./internal/config/genminion`) 0. g3: `run-on-host --need any`,
+  the Windows laptop, 0, 41 packages. g4: the Linux machine, `-race` on the four packages then `make race`, 0, 46 packages. g5:
+  "check-test-isolation: ok". g7: `make check-records` 0, `make markdownlint` 0, and the records with default rules: 0 issues. g8: 0
+  hits in 21 files. g9: "would edit 0 file(s)". g13: `make archtest` 0. g16: the Windows laptop, 0, 41 packages. g2 failed once, on
+  forbidigo (`os.Stderr`, `os.Exit`) and gosec G703 in `genminion`'s `main`. The fix, with no suppression and no lint-config change: a
+  fixed output path, and a panic on failure.
+
+### P5a, pass 3 (2026-12-02): stopped on its plants
+
+The rulings are MADR Amendment 26, with the PLAN's P5a deviation "pass 3". Nothing is staged. HEAD moved to `e8d1f6e` during the
+pass, a records-only commit that touches none of P5a's files; the plants run over the working tree, so no pinned base is involved.
+
+* **Red.** `…/children_closed` failed first: `[R335] after m0's close: m0 live false, its minion m1 live true`.
+  `TestMinionStoredRefused_0076/marked_refused` failed first: `[R336] err = <nil>, want a JSON-RPC error`. `…/turn_not_released` failed
+  first: `[R337] the root's close answered {"code":-32603,…"agentproc: agent killed…"}, want success`.
+* **Plants.** These ran through go-shared's `plant.py` at `9b49120`, over the final tree: 50 run, 49 caught. PL331e, `endTurns`'s
+  cancel removed, also failed R335's `children_closed`, since `closeChildren` shares `endTurns`. The pass's first run had failed three
+  (two overlaps with R337, and PL331c once the parent check made the root check redundant); those were fixed as the deviation says.
+  The plant step failing a second time is the brief's stop. Proposed and not run: narrow PL331e to `closeLink`'s own `endTurns` call.
+* **Branch audit.** 54 breaks. Each fails a test, but A33 and A34, the known gaps (Q76).
+* **Review (g15, one delta pass): PASS WITH NOTES.** Its Important is fixed in R335 (the deviation); three open questions go to the
+  owner.
+* **Gates on the final tree.** g1 0. g2: "16 file(s) clean", after gocognit refused the old test function, which is now split. g3: the
+  Linux machine, 0, 41 packages. g4: the Linux machine, `-race` and `make race`, 0, 46 packages. An earlier g4 on this pass failed in
+  `TestAuthenticateCancelledDuringListingStoresNothing/plain_stored` ("the listing was never reached"), a sign-in test minions do not
+  touch. It passed 30 times of 30 under `-race` at `83f4f1f` and on the tree, and g4 passed on the rerun and on the final tree. g5:
+  "check-test-isolation: ok". g7: `make check-records` 0, `make markdownlint` 0, and the records with default rules: 0 issues. g8: 0
+  hits in 21 files. g9: "would edit 0 file(s)". g13: `make archtest` 0. g16: the Windows laptop, 0, 41 packages.
+
+### P5a, pass 4 (2026-12-02)
+
+The owner's rulings Q81 to Q84 (MADR Amendment 27; the PLAN's P5a deviation "pass 4"). Nothing is staged.
+
+* **Plants.** These ran through go-shared's `plant.py` at `e4deec5`, whose clean clone runs this plants file unchanged. 2 run, 2
+  caught: `[R331] the root's close took 5.002394375s and gave <nil>, want nil at once` (PL331e, narrowed) and
+  `[R339] the fork's header is marked a minion's` (PL339). Every other plant stands as pass 3 ran it.
+* **Red.** `TestMinionFork_0076` is a guard of existing behaviour: it passes at pass 3's tree, and PL339 holds it.
+* **Gates (the new test only).** g1 (`./subagent ./acpserver ./prompt ./internal/config/genminion`) 0. g2
+  (`acpserver/minion_0076_test.go`): "1 file(s) clean". g4: `run-on-host --need linux --race`, the Linux machine, `-race` on the
+  four packages then `make race`, 0, 46 packages. No review, as the brief says.
 
 ## History
 

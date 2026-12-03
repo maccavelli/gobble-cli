@@ -114,7 +114,15 @@ func TestNilSettingsIsToday(t *testing.T) {
 		SteeringMode: queueOneAtATime, FollowUpMode: queueOneAtATime, Thinking: thinkingDefault, CacheRetention: "short",
 		Compaction: compaction.DefaultSettings, MCPStartupWait: DefaultStartupWait, Retry: llm.DefaultRetry, Home: home,
 	}
-	if got := New(Options{}).sessionSettings("/x"); !reflect.DeepEqual(got, today) {
+	// The subagents.* defaults are R325's, checked under its tag here and
+	// in TestMinionDefaults_0076 (0076-MADR R325).
+	got := New(Options{}).sessionSettings("/x")
+	if want := (SubagentSettings{Enabled: true, MaxToolCalls: 50, Budget: "0", Isolation: "auto", WorktreeKeepDays: 7,
+		LockWait: 120 * time.Second, TasksMax: 40, TasksPerMinion: 5}); !subagentSettingsEqual(got.Subagents, want) {
+		t.Errorf("[R325] nil Settings' subagents = %+v, want %+v", got.Subagents, want)
+	}
+	got.Subagents = SubagentSettings{}
+	if !reflect.DeepEqual(got, today) {
 		t.Fatalf("nil Settings = %+v, want %+v", got, today)
 	}
 	custom := compaction.Settings{ReserveTokens: 1, KeepRecentTokens: 2}
@@ -127,7 +135,12 @@ func TestNilSettingsIsToday(t *testing.T) {
 		Compaction: compaction.Settings{ReserveTokens: 1, KeepRecentTokens: 7}, MCPStartupWait: time.Second,
 		Retry: llm.DefaultRetry, Home: home,
 	}
-	if got := a.sessionSettings("/x"); !reflect.DeepEqual(got, want) {
+	got = a.sessionSettings("/x")
+	if sub := (SubagentSettings{MaxToolCalls: 50, Budget: "0", Isolation: "auto", TasksMax: 40, TasksPerMinion: 5}); !subagentSettingsEqual(got.Subagents, sub) {
+		t.Errorf("[R325] partial Settings' subagents = %+v, want %+v", got.Subagents, sub)
+	}
+	got.Subagents = SubagentSettings{}
+	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("partial Settings = %+v, want %+v", got, want)
 	}
 	c, _ := sessionAgent(t, t.TempDir(), llmtest.NewScript(), &acptest.Client{})
