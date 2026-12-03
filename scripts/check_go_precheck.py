@@ -18,11 +18,19 @@ is run in, so this harness checks a port of it unchanged: pass the port to
 Usage:
   scripts/check_go_precheck.py [--script PATH] [--bash PATH]
   scripts/check_go_precheck.py --self-test [--script PATH] [--bash PATH]
+  scripts/check_go_precheck.py --path-tests
 
 Without --self-test, the tests run against the script. With it, they run
 against the script and then each plant (one production change on a scratch
 copy of the script) must make its named test fail; a plant that no test
 catches fails the self-test.
+
+A PATH entry the host cannot resolve (an OSError from realpath, such as
+Windows' WinError 448 on an untrusted mount point) is skipped, never fatal; a
+run that skipped any ends with one standard-error line giving the count, and no
+entry's name (docs/decisions/0084-MADR-skip-unreadable-path-entries-in-the-go-precheck-harness.md).
+--path-tests runs only the helper tests for that, which simulate the error and
+need no Windows host; --self-test also runs them, then each helper plant.
 
 Exit status is 1 when a test fails, or a plant is not caught.
 """
@@ -31,6 +39,8 @@ from __future__ import annotations
 
 import argparse
 import contextlib
+import errno
+import io
 import os
 import shutil
 import subprocess
@@ -98,8 +108,44 @@ def _without_gofmt(path: str) -> str:
         p for p in path.split(os.pathsep) if p and not any(_same_dir(p, g) for g in gds))
 
 
+# PATH entries (and bash paths) the host could not resolve, by the text given.
+# docs/decisions/0084-MADR-skip-unreadable-path-entries-in-the-go-precheck-harness.md
+_UNRESOLVED: set[str] = set()
+
+
+def _resolve(p: str) -> str | None:
+    """`p` resolved and case-folded, or None when the host cannot resolve it.
+
+    A mount point Windows will not traverse raises OSError (WinError 448) from
+    realpath. Any OSError counts (MADR R2); the entry is recorded, not named in
+    any output (R4).
+    """
+    try:
+        return os.path.normcase(os.path.realpath(p))
+    except OSError:
+        _UNRESOLVED.add(p)
+        return None
+
+
 def _same_dir(a: str, b: str) -> bool:
-    return os.path.normcase(os.path.realpath(a)) == os.path.normcase(os.path.realpath(b))
+    """Whether two paths name one directory; false when either cannot be resolved."""
+    ra, rb = _resolve(a), _resolve(b)
+    return ra is not None and ra == rb
+
+
+def skip_note() -> str | None:
+    """The one line saying entries were skipped: a count, never an entry (R4)."""
+    if not _UNRESOLVED:
+        return None
+    return "check_go_precheck: skipped %d PATH entries the host cannot resolve" % len(_UNRESOLVED)
+
+
+def finish(rc: int, stream: io.TextIOBase | None = None) -> int:
+    """Print the skip note on standard error, if any; the exit status is unchanged."""
+    note = skip_note()
+    if note:
+        print(note, file=sys.stderr if stream is None else stream)
+    return rc
 
 
 def run_case(
@@ -354,15 +400,208 @@ def t9(script: Path, bash: str) -> None:
          "T9: unbound variable or failure under bash %d.%d" % bash_version(bash), r)
 
 
+# --- Unresolvable PATH entries (0084-MADR, R1 to R8). Unit tests of the helpers:
+# the host's error is simulated by patching os.path.realpath, so no Windows
+# host is needed.
+
+
+@contextlib.contextmanager
+def realpath_raising(bad: set[str] | None, exc: OSError):
+    """os.path.realpath raises `exc` for the paths in `bad` (every path when None).
+
+    The set of recorded entries is private to the block.
+    """
+    real = os.path.realpath
+    saved = set(_UNRESOLVED)
+    _UNRESOLVED.clear()
+
+    def fake(path, *args, **kwargs):
+        if bad is None or os.fspath(path) in bad:
+            raise exc
+        return real(path, *args, **kwargs)
+
+    os.path.realpath = fake
+    try:
+        yield
+    finally:
+        os.path.realpath = real
+        _UNRESOLVED.clear()
+        _UNRESOLVED.update(saved)
+
+
+def _plain_dir(parent: Path, name: str) -> str:
+    d = parent / name
+    d.mkdir()
+    return str(d)
+
+
+def _fake_gofmt_dir(parent: Path, name: str) -> str:
+    """A directory holding something `shutil.which("gofmt")` finds."""
+    d = _plain_dir(parent, name)
+    exe = Path(d) / ("gofmt.cmd" if os.name == "nt" else "gofmt")
+    exe.write_text("@echo off\n" if os.name == "nt" else "#!/bin/sh\n")
+    exe.chmod(0o755)
+    return d
+
+
+def p1_skip_one_unreadable() -> None:
+    """R1: one unresolvable entry is skipped; the readable gofmt directory is still hidden."""
+    with tempfile.TemporaryDirectory(prefix="goprecheck-p1-") as td:
+        root = Path(td)
+        a, b, c = _fake_gofmt_dir(root, "a"), _plain_dir(root, "b"), _plain_dir(root, "c")
+        with realpath_raising({b}, OSError(errno.EACCES, "denied")):
+            got = _without_gofmt(os.pathsep.join([a, b, c]))
+            need(got == os.pathsep.join([b, c]),
+                 "P1: expected the unresolvable entry and the plain one kept, gofmt's hidden: %r" % got)
+            need(_UNRESOLVED == {b}, "P1: the unresolvable entry should be recorded: %r" % _UNRESOLVED)
+
+
+def p2_any_oserror() -> None:
+    """R2: any OSError counts, whatever its errno or winerror."""
+    for exc in (OSError(errno.EACCES, "denied"), OSError(errno.ELOOP, "loop"), OSError(448, "untrusted mount point")):
+        with realpath_raising({"x"}, exc):
+            need(_same_dir("x", "y") is False, "P2: %r should be skipped, not equal" % exc)
+            need(_UNRESOLVED == {"x"}, "P2: %r should be recorded" % exc)
+
+
+def p4_note_counts_and_hides_the_entry() -> None:
+    """R4: one line with a count, no entry text, none when nothing was skipped; the status is unchanged."""
+    with tempfile.TemporaryDirectory(prefix="goprecheck-p4-") as td:
+        root = Path(td)
+        a, b, c = _fake_gofmt_dir(root, "a"), _plain_dir(root, "secretb"), _plain_dir(root, "secretc")
+        path = os.pathsep.join([a, b, c])
+        with realpath_raising({b, c}, OSError(448, "untrusted mount point")):
+            _without_gofmt(path)
+            buf = io.StringIO()
+            rc = finish(7, buf)
+        text = buf.getvalue()
+        need(rc == 7, "P4: finish must return the status it was given: %r" % rc)
+        need(text == "check_go_precheck: skipped 2 PATH entries the host cannot resolve\n",
+             "P4: the note should be one line holding the count: %r" % text)
+        need("secret" not in text and td not in text, "P4: the note must not name an entry: %r" % text)
+        with realpath_raising(set(), OSError()):
+            _without_gofmt(path)
+            buf = io.StringIO()
+            rc = finish(0, buf)
+        need(rc == 0 and buf.getvalue() == "", "P4: nothing skipped, nothing printed: %r" % buf.getvalue())
+
+
+def p5_all_unreadable() -> None:
+    """R5: with every resolution failing there is no crash, nothing is dropped, and the harness error is today's."""
+    with tempfile.TemporaryDirectory(prefix="goprecheck-p5-") as td:
+        root = Path(td)
+        a, b, c = _fake_gofmt_dir(root, "a"), _plain_dir(root, "b"), _plain_dir(root, "c")
+        with realpath_raising(None, OSError(448, "untrusted mount point")):
+            need(_same_dir(a, b) is False, "P5: an unresolvable pair must not be equal")
+            both = os.pathsep.join([a, b])
+            need(_without_gofmt(both) == both, "P5: nothing resolvable, so nothing may be dropped")
+            # Only confirms today's error text for a PATH holding no gofmt; the
+            # checks of R5 that exercise the change are the two asserts above.
+            try:
+                run_case(Path("unused"), "bash", {"a.go": CLEAN}, ["a.go"], SKIP_BOTH,
+                         no_gofmt=True, base_path=os.pathsep.join([b, c]))
+            except HarnessError as exc:
+                need("gofmt is not on PATH" in str(exc), "P5: wrong harness error: %s" % exc)
+            else:
+                raise Fail("P5: expected the harness error for a PATH with no gofmt")
+
+
+def p6_readable_unchanged() -> None:
+    """R6, R8: readable entries compare as before; a missing entry neither raises nor is recorded."""
+    with tempfile.TemporaryDirectory(prefix="goprecheck-p6-") as td:
+        root = Path(td)
+        d1, d2 = _plain_dir(root, "d1"), _plain_dir(root, "d2")
+        with realpath_raising(set(), OSError()):
+            need(_same_dir(d1, d1), "P6: a directory is the same as itself")
+            need(_same_dir(d1, os.path.join(d1, ".")), "P6: 'd1' and 'd1/.' are one directory")
+            need(_same_dir(d1, os.path.join(d1, "..", "d1")), "P6: 'd1' and 'd1/../d1' are one directory")
+            need(not _same_dir(d1, d2), "P6: two directories are not the same")
+            need(not _same_dir(os.path.join(td, "nope"), d1), "P6: a missing entry is not the same")
+            need(not _UNRESOLVED, "P6: nothing was unresolvable: %r" % _UNRESOLVED)
+
+
+def p7_find_bashes_keeps_unresolvable() -> None:
+    """R7: bash paths whose resolution fails are kept as distinct."""
+    # Two files that exist, on any host (find_bashes only checks existence).
+    with tempfile.TemporaryDirectory(prefix="goprecheck-p7-") as td:
+        exes = [str(Path(td) / "bash1"), str(Path(td) / "bash2")]
+        for e in exes:
+            Path(e).write_text("")
+        with realpath_raising(None, OSError(448, "untrusted mount point")):
+            got = find_bashes(exes[0], (exes[1],))
+        need(got == exes, "P7: expected every candidate kept %r, got %r" % (exes, got))
+
+
+PATH_TESTS: list[tuple[str, Callable[[], None]]] = [
+    ("p1_skip_one_unreadable", p1_skip_one_unreadable),
+    ("p2_any_oserror", p2_any_oserror),
+    ("p4_note_counts_and_hides_the_entry", p4_note_counts_and_hides_the_entry),
+    ("p5_all_unreadable", p5_all_unreadable),
+    ("p6_readable_unchanged", p6_readable_unchanged),
+    ("p7_find_bashes_keeps_unresolvable", p7_find_bashes_keeps_unresolvable),
+]
+
+
+def run_path_tests() -> tuple[set[str], list[str]]:
+    """Run every helper test; any exception is that case's FAIL line, and the run goes on."""
+    failed: set[str] = set()
+    lines: list[str] = []
+    for name, fn in PATH_TESTS:
+        try:
+            fn()
+            lines.append("ok   %s" % name)
+        except Exception as exc:  # a failing case is a FAIL line, never a stop
+            failed.add(name)
+            lines.append("FAIL %s: %s: %s" % (name, type(exc).__name__, exc))
+    return failed, lines
+
+
+# Helper plants: id, the tests that must turn red, text in this file (must occur
+# once; multi-line, so the plant's own literal cannot match), its replacement.
+HELPER_PLANTS: list[tuple[str, tuple[str, ...], str, str]] = [
+    ("HP1", ("p1_skip_one_unreadable", "p5_all_unreadable", "p7_find_bashes_keeps_unresolvable"),
+     "    except OSError:\n        _UNRESOLVED.add(p)", "    except KeyboardInterrupt:\n        _UNRESOLVED.add(p)"),
+    ("HP2", ("p2_any_oserror",),
+     "    except OSError:\n        _UNRESOLVED.add(p)", "    except PermissionError:\n        _UNRESOLVED.add(p)"),
+    ("HP4a", ("p4_note_counts_and_hides_the_entry",),
+     "% len(_UNRESOLVED)\n\n\ndef finish",
+     '% len(_UNRESOLVED) + ": " + ", ".join(sorted(_UNRESOLVED))\n\n\ndef finish'),
+    ("HP4b", ("p4_note_counts_and_hides_the_entry",),
+     "    note = skip_note()\n    if note:\n", "    note = skip_note()\n    if False:\n"),
+    ("HP6", ("p6_readable_unchanged",),
+     "    ra, rb = _resolve(a), _resolve(b)\n    return ra is not None and ra == rb",
+     "    ra, rb = _resolve(a), _resolve(b)\n    return False"),
+]
+
+
+def helper_plants(src: str) -> int:
+    """Each plant, on a scratch copy of this file, must fail its named tests under --path-tests."""
+    bad = 0
+    with tempfile.TemporaryDirectory(prefix="goprecheck-hplant-") as td:
+        for pid, tests, old, new in HELPER_PLANTS:
+            copy = Path(td) / ("plant-%s.py" % pid)
+            with open(copy, "w", newline="\n") as fh:
+                fh.write(apply_plant(src, old, new))
+            p = subprocess.run([sys.executable, "-I", str(copy), "--path-tests"], capture_output=True)
+            out = _norm(p.stdout)
+            missed = [t for t in tests if "FAIL %s" % t not in out]
+            if p.returncode == 1 and not missed:
+                print("plant %s: caught by %s" % (pid, ", ".join(tests)))
+            else:
+                bad += 1
+                print("plant %s: NOT caught (rc=%d, still green: %s)\n%s" % (pid, p.returncode, missed, out))
+    return bad
+
+
 TESTS: list[tuple[str, Callable[[Path, str], None]]] = [
     ("T1", t1), ("T2", t2), ("T3", t3), ("T4", t4), ("T5", t5),
     ("T6", t6), ("T7", t7), ("T8", t8), ("T8b", t8b),
 ]
 
 
-def find_bashes(first: str) -> list[str]:
+def find_bashes(first: str, extra: tuple[str, ...] = ("/bin/bash",)) -> list[str]:
     out: list[str] = []
-    for cand in (first, "/bin/bash"):
+    for cand in (first, *extra):
         exe = shutil.which(cand) if not os.path.isabs(cand) else (cand if os.path.exists(cand) else None)
         if exe and not any(_same_dir(exe, o) for o in out):
             out.append(exe)
@@ -437,6 +676,11 @@ def self_test(script: Path, bashes: list[str]) -> int:
     except Fail as exc:
         bad += 1
         print("FAIL %s" % exc)
+    pfailed, plines = run_path_tests()
+    print("\n".join(plines))
+    if pfailed:
+        bad += 1
+    bad += helper_plants(Path(__file__).read_text())
     olds = old_bashes(bashes)
     src = script.read_text()
     with tempfile.TemporaryDirectory(prefix="goprecheck-plant-") as td:
@@ -458,11 +702,26 @@ def self_test(script: Path, bashes: list[str]) -> int:
 
 
 def main(argv: list[str]) -> int:
+    """Run, then say once, on standard error, how many PATH entries were skipped."""
+    return finish(_main(argv))
+
+
+def _main(argv: list[str]) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n", 1)[0])
     ap.add_argument("--script", type=Path, default=DEFAULT_SCRIPT)
     ap.add_argument("--bash", default="bash", help="the bash under test first (default: bash on PATH)")
     ap.add_argument("--self-test", action="store_true")
+    ap.add_argument("--path-tests", action="store_true",
+                    help="only the helper tests for unresolvable PATH entries (0084-MADR)")
     ns = ap.parse_args(argv)
+    if ns.path_tests:
+        pfailed, plines = run_path_tests()
+        print("\n".join(plines))
+        if pfailed:
+            print("check_go_precheck: FAILED %s" % ", ".join(sorted(pfailed)))
+            return 1
+        print("check_go_precheck: path tests ok")
+        return 0
     script = ns.script.resolve()
     if not script.is_file():
         print("check_go_precheck: no script at %s" % script, file=sys.stderr)
