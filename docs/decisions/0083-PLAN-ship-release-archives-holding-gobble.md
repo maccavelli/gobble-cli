@@ -1,5 +1,5 @@
 ---
-status: proposed
+status: in-progress
 date: 2026-12-02
 associated-madr: "0083-MADR-ship-release-archives-holding-gobble.md"
 ---
@@ -159,6 +159,8 @@ The owner commits and pushes Phase 1. CI's `build` job then rehearses the releas
    on Linux `sha256sum -c --ignore-missing SHA256SUMS` and `tar -xzf gobble-linux-amd64.tar.gz -C <scratch>`; on Windows `Get-FileHash` and
    `Expand-Archive … -DestinationPath <scratch> -Force`, then `<scratch>\gobble.exe version`. The files reach the Linux and Windows hosts
    over ssh. A command that does not work as written is a deviation: the README is corrected under this record before the release.
+   *(2026-12-02, amended with the MADR's outline item 3: on macOS and Linux, run the README's `mkdir -p` and `tar` lines with
+   `<scratch>/bin`, a directory that does not exist yet, in place of `~/.local/bin`.)*
 
 ### Phase 3: the first archive release (on the owner's tag)
 
@@ -190,4 +192,121 @@ is a new record. It would strand every archive-reading gobble the same way (MADR
 
 ## Execution record
 
-Not started.
+### Build gate (2026-12-02)
+
+The 0076 P5a commit is on `main`: `8fdb51a` ("run minion sub-agents over an in-process ACP link"), `HEAD` when the build
+started. `git status --porcelain` was empty then, so no other writer had changed a file this PLAN edits. During the build
+another writer began editing `acpserver/*`, `agent/*`, `subagent/*`, `tool/*` and the `0076-*` records in the same tree.
+None of those files is this PLAN's, and no file of this PLAN gained a hunk this build did not write.
+
+### Phase 0, pass 1 (2026-12-02)
+
+1. Every cited line re-grounded at `8fdb51a`. go-selfupdate-lib is still `v1.26.3` (`go.mod:18`), and `ci.yml` still
+   calls its workflows at `1dffdc9` (`:193`, `:205`). L1 to L8 hold at `v1.26.3`; the MADR's ranges start at each
+   function's doc comment (`FormatFor` is at `spec.go:251`, `AssetSelector` at `:307`, `Unpacker` at `:325`, `FleetName`
+   at `select.go:170`). Line drift, none of it changing a row: `docs/README.md:361` is now `:363`, and
+   `docs/guides/developing.md:278-283` is now `:278-284` (0076 P5a's rows). `Makefile:77` is `BIN := bin/gobble$(BIN_EXT)`
+   at `:82`, and `scripts/verify_build_metadata.py:91-97` names its two binaries at `:95` and `:99`; both read the same at
+   `83f4f1f`, so those citations were off when written. Neither file changes.
+2. The search found every hit the docs rows name, plus `docs/README.md:115` (the 0047 REPORT's index row, which describes
+   `v0.3.1` as it was and stays as written). Deviation 1 adds one more line.
+
+### Phase 1, pass 1 (2026-12-02)
+
+**Red, at `8fdb51a`** (`go test ./internal/cli -run 'ReleaseSpec|Update' -count=1`, this Mac, exit 1):
+
+* `TestReleaseSpec_0083/formats`: `release_test.go:51: packaging "binary", want archive`.
+* `TestReleaseSpec_0083/names`: `release_test.go:78: asset for darwin/arm64 is "gobble-darwin-arm64" (<nil>), want
+  "gobble-darwin-arm64.tar.gz"`, and the same for the other four targets.
+* `TestUpdateRefusesBareRelease_0083`: `update_test.go:446: exit 0, stderr "… gobble: updated v0.3.1 -> v0.4.0\n"`. The
+  base installs the bare binary.
+* `TestUpdateApplyArchive_0083`, `TestUpdateKeepsName_0083`, `TestUpdateDryRunArchive_0083/text` and `/json`, and every
+  other test on the archive fixture: `the release spec packs darwin/arm64 as a bare binary, not an archive (packaging
+  "binary")` (Deviation 3).
+* `TestReleaseSpec_0083/extras` passes at the base: its assertion is today's, kept.
+
+**Green.** The spec says `"packaging": "archive"`. `newUpdater` takes `spec.Unpacker()` as `Config.Unpacker` and drops the
+image verifier. `go test ./internal/cli -count=1` on this Mac: `ok … 85.569s`. Every existing test passes with only the
+fixture change.
+
+**Plants.** go-shared `scripts/plant.py` at `e4deec5`, from a clean clone; each plant on its own scratch clone, each run
+over the whole `./internal/cli` package (Deviation 2). Result: `plants: 16 run, 8 caught, 8 not caught`. The tool's "not
+caught" means a test outside the plant's listed rows failed too:
+
+| Plant | Rows | Result |
+| :--- | :--- | :--- |
+| GP1 | G1 | `/formats` fails. `/names` (G2) fails too, since a format sets the name's extension: `asset for windows/amd64 is "gobble-windows-amd64.tar.gz"` |
+| GP2 | G2, G9, G10 | `/names` and `TestUpdateRefusesBareRelease_0083` fail. So do `/formats` and every test on the archive fixture, which packs what the spec names |
+| GP3 | G4 | caught alone: `release_test.go:86: extras [], want gobble.spdx.json from the extras artifact` |
+| GP4 | G5, G17 | the G5 tests and `/json` fail, since a `Packed` selection with no Unpacker fails check and run alike. So do `TestUpdateArchiveChecksum_0083` (G4) and `TestUpdateKeepsName_0083` (G7) |
+| GP5 | G5 | every updater test fails: `selfupdate: NewImageVerifier would check the archive, not the program; with an Unpacker, the unpacker checks the program's image` |
+| GP6 | G7 | caught alone: `lstat …/.local/bin/gobble: no such file or directory` (Deviation 6) |
+
+Premise breaks, each caught by its own test alone: the right digest (`update_test.go:466: exit 0`), a real image
+(`:418: exit 0`), the right member (`:486: exit 0`), and no `--dry-run` (`:509: target changed: 27127042 bytes`).
+
+**Branch audit.** The `spec.Unpacker()` error test, inverted, is caught (`update failed: cli: updater is nil`). The
+fixture's running-platform, body, digest and format branches, each broken, fail tests: the digest break only its own,
+the others many. The `spec.Unpacker()` error return, changed to return no error, fails nothing. **Known gap:** the
+branch is unreachable. `spec.Unpacker()` fails only when `spec.Validate()` does, and `spec.AssetSelector()` has just
+validated the same embedded spec and returned first, as it does for its own error return. No test can reach it without
+a seam that swaps the embedded spec, which this record does not add. It stays, because the library's signature returns
+an error.
+
+**Gates.** The other writer's edits broke the tree's build mid-run (`acpserver` did not compile, and `subagent/spec.go`
+had gofmt drift). So every remote gate ran from a clone of `8fdb51a` holding only this PLAN's files (Deviation 4).
+
+* `make pre-add-check FILES="internal/cli/update.go internal/cli/update_test.go internal/cli/release_test.go"`, this
+  Mac: exit 0, `3 file(s) clean (gofmt, golangci-lint, govulncheck)`.
+* `run-on-host --need any -- go test -count=1 ./...`: picked the Windows laptop; exit 0, 41 packages `ok`.
+* `run-on-host --need linux --race -- make preflight race`: the Linux machine; exit 0, every preflight step, then race.
+* `run-on-host --need windows -- go test -count=1 -v -run 'ReleaseSpec|Update' ./internal/cli`, the zip path (G11):
+  exit 0, every `_0083` test `PASS`, `TestUpdateSymlink` skipped as before.
+* `run-on-host --need windows -- make preflight`: exit 2 at `check-go-precheck`, after every earlier step passed.
+  `scripts/check_go_precheck.py`, which this PLAN does not change, calls `realpath` on each `PATH` entry, and one entry on
+  the laptop is a mount point Windows will not traverse (`OSError: [WinError 448]`, raised from `realpath` in the
+  script's `_same_dir`, through `_without_gofmt`, in self-test case `t8`). It is a host problem, not this change.
+  `check-icon` and `markdownlint` did not run there; both passed on Linux. The owner ruled, quoted exactly: **"Make the
+  script skip unreadable PATH entries, under its own record (Recommended)"**, the option's text: "Robust on any host; a
+  small gobble record and fix." That fix is a separate record, not part of this one.
+
+**Review.** `code-reviewer`: fix required, with one Important and two Minor findings. The Important one, G8's search
+finding "five binaries" and "five release binaries" (the wording the docs rows prescribe), is fixed by rewording both
+lines (Deviation 5). The stale "image verifier" comment in `update_test.go` is fixed. The README's `tar -xzf … -C
+~/.local/bin` fails when the directory does not exist. That command was the MADR's outline, so it waited for the owner;
+the README now runs `mkdir -p ~/.local/bin` first (Deviation 9).
+
+**Not done.** Phases 2 and 3 wait for the owner's push and tag. No CHANGELOG entry (Deviation 8).
+
+### Deviations
+
+1. *(2026-12-02, Phase 0 step 2)* `docs/architecture.md:149`, the `internal/cli` row, said the command composes "the
+   spec's asset selector, its image verifier". It now names the archive selector and its unpacker, and says an update
+   keeps the file's name. The file was already in scope.
+2. *(2026-12-02)* Plants ran with go-shared `scripts/plant.py` at `e4deec5`, at the coordinator's direction, not with a
+   script of this build's own. The tool runs whole packages and judges a plant caught only when every failure is in the
+   plant's listed tests. So GP1, GP2, GP4 and GP5 read "not caught", though their rows' tests fail as the plant table
+   says. Each also fails other rows' tests, and must: see the table above. The owner ruled, quoted exactly: **"Record
+   them as caught by their row plus the named others, by design (Recommended)"**, the option's text: "Same rule you used
+   in 0251 (CG1); the full failure sets are in the PLAN." So GP1, GP2, GP4 and GP5 are caught, each by its row plus the
+   others the table names; all six of the PLAN's plants are caught.
+3. *(2026-12-02)* The archive fixture names and packs each asset from the spec, as step 3 says. At the base, whose spec
+   packs bare binaries, it therefore stops before the updater runs. The failure names the same cause step 1 predicts.
+4. *(2026-12-02)* Gates ran from a clone of `8fdb51a` plus this PLAN's diff, because the shared tree held another writer's
+   broken edits.
+5. *(2026-12-02, review)* `docs/architecture.md` and `docs/guides/developing.md` say "builds gobble for the five
+   platforms", not "the five binaries" or "the five release binaries", so MADR G8's search passes. One hit is left,
+   `docs/README.md:115`, the historical 0047 index row.
+6. *(2026-12-02)* GP6 redirects only a target named `gobble-<os>-…`, not any path. As worded, it would also redirect
+   `TestUpdateSymlink`'s `gobble-link`.
+7. *(2026-12-02)* `TestUpdateApply` and `TestUpdateRefusesBadImage` became `TestUpdateApplyArchive_0083` and
+   `TestUpdateArchiveBadImage_0083`, their assertions unchanged, since the tests table names them as those tests on an
+   archive. `0048-PLAN` gets a pointer for them beside the one at `:135`. `TestUpdateArchiveWrongMember_0083` also
+   asserts `holds no program`, so that it cannot pass at the base for another reason.
+8. *(2026-12-02)* The coordinator asked for a CHANGELOG entry. The repository has no changelog, and none was created.
+   The owner ruled, quoted exactly: **"Leave it; the record and release notes cover it (Recommended)"**, the option's
+   text: "gobble's existing practice."
+9. *(2026-12-02, review)* The README's `sh` install command gains `mkdir -p ~/.local/bin` before `tar`, by the owner's
+   ruling, quoted exactly: **"Add `mkdir -p ~/.local/bin` before it (Recommended)"**, the option's text: "Copy-paste
+   works on a fresh machine; record amendment." The MADR's outline, item 3, carries the amendment, and Phase 2 step 4
+   runs the two lines against a directory that does not exist yet.

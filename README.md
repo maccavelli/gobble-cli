@@ -18,10 +18,38 @@ for why it is the way it is.
 
 ## Install
 
-**A release binary.** Download the one for your platform from
-[the releases](https://github.com/maccavelli/gobble-cli/releases) and put it on your `PATH`:
-darwin/arm64, linux/amd64, linux/arm64, windows/amd64, windows/arm64. Every release carries a
-`SHA256SUMS` file and an SPDX SBOM.
+**A release archive.** Download the archive for your platform from
+[the releases](https://github.com/maccavelli/gobble-cli/releases):
+
+| Platform | Archive |
+| :--- | :--- |
+| macOS on Apple silicon | `gobble-darwin-arm64.tar.gz` |
+| Linux x86-64 | `gobble-linux-amd64.tar.gz` |
+| Linux Arm64 | `gobble-linux-arm64.tar.gz` |
+| Windows x86-64 | `gobble-windows-amd64.zip` |
+| Windows Arm64 | `gobble-windows-arm64.zip` |
+
+Each holds one file, `gobble` (`gobble.exe` on Windows). Extract it into a directory on your `PATH`
+under your home directory, such as `~/.local/bin`, and keep that name: other programs, such as
+magic-cli-remote, find gobble by that name, and `gobble update` replaces only a file under your home
+directory, keeping its name.
+
+```sh
+mkdir -p ~/.local/bin
+tar -xzf gobble-linux-amd64.tar.gz -C ~/.local/bin
+```
+
+```powershell
+Expand-Archive gobble-windows-amd64.zip -DestinationPath $HOME\.local\bin -Force
+```
+
+Check the archive against the release's `SHA256SUMS` first: `sha256sum -c --ignore-missing SHA256SUMS`
+on Linux, `shasum -a 256 -c --ignore-missing SHA256SUMS` on macOS, and in PowerShell, compare
+`(Get-FileHash <archive>).Hash` with the archive's line. Every release also carries an SPDX SBOM,
+`gobble.spdx.json`.
+
+Installed an earlier release under its download's name, such as `gobble-windows-amd64.exe`? Rename it
+to `gobble` (`gobble.exe`).
 
 **From source**, with Go 1.27.4 or later:
 
@@ -304,8 +332,9 @@ Credentials never go in `settings.yaml`. They belong in `auth.json`.
 ## Updating
 
 `gobble update` installs the latest release from GitHub over the running binary, after asking.
-Each download is checked against the release's `SHA256SUMS`, must be an executable for your
-platform, and runs `gobble version --json` before it replaces the old file and again after.
+Each download, your platform's archive, is checked against the release's `SHA256SUMS`; the `gobble`
+inside must be an executable for your platform, and runs `gobble version --json` before it replaces
+the old file and again after.
 
 ```sh
 gobble update --check        # exit 10 when a newer release exists, 0 when up to date
@@ -316,16 +345,21 @@ gobble update --release vX.Y.Z   # exactly this release
 
 - It replaces only a regular, non-symlinked file under your home directory, such as
   `~/.local/bin/gobble`. A binary anywhere else is left alone, with a line saying where to install
-  it. Run through a symlink, it refuses, and names the file the link points to: run that one's
-  `gobble update`.
+  it. An update keeps the file's name. Run through a symlink, it refuses, and names the file the link
+  points to: run that one's `gobble update`.
 - `--force` replaces a local build, or reinstalls the same version. `--json` writes JSON Lines to
   stdout.
 - `GH_TOKEN` or `GITHUB_TOKEN`, when set, authenticates the requests to GitHub.
 - Inside gobble's own tools, only `--check` runs; install from your own terminal.
 - **v0.4.0 and earlier have no `update`.** Replace one of those once by hand with the release's
   binary for your platform; from then on `gobble update` keeps it current.
+- **v0.12.x and earlier cannot read the archives.** From the first archive release on, their
+  `gobble update` and `gobble update --check` exit 1 with `unsupported platform`. Replace one of those
+  once by hand with the `gobble` (`gobble.exe`) from your platform's archive ([Install](#install),
+  above). From then on `gobble update` keeps it current.
 
-The design is [0048-MADR](docs/decisions/0048-MADR-gobble-update-command.md).
+The design is [0048-MADR](docs/decisions/0048-MADR-gobble-update-command.md); the archives are
+[0083-MADR](docs/decisions/0083-MADR-ship-release-archives-holding-gobble.md).
 
 ## Not built yet
 

@@ -35,7 +35,9 @@ Every 0047 finding cited below was re-read at this commit. The two that moved ar
   returns 2 attestations. The publish workflow attests what it publishes.
 * **The release spec.** `internal/cli/selfupdate-release.json`: product `gobble`, package `./cmd/gobble`, identity
   args `version --identity`, the five platforms above, packaging `binary`, extra `gobble.spdx.json`, no prerelease
-  channels. `TestReleaseSpec` (`internal/cli/release_test.go`) holds it.
+  channels. `TestReleaseSpec` (`internal/cli/release_test.go`) holds it. *(2026-12-02: changed by
+  [0083-MADR-ship-release-archives-holding-gobble.md](0083-MADR-ship-release-archives-holding-gobble.md) G1; see
+  there.)*
 * **Identity.** `internal/buildinfo` wraps the library's `buildinfo`. `gobble version --identity` prints
   `Info.Lib.String()`, `<tag> (release) <commit>` on a release build. `gobble version --json` prints `"version"`
   without the `v`. `Info.UserAgent()` is 0003-MADR's User-Agent.
@@ -133,7 +135,9 @@ cannot name different assets. The updater is `selfupdate.New` with:
   `buildinfo.Identity().UserAgent()`;
 * `Versions`: `NewStrictVersionPolicy()`;
 * `Assets`: the spec's `AssetSelector()`;
-* `Verifiers`: `NewImageVerifier(Platform{})`;
+* `Verifiers`: `NewImageVerifier(Platform{})`; *(2026-12-02: changed by
+  [0083-MADR-ship-release-archives-holding-gobble.md](0083-MADR-ship-release-archives-holding-gobble.md) G5; see
+  there.)*
 * `Probes`: `NewVersionProber` on `version --json`, wanting `"version":"<the tag without its v>"`, with a
   10-second timeout (Q5 (b)). `version --json` prints compact JSON: a binary stamped `v0.4.0`/`release` printed
   `{"name":"gobble","version":"0.4.0",…}` on 2026-11-09. The spec's `identity_args`, `version --identity`,

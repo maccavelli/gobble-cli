@@ -19,6 +19,9 @@ option's text: "README gets an Updating note; your machines (Mac, laptop, Linux)
 1 until then." Row G6 is decided and no row is open. The PLAN was approved the same day, quoted exactly: **"Approve; build after 0076 P5a
 lands (Recommended)"**. The option's text: "Avoids two writers on docs/architecture.md; ships in the next gobble release.")*
 
+*(2026-12-02, amended during the PLAN's Phase 1 review: the README's `sh` install command gains `mkdir -p ~/.local/bin`, by the
+owner's ruling, under "The README's Install section, outline", item 3. No row changes.)*
+
 ## Context and Problem Statement
 
 gobble's releases ship five bare binaries named `gobble-<os>-<arch>`, plus `.exe` on Windows. The README's Install section
@@ -159,6 +162,16 @@ row G6 decided; accepted.)*
 
    ```powershell
    Expand-Archive gobble-windows-amd64.zip -DestinationPath $HOME\.local\bin -Force
+   ```
+
+   *(2026-12-02, amended: `tar -C` does not create its directory, so the `sh` command fails on a machine with no
+   `~/.local/bin`; `Expand-Archive` creates its destination. The owner ruled, quoted exactly: **"Add `mkdir -p ~/.local/bin`
+   before it (Recommended)"**, the option's text: "Copy-paste works on a fresh machine; record amendment." The `sh` command
+   is now:)*
+
+   ```sh
+   mkdir -p ~/.local/bin
+   tar -xzf gobble-linux-amd64.tar.gz -C ~/.local/bin
    ```
 
 4. Checking a download: "Check the archive against the release's `SHA256SUMS` first", then `sha256sum -c --ignore-missing SHA256SUMS` on

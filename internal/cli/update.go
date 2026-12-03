@@ -92,7 +92,10 @@ func probeWant(tag string) string {
 }
 
 // newUpdater composes the updater from the embedded release spec
-// (0048-MADR D2). It returns the installer too, for CleanupPending.
+// (0048-MADR D2). Each release asset is an archive holding gobble or
+// gobble.exe, so the spec gives the archive selector and its unpacker, and
+// the unpacker, not an image verifier, checks the program's executable
+// image (0083-MADR G5). It returns the installer too, for CleanupPending.
 func newUpdater(d updateDeps, userAgent string, stdin io.Reader, stderr io.Writer, interactive bool) (*selfupdate.Updater, *selfupdate.StandaloneInstaller, error) {
 	spec, err := releaseSpec()
 	if err != nil {
@@ -102,6 +105,10 @@ func newUpdater(d updateDeps, userAgent string, stdin io.Reader, stderr io.Write
 		return nil, nil, err
 	}
 	assets, err := spec.AssetSelector()
+	if err != nil {
+		return nil, nil, err
+	}
+	unpack, err := spec.Unpacker()
 	if err != nil {
 		return nil, nil, err
 	}
@@ -119,10 +126,6 @@ func newUpdater(d updateDeps, userAgent string, stdin io.Reader, stderr io.Write
 	if err != nil {
 		return nil, nil, err
 	}
-	image, err := selfupdate.NewImageVerifier(selfupdate.Platform{})
-	if err != nil {
-		return nil, nil, err
-	}
 	probe, err := selfupdate.NewVersionProberWith(selfupdate.VersionProbeOptions{
 		Args: []string{"version", "--json"}, Want: probeWant, Timeout: probeTimeout, Run: d.probeRun,
 	})
@@ -137,7 +140,7 @@ func newUpdater(d updateDeps, userAgent string, stdin io.Reader, stderr io.Write
 		Source:    src,
 		Versions:  selfupdate.NewStrictVersionPolicy(),
 		Assets:    assets,
-		Verifiers: []selfupdate.Verifier{image},
+		Unpacker:  unpack,
 		Installer: inst,
 		Reporter:  selfupdate.NewTextReporter(stderr),
 		Confirmer: selfupdate.NewPromptConfirmer(stdin, stderr, interactive),

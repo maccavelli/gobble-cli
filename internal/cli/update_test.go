@@ -1,11 +1,17 @@
 package cli
 
 import (
+	"archive/tar"
+	"archive/zip"
 	"bytes"
+	"compress/flate"
+	"compress/gzip"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -16,6 +22,7 @@ import (
 
 	lib "github.com/maccavelli/go-selfupdate-lib/buildinfo"
 	"github.com/maccavelli/go-selfupdate-lib/selfupdate"
+	"github.com/maccavelli/go-selfupdate-lib/selfupdate/archive"
 	"github.com/maccavelli/go-selfupdate-lib/selfupdate/selfupdatetest"
 
 	"github.com/maccavelli/gobble-cli/internal/buildinfo"
@@ -23,7 +30,8 @@ import (
 )
 
 // testBinary is this test binary's bytes: an executable image for the
-// running platform, which the image verifier accepts.
+// running platform, which the unpacker's image check accepts (0083-MADR
+// G5).
 var testBinary = sync.OnceValues(func() ([]byte, error) {
 	p, err := os.Executable()
 	if err != nil {
@@ -57,20 +65,126 @@ func runningPlatform(t *testing.T) bool {
 	return slices.Contains(spec.Targets(), selfupdate.Platform{OS: runtime.GOOS, Arch: runtime.GOARCH})
 }
 
-// gobbleRelease is release tag of every target, the running platform's
-// asset being body, or a few bytes of text when body is nil.
-func gobbleRelease(t *testing.T, tag string, body []byte) selfupdatetest.ReleaseSpec {
+// runningTarget is the running platform as a release target.
+func runningTarget() selfupdate.Platform {
+	return selfupdate.Platform{OS: runtime.GOOS, Arch: runtime.GOARCH}
+}
+
+// programName is the program's name inside goos's archive: gobble, or
+// gobble.exe on Windows (0083-MADR G3).
+func programName(goos string) string {
+	if goos == "windows" {
+		return updateProduct + ".exe"
+	}
+	return updateProduct
+}
+
+// archiveName is the running platform's archive as 0083-MADR G2 names it.
+func archiveName() string {
+	ext := ".tar.gz"
+	if runtime.GOOS == "windows" {
+		ext = ".zip"
+	}
+	return updateProduct + "-" + runtime.GOOS + "-" + runtime.GOARCH + ext
+}
+
+// archiveRelease is release tag as the release workflow packs it from the
+// embedded spec (0083-MADR G1 to G4): each target's archive, named by
+// spec.AssetName in spec.FormatFor's format, and SHA256SUMS over the
+// archives. The running platform's archive holds body as gobble[.exe];
+// every other archive, and the running platform's when body is nil, holds
+// a few bytes of text.
+func archiveRelease(t *testing.T, tag string, body []byte) selfupdatetest.ReleaseSpec {
+	t.Helper()
+	return archiveReleaseWith(t, tag, body, programName(runtime.GOOS), "")
+}
+
+// archiveReleaseWith is archiveRelease with the running platform's program
+// stored as member, and, when sum is not empty, sum as that archive's
+// digest in SHA256SUMS.
+func archiveReleaseWith(t *testing.T, tag string, body []byte, member, sum string) selfupdatetest.ReleaseSpec {
 	t.Helper()
 	spec, err := releaseSpec()
 	if err != nil {
 		t.Fatal(err)
 	}
-	return selfupdatetest.NewRelease(updateProduct, tag, spec.Targets(), func(p selfupdate.Platform) []byte {
-		if body != nil && p.OS == runtime.GOOS && p.Arch == runtime.GOARCH {
-			return body
+	rel := selfupdatetest.ReleaseSpec{Tag: tag, Immutable: true}
+	var sums strings.Builder
+	for _, p := range spec.Targets() {
+		f, ok := spec.FormatFor(p)
+		if !ok {
+			t.Fatalf("the release spec packs %s/%s as a bare binary, not an archive (packaging %q)", p.OS, p.Arch, spec.Packaging)
 		}
-		return []byte("gobble " + tag + " " + p.OS + "/" + p.Arch + "\n")
-	})
+		name, err := spec.AssetName(updateProduct, p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		prog, content := programName(p.OS), []byte("gobble "+tag+" "+p.OS+"/"+p.Arch+"\n")
+		running := p == runningTarget()
+		if running {
+			prog = member
+			if body != nil {
+				content = body
+			}
+		}
+		b := packArchive(t, f, prog, content)
+		digest := sha256Hex(b)
+		if running && sum != "" {
+			digest = sum
+		}
+		sums.WriteString(digest + "  " + name + "\n")
+		rel.Assets = append(rel.Assets, selfupdatetest.AssetSpec{Name: name, Body: b})
+	}
+	rel.Assets = append(rel.Assets, selfupdatetest.AssetSpec{Name: "SHA256SUMS", Body: []byte(sums.String())})
+	return rel
+}
+
+// packArchive is an archive in format f whose one member is body, named
+// member, with mode 0755, as the release workflow packs a program
+// (0083-MADR G3). It compresses fast: the bytes, not the ratio, matter.
+func packArchive(t *testing.T, f archive.Format, member string, body []byte) []byte {
+	t.Helper()
+	var buf bytes.Buffer
+	switch f {
+	case archive.TarGz:
+		zw, err := gzip.NewWriterLevel(&buf, gzip.BestSpeed)
+		if err != nil {
+			t.Fatal(err)
+		}
+		tw := tar.NewWriter(zw)
+		if err := tw.WriteHeader(&tar.Header{Typeflag: tar.TypeReg, Name: member, Mode: 0o755, Size: int64(len(body))}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := tw.Write(body); err != nil {
+			t.Fatal(err)
+		}
+		if err := tw.Close(); err != nil {
+			t.Fatal(err)
+		}
+		if err := zw.Close(); err != nil {
+			t.Fatal(err)
+		}
+	case archive.Zip:
+		zw := zip.NewWriter(&buf)
+		zw.RegisterCompressor(zip.Deflate, func(w io.Writer) (io.WriteCloser, error) {
+			return flate.NewWriter(w, flate.BestSpeed)
+		})
+		h := &zip.FileHeader{Name: member, Method: zip.Deflate}
+		h.SetMode(0o755)
+		w, err := zw.CreateHeader(h)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := w.Write(body); err != nil {
+			t.Fatal(err)
+		}
+		if err := zw.Close(); err != nil {
+			t.Fatal(err)
+		}
+	default:
+		t.Fatalf("the release spec names format %q, which this fixture does not write", f)
+	}
+	return buf.Bytes()
 }
 
 // releaseIdentity makes the running identity a release build of version v.
@@ -131,6 +245,24 @@ func (f *updateFixture) probe(_ context.Context, path string, _ []string, stdout
 	return err
 }
 
+// probes is the paths the probe ran on, in order.
+func (f *updateFixture) probes() []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return slices.Clone(f.probed)
+}
+
+// installed is the target's path with symlinks resolved, as the installer
+// names it to the probe.
+func (f *updateFixture) installed(t *testing.T) string {
+	t.Helper()
+	p, err := filepath.EvalSymlinks(f.target)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return p
+}
+
 func (f *updateFixture) run(t *testing.T, args ...string) result {
 	t.Helper()
 	return runIn(t, f.gobble, append([]string{"update"}, args...)...)
@@ -180,14 +312,14 @@ func TestUpdateHelp(t *testing.T) {
 }
 
 func TestUpdateCheck(t *testing.T) {
-	f := newUpdateFixture(t, "v0.3.1", gobbleRelease(t, "v0.3.1", nil), gobbleRelease(t, "v0.4.0", nil))
+	f := newUpdateFixture(t, "v0.3.1", archiveRelease(t, "v0.3.1", nil), archiveRelease(t, "v0.4.0", nil))
 	r := f.run(t, "--check")
 	if r.code != ExitUpdateAvailable || r.stdout != "" || !strings.Contains(r.stderr, "gobble: update available: v0.3.1 -> v0.4.0\n") {
 		t.Fatalf("exit %d, stdout %q, stderr %q", r.code, r.stdout, r.stderr)
 	}
 	f.unchanged(t)
 
-	f = newUpdateFixture(t, "v0.4.0", gobbleRelease(t, "v0.3.1", nil), gobbleRelease(t, "v0.4.0", nil))
+	f = newUpdateFixture(t, "v0.4.0", archiveRelease(t, "v0.3.1", nil), archiveRelease(t, "v0.4.0", nil))
 	r = f.run(t, "--check")
 	if r.code != ExitOK || r.stdout != "" || !strings.Contains(r.stderr, "gobble: up to date (v0.4.0)\n") {
 		t.Fatalf("exit %d, stdout %q, stderr %q", r.code, r.stdout, r.stderr)
@@ -195,7 +327,7 @@ func TestUpdateCheck(t *testing.T) {
 }
 
 func TestUpdateJSON(t *testing.T) {
-	f := newUpdateFixture(t, "v0.3.1", gobbleRelease(t, "v0.4.0", nil))
+	f := newUpdateFixture(t, "v0.3.1", archiveRelease(t, "v0.4.0", nil))
 	r := f.run(t, "--check", "--json")
 	lines := strings.Split(strings.TrimSuffix(r.stdout, "\n"), "\n")
 	var last struct {
@@ -217,7 +349,7 @@ func TestUpdateJSON(t *testing.T) {
 }
 
 func TestUpdateContradiction(t *testing.T) {
-	f := newUpdateFixture(t, "v0.3.1", gobbleRelease(t, "v0.4.0", nil))
+	f := newUpdateFixture(t, "v0.3.1", archiveRelease(t, "v0.4.0", nil))
 	for _, extra := range []string{"--yes", "--force", "--dry-run"} {
 		r := f.run(t, "--check", extra)
 		if r.code != ExitUsage || !strings.Contains(r.stderr, "contradictory") {
@@ -230,7 +362,7 @@ func TestUpdateContradiction(t *testing.T) {
 }
 
 func TestUpdateRelease(t *testing.T) {
-	f := newUpdateFixture(t, "v0.1.0", gobbleRelease(t, "v0.2.0", nil), gobbleRelease(t, "v0.3.0", nil))
+	f := newUpdateFixture(t, "v0.1.0", archiveRelease(t, "v0.2.0", nil), archiveRelease(t, "v0.3.0", nil))
 	if r := f.run(t, "--check"); r.code != ExitUpdateAvailable || !strings.Contains(r.stderr, "v0.1.0 -> v0.3.0\n") {
 		t.Fatalf("latest: exit %d, stderr %q", r.code, r.stderr)
 	}
@@ -239,7 +371,9 @@ func TestUpdateRelease(t *testing.T) {
 	}
 }
 
-func TestUpdateApply(t *testing.T) {
+// An update from an archive release installs the program inside it,
+// probed staged and then installed (0083-MADR G3, G5).
+func TestUpdateApplyArchive_0083(t *testing.T) {
 	if !runningPlatform(t) {
 		t.Skipf("%s/%s is not a release target", runtime.GOOS, runtime.GOARCH)
 	}
@@ -247,7 +381,7 @@ func TestUpdateApply(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	f := newUpdateFixture(t, "v0.3.1", gobbleRelease(t, "v0.4.0", bin))
+	f := newUpdateFixture(t, "v0.3.1", archiveRelease(t, "v0.4.0", bin))
 	f.probeVersion = "0.4.0"
 	r := f.run(t, "--yes")
 	if r.code != ExitOK || !strings.Contains(r.stderr, "gobble: updated v0.3.1 -> v0.4.0\n") {
@@ -272,11 +406,13 @@ func TestUpdateApply(t *testing.T) {
 	}
 }
 
-func TestUpdateRefusesBadImage(t *testing.T) {
+// An archive whose gobble is not an executable for the platform is
+// refused by the unpacker (0083-MADR G5).
+func TestUpdateArchiveBadImage_0083(t *testing.T) {
 	if !runningPlatform(t) {
 		t.Skipf("%s/%s is not a release target", runtime.GOOS, runtime.GOARCH)
 	}
-	f := newUpdateFixture(t, "v0.3.1", gobbleRelease(t, "v0.4.0", []byte("#!/bin/sh\necho not gobble\n")))
+	f := newUpdateFixture(t, "v0.3.1", archiveRelease(t, "v0.4.0", []byte("#!/bin/sh\necho not gobble\n")))
 	f.probeVersion = "0.4.0"
 	r := f.run(t, "--yes")
 	if r.code != ExitFailure || !strings.Contains(r.stderr, "update failed: ") || !strings.Contains(r.stderr, "integrity") {
@@ -290,23 +426,165 @@ func sha256Hex(b []byte) string {
 	return hex.EncodeToString(sum[:])
 }
 
-func TestUpdateIgnoresArchive(t *testing.T) {
-	name := updateProduct + "-" + runtime.GOOS + "-" + runtime.GOARCH + ".tar.gz"
-	body := []byte("not a tarball")
-	rel := selfupdatetest.ReleaseSpec{Tag: "v0.4.0", Immutable: true, Assets: []selfupdatetest.AssetSpec{
-		{Name: name, Body: body},
-		{Name: "SHA256SUMS", Body: []byte(sha256Hex(body) + "  " + name + "\n")},
-	}}
+// A release with no archive for the running platform, such as v0.12.0's
+// bare binaries, is refused, naming the archive; going back to one is done
+// by hand (0083-MADR G10).
+func TestUpdateRefusesBareRelease_0083(t *testing.T) {
+	if !runningPlatform(t) {
+		t.Skipf("%s/%s is not a release target", runtime.GOOS, runtime.GOARCH)
+	}
+	bin, err := testBinary()
+	if err != nil {
+		t.Fatal(err)
+	}
+	rel := selfupdatetest.NewRelease(updateProduct, "v0.4.0", []selfupdate.Platform{runningTarget()},
+		func(selfupdate.Platform) []byte { return bin })
 	f := newUpdateFixture(t, "v0.3.1", rel)
+	f.probeVersion = "0.4.0"
 	r := f.run(t, "--yes")
-	if r.code != ExitFailure || !strings.Contains(r.stderr, "update failed: ") {
+	if r.code != ExitFailure || !strings.Contains(r.stderr, "update failed: ") ||
+		!strings.Contains(r.stderr, `"`+archiveName()+`"`) || !strings.Contains(r.stderr, "unsupported platform") {
 		t.Fatalf("exit %d, stderr %q", r.code, r.stderr)
 	}
 	f.unchanged(t)
 }
 
+// An archive whose SHA256SUMS line is another file's digest is refused
+// before it is unpacked (0083-MADR G4).
+func TestUpdateArchiveChecksum_0083(t *testing.T) {
+	if !runningPlatform(t) {
+		t.Skipf("%s/%s is not a release target", runtime.GOOS, runtime.GOARCH)
+	}
+	bin, err := testBinary()
+	if err != nil {
+		t.Fatal(err)
+	}
+	other := sha256Hex([]byte("another file\n"))
+	f := newUpdateFixture(t, "v0.3.1", archiveReleaseWith(t, "v0.4.0", bin, programName(runtime.GOOS), other))
+	f.probeVersion = "0.4.0"
+	r := f.run(t, "--yes")
+	if r.code != ExitFailure || !strings.Contains(r.stderr, "update failed: ") || !strings.Contains(r.stderr, "integrity") {
+		t.Fatalf("exit %d, stderr %q", r.code, r.stderr)
+	}
+	f.unchanged(t)
+}
+
+// An archive holding the program under its download's name, and nothing
+// named gobble[.exe], holds no program (0083-MADR G5).
+func TestUpdateArchiveWrongMember_0083(t *testing.T) {
+	if !runningPlatform(t) {
+		t.Skipf("%s/%s is not a release target", runtime.GOOS, runtime.GOARCH)
+	}
+	bin, err := testBinary()
+	if err != nil {
+		t.Fatal(err)
+	}
+	member := selfupdate.ExactAssetName(updateProduct, runningTarget())
+	f := newUpdateFixture(t, "v0.3.1", archiveReleaseWith(t, "v0.4.0", bin, member, ""))
+	f.probeVersion = "0.4.0"
+	r := f.run(t, "--yes")
+	if r.code != ExitFailure || !strings.Contains(r.stderr, "update failed: ") || !strings.Contains(r.stderr, "holds no program") {
+		t.Fatalf("exit %d, stderr %q", r.code, r.stderr)
+	}
+	f.unchanged(t)
+}
+
+// A dry run downloads, checks and unpacks the archive and probes the
+// staged program, and installs nothing (0083-MADR G5); its JSON names the
+// archive it unpacks (G17).
+func TestUpdateDryRunArchive_0083(t *testing.T) {
+	if !runningPlatform(t) {
+		t.Skipf("%s/%s is not a release target", runtime.GOOS, runtime.GOARCH)
+	}
+	bin, err := testBinary()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Run("text", func(t *testing.T) {
+		f := newUpdateFixture(t, "v0.3.1", archiveRelease(t, "v0.4.0", bin))
+		f.probeVersion = "0.4.0"
+		r := f.run(t, "--dry-run", "--yes")
+		if r.code != ExitOK {
+			t.Fatalf("exit %d, stderr %q", r.code, r.stderr)
+		}
+		f.unchanged(t)
+		if probed := f.probes(); len(probed) != 1 || probed[0] == f.installed(t) {
+			t.Fatalf("probed %q; want the staged file once", probed)
+		}
+	})
+	t.Run("json", func(t *testing.T) {
+		f := newUpdateFixture(t, "v0.3.1", archiveRelease(t, "v0.4.0", bin))
+		f.probeVersion = "0.4.0"
+		r := f.run(t, "--dry-run", "--yes", "--json")
+		if r.code != ExitOK {
+			t.Fatalf("exit %d, stdout %q, stderr %q", r.code, r.stdout, r.stderr)
+		}
+		type line struct {
+			Kind  string `json:"kind"`
+			Asset string `json:"asset"`
+		}
+		var lines []line
+		for l := range strings.Lines(r.stdout) {
+			var v line
+			if err := jsonx.Unmarshal([]byte(l), &v); err != nil {
+				t.Fatalf("not a JSON line: %q: %v", l, err)
+			}
+			lines = append(lines, v)
+		}
+		if !slices.Contains(lines, line{Kind: "unpacking", Asset: archiveName()}) {
+			t.Errorf("no unpacking line for %s in %q", archiveName(), r.stdout)
+		}
+		if len(lines) == 0 || lines[len(lines)-1].Kind != "result" {
+			t.Errorf("the last line is not the result: %q", r.stdout)
+		}
+		f.unchanged(t)
+	})
+}
+
+// An update replaces the running file under its own name, such as a
+// download's, and makes no gobble beside it (0083-MADR G7).
+func TestUpdateKeepsName_0083(t *testing.T) {
+	if !runningPlatform(t) {
+		t.Skipf("%s/%s is not a release target", runtime.GOOS, runtime.GOARCH)
+	}
+	bin, err := testBinary()
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := newUpdateFixture(t, "v0.3.1", archiveRelease(t, "v0.4.0", bin))
+	f.probeVersion = "0.4.0"
+	dir := filepath.Dir(f.target)
+	if err := os.Remove(f.target); err != nil {
+		t.Fatal(err)
+	}
+	f.target = filepath.Join(dir, selfupdate.ExactAssetName(updateProduct, runningTarget()))
+	if err := os.WriteFile(f.target, f.old, 0o755); err != nil { //nolint:gosec // an executable's mode
+		t.Fatal(err)
+	}
+	updaterDeps.target.ExecutablePath = f.target
+	r := f.run(t, "--yes")
+	if r.code != ExitOK || !strings.Contains(r.stderr, "gobble: updated v0.3.1 -> v0.4.0\n") {
+		t.Fatalf("exit %d, stderr %q", r.code, r.stderr)
+	}
+	got, err := os.ReadFile(f.target)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(got, bin) {
+		t.Fatalf("%s is %d bytes, not the release's %d", f.target, len(got), len(bin))
+	}
+	for _, name := range []string{"gobble", "gobble.exe"} {
+		if _, err := os.Lstat(filepath.Join(dir, name)); !errors.Is(err, fs.ErrNotExist) {
+			t.Errorf("%s is beside %s (%v)", name, f.target, err)
+		}
+	}
+	if probed := f.probes(); len(probed) == 0 || probed[len(probed)-1] != f.installed(t) {
+		t.Fatalf("probed %q; want %q last", probed, f.installed(t))
+	}
+}
+
 func TestUpdateAgentGuard(t *testing.T) {
-	f := newUpdateFixture(t, "v0.3.1", gobbleRelease(t, "v0.4.0", nil))
+	f := newUpdateFixture(t, "v0.3.1", archiveRelease(t, "v0.4.0", nil))
 	t.Setenv("AI_AGENT", "gobble")
 	for _, args := range [][]string{nil, {"--yes"}, {"--dry-run"}, {"--yes", "--force"}} {
 		r := f.run(t, args...)
@@ -334,7 +612,7 @@ func TestUpdateSymlink(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	f := newUpdateFixture(t, "v0.3.1", gobbleRelease(t, "v0.4.0", bin))
+	f := newUpdateFixture(t, "v0.3.1", archiveRelease(t, "v0.4.0", bin))
 	f.probeVersion = "0.4.0"
 	link := filepath.Join(filepath.Dir(f.target), "gobble-link")
 	if err := os.Symlink(f.target, link); err != nil {
@@ -361,7 +639,7 @@ func TestUpdateOutsideHome(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	f := newUpdateFixture(t, "v0.3.1", gobbleRelease(t, "v0.4.0", bin))
+	f := newUpdateFixture(t, "v0.3.1", archiveRelease(t, "v0.4.0", bin))
 	f.probeVersion = "0.4.0"
 	f.target = filepath.Join(t.TempDir(), filepath.Base(f.target))
 	if err := os.WriteFile(f.target, f.old, 0o755); err != nil { //nolint:gosec // an executable's mode

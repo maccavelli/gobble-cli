@@ -216,9 +216,10 @@ tag is never filtered. Its jobs:
 - `validate` runs `go test`, `make preflight` and `make archtest` on Linux, macOS and Windows, and
   `make race` on Linux and macOS;
 - `sbom` saves the dependency graph's SPDX SBOM;
-- `build` builds the five release binaries and runs `gobble version --identity` on each platform.
-  Without a tag this is a rehearsal, stamped `rehearsal-<commit>`, so a docs-only push or pull
-  request has none;
+- `build` builds gobble for the five platforms, packs each build into its archive (`tar.gz`; `zip` on
+  Windows) holding `gobble` or `gobble.exe`, writes `SHA256SUMS` over the archives, and runs
+  `gobble version --identity` on the program unpacked from each. Without a tag this is a rehearsal,
+  stamped `rehearsal-<commit>`, so a docs-only push or pull request has none;
 - `release` publishes a GitHub release, only on a `v*` tag at `main`'s head.
 
 ## Releasing
@@ -275,13 +276,19 @@ rule, and there is no `v*` ruleset.
   ```
 
 - The release is immutable: `gh release view vX.Y.Z --json isImmutable` gives `true`.
+- The release has seven assets: the five archives (`gobble-<os>-<arch>.tar.gz`, `.zip` on Windows),
+  `SHA256SUMS` and `gobble.spdx.json`
+  ([0083-MADR](../decisions/0083-MADR-ship-release-archives-holding-gobble.md)).
 - `gobble update` finds it. From the previous release's binary, installed under your home directory,
   `gobble update --check` exits 10 and names the new tag. On Windows, start `gobble acp` from that binary and
   leave it running, run `gobble update --yes` from the same file, stop `gobble acp`, then run a plain
   `gobble update` from the installed binary: it reports the release up to date and exits 0, and no
   `.gobble.exe.selfupdate-*` file is left beside it. A plain run, not `--check`, because only a run that may
   install finishes a leftover. Both need the previous release to have `update`, so they start with the release after the
-  first one that carries it ([0048-MADR](../decisions/0048-MADR-gobble-update-command.md)).
+  first one that carries it ([0048-MADR](../decisions/0048-MADR-gobble-update-command.md)). Both also need the previous
+  release to read archives: `v0.12.x` and earlier cannot, so the check starts again with the release after the first
+  archive release, and each older install is replaced by hand once
+  ([0083-MADR](../decisions/0083-MADR-ship-release-archives-holding-gobble.md) G6).
 
 ### When the tag rule comes back
 

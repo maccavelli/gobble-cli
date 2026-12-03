@@ -131,8 +131,13 @@ C1: `HEAD` and `origin/main` at `2e83cce`; the only changes were this pair, untr
      (a copy of the test binary under the home); the probe's `Run` saw the staged and the installed path; the file's
      bytes are the asset's.
    * `TestUpdateRefusesBadImage`: an asset of random bytes with a matching `SHA256SUMS` → 1, `ErrIntegrity`'s text,
-     target unchanged.
-   * `TestUpdateIgnoresArchive`: only `gobble-<os>-<arch>.tar.gz` published → 1, no asset selected.
+     target unchanged. *(2026-12-02: this test and `TestUpdateApply` serve archives as
+     `TestUpdateArchiveBadImage_0083` and `TestUpdateApplyArchive_0083`, by
+     [0083-MADR-ship-release-archives-holding-gobble.md](0083-MADR-ship-release-archives-holding-gobble.md) G5; see
+     there.)*
+   * `TestUpdateIgnoresArchive`: only `gobble-<os>-<arch>.tar.gz` published → 1, no asset selected. *(2026-12-02:
+     changed by [0083-MADR-ship-release-archives-holding-gobble.md](0083-MADR-ship-release-archives-holding-gobble.md)
+     G10; see there.)*
    * `TestUpdateAgentGuard`: `AI_AGENT=gobble` with no flag, `--yes`, `--dry-run` → 1 and D5's line, no request;
      `--check` → 10.
    * `TestUpdateSymlink` (not Windows): the executable path a symlink → 1, the library's error and the hint, target
