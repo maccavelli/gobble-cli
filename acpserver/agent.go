@@ -300,6 +300,11 @@ type Agent struct {
 	links     map[acp.SessionId]*minionLink
 	minionIDs map[acp.SessionId]bool
 	linkMu    sync.Mutex
+	// deferred are closed roots' MCP servers kept open for minion turns
+	// that outlived the close, until they end or the Agent closes (R365);
+	// closed says the Agent has closed, after which none is kept.
+	deferred map[*deferredMCP]bool
+	closed   bool
 	// taps, set by a test, copy every link's frames (K23).
 	taps *minionTaps
 	// offerMinions, set only by tests, offers a root session's minion tool,
@@ -441,6 +446,10 @@ type liveSession struct {
 	// minion makes the session a minion; nil for any other (0076-MADR R18).
 	// It is set before the session is live and never changes.
 	minion *minionInfo
+	// leftTurns, a root's, under the Agent's mu, are its minions' turns that
+	// a close left running before the root's own close: its servers wait
+	// for them too (0076-MADR R365).
+	leftTurns []leftTurn
 	// grants are the user's request_permissions grants, the turn's and the
 	// session's, under mu, replaced rather than changed in place (F6-5).
 	grants []grant
@@ -520,9 +529,15 @@ func New(opts Options) *Agent {
 // calls it when the connection ends.
 func (a *Agent) Close() error {
 	a.mu.Lock()
-	sessions, links := a.sessions, a.links
-	a.sessions, a.links = map[acp.SessionId]*liveSession{}, map[acp.SessionId]*minionLink{}
+	sessions, links, deferred := a.sessions, a.links, a.deferred
+	a.sessions, a.links, a.deferred = map[acp.SessionId]*liveSession{}, map[acp.SessionId]*minionLink{}, nil
+	a.closed = true // a root's close still under way closes its servers itself (R365)
 	a.mu.Unlock()
+	// Closed roots' servers still waiting for an abandoned minion turn
+	// close now (0076-MADR R365).
+	for d := range deferred {
+		a.closeDeferred(d)
+	}
 	var errs []error
 	// The sessions and the links are taken in one step, so a minion or a
 	// link made meanwhile finds its root gone and is not published; the
@@ -540,9 +555,15 @@ func (a *Agent) Close() error {
 
 // closeLive ends a session no longer in the sessions map: its discovery, its
 // MCP servers and its title, then its log.
-func (a *Agent) closeLive(s *liveSession) error {
+func (a *Agent) closeLive(s *liveSession) error { return a.closeLiveKeep(s, false) }
+
+// closeLiveKeep is closeLive, its MCP servers left open with keep: a
+// closed root's, which deferMCP closes later (0076-MADR R365).
+func (a *Agent) closeLiveKeep(s *liveSession, keep bool) error {
 	a.endDiscovery(s)
-	a.closeMCP(s.mcp)
+	if !keep {
+		a.closeMCP(s.mcp)
+	}
 	a.closeTitle(s)
 	return s.log.Close()
 }
@@ -705,9 +726,10 @@ func (a *Agent) newSessionOn(ctx context.Context, pr *peer, p acp.NewSessionRequ
 		root: ss.ProjectRoot, trust: ss.Trust, project: projectOf(ss.Project),
 		rules: engineOf(ss, p.Cwd, a.storedRules(cmp.Or(ss.ProjectRoot, p.Cwd)))}
 	if info != nil {
-		a.asMinion(s, mm, info, ss)
+		a.asMinion(s, mm, info, ss) // its parent's document among the rest (0076-MADR R355)
+	} else {
+		a.takeModelData(s) // its document, kept for its life (0072-MADR D19)
 	}
-	a.takeModelData(s) // its document, kept for its life (0072-MADR D19)
 	if len(forked) > 0 {
 		for _, e := range forked {
 			if err := log.Append(ctx, e); err != nil {
@@ -733,7 +755,7 @@ func (a *Agent) newSessionOn(ctx context.Context, pr *peer, p acp.NewSessionRequ
 			return acp.NewSessionResponse{}, errors.Join(acp.NewInternalError(errData(acpext.ErrorData{Reason: err.Error()})), log.Close())
 		}
 	}
-	s.mcp = a.startMCP(ctx, s.cwd, servers, notes, ss)
+	s.mcp = a.mcpFor(ctx, s, info, servers, notes, ss)
 	// The model and provider discovery starts for are read before the
 	// session is published, while no other request can reach it
 	// (0071-PLAN Phase 2b's review, R5).
@@ -1829,21 +1851,28 @@ func (a *Agent) closeSessionOn(ctx context.Context, pr *peer, p acp.CloseSession
 		case <-t.C:
 			a.logger.WarnContext(ctx, "session/close: the running turn did not release in time; closing its log",
 				slog.String("session", string(p.SessionId)), slog.Duration("waited", closeWait))
+			if s.minion != nil { // a minion's: its root's servers wait for it (R365)
+				a.leaveTurns(s.minion.root, []leftTurn{{s.id, idle}})
+			}
 		}
 		t.Stop()
 	}
-	err := a.closeLive(s)
+	// A root's minions and its link close with it, first, so their turns
+	// end before the MCP servers they share with the root close with it
+	// (R331, R362). The close has happened whatever the link's agent says,
+	// such as a minion turn past closeWait: its error is a warning, the
+	// minions named by endTurns (R337).
+	left, lerr := a.closeLink(s)
+	if lerr != nil {
+		a.logger.WarnContext(ctx, "minion: the root's minion link closed with an error",
+			slog.String("session", string(s.id)), slog.String("error", lerr.Error()))
+	}
+	// The root's servers outlive it while a minion turn the link left still
+	// runs (R365).
+	err := a.closeLiveKeep(s, a.deferMCP(s, left))
 	// A minion's own minions close with it (0076-MADR R335).
 	if s.minion != nil {
 		err = errors.Join(err, a.closeChildren(s))
-	}
-	// A root's minions and its link close with it (R331). The close has
-	// happened whatever the link's agent says, such as a minion turn past
-	// closeWait: its error is a warning, the minions named by endTurns
-	// (R337).
-	if lerr := a.closeLink(s); lerr != nil {
-		a.logger.WarnContext(ctx, "minion: the root's minion link closed with an error",
-			slog.String("session", string(s.id)), slog.String("error", lerr.Error()))
 	}
 	if err != nil {
 		return acp.CloseSessionResponse{}, acp.NewInternalError(errData(acpext.ErrorData{Reason: err.Error()}))

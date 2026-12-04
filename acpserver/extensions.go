@@ -269,6 +269,12 @@ func (a *Agent) extSetAutoRetry(_ context.Context, params jsontext.Value) (any, 
 	s.retry.Off = !*p.Enabled
 	if s.retry.Off {
 		a.abortRetry(s)
+		// Off reaches every live minion under s, its wait ended too; on is
+		// s's own (0076-MADR R356).
+		for _, d := range a.descendants(s) {
+			d.retry.Off = true
+			a.abortRetry(d)
+		}
 	}
 	return empty{}, nil
 }
@@ -301,8 +307,9 @@ func (a *Agent) extSetAutoCompaction(_ context.Context, params jsontext.Value) (
 }
 
 // extAbortRetry is Pi's abort_retry: it ends the running turn's wait, if
-// one is under way; the turn then ends with the error that caused it
-// (0005-PLAN F5-1 decision 6).
+// one is under way, and every live minion's under the session, at any
+// depth; each turn then ends with the error that caused it (0005-PLAN F5-1
+// decision 6; 0076-MADR R73, R356).
 func (a *Agent) extAbortRetry(_ context.Context, params jsontext.Value) (any, error) {
 	_, s, err := extSession[acpext.SessionParams](a, params)
 	if err != nil {
@@ -310,8 +317,10 @@ func (a *Agent) extAbortRetry(_ context.Context, params jsontext.Value) (any, er
 	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	if s.waiting {
-		a.abortRetry(s)
+	for _, w := range append([]*liveSession{s}, a.descendants(s)...) {
+		if w.waiting {
+			a.abortRetry(w)
+		}
 	}
 	return empty{}, nil
 }

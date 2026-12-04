@@ -118,7 +118,9 @@ func (a *Agent) readMinion(v any) (minionNewMeta, *minionInfo, error) {
 
 // asMinion makes s, a new session, the minion m describes: the job's model
 // and level, never the run's override (R326), on the job's provider (R327),
-// with no voice (R23) and the preamble's tool-call cap.
+// with no voice (R23) and the preamble's tool-call cap. It takes its
+// parent's document, which a parent with none takes then too (R88, R355),
+// and its parent's live retry (R358) and compaction (R357) settings.
 func (a *Agent) asMinion(s *liveSession, m minionNewMeta, info *minionInfo, ss SessionSettings) {
 	info.maxToolCalls = ss.Subagents.MaxToolCalls
 	s.minion, s.voice = info, nil
@@ -126,6 +128,14 @@ func (a *Agent) asMinion(s *liveSession, m minionNewMeta, info *minionInfo, ss S
 	if m.Provider != a.models().Provider {
 		s.providerID = m.Provider
 	}
+	if d := a.dataOf(info.parent); d != nil {
+		s.data.Store(d)
+	}
+	p := info.parent
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	s.retry = p.retry
+	s.compaction, s.autoCompactOff = p.compaction, p.autoCompactOff
 }
 
 // openMinion opens job's minion session, id, under parent, through the

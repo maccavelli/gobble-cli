@@ -772,7 +772,7 @@ func TestMinionMeta_0076(t *testing.T) {
 func TestMinionStartFrames_0076(t *testing.T) {
 	f := startMinions(t, "R329", Options{}, acp.ClientCapabilities{}, acp.NewSessionRequest{})
 	f.open(t, "R329", f.root, minionJob("read"), "m1")
-	if err := f.a.closeLink(f.root); err != nil { // drains the taps
+	if _, err := f.a.closeLink(f.root); err != nil { // drains the taps
 		t.Fatalf("[R329] %v", err)
 	}
 	var kinds []string

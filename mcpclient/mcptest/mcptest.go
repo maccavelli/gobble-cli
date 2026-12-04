@@ -1,9 +1,12 @@
 package mcptest
 
 import (
+	"bytes"
 	"context"
 	"encoding/json/jsontext"
+	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -11,6 +14,7 @@ import (
 	"os/signal"
 	"strconv"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"testing"
 	"time"
@@ -38,6 +42,9 @@ const (
 	// EnvPIDs is a file the server writes "<server pid> <child pid>" to, in
 	// the stubborn and orphan modes, before it serves.
 	EnvPIDs = "GOBBLE_MCPTEST_PIDS"
+	// EnvStarts is a file the server appends one line to each time it
+	// starts, so a test can count its starts (0076-MADR R360).
+	EnvStarts = "GOBBLE_MCPTEST_STARTS"
 )
 
 // childLife bounds a fixture child that nothing stops, so a failed test
@@ -294,6 +301,11 @@ func serveStdio() int {
 			return 4
 		}
 	}
+	if p := os.Getenv(EnvStarts); p != "" {
+		if err := appendLine(p); err != nil {
+			return 4
+		}
+	}
 	if msg := os.Getenv(EnvFail); msg != "" {
 		fmt.Fprintln(os.Stderr, msg) //nolint:forbidigo // the fixture process's own stderr
 		return 3
@@ -329,6 +341,62 @@ func StdioServer(t testing.TB) (command string, env map[string]string) {
 		t.Fatal(err)
 	}
 	return exe, map[string]string{EnvServe: "stdio"}
+}
+
+// appendLine appends one line to the file at path, made if missing.
+func appendLine(path string) error {
+	f, err := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600) //nolint:gosec // G703: the test names the starts file
+	if err != nil {
+		return err
+	}
+	if _, err := f.WriteString("start\n"); err != nil {
+		return errors.Join(err, f.Close())
+	}
+	return f.Close()
+}
+
+// CountingHTTPServer is HTTPServer with no bearer, and the number of MCP
+// sessions clients have opened on it: each initialize request counts one
+// (0076-MADR R360).
+func CountingHTTPServer(t testing.TB) (url string, sessions *atomic.Int32) {
+	t.Helper()
+	sessions = new(atomic.Int32)
+	url = ObservedHTTPServer(t, func(_, _ string, body []byte) {
+		if bytes.Contains(body, []byte(`"method":"initialize"`)) {
+			sessions.Add(1)
+		}
+	})
+	return url, sessions
+}
+
+// ObservedHTTPServer is HTTPServer with no bearer, which hands observe each
+// request's method, its MCP session id ("" before initialize's answer
+// gives one) and its body before it serves the request: a client's
+// session ends with a DELETE (0076-MADR R362, R365).
+func ObservedHTTPServer(t testing.TB, observe func(method, session string, body []byte)) string {
+	t.Helper()
+	srv := NewServer()
+	next := mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return srv }, nil)
+	h := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var body []byte
+		if r.Body != nil {
+			b, err := io.ReadAll(r.Body)
+			if err != nil {
+				http.Error(w, err.Error(), http.StatusBadRequest)
+				return
+			}
+			body = b
+			r.Body = io.NopCloser(bytes.NewReader(body))
+		}
+		observe(r.Method, r.Header.Get("Mcp-Session-Id"), body)
+		next.ServeHTTP(w, r)
+	})
+	ts := httptest.NewServer(h)
+	t.Cleanup(func() {
+		ts.CloseClientConnections()
+		ts.Close()
+	})
+	return ts.URL
 }
 
 // HTTPServer serves the fixture over streamable HTTP until the test ends,

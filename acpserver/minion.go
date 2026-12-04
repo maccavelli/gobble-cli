@@ -87,14 +87,17 @@ func (a *Agent) linkFor(ctx context.Context, root *liveSession) (*minionLink, er
 // agent, so no request reaches a closed session, then each session as
 // session/close closes one (0076-MADR R331). root is out of the sessions
 // map already, so a minion or link still being made is not published after
-// this sweep.
-func (a *Agent) closeLink(root *liveSession) error {
+// this sweep. It returns the minions' turns that did not release
+// (R337, R365).
+func (a *Agent) closeLink(root *liveSession) ([]leftTurn, error) {
 	a.mu.Lock()
 	l := a.links[root.id]
 	delete(a.links, root.id)
 	minions := a.takeMinions(func(m *minionInfo) bool { return m.root == root })
+	earlier := root.leftTurns // left by a minion's close, or its parent's, before this one (R365)
+	root.leftTurns = nil
 	a.mu.Unlock()
-	a.endTurns(minions)
+	left := slices.Concat(running(earlier), a.endTurns(minions))
 	var errs []error
 	if l != nil {
 		errs = append(errs, l.proc.Close())
@@ -102,7 +105,7 @@ func (a *Agent) closeLink(root *liveSession) error {
 	for _, s := range minions {
 		errs = append(errs, a.closeLive(s))
 	}
-	return errors.Join(errs...)
+	return left, errors.Join(errs...)
 }
 
 // closeChildren closes parent's own minions, a closing minion's, as
@@ -112,12 +115,27 @@ func (a *Agent) closeChildren(parent *liveSession) error {
 	a.mu.Lock()
 	kids := a.takeMinions(func(m *minionInfo) bool { return m.parent == parent })
 	a.mu.Unlock()
-	a.endTurns(kids)
+	a.leaveTurns(parent.minion.root, a.endTurns(kids))
 	var errs []error
 	for _, s := range kids {
 		errs = append(errs, a.closeLive(s))
 	}
 	return errors.Join(errs...)
+}
+
+// descendants are the live minion sessions under s, at any depth: those
+// whose chain of parents reaches s (0076-MADR R356). a.mu is held.
+func (a *Agent) descendants(s *liveSession) []*liveSession {
+	var out []*liveSession
+	for _, m := range a.sessions {
+		for info := m.minion; info != nil; info = info.parent.minion {
+			if info.parent == s {
+				out = append(out, m)
+				break
+			}
+		}
+	}
+	return out
 }
 
 // takeMinions removes from the sessions map, and returns, every minion
@@ -133,23 +151,28 @@ func (a *Agent) takeMinions(match func(*minionInfo) bool) []*liveSession {
 	return out
 }
 
+// leftTurn is a minion's turn that did not release within closeWait: its
+// session, and its idle channel, closed when the turn ends (0076-MADR
+// R337, R365).
+type leftTurn struct {
+	id   acp.SessionId
+	idle chan struct{}
+}
+
 // endTurns cancels each minion's running turn and waits for it to release,
 // up to closeWait, as session/close waits. Left to the SDK, a turn running
 // when its link's input ends keeps its context for 5 s before the
 // connection cancels it, and the in-process agent's close then ends with
 // ErrTerminated: the root's close, or the Agent's, would stall and fail
-// (0076-MADR R331).
-func (a *Agent) endTurns(sessions []*liveSession) {
-	type running struct {
-		id   acp.SessionId
-		idle chan struct{}
-	}
-	var turns []running
+// (0076-MADR R331). It returns the turns still running, each named in a
+// warning (R337).
+func (a *Agent) endTurns(sessions []*liveSession) []leftTurn {
+	var turns []leftTurn
 	a.mu.Lock()
 	for _, s := range sessions {
 		if s.minion != nil && s.cancel != nil {
 			s.cancel()
-			turns = append(turns, running{s.id, s.idle})
+			turns = append(turns, leftTurn{s.id, s.idle})
 		}
 	}
 	a.mu.Unlock()
@@ -163,15 +186,98 @@ wait:
 			break wait
 		}
 	}
-	// Each minion still running is named (0076-MADR R337).
+	var left []leftTurn
 	for _, r := range turns {
 		select {
 		case <-r.idle:
 		default:
 			a.logger.Warn("minion: a closing minion's turn did not release in time; closing its log",
 				slog.String("session", string(r.id)), slog.Duration("waited", closeWait))
+			left = append(left, r)
 		}
 	}
+	return left
+}
+
+// running are the turns among turns that have not ended: one left earlier
+// that has since ended keeps no server open (0076-MADR R365, Q113).
+func running(turns []leftTurn) []leftTurn {
+	var out []leftTurn
+	for _, r := range turns {
+		select {
+		case <-r.idle:
+		default:
+			out = append(out, r)
+		}
+	}
+	return out
+}
+
+// leaveTurns adds turns a close left running to root's, which its own
+// close waits for before its servers close (0076-MADR R365).
+func (a *Agent) leaveTurns(root *liveSession, turns []leftTurn) {
+	if len(turns) == 0 {
+		return
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	root.leftTurns = append(root.leftTurns, turns...)
+}
+
+// deferredMCP is a closed root's MCP servers, kept open for its minions'
+// turns that outlived the root's close; stop ends the wait when the Agent
+// closes them first (0076-MADR R365).
+type deferredMCP struct {
+	l    *liveMCP
+	stop chan struct{}
+	once sync.Once
+}
+
+// deferMCP keeps a closing root's MCP servers open until each turn in left
+// has ended, then closes them, each such minion named in a warning, and
+// says whether it kept them; with none left, the root's close closes them
+// (0076-MADR R365). The Agent's close closes any still waiting.
+func (a *Agent) deferMCP(root *liveSession, left []leftTurn) bool {
+	if len(left) == 0 || root.mcp == nil || root.mcp.shared {
+		return false
+	}
+	d := &deferredMCP{l: root.mcp, stop: make(chan struct{})}
+	a.mu.Lock()
+	if a.closed { // the Agent's sweep is over: the root's close closes them
+		a.mu.Unlock()
+		return false
+	}
+	if a.deferred == nil {
+		a.deferred = map[*deferredMCP]bool{}
+	}
+	a.deferred[d] = true
+	a.mu.Unlock()
+	for _, r := range left {
+		a.logger.Warn("minion: the root's MCP servers stay open until this minion's turn ends",
+			slog.String("session", string(r.id)), slog.String("root", string(root.id)))
+	}
+	go func() {
+		for _, r := range left {
+			select {
+			case <-r.idle:
+			case <-d.stop:
+				return
+			}
+		}
+		a.mu.Lock()
+		delete(a.deferred, d)
+		a.mu.Unlock()
+		a.closeDeferred(d)
+	}()
+	return true
+}
+
+// closeDeferred closes d's servers, once, and ends its wait.
+func (a *Agent) closeDeferred(d *deferredMCP) {
+	d.once.Do(func() {
+		close(d.stop)
+		a.closeMCP(d.l)
+	})
 }
 
 // minionRunner is subagent.Runner for one parent session: it starts each

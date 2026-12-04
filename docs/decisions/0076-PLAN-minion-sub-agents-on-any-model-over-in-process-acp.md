@@ -2291,6 +2291,12 @@ and `Options.Tools`; `Job.ParentCall` stays empty.)*
     rule is that some test fails, not the named row's test, so D08, D13, D22 and D28 pass, and their entries are retagged to the
     rows that caught them (R117, R7, R26, R151). D19 is the recorded P7 gap. The audit stands at 29 of 31 caught, D11 and D19
     recorded. P5a's plants, already running on this tree, were let finish: 51 run, 51 caught.
+  * **The audit's retags (2026-12-03), kept here since the audit file is scratch.** D08 (the report's cut) is R117's; D13
+    (provider states) is R7's; D22 (`say`) is R26's; D28 (the cancelled flag) is R151's: plant.py named that row's test as
+    the failure in the pass-3 audit.
+* **Committed (2026-12-03).** The coordinator committed and pushed P5b as gobble `22b1641` on `main`, on top of `e230f4c`. The
+  coordinator's gate on a clean clone passed: gofmt, the pre-add check, the full suite, race on four packages, preflight, test
+  isolation, records, markdownlint and denyscan (0 hits).
 
 ### P5c. What a minion shares
 
@@ -2298,11 +2304,26 @@ and `Options.Tools`; `Job.ParentCall` stays empty.)*
 server, as any session's does (`mcp.go`, `startMCP`). R20 here replaces that with its root's connections; its test must show no
 server started for a minion.)*
 
+*(2026-12-03, re-ground at gobble `22b1641`, records only.* **Anchors.** G13 moved to `acpserver/agent.go:710`, G20 to
+`agent.go:997`; G117 (`modeldata.go:13`) and G131 (`extensions.go:48`) hold. The Q73 interim stands at `22b1641`: `newSession`
+calls `mcpServers` (the mcp.json file's servers) and `startMCP` for a minion as for any session. **Files.** Missing from the list:
+`acpserver/agent.go` (`newSession` takes the parent's document, retry and compaction for a minion and starts no server; `closeLive`
+must not close a root's servers through a minion). **Found.** `liveMCP` keeps per-session state, `waited` and `reported` (a map, no
+lock), and `mcpTools` and `reportSchemas` write it at each prompt. `abortRetry` closes one session's wait; `extSetAutoRetry` changes
+one session's. A minion's `retry`, `compaction` and `autoCompactOff` come from the settings file at its `session/new`, not from its
+parent's live session. Limit marks (`Agent.marks`), observations and discovery are the `Agent`'s already, so R88's marks test, R71's
+and R72's pass at the base: guards. R73's "the parent's settings" has no test in the table, nor R20's "only the root's close
+closes them". **Open cases, put to the owner:** C1 how a minion shares its root's MCP state; C2 a test for a minion's close
+leaving its root's servers; C3 a parent with no document; C4 the guard tests; C5 R73's scope (settings at spawn, abort across
+depth, `set_auto_retry`); C6 a minion's compaction settings; C7 R73's settings test; C8 the MCP test server; C9 PL88b against
+R71's and R72's tests.)*
+
 **Goal.** A minion uses its root's MCP connections and its parent's model data, and the Agent's limits, retries and compaction apply
 to it as to any session (R20, R71 to R73, R88).
 
 **Files.** `acpserver/minionsession.go`, `acpserver/mcp.go` (a minion's `mcp` is its root's, never closed by it),
-`acpserver/modeldata.go` (G117), `acpserver/extensions.go` (`extAbortRetry`, G131).
+`acpserver/modeldata.go` (G117), `acpserver/extensions.go` (`extAbortRetry`, G131), `acpserver/agent.go` (`newSession`,
+`closeLive`; added 2026-12-03, see the deviation below).
 
 **Steps.**
 
@@ -2326,6 +2347,171 @@ to it as to any session (R20, R71 to R73, R88).
 
 **Gates.** g1, g2, g4, g7, g8, g9, g10, g11, g15. **Docs.** Doc comments; `docs/guides/minions.md` is started in P8, when the feature
 is offered. **Exit.** Plants caught. **Size.** M.
+
+**Deviation (2026-12-03, before code): the owner's rulings on C1 to C9 (MADR Amendment 33, Q97 to Q105, R353 to R361).**
+
+* **Files.** `acpserver/agent.go` is added: `newSession` gives a minion no server of its own, its root's manager in a `liveMCP` of
+  its own, its parent's document, retry and compaction; `closeLive` leaves a minion's shared manager open; `extSetAutoRetry` and
+  `extAbortRetry` (`extensions.go`) reach the session's live descendants.
+* **Steps, as amended.**
+  1. A minion's `session/new` starts no server; its `mcp` is a `liveMCP` of its own over the root's `mcpclient.Manager`, with no
+     notes; a minion's close does not close the manager (R20, R353, R354).
+  2. At spawn a minion takes `dataOf(parent)` (R88, R355).
+  3. At spawn a minion takes its parent's live `retry`, `compaction` and `autoCompactOff` (R357, R358).
+  4. `_gobble/abort_retry` closes the waits of the session and every waiting live descendant; `_gobble/set_auto_retry` off turns
+     retry off in the session and every live descendant and closes their waits; on is the session's own (R73, R356, reading).
+  5. R71's, R72's and R88's marks tests are guards (R359); R71's and R72's model facts come through hooks that ignore the document
+     (R361).
+* **Tests, as amended.**
+
+| Row | Test | Red at the base because | Plant |
+| :--- | :--- | :--- | :--- |
+| R20, R353, R360 | `TestMinionSharesMCP_0076/http`: an in-process `httptest` server behind a counting handler; the minion's request lists its tool; exactly one MCP session | the minion starts its own | PL20: a minion's servers started |
+| R20, R353, R360 | `TestMinionSharesMCP_0076/stdio`: the test binary, built by the test, as a stdio server counting its starts in a file; exactly one start | as above | PL20 |
+| R354 | `TestMinionSharesMCP_0076/minion_close`: a minion closes, then the root's MCP tool still answers | new | PL354 |
+| R71, R359 | `TestMinionCompacts_0076` (guard) | passes at the base | PL71 |
+| R72, R359 | `TestMinionOutputLimit_0076` (guard) | passes at the base | PL72 |
+| R73, R356 | `TestMinionAbortRetry_0076/abort`, `/off_reaches_descendants`, `/on_is_own` | the waits of minions are left | PL73, PL356a, PL356b |
+| R358 | `TestMinionAbortRetry_0076/settings_from_parent` | the minion reads the settings file | PL358 |
+| R357 | `TestMinionCompactionSettings_0076` | as above | PL357 |
+| R88, R355 | `TestMinionTakesParentDocument_0076/refreshed`, `/parent_had_none` | the minion takes the current document | PL88b, PL355 |
+| R88, R359 | `TestMinionSharesLimitMarks_0076` (guard) | passes at the base | PL88c |
+
+**P5c, pass 1 (2026-12-03): stopped on a plant overlap, the second.**
+
+* **Built.** `acpserver/mcp.go` (`liveMCP.shared`, `mcpFor`, `closeMCP` leaving a shared manager), `agent.go` (`newSession`:
+  `mcpFor`, `takeModelData` for a non-minion only), `minionsession.go` (`asMinion` takes `dataOf(parent)` and the parent's
+  live `retry`, `compaction` and `autoCompactOff` under `a.mu`), `extensions.go` (abort and `set_auto_retry` off reach
+  `descendants`), `minion.go` (`descendants`), `mcpclient/mcptest/mcptest.go` (`EnvStarts`, `CountingHTTPServer`; a file the
+  PLAN did not list, needed by R360's tests). Tests: `acpserver/minionshare_0076_test.go`. Docs: `docs/architecture.md`
+  (`acpserver`, `mcpclient/mcptest`).
+* **Red at the base.** `http`: `[R360] 2 MCP sessions opened on the server, want the root's one`; `stdio`: `[R360] the stdio
+  server started 2 time(s)`; `refreshed` and `parent_had_none` (R88, R355); `abort`, `off_reaches_descendants`, `on_is_own`,
+  `settings_from_parent` (R73, R356, R358); R357. Guards, passing at the base: R71, R72, R88's marks, `minion_close` (R354),
+  `abort_only_waiting` (R73). `notes_once` (R353) was written after the code; audit entry A00, the base's MCP path, fails it.
+* **Found while building, in the rows.** A minion's MCP call is asked, and answered cancelled until P5d, so the MCP tests allow
+  the echo by a rule. A compaction needs a turn before the one under way, so R71's test prompts the minion's session again on
+  its link.
+* **Plants.** 13 run, 13 caught, each alone, on the final tree. **Audit** (A00 to A05): every entry made some test fail, the
+  ruled audit rule; A00 is R360's and R353's, A01 R18's (a panic), A05 R73's.
+* **Gates.** g1 0; g2 "7 file(s) clean", then "1 file(s) clean"; g4 0 on the Linux machine, 49 packages; g5 "ok"; g6 darwin and
+  Linux (the Linux machine) "preflight passed"; g7 0; g8 0 hits; g9 0 files; g13 0; g16 Windows 0, 41 packages. g10's
+  `scripts/check_claims.py` is not in the tree.
+* **Review (one pass): PASS**, three Minor. Fixed: three waits with no bound. Not fixed, put to the coordinator: the abort and
+  off tests rest on the 2 s empty-reply wait; a root's close closes the shared manager before its minions' turns end.
+* **Stopped.** P5b's PL26 (the call does not wait for its run) failed R360's `http` (the minion's requests read through the
+  call's wait); fixed as R341's was, the minion's requests awaited on their own. Rerun alone, it failed R353's `notes_once`,
+  which reads the minion's report through the same wait: `[R353] the minion's report "<minion_report …" status="" …`. Not fixed:
+  the second failure of one step.
+
+**Deviation (2026-12-03, pass 2, before code): MADR Amendment 34 (Q106 to Q109, R362 to R364).** R356's reading is confirmed.
+`CloseSession` closes a root's link and minions before the root's own session (R362; `agent.go`); `notes_once` waits for the
+minion's own requests (R363); the abort and retry-off tests use an offline wait whose probe never succeeds (R364). g10 is not
+applicable: the PLAN names `scripts/check_claims.py`, which this repository does not have, and no other tool.
+
+| Row | Test | Red at the base because | Plant |
+| :--- | :--- | :--- | :--- |
+| R362 | `TestMinionSharesMCP_0076/root_close`: a minion directly started, mid MCP call (`sleep`), when its root closes: the call never reaches the minion's model as a result | the root's session, and the manager, close first | PL362 |
+| R364 | `TestMinionAbortRetry_0076/abort`, `/off_reaches_descendants` on an offline wait | a slowed abort (2.5 s) fails the old tests: the 2 s wait ends first | PL73, PL356a |
+
+**P5c, pass 2 (2026-12-03 to 2026-12-04).**
+
+* **Red.** `root_close` at the old close order: `[R362] the minion's model had 2 requests, want 1`. The late switch (2.5 s, a
+  scratch clone) failed the old `off_reaches_descendants` (`completed`); on the new offline wait it passed, and the new `abort`
+  passed under a late abort (5.03 s, two aborts).
+* **The delta review: FIX REQUIRED, fixed.** `root_close` asserted the minion's request count, which raced the cancel: PL362
+  failed it 13 times in 20. It now reads the order on the server: at the root's MCP session's end (the client's DELETE, through
+  `mcptest.ObservedHTTPServer`), the minion it closed is already out of the sessions map; the call is awaited at the server, not
+  at the `tool_call` update. PL362 then failed it 20 times in 20 (a kept scratch clone, `-count=20`).
+* **Overlaps found by the reruns, fixed in the tests.** P5a's PL331a (no minion sweep) failed `root_close`: the order is now
+  judged only of a minion the close did close (that it closes them is R331's). P5a's PLA4 (`_gobble/*` refused on a minion id)
+  failed `abort` and R71's test: the abort from the depth-1 minion asks `extAbortRetry` itself, and R71's test reads the minion's
+  entries from its session. P5a's PL337a no longer compiled after the reorder: re-grounded on the scratch plants file (the link's
+  error joined into the returned error). Each then caught alone.
+* **On the final tree.** Plants: P5c 14 of 14, P5b 18 of 18 (PL26 R26's alone), P5a 51 of 51. Audit A00 to A05: each makes
+  some test fail. g1 0; g2 "3 file(s) clean"; g4 0, the Linux machine (`--race`, then `make race` and `make preflight`, "preflight
+  passed"); g6 darwin "preflight passed"; g16 Windows 0, 41 packages. g10 not applicable (above).
+* **Open, for the owner.** The review asked whether R362 should state its limit: a minion turn past `closeWait` is left by
+  `endTurns` (R337 warns), and the root's servers then close under it. *(2026-12-04: ruled, Q110, MADR Amendment 35, R365.)*
+
+**P5c, pass 3 (2026-12-04): stopped before code, on Q111.** The ruling (R365) needs the root's servers to outlive a minion turn
+that `endTurns` left, without the close waiting on it unbounded. No bound the record has covers that: `endTurns` waits
+`closeWait` (5 s, `acpserver/agent.go`); the in-process agent's close then ends within the SDK's bounds (R340, about 10 s in
+all); a turn that ignores its cancel is a goroutine nothing can stop, and it can outlive both. Waiting longer, or not closing,
+is a new bound or a new behaviour, and what the close answers then is undecided: Q111, put to the coordinator. No code is
+changed in this pass. *(2026-12-04: Q111 ruled, a deferred close; R365 decided. Built in pass 3, below.)*
+
+**Deviation (2026-12-04, pass 3, before code): R365.** `endTurns` returns the turns it left; `closeLink` hands them back to
+`CloseSession`, which closes the root's session but keeps its MCP servers, and a goroutine closes them when the last of those
+turns ends; each such minion is named in a warning; `Agent.Close` closes any servers still waiting, and ends their goroutines.
+Files: `acpserver/minion.go`, `acpserver/agent.go`, `acpserver/mcp.go`, the P5c test.
+
+| Row | Test | Red at the base because | Plant |
+| :--- | :--- | :--- | :--- |
+| R365 | `TestMinionSharesMCP_0076/abandoned_turn`: a minion whose model ignores its cancel; the root's close answers; no MCP DELETE until the turn ends, then one; and, the turn never released, the Agent's close ends the session | the root's servers close with it | PL365a, PL365b |
+
+**P5c, pass 3 (2026-12-04): stopped on plant overlaps.**
+
+* **Red.** `abandoned_turn`, before the code: `[R365] the root's MCP session ended 1 time(s) as the root closed, under its
+  minion's abandoned turn`.
+* **The review: FIX REQUIRED, fixed in the row (MADR R365's dated note).** An Agent close racing a root close left servers no
+  sweep would close (`Agent.closed`); a minion turn left by the minion's own close, or its parent's, was not counted
+  (`liveSession.leftTurns`, `leaveTurns`); `released` could not tell a wait from a late close: it now waits for the warning
+  naming the minion and its root, then 3 `closeWait` with no DELETE. New subtests `left_earlier`, `agent_closed_mid_close`;
+  PL365c to PL365e. Lint (g2): `append` to another slice became `slices.Concat`.
+* **Gates on the final tree.** g1 0; g2 "4 file(s) clean"; g4 0 on the Linux machine (`--race`, `make race`), 49 packages.
+* **Plants.** P5c: 19 run, 15 caught. P5a's close plants (R331 to R340): 9 run, 6 caught. Not caught:
+  * PL365e, the plant's own error: it leaves `r` unused, so the package does not build.
+  * PL20 (R360), PL354 (R354), PL362 (R362), PL331a and PL331e (R331), PL337a (R337) each also fail `abandoned_turn`, whose
+    case stands on those rows: the minion swept (R331), named (R337), sharing the root's manager (R354, R360), closed before the
+    root (R362). PL20's failure is a DELETE from the minion's own manager, which the test counts as the root's.
+  * Put to the coordinator: how R365's test should stand against the rows it builds on. *(2026-12-04: ruled, Q112; pass 4.)*
+
+**Deviation (2026-12-04, pass 4, before code): Q112.** `mcptest.ObservedHTTPServer` hands `observe` each request's MCP session
+id; `abandoned_turn` counts only the DELETE of the root's session (the first session a request names) and judges the wait only
+when the root's close answered, swept the minion (R331) and named it (R337), else logs that R365 was not judged. PL365e leaves no
+variable unused. By design, PL354 (R354) and PL362 (R362) fail `abandoned_turn` too.
+
+**P5c, pass 4 (2026-12-04): stopped on the review.**
+
+* **On the final tree.** `abandoned_turn`'s four cases pass and none logs "R365 not judged". g1 0; g2 "5 file(s) clean"; g4 0
+  on the Linux machine (`--race`, `make race`), 49 packages; g16 Windows 0, 41 packages.
+* **P5c plants: 19 run, 17 caught**, each alone, PL20 and PL365e among them. The two others fail `abandoned_turn` too, by design
+  (Q112): PL354 `[R365] the root's MCP session ended 1 time(s) under its minion's abandoned turn`; PL362 `[R365] no warning names
+  the minion the root's servers wait for`.
+* **The delta review (pass 3's fixes and Q112): FIX REQUIRED.** Pass 3's three findings are fixed; Q112 is built as recorded.
+  Important: a turn left by a minion's own close, or its parent's, reaches its root's `leftTurns` only after `closeWait`; a
+  root close inside that window misses it, and its servers close under the turn. Latent: only a minion link asks
+  `session/close` of a minion, and no production code does. Minor: `closeLink` keeps earlier turns that have since ended, so the
+  servers close in the background and a warning names an ended turn. P5b's and P5a's plants and the audit were cancelled before
+  they ran; they wait for the fix and its tree. *(2026-12-04: ruled, Q113; pass 5.)*
+
+**Deviation (2026-12-04, pass 5, before code): Q113.** `closeLink` drops the root's earlier left turns that have ended before
+`deferMCP`. Test `TestMinionSharesMCP_0076/abandoned_turn/left_earlier_ended`: a minion's own close leaves its turn, the turn
+ends, then the root closes: no warning names the minion and the root's MCP session ends with the close. Plant PL365f: the
+ended turns kept. The latent window is follow-up (k).
+
+**P5c, pass 5 (2026-12-04): stopped on one miss.**
+
+* **Red.** `left_earlier_ended`, before the fix: `[R365] the root's MCP session ended 0 time(s) with its close, a wait for s2
+  warned true; want once, no warning`. Fixed by `running`, which drops ended turns before `deferMCP`.
+* **On the final tree.** g1 0; g2 "2 file(s) clean"; g4 0 on the Linux machine (`--race`, `make race`), 49 packages; g16
+  Windows 0, 41 packages. P5c plants 20 run, 18 caught alone (PL365f among them), PL354 and PL362 by design. P5b plants 18 of
+  18. The audit: each entry makes some test fail.
+* **The miss.** P5a plants 51 run, 50 caught. PL331a (no minion sweep at a root's close) failed `abandoned_turn/released`: its
+  case logs "R365 not judged", but the minion it left keeps its stuck turn, so the fixture's own cleanup, the Agent's close,
+  kills the link and fails tagged by the fixture's row: `minion_0076_test.go:133: [R365] close: agentproc: agent killed:
+  agentproc: agent terminated`. A fix, not made: on a case not judged, end the stuck turn before returning, so the cleanup
+  finds nothing to kill. *(2026-12-04: ruled, Q114: that test change, then PL331a alone and the P5c set again.)*
+* **Q114 built; stopped again on PL331a.** A case not judged now ends the stuck turn (`notJudged`); g1 0, g2 "1 file(s) clean".
+  PL331a alone: not caught alone. `abandoned_turn/left_earlier` is judged, its minion closed and named by its own close, but with
+  the root's `closeLink` skipped the root never reads the turn it kept: `minionshare_0076_test.go:323: [R365] no warning names
+  the minion the root's servers wait for`. The P5c set was cancelled. *(2026-12-04: ruled, Q115: PL331a is a third by-design
+  overlap, with PL354 and PL362 (MADR R365's note); the `notJudged` change stands.)*
+* **State (2026-12-04): P5c is built, its plants judged.** Every plant set was caught by its own row on pass 5's tree, but for
+  the three by-design overlaps of R365 (PL331a, PL354, PL362); the audit passed; g1, g2, g4 and g16 passed; the Q114 change
+  passed g1 and g2. For the coordinator's gate and commit.
+
 
 ### P5d. Permissions, the ceiling, fallback questions, files and terminals
 
@@ -4121,6 +4307,7 @@ R124 to R240 are MADR Amendment 8's, R241 to R275 Amendment 9's, R276 to R282 Am
 | *(2026-12-01, P4b pass 5)* (f) with R322's later-neighbour rule removed, `literal_files`' Sessions case fails tagged R318 as well as R322's own cases, since a refusal carries its case's row (Q60) | P4b pass 5's review | the owner's call whether this overlap stands *(2026-12-01: accepted, "Let it stand, recorded (Recommended)", Q62)* |
 | *(2026-12-03, P5b)* (i) a failed log append at a `ToolEnd` returns from the prompt before `endProgress` (`acpserver/agent.go`, the `w.err` return in the event loop), so a progress update held back can be sent after the prompt's error answer; no crash | P5b's delta check 2 (Q95, MADR Amendment 31) | a later phase: end every call's progress when the turn returns |
 | *(2026-12-03, P5b)* (j) `no_minion_id_on_wire` over `stepper` catches only progress sent under `Progress.Session`, since `stepper` makes no minion session | P5b's delta check 2 (Q95, MADR Amendment 31) | a later phase's wire test over a real minion, apart from R26's wait |
+| *(2026-12-04, P5c pass 5)* (k) a minion turn left running by the minion's own `session/close`, or by its parent's `closeChildren`, reaches its root's `leftTurns` only after `closeWait`; a root close inside that window misses it and its MCP servers close under the turn (R365). Latent: only a minion link asks `session/close` of a minion, and no production code does. Fix: register the turn on the root under the same `a.mu` that removes the session from the sessions map | P5c's pass-4 review (Q113, MADR Amendment 35) | P5e's or P6's records, before any production path closes a minion on its own |
 
 ## Verification
 

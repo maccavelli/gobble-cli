@@ -38,12 +38,30 @@ type MCPOptions struct {
 }
 
 // liveMCP is a session's MCP servers and what has been reported of them.
+// A minion's is its own, over its root's manager, which it never closes
+// (0076-MADR R20, R353, R354).
 type liveMCP struct {
 	m        *mcpclient.Manager
 	notes    []note // config errors and exposure notes, logged once
 	waited   bool
 	reported map[string]bool
 	wait     time.Duration // the first prompt's start-up wait
+	shared   bool          // m is a root's, which only the root's close closes
+}
+
+// mcpFor is a new session's MCP: a minion's is a liveMCP of its own over
+// its root's manager, starting no server and reporting none of the root's
+// notes again; any other session's starts its servers (0076-MADR R20,
+// R353).
+func (a *Agent) mcpFor(ctx context.Context, s *liveSession, info *minionInfo, servers []mcpclient.Server, notes []note, ss SessionSettings) *liveMCP {
+	if info != nil {
+		root := info.root.mcp
+		if root == nil {
+			return nil
+		}
+		return &liveMCP{m: root.m, reported: map[string]bool{}, wait: ss.MCPStartupWait, shared: true}
+	}
+	return a.startMCP(ctx, s.cwd, servers, notes, ss)
 }
 
 // note is one start-up diagnostic: a config error, or a server whose
@@ -223,10 +241,11 @@ func (a *Agent) reportSchemas(ctx context.Context, s *liveSession, offered []too
 	}
 }
 
-// closeMCP closes a session's servers. A server's exit status is logged,
-// not returned: closing the session has succeeded.
+// closeMCP closes a session's servers, but not a minion's, which are its
+// root's (0076-MADR R354). A server's exit status is logged, not returned:
+// closing the session has succeeded.
 func (a *Agent) closeMCP(l *liveMCP) {
-	if l == nil {
+	if l == nil || l.shared {
 		return
 	}
 	if err := l.m.Close(); err != nil {

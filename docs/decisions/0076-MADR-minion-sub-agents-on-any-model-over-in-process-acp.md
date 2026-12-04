@@ -105,6 +105,19 @@ any letter case (R351). No row is open; the record stays `accepted`. See "Amendm
 *(2026-12-03, Amendment 32: `Choice.Parent` unread until P8 (R352). No row is open; the record stays `accepted`. See "Amendment
 32" at the end.)*
 
+*(2026-12-03, Amendment 33: P5c's re-ground; nine cases ruled, rows R353 to R361: MCP shared through the root's manager, the
+parent's document, retry and compaction at spawn, `set_auto_retry` off reaching every live descendant, and two MCP start tests.
+R356's reading of `set_auto_retry` on waits for the coordinator's confirmation; the record stays `accepted`. See "Amendment 33"
+at the end.)*
+
+*(2026-12-03, Amendment 34: P5c's pass 2; R356's reading confirmed (Q106), a root's minions closed before its own session
+(R362), `notes_once` waiting on the minion's requests (R363), and the retry tests on an offline wait that holds (R364). No row
+is open; the record stays `accepted`. See "Amendment 34" at the end.)*
+
+*(2026-12-04, Amendment 35: P5c's pass 3; a root's MCP servers do not close under an abandoned minion turn (R365, amending
+R362; R337, R340). Q111, how they wait past every bound the record has, is open. See "Amendment 35" at the end.)*
+*(2026-12-04: Q111 ruled, a deferred close; R365 decided, no row is open.)*
+
 *(2026-12-01, Amendment 22: P4b's pass 5, a record failure; first lines from the YAML lookup too: R322 amended. No row is
 open; the record stays `accepted`. See "Amendment 22" at the end.)*
 
@@ -2295,5 +2308,92 @@ above is unchanged but for dated annotations.
 | Row | Condition | Status | Outcome | Test | Plant |
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | R352 | Q96: `Choice.Parent` | decided | set by `acpserver`'s `Usable` for the asking session's own model from P5b; unread until P8, whose minion tool description renders each of `{{.Models}}` with its `Parent` (the PLAN's P8, R15, R157) | P8's `TestMinionDescriptionText_0076` | P8's PL15; until then the branch audit's D11, uncaught and recorded |
+
+Every row is decided; the record is `accepted`.
+
+## Amendment 33 (2026-12-03): P5c's re-ground; what a minion shares, decided case by case
+
+P5c's re-ground at gobble `22b1641` (the PLAN's P5c note) found nine open cases, C1 to C9. The owner ruled on 2026-12-03; the
+coordinator relayed the rulings, quoted exactly below (C8 in the owner's own words). The text above is unchanged but for dated
+annotations.
+
+### Rulings
+
+| Row | Question | Ruling and its option's text, quoted | What it decides |
+| :--- | :--- | :--- | :--- |
+| Q97 | C1: how a minion shares its root's MCP state (`liveMCP`'s `waited` and `reported` are per-session and unlocked) | **"Share the root's server manager; each minion gets its own wrapper and state (Recommended)"**: "No shared mutable state; safe when P6 runs minions in the background." | R353 |
+| Q98 | C2: no test that a minion's close leaves its root's servers | **"Add one: a minion closes and the root's MCP tool still answers, with a deliberate break (Recommended)"**: "Small test and plant." | R354 |
+| Q99 | C3: a parent with no document (R88) | **"Minion takes the parent's document at spawn; with none, both take the current one and keep it (Recommended)"**: "Parent and minion always agree." | R355 |
+| Q100 | C4: R71's, R72's and R88's marks tests pass at the base | **"Record them as guards; their breaks prove they can fail (Recommended)"**: "Honest labelling; plants add a separate path to show the test catches it." | R359 |
+| Q101 | C5: R73's scope | **"As above, and turning retry off also turns it off in all descendants"**: "Live inheritance of the off switch." The coordinator added: abort reaches waiting minions at any depth; `set_auto_retry` off on a session reaches every live descendant and closes their retry waits; decide in the row what `set_auto_retry` on does, as the coordinator's reading to confirm unless the record decides it. | R356 |
+| Q102 | C6: where a minion's compaction settings come from | **"From the parent's live setting at spawn, like retry (Recommended)"**: "A minion behaves like the session that started it." | R357 |
+| Q103 | C7: no test of R73's "the parent's settings" | **"Add one: parent turns retry off, its new minion doesn't retry, with a break (Recommended)"**: "Small test and plant." | R358 |
+| Q104 | C8: the MCP test server for R20 | the owner's words: **"both in-process http test server and also stdio server, 1 and 2"**. The coordinator added: the stdio server is a test binary the test builds, never an installed program, and it runs on all three hosts. | R360 |
+| Q105 | C9: PL88b against R71's and R72's tests | **"Feed those tests' model facts through their own hooks, independent of the document (Recommended)"**: "Each break then fails only its own row." | R361 |
+
+### Rows
+
+| Row | Condition | Status | Outcome | Test | Plant |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| R353 | Q97: a minion's MCP | decided | a minion's `session/new` starts no server (R20); the minion gets a `liveMCP` of its own (`waited`, `reported`, the start-up wait) over its root's `mcpclient.Manager`, so no mutable MCP state is shared; its notes are the root's, already reported, so none is reported again | `TestMinionSharesMCP_0076` (R360's) | PL20 |
+| R354 | Q98: a minion's close and its root's servers | decided | a minion's close never closes the root's manager; only the root's close does | `TestMinionSharesMCP_0076/minion_close` | PL354: a minion's close closes the manager |
+| R355 | Q99: the document a minion takes | decided | at spawn the minion takes `dataOf(parent)`: the parent's document, or, when the parent has none, the current one, which the parent then keeps too; nil only when there is none at all | `TestMinionTakesParentDocument_0076` (refreshed, and `parent_had_none`) | PL88b, PL355 |
+| R356 | Q101: retry across a tree | decided; the `on` reading waits for the coordinator's confirmation | `_gobble/abort_retry` on a session closes the retry wait of every waiting live descendant, at any depth, as well as its own; `_gobble/set_auto_retry` off on a session turns retry off in every live descendant and closes their waits; **reading:** `set_auto_retry` on is the session's own (the record decides nothing more): a descendant keeps what it has, and only a minion spawned after it takes the parent's then-live setting (R358) | `TestMinionAbortRetry_0076` (`abort`, `off_reaches_descendants`, `on_is_own`) | PL73, PL356a, PL356b |
+| R357 | Q102: a minion's compaction settings | decided | at spawn the minion takes its parent's live `compaction` and `autoCompactOff`, not the settings file's | `TestMinionCompactionSettings_0076` | PL357: the settings file's taken |
+| R358 | Q103: R73's "the parent's settings" | decided | at spawn the minion takes its parent's live `retry` settings; a parent that turned retry off starts a minion that does not retry | `TestMinionAbortRetry_0076/settings_from_parent` | PL358: the settings file's taken |
+| R359 | Q100: tests that pass at the base | decided | R71's `TestMinionCompacts_0076`, R72's `TestMinionOutputLimit_0076` and R88's `TestMinionSharesLimitMarks_0076` are guards of existing behaviour: each plant adds the path the test must catch (the parent's window, the parent's model's limit, a minion's marks kept apart) | as named | PL71, PL72, PL88c |
+| R360 | Q104: R20's two servers | decided | one in-process HTTP server (`httptest`, a counting handler): exactly one MCP session for the root and its minion; one stdio server, the test binary the test builds and runs itself (no installed program), counting its starts: exactly one; both on macOS, Linux and Windows | `TestMinionSharesMCP_0076/http`, `TestMinionSharesMCP_0076/stdio` | PL20 |
+| R361 | Q105: model facts in R71's and R72's tests | decided | those tests give their models' windows and caps through `Options.ModelInfo` and `Options.CachedLimits` hooks that ignore the document, so PL88b fails R88 alone | R71's and R72's tests | none: a fixture rule |
+
+Every row is decided; R356's reading of `on` waits for the coordinator. The record stays `accepted`. *(2026-12-03: the reading
+is confirmed, Q106 in Amendment 34.)*
+
+## Amendment 34 (2026-12-03): P5c's pass 2; R356 confirmed, a root's close order, tests on a wait that holds
+
+P5c's pass 1 stopped on a plant overlap (the PLAN's "P5c, pass 1"); its review left two findings open. The owner ruled on
+2026-12-03; the coordinator relayed the rulings, quoted exactly below. The text above is unchanged but for dated annotations.
+
+### Rulings
+
+| Row | Question | Ruling and its option's text, quoted | What it decides |
+| :--- | :--- | :--- | :--- |
+| Q106 | R356's reading: `set_auto_retry` on is the session's own | **"Confirm that reading (Recommended)"**: "Off propagates to all descendants; on stays local." | R356 confirmed |
+| Q107 | PL26 failing R353's `notes_once`, which reads the minion's report through the call's wait | **"Make the test wait on the minion's own requests, then rerun that break alone (Recommended)"**: "One test line, as already done for two similar tests." | R363 |
+| Q108 | a root's close closes the MCP manager its minions share before their turns end | **"Fix in P5c: close the minions' links before the root's MCP (Recommended)"**: "Small ordering change, a test and a break." | R362 |
+| Q109 | the abort and retry-off tests rest on the 2 s empty-reply wait | **"Fix it in P5c now"**: "Another change before commit." The coordinator added: replace that wait with an event the test can wait on. | R364 |
+
+### Rows
+
+| Row | Condition | Status | Outcome | Test | Plant |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| R362 | Q108: `session/close` of a root with live minions | decided | the root's link and minions close first, their turns ended (R331), then the root's own session, its MCP servers with it; a minion's MCP call under way ends with its turn, never on a closed server | `TestMinionSharesMCP_0076/root_close` | PL362: the root's session closed before its link |
+| R363 | Q107: `notes_once`'s check | decided | it waits for the minion's own requests, not its report through the call's wait | `TestMinionSharesMCP_0076/notes_once` | none: a test's wait |
+| R364 | Q109: the retry tests' wait | decided | a minion's wait in the abort and retry-off tests is an offline wait whose probe never succeeds, so it lasts until the abort or the switch ends it; the test waits for the session's `waiting` state, not for a timer | `TestMinionAbortRetry_0076/abort`, `/off_reaches_descendants` | PL73, PL356a (each then fails by the test's bound, not by a timer) |
+
+Every row is decided; the record is `accepted`.
+
+## Amendment 35 (2026-12-04): P5c's pass 3; a root's servers outlive an abandoned minion turn
+
+P5c's pass-2 review asked whether R362 holds for a minion turn that runs past `closeWait`: `endTurns` leaves it (R337 warns),
+the in-process agent's close ends within the SDK's bounds (R340, about 10 s in all), and the root's MCP servers then close
+while that turn may still run, since nothing in the process can stop a goroutine that ignores its cancel. The owner ruled on
+2026-12-04; the coordinator relayed the ruling, quoted exactly below. The text above is unchanged but for dated annotations.
+
+### Rulings
+
+| Row | Question | Ruling and its option's text, quoted | What it decides |
+| :--- | :--- | :--- | :--- |
+| Q110 | R362's limit: a minion turn abandoned past `closeWait` (R337, R340) while the root's servers close | **"Fix it: wait for abandoned minion turns before closing servers"**: "Another build pass; closes may take longer." The coordinator added: the servers must not close while an abandoned turn still runs, and a turn that never ends must not hang the root's close; stop for options where no bound the record has covers it. | R365 |
+| Q111 | how the root's servers wait for a turn that outlives every bound the record has (`closeWait`, the SDK's, R340's ~10 s) | **"Deferred close: the root's close answers as today; its servers close when the last abandoned turn ends (Recommended)"**: "Logged per minion; quitting gobble still closes everything. ~30 lines, a test and a break." *(2026-12-04: ruled; it was open when this amendment was first written.)* | R365 |
+| Q112 | *(2026-12-04, P5c's pass 4)* R365's test fails with the plants of the rows it stands on (R331, R337, R354, R360, R362) | **"Narrow the test to judge only what the deferred close adds; list the two unavoidable overlaps as by design (Recommended)"**: "Count only the root's own MCP session; fix one broken plant; rerun the break sets; counts as pass 4." | R365's test and plants |
+| Q113 | *(2026-12-04, P5c's pass 5)* the pass-4 review: a turn left by a minion's own close, or its parent's, reaches its root only after `closeWait` (latent); earlier turns that have since ended are still deferred for | **"Fix the minor now; record the latent window as a follow-up until P5e/P6 adds that path"**: "Smaller pass; the window can't occur in today's code." | R365; the PLAN's follow-up (k) |
+| Q114 | *(2026-12-04, P5c's pass 5)* P5a's PL331a fails `abandoned_turn` through the fixture's cleanup: a case not judged leaves the stuck turn, and the Agent's close kills its link | **"One test change: end the stuck turn when not judging; rerun that break and the P5c set; then commit (Recommended)"**: "Test-only; no product code changes; if anything else misses, it stops again." | R365's test |
+| Q115 | *(2026-12-04, P5c's pass 5)* with Q114 built, P5a's PL331a still fails `abandoned_turn/left_earlier`: the root's `closeLink` skipped, it never reads the turn it kept | **"List PL331a as a third by-design overlap; commit P5c (Recommended)"**: "No more test changes; the dependency is real; ends the loop on this phase." | R365's plants |
+
+### Rows
+
+| Row | Condition | Status | Outcome | Test | Plant |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| R365 | Q110, Q111, amending R362: a root's close with a minion turn that did not release within `closeWait` (R337) | decided *(2026-12-04: Q111 ruled; first written "decided in part")* | the root's close answers as R337 and R340 say, within their bounds; the root's MCP servers stay open until the last such turn ends, then close; each such minion is named in a warning that the root's servers wait for it; the Agent's close (quitting gobble) closes any servers still waiting *(2026-12-04, the pass-3 review: a minion turn left running by the minion's own close, or by its parent's, counts too, kept on its root until the root closes; a root close still under way when the Agent closes closes its servers itself; a root's own turn left by its close is outside this row, a minion's turn being what Q110 names)* | `TestMinionSharesMCP_0076/abandoned_turn` (`released`, `agent_closed`, `left_earlier`, `agent_closed_mid_close`) | PL365a: the servers closed with the root at once; PL365b: the Agent's close leaves waiting servers open; PL365c: turns left earlier ignored; PL365d: a close after the Agent's keeps the servers; PL365e: the servers closed without waiting. *(2026-12-04, Q112: the test counts only the root's own MCP session's end, and judges the wait only when the root's close swept and named the minion (R331, R337); by design, R354's PL354 and R362's PL362 fail it too, each closing the root's servers under the turn)* *(2026-12-04, Q113: turns left earlier that have ended by the root's close are dropped, so with none left the root's close closes its servers itself (`left_earlier_ended`, PL365f); the window before a turn left by a minion's own close, or its parent's, reaches its root is the PLAN's follow-up (k))* *(2026-12-04, Q115: R331's PL331a is a third by-design overlap: with the root's `closeLink` skipped, the root never reads a turn kept on it, and `left_earlier` fails: "minionshare_0076_test.go:323: [R365] no warning names the minion the root's servers wait for")* |
 
 Every row is decided; the record is `accepted`.
