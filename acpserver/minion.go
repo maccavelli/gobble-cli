@@ -50,7 +50,7 @@ func (a *Agent) linkFor(ctx context.Context, root *liveSession) (*minionLink, er
 	if l != nil {
 		return l, nil
 	}
-	l = &minionLink{root: root, peer: &peer{internal: true}, client: &minionClient{runs: map[acp.SessionId]*minionRun{}},
+	l = &minionLink{root: root, peer: &peer{internal: true}, client: newMinionClient(a, root),
 		pools: subagent.NewTree(a.limits.MaxConcurrent)}
 	run := &agentproc.InProcess{Serve: func(ctx context.Context, in io.Reader, out io.Writer) error {
 		return acp.ServeAgent(ctx, &endpoint{a: a, p: l.peer}, in, out, acp.WithLogger(a.logger),
@@ -89,7 +89,7 @@ func (a *Agent) linkFor(ctx context.Context, root *liveSession) (*minionLink, er
 // map already, so a minion or link still being made is not published after
 // this sweep. It returns the minions' turns that did not release
 // (R337, R365).
-func (a *Agent) closeLink(root *liveSession) ([]leftTurn, error) {
+func (a *Agent) closeLink(ctx context.Context, root *liveSession) ([]leftTurn, error) {
 	a.mu.Lock()
 	l := a.links[root.id]
 	delete(a.links, root.id)
@@ -100,6 +100,9 @@ func (a *Agent) closeLink(root *liveSession) ([]leftTurn, error) {
 	left := slices.Concat(running(earlier), a.endTurns(minions))
 	var errs []error
 	if l != nil {
+		for _, s := range minions {
+			l.client.releaseTerminals(ctx, s.id) // R21
+		}
 		errs = append(errs, l.proc.Close())
 	}
 	for _, s := range minions {
@@ -110,17 +113,41 @@ func (a *Agent) closeLink(root *liveSession) ([]leftTurn, error) {
 
 // closeChildren closes parent's own minions, a closing minion's, as
 // closeLink closes a root's: their turns ended, then their sessions
-// (0076-MADR R335).
-func (a *Agent) closeChildren(parent *liveSession) error {
+// (0076-MADR R335). Each running turn is kept on the root as its minion
+// leaves the map, so a root close during the wait sees it (R365, MADR
+// Amendment 36).
+func (a *Agent) closeChildren(ctx context.Context, parent *liveSession) error {
 	a.mu.Lock()
 	kids := a.takeMinions(func(m *minionInfo) bool { return m.parent == parent })
+	root := parent.minion.root
+	root.leftTurns = running(root.leftTurns) // those ended are no longer waited for (R365)
+	for _, s := range kids {
+		if s.idle != nil {
+			root.leftTurns = append(root.leftTurns, leftTurn{s.id, s.idle})
+		}
+	}
 	a.mu.Unlock()
-	a.leaveTurns(parent.minion.root, a.endTurns(kids))
+	a.endTurns(kids)
 	var errs []error
 	for _, s := range kids {
+		a.releaseMinionTerminals(ctx, s)
 		errs = append(errs, a.closeLive(s))
 	}
 	return errors.Join(errs...)
+}
+
+// releaseMinionTerminals releases the client terminals minion s left, through
+// its root's link (R21).
+func (a *Agent) releaseMinionTerminals(ctx context.Context, s *liveSession) {
+	if s.minion == nil {
+		return
+	}
+	a.mu.Lock()
+	l := a.links[s.minion.root.id]
+	a.mu.Unlock()
+	if l != nil {
+		l.client.releaseTerminals(ctx, s.id)
+	}
 }
 
 // descendants are the live minion sessions under s, at any depth: those
@@ -211,17 +238,6 @@ func running(turns []leftTurn) []leftTurn {
 		}
 	}
 	return out
-}
-
-// leaveTurns adds turns a close left running to root's, which its own
-// close waits for before its servers close (0076-MADR R365).
-func (a *Agent) leaveTurns(root *liveSession, turns []leftTurn) {
-	if len(turns) == 0 {
-		return
-	}
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	root.leftTurns = append(root.leftTurns, turns...)
 }
 
 // deferredMCP is a closed root's MCP servers, kept open for its minions'
@@ -321,18 +337,19 @@ func (r *minionRunner) Start(ctx context.Context, job subagent.Job, progress fun
 		run.mu.Lock()
 		run.cancelled = true
 		run.mu.Unlock()
+		l.client.cancelQuestions(id) // its questions answered cancelled at once (R127)
 		stopPrompt()
 	}
 	l.client.track(run)
 	if _, err := a.openMinion(ctx, r.parent, job, id); err != nil {
-		l.client.untrack(id)
+		l.client.untrack(ctx, id)
 		pool.Release()
 		stopPrompt()
 		return nil, err
 	}
 	go func() {
 		defer pool.Release()
-		defer l.client.untrack(id)
+		defer l.client.untrack(promptCtx, id)
 		defer stopPrompt()
 		resp, err := l.conn.Prompt(promptCtx, acp.PromptRequest{SessionId: id, Prompt: []acp.ContentBlock{acp.TextBlock(job.Request.Prompt)}})
 		run.finish(resp, err)

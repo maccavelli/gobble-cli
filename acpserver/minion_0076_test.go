@@ -116,6 +116,15 @@ func minionTestTools() []tool.Tool {
 // (its cwd a new directory when empty).
 func startMinions(t *testing.T, row string, opts Options, caps acp.ClientCapabilities, root acp.NewSessionRequest) *minionFixture {
 	t.Helper()
+	return startMinionsWith(t, row, opts, caps, root, nil)
+}
+
+// startMinionsWith is startMinions whose outer connection serves wrap's
+// client around the fixture's outer client, when wrap is set.
+func startMinionsWith(t *testing.T, row string, opts Options, caps acp.ClientCapabilities, root acp.NewSessionRequest,
+	wrap func(*acptest.Client) acp.Client,
+) *minionFixture {
+	t.Helper()
 	f := &minionFixture{in: &frameLog{}, out: &frameLog{}, scripts: map[string]*llmtest.Script{}}
 	if opts.NewID == nil {
 		opts.NewID = counterIDs()
@@ -134,7 +143,11 @@ func startMinions(t *testing.T, row string, opts Options, caps acp.ClientCapabil
 		}
 	})
 	f.outer = &acptest.Client{Allow: true}
-	f.c = acptest.Connect(t, f.a, f.outer)
+	var client acp.Client = f.outer
+	if wrap != nil {
+		client = wrap(f.outer)
+	}
+	f.c = acptest.Connect(t, f.a, client)
 	f.a.SetConnection(f.c.Agent)
 	if _, err := f.c.Client.Initialize(t.Context(), acp.InitializeRequest{ProtocolVersion: acp.ProtocolVersionNumber, ClientCapabilities: caps}); err != nil {
 		t.Fatalf("[%s] initialize: %v", row, err)
@@ -772,7 +785,7 @@ func TestMinionMeta_0076(t *testing.T) {
 func TestMinionStartFrames_0076(t *testing.T) {
 	f := startMinions(t, "R329", Options{}, acp.ClientCapabilities{}, acp.NewSessionRequest{})
 	f.open(t, "R329", f.root, minionJob("read"), "m1")
-	if _, err := f.a.closeLink(f.root); err != nil { // drains the taps
+	if _, err := f.a.closeLink(t.Context(), f.root); err != nil { // drains the taps
 		t.Fatalf("[R329] %v", err)
 	}
 	var kinds []string

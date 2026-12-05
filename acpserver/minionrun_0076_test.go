@@ -349,6 +349,7 @@ func TestMinionResult_0076(t *testing.T) {
 	outcome := func(t *testing.T, row string, turns ...llmtest.Turn) subagent.Outcome {
 		t.Helper()
 		f := minionRoot(t, row, Options{})
+		f.outer.Allow = false // a minion's forwarded question is refused (MADR Amendment 36, R24's note)
 		f.mu.Lock()
 		f.scripts["s2"] = llmtest.NewScript(turns...)
 		f.mu.Unlock()
@@ -396,8 +397,8 @@ func TestMinionResult_0076(t *testing.T) {
 	})
 	// The files a minion's changing calls name are its own (R24).
 	t.Run("touched", func(t *testing.T) {
-		// In default mode the write asks, and the minion's question is
-		// answered cancelled until P5d: it changes nothing.
+		// In default mode the write asks; the root's client refuses the
+		// minion's forwarded question, so it changes nothing.
 		if o := outcome(t, "R24", llmtest.ToolCall("w1", "write", `{"path":"made.txt","content":"x"}`), llmtest.Text("tried")); len(o.Touched) != 0 {
 			t.Errorf("[R24] a refused write gave touched %q, want none", o.Touched)
 		}

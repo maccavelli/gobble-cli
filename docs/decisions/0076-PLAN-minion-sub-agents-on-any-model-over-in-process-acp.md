@@ -902,7 +902,7 @@ claims and tasks.
 | R124 | B3 | a background minion waits for a pool slot | the runner chooses the minion's session id (the Agent's own id source, UUIDv7 by default, G9) before `Acquire` and sends it as `_meta.gobble.minion.session`, which `NewSession` takes and validates as it takes `_meta.gobble`'s own id today (G133); the start text names it at once | `TestMinionBackground_0076/queued_start_has_id` | PLB3: the id taken from `session/new`'s response | P5b, P6 |
 | R125 | B4, M1 | the minion's start frames (G14, G15, G137, G138) and any frame for an id not yet announced to the outer client | `minionClient` holds them and sends them, in order and R150's kinds only, right after the announcement, which follows a successful `session/new`; when the outer client loads or resumes the parent, the announced set is cleared, so a minion is announced again before its next frame | `TestMinionSpecMode_0076/announce_first` (start frames included), `…/resume_reannounces` | PLB4: the start frames forwarded straight through; PLM1b: the announced set kept across the client's resume | P10a, P14 |
 | R126 | I3 | the internal `session/new` | carries the parent's cwd and additional directories, which are the root's, since each minion inherits them (G134), or a worktree minion's mapped ones (R196), and no `systemPrompt`: a client's system prompt (0054-MADR D7, G135) is the root's alone | `TestMinionDirs_0076/inherits_additional_dirs`, `TestMinionSystemPrompt_0076/no_client_system_prompt` | PLI3a: the directories dropped; PLI3b: the client's prompt appended | P5a |
-| R127 | I4 | a minion is cancelled while one of its questions waits | `minionClient` answers the minion's pending requests `cancelled` on the internal link at once, and the forwarded outer request is withdrawn (`$/cancel_request`, K27); an outer answer that comes later resolves nothing, so an "always allow" then saves no rule and no grant | `TestMinionQuestion_0076/late_always_after_cancel`, `…/late_always_after_cancel_spec` | PLI4: the late answer saves a rule | P5d, P10b |
+| R127 | I4 | a minion is cancelled while one of its questions waits | `minionClient` answers the minion's pending requests `cancelled` on the internal link at once, and the forwarded outer request is withdrawn (`$/cancel_request`, K27); an outer answer that comes later resolves nothing, so an "always allow" then saves no rule and no grant | `TestMinionQuestion_0076/late_always_after_cancel`, `…/late_always_after_cancel_spec` | PLI4: the late answer saves a rule *(2026-12-05, MADR Q141: "the forwarded request keeps a context the cancel doesn't end")* | P5d, P10b |
 | R128 | I5 | a minion's text holds `<minion_report` or `</minion_report` | written `&lt;minion_report` and `&lt;/minion_report` inside the report, so the frame has one opening and one closing tag | `TestMinionResult_0076/tag_injection` | PLI5a: the text not escaped | P5b |
 | R129 | I5 | a minion's text drawn in the line CLI holds control sequences, or a line shaped like a minion header | control sequences are stripped (as the view cleans text, `term.Clean`); a header-shaped line is drawn with a leading space, so it never reads as one | `TestCLIMinionHeader_0076/spoofed_header` | PLI5b: control sequences kept; PLI5c: a header-shaped line drawn as a header | P11 |
 | R130 | I6 | a minion ends | its report is written to the parent's file at once (`gobble.minion_report {session, text}`); the message entry that later puts it in the parent's history names the minion's session, which marks it delivered; a report with no such entry enters at the session's next prompt, after a load included, once | `TestMinionReportPersisted_0076/delivered_next_prompt`, `…/delivered_once` | PLI6a: the report kept in memory only | P6 |
@@ -2562,7 +2562,7 @@ client's files and terminals reached through the minion as through its parent (R
 | R51 | `TestMinionUnderPlan_0076` | new | PL51: the minion writes |
 | R93 | `TestMinionPlanConsent_0076` | new | PL93: the gate applied to a minion's turn |
 | R94 | `TestMinionCeiling_0076/live_tighten`, `…/live_loosen`, `…/never_past_parent` (`…/depth2_chain` in P7) | new | PL94a: the ceiling cached at spawn; PL94b: the definition's mode alone once the parent loosens |
-| R127 | `TestMinionQuestion_0076/late_always_after_cancel`: the minion is cancelled while its question waits; the outer client then answers "allow always"; no rule is saved and no call runs | new | PLI4: the late answer saves a rule |
+| R127 | `TestMinionQuestion_0076/late_always_after_cancel`: the minion is cancelled while its question waits; the outer client then answers "allow always"; no rule is saved and no call runs | new | PLI4: the late answer saves a rule *(2026-12-05, MADR Q141: "the forwarded request keeps a context the cancel doesn't end")* |
 | R160 | `TestMinionGrants_0076/session_inherited`, `…/turn_not_inherited`, `…/never_past_ceiling`, `…/live` | new | PLA14a: turn grants inherited; PLA14b: a grant lets a plan-mode minion write |
 
 **Gates.** g1, g2, g3, g4, g5, g7, g8, g9, g10, g11, g15. **Docs.** `docs/architecture.md` (permissions across the tree) — fixed.
@@ -2871,6 +2871,165 @@ plus R21, R47, R48, R86, R127 and R371 to R373. **Gates.** As P5d1's, with g6 an
   file(s)". g10 not applicable. g16 0 (the Windows laptop, 41 packages). **Docs:** `docs/architecture.md` (`subagent`: the
   subject and title, its imports, `jsonx` and `internal/modelmatch` added, which it already had; `acpserver`: a minion's mode,
   rules, grants, brief and a plan-mode root's `minion` call) — fixed. **State:** P5d1 is built; nothing is staged.
+
+* **Committed (2026-12-05).** The coordinator committed and pushed P5d1 as gobble `b37ba20` on `main`, on top of `a797809`. The
+  coordinator's gate on a clean clone passed: gofmt, the pre-add check, the full suite, race, preflight, test isolation, records,
+  markdownlint and denyscan. The review's two open questions and the resumed minion's mode (P14) are on the coordinator's
+  follow-ups ledger.
+
+**P5d2, pass 1 (2026-12-05): stopped part-way, the builder's context; one case for the owner.**
+
+* **Re-ground at `b37ba20`.** Moved: G23 to `acpserver/agent.go:1085`, G24 to `:1088`; `closeSessionOn` at `:1848` (its
+  `leaveTurns` at `:1873`), `closeChildren` at `acpserver/minion.go:114`. Hold: G139 `acpserver/clientterm.go:25`, `go.mod:20`
+  (`acpext v0.6.0`), `internal/cli/acpext_test.go:19`, `:41`, `noteSaveFailed`'s caller `acpserver/modes.go:247`, R346's line
+  `subagent/tool.go:207`.
+* **H1.** `acpext v0.7.0` fetched on this Mac (`go get`, "downloading … v0.7.0"), and by `run-on-host -- go mod download
+  github.com/maccavelli/gobble-cli/acpext` on the Linux machine (`--need linux`, exit 0) and the Windows laptop (exit 0).
+* **Built, not yet tested by P5d2's own tests.**
+  * D1: `go.mod`, `go.sum` at `acpext v0.7.0` (`go mod tidy` clean); `internal/cli/acpext_test.go` excludes
+    `_gobble/cancel_minion` and `_gobble/turn_waiting` by name, each comment naming its removing phase (P10b, P11b). Red first at
+    the moved require: `acpserver serves [… no _gobble/cancel_minion …], acpext publishes [… "_gobble/cancel_minion" …]`;
+    `acpext publishes _gobble/turn_waiting, which acpserver never sends`; then green.
+  * `acpserver/minionclient.go`: forwarding as Q124 to Q127, Q131 and Q132 rule (`forwarded`, `withMinionMeta`, `visibleCall`,
+    the gate, `stops` and `cancelQuestions`, the fs and five terminal methods, `terminals`, `releaseTerminals`).
+    `acpserver/minion.go`: `newMinionClient`; a run's cancel calls `cancelQuestions`; `closeLink` releases its minions'
+    terminals; `closeChildren` keeps each running turn on the root under the hold that takes it out of the map (D18) and
+    releases terminals; `releaseMinionTerminals`; `leaveTurns` removed, unused. `acpserver/agent.go`: `closeSessionOn` keeps a
+    minion's running turn on its root as it deletes it (D18) and releases its terminals. `acpserver/rules.go`:
+    `noteSaveFailed` tells a minion's failed save on its root's session, `[<agent>]` first (R372). `subagent/tool.go`:
+    `callTool`, whose `Run` hands the call's id to `Job.ParentCall` (R371) and whose `Subject` and `Describe` replace P5d1's
+    options.
+  * P5d1's tests: `permRoot`'s client now refuses every question a minion forwards and allows the root's (`refuseMinions`),
+    so "asked" is still the decline text; R24's `outcome` helper refuses (Q135's first half).
+* **Gates so far.** g1 (`./acpserver ./subagent ./internal/cli`) 0. g2 fails on five contextcheck findings, open:
+  `releaseTerminals` makes its own bounded context, and its callers `untrack`, `closeLink`, `closeChildren` (through
+  `releaseMinionTerminals`) and `closeSessionOn` must pass theirs; `closeLink` and `untrack` take none today, so the fix
+  threads a context through them (no suppression). Its errcheck on `ctx.Value(callKey{})`'s assertion is fixed.
+* **Not done.** P5d2's own tests (R21, R47's saving half, R48 with R371, R49, R86, R127, R372, R373, R365's
+  `left_during_close`) with their red runs; the plants; the branch audit; gates g3 to g16 with g6 and g13; docs; the review.
+* **Stopped for the owner: PLI4 (R127) cannot fail as written.** A late "allow always" never reaches the minion's `planPolicy`,
+  so nothing can save it: the run's cancel also ends the minion's prompt, and with it the internal request, whose SDK drops the
+  late answer. PLI4 ("the late answer saves a rule") is then a plant no test can catch. Options: 1. *(Recommended)* PLI4 becomes
+  "the withdrawal dropped: the forwarded request keeps a context the cancel does not end", caught by R127's assertion that
+  the outer client sees the withdrawal within 2 s; "no rule saved" stays the row's outcome, asserted. Cost: a plant's text in
+  the MADR and the PLAN. 2. A second plant that also ignores the internal request's end (a goroutine answering the internal
+  side late, then saving). Cost: an artificial save path built only for the plant. 3. R127 with no plant, its outcome a guard.
+  Cost: the row unheld by a plant.
+* **Ruled (2026-12-05, MADR Amendment 37, Q141).** The owner chose option 1: "Recast the break as 'the withdrawal is dropped';
+  the test's withdrawal check catches it (Recommended)". Option text: "'No rule saved' stays asserted; only the break's text
+  changes." PLI4 is now "the forwarded request keeps a context the cancel doesn't end".
+
+**P5d2, pass 2 (2026-12-05): a second builder finishes the phase from pass 1's tree.**
+
+* **Files, as built (amending P5d2's Files line).** No `acpserver/gate.go`: the root's gate is `minionClient.gate` in
+  `acpserver/minionclient.go`. R372's note is in `acpserver/rules.go` (`noteSaveFailed`), not `acpserver/modes.go`. Added:
+  `acpserver/minionask_0076_test.go` (new) and `acpserver/minion_0076_test.go` (`startMinionsWith`, whose outer connection serves a
+  wrapping client; `closeLink`'s new context).
+* **g2's contextcheck findings, fixed with no suppression.** `releaseTerminals(ctx, id)` takes its caller's context and bounds the
+  release by `closeWait` on `context.WithoutCancel(ctx)`, since a run's cancel or a close has often ended it; `untrack`,
+  `closeLink`, `closeChildren` and `releaseMinionTerminals` take a context, which `closeSessionOn` and the run's goroutine pass.
+* **Found on the Linux race run, fixed.** A data race between a run goroutine's `releaseTerminals` reading `closeWait` and a later
+  test writing it: `releaseTerminals` now returns before reading it when the minion left no terminal.
+* **The review (g15, one pass): FIX REQUIRED, three Important, each fixed.** (1) Q127's "resolves once, under `minionClient`'s
+  lock" was not held: a cancel that closed `stop` could still lose to the client's answer. `RequestPermission` now checks `stop`
+  under `c.mu` after the client answers (`stopped`), so a cancel `c.mu` sees first always wins; test
+  `TestMinionQuestion_0076/cancel_before_answer` (R127, twenty tries). (2) A terminal the client made after its minion's sweep was
+  never released: `releaseTerminals` marks the minion swept, and `CreateTerminal` releases at once a terminal made for a swept
+  minion; asserted in `…/terminal_released`. (3) R21's "under the root's id" was asserted for `terminal/create` alone: the outer
+  client is now wrapped to record each request's session id, and `…/fallback` (a read and a write) and `…/terminal_foreign_id`
+  (output, wait_for_exit, kill, release) assert the root's id; `…/root_closed` adds Q131's "with its root no longer live, refused
+  locally". Minor, fixed: `save_failed` waits for the note (a notification); `late_always_after_cancel` reads the rules once the
+  client's late answer is on the wire (the outer connection's recorder), as Q128 says; a root's `leftTurns` drops ended turns as a
+  new one is kept. The reviewer's open questions: depth-2 forwarding is now tested (`…/fallback_depth2`, below); `Agent.Close`
+  relies on each run's `untrack` (Q131's "or it closes" reads the minion's close, which the root's close sweeps); a `stops` entry
+  recreated by a cancel after `untrack` is one closed channel, left.
+* **Tests.** `acpserver/minionask_0076_test.go`: `TestMinionQuestion_0076` (`fallback` through the tool: the root's id, the minion
+  call's id `c7`, both titles prefixed, `_meta.gobble.rule` kept, `_meta.gobble.minion`; `print`, cancelled and rejected;
+  `outer_error`; `save_failed`; `fallback_one_at_a_time`; `late_always_after_cancel`; `queued_never_sent`; `after_root_closed`;
+  `cancel_before_answer`; `fallback_depth2`), `TestMinionForwardsFS_0076` (`fallback`, `root_closed`, `not_advertised`,
+  `terminal_cwd_explicit`, `terminal_foreign_id`, `terminal_released`); `TestMinionSharedRules_0076/always_saved_on_root` (R47's
+  saving half); `TestMinionSharesMCP_0076/abandoned_turn/left_during_close` (R365's note, `closeWait` 2 s for that case alone,
+  restored after the fixture's close). Facts found: gobble's read stats the file on disk and takes its text from the client, so
+  `…/fallback` writes a local file the client's buffer differs from; gobble's bash always names its cwd, so PLM1a is held by a
+  `terminal/create` sent with none; bash uses a client terminal only with `UseClientTerminal`; a root's second runner minion is
+  `s4`.
+* **Red at the base** (these tests on a scratch clone at `b37ba20`, `closeLink`'s call there without a context): `[R48] 0 forwarded
+  question(s), want 1`; `[R49] cancelled: 0 forwarded question(s), want 1`; `[R373] 0 forwarded question(s), want 1`; `[R372] the
+  root's session says "", …`; `[R86] the first minion's question never reached the client`; `[R127] the minion's question never
+  reached the outer client` and `…the first minion's question never reached the client`; `[R21] the client's file calls [], want
+  the minion's read`, `[R21] 0 terminal/create request(s), want the minion's one`, `[R21] m1's terminal: {"code":-32601,…}` (twice);
+  `[R47] 0 question(s) at the client, want the minion's one`; `[R365] no warning names the minion the root's servers wait for, its
+  own close under way`. Guards, passing at the base: `after_root_closed` and `not_advertised` (V2). The review's later tests, at
+  the base with their new internals cut: `[R371] 0 forwarded question(s), want one naming the root-visible call call-1`; `[R21] a
+  closed root's minion's read: code -32601, want -32602`; `[R21] no read forwarded under the root's id; served []`. A guard at the
+  base, where every question was answered cancelled: `cancel_before_answer`, red against the tree without its fix (audit A15).
+* **Plants (g11), go-shared `scripts/plant.py` at `e4deec5`, on the final tree: 14 run, 12 caught, 2 not caught, each for an
+  overlap the rulings do not decide.** Caught, each by its own row alone: PL21, PLM1a, PL21b, PL48, PL48b, PL371, PLI4 (as Q141
+  recasts it: `[R127] the outer client saw no withdrawal within 2 s of the minion's cancel`), PL372, PL373, PL365g, PL47 (its
+  saving form: `addToLayer` on the minion's own engine) and PL18, whose run shows R18 alone failing, so Q138's by-design overlap
+  did not arise. Not caught: PL49 (a refused outer outcome answered `allow_once`) also fails P5d1's R46 cells, `[R46] parent
+  default, ceiling default: the write "ran", want "The user declined this call"`, since P5d1's tests see "asked" through a refused
+  forwarded question; PL86b (the gate bypassed) also fails R127's `queued_never_sent`, `[R127] 2 question(s) at the client, want
+  only s2's`, since a question is queued only behind the gate. Both are put to the owner below.
+* **Branch audit (scratch, each new branch removed, A01 to A17).** Each of these makes some test fail: A01 (a question of a
+  closed root's minion sent), A05 (depth 2's call), A06 (a nil `_meta.gobble`), A07 (a closed root's file or terminal request),
+  A08 (a terminal not kept), A09 (a minion's own release not forgotten), A10 (no release), A13 (no release at the root's close),
+  A14 (no `[<agent>]` before a failed save), A15 (the resolve-once check), A16 (a late terminal kept). None fails: A02 (the gate's
+  wait leaving on a cancel: a queued question cancelled still leaves at A03's check), A03 (the check after the gate), A04
+  (`cancelled` for a failure after the cancel: the internal side has already dropped it), A11 (`closeChildren` keeping a running
+  turn on the root: no test closes a root while a minion's own minions close), A12 (the run's `Cancel` reaching
+  `cancelQuestions`: the run's cancel also ends the prompt, whose internal request ends the question), A17 (ended turns dropped
+  from `leftTurns`). Put to the owner below.
+* **Open, for the owner (each three options, the recommended first).**
+  * **O5 (PL49 against P5d1's rows).** 1. *(Recommended)* By design, as Q138: PL49 is caught by R49 plus the P5d1 rows that see
+    "asked" through a refused forwarded question (R46, and any other such cell). Cost: none. 2. P5d1's tests refuse by an outer
+    error and assert R373's text for "asked". Cost: P5d1's "asked" then rests on R373's path. 3. PL49 narrowed to `reject_once`,
+    P5d1's tests refusing by `cancelled`. Cost: print mode's half of R49 unplanted.
+  * **O6 (PL86b against R127's `queued_never_sent`).** 1. *(Recommended)* By design: a question is "still queued" (Q127) only
+    behind Q126's gate, so PL86b is caught by R86 plus R127. Cost: none. 2. `queued_never_sent` judges only when the second
+    question was queued. Cost: a conditional assertion. 3. Its failures tagged `[R127,R86]`. Cost: R86 named in R127's test.
+  * **A1 (the six audit entries no test fails).** 1. *(Recommended)* A02, A03, A04, A12 and A17 recorded as redundant guards no
+    outcome can show (each a second route to the same answer, or memory hygiene), and A11 given a test,
+    `abandoned_turn/left_during_parent_close` (a minion's own minion's turn left by that minion's close while its root closes).
+    Cost: one subtest. 2. All six recorded, A11 with them. Cost: Q134's `closeChildren` half untested. 3. The five redundant
+    branches removed. Cost: Q127's named sources (the run's `Cancel`) no longer each a route of their own.
+* **Found on the Windows laptop, fixed.** The first g3 run failed `…/fallback` and `…/not_advertised`: the read call's arguments
+  were built by string concatenation, so a Windows path's backslashes broke the JSON; they are marshalled now.
+* **Gates on the final tree.** g1 (`./acpserver ./subagent ./internal/cli`) 0. g2 "11 file(s) clean (gofmt, golangci-lint,
+  govulncheck)". g3 and g16, one run on the Windows laptop: `go test -count=1 ./...` 0, 41 packages (acpext's own suite not run:
+  the phase moves the require and changes no `acpext` file). g4 on the Linux machine (`--race`): the three packages 0, then
+  `make race` 0, 42 packages. g5 "check-test-isolation: ok". g6: `make preflight` 0 on this Mac ("preflight passed"), on Linux
+  (`--need linux`, placed on WSL Ubuntu-24.04) 0 and on the Windows laptop 0; `go mod tidy -diff` 0. g7: `make check-records` 0,
+  `make markdownlint` 0 (66 files), the records' copies linted (only the record style's MD004 and the existing MD012 at the
+  P5c/P5d boundary). g8 "0 hit(s) in 16 file(s)". g9 "would edit 0 file(s)". g10 not applicable. g13: `make check-acpext-deps` 0,
+  `make archtest` 0. g12 and g14 not applicable (no CLI or fuzz change). **Docs:** `docs/architecture.md` (`acpext/v0.7.0`
+  required; `acpserver`: forwarding, the gate, the cancel, files and terminals, R365's note) — fixed. **State:** P5d2 is built;
+  nothing is staged; the exit criterion waits on O5, O6 and A1.
+
+**P5d2, pass 3 (2026-12-05): O5, O6 and A1 ruled; A11's test; the delta review.**
+
+* **Ruled (MADR Amendment 37, Q142 to Q144).** O5: "By design, as with earlier overlaps (Recommended)", option text "No
+  change." O6: "By design (Recommended)", option text "The dependency is real." A1: "Record the five as redundant guards; add a
+  test for the sixth (Recommended)", option text "Honest labelling plus one real test." PL49 is caught by R49 plus R46's cells,
+  and PL86b by R86 plus R127's `queued_never_sent`, both by design. A02, A03, A04, A12 and A17 are recorded as redundant guards no
+  outcome can show.
+* **A11's test.** `TestMinionSharesMCP_0076/abandoned_turn/left_during_parent_close` (R365): a depth-2 minion's turn ignores its
+  cancel; its parent minion closes, and while that close waits for the turn the root closes; the root's servers wait for the turn
+  and close when it ends. `leftDuringClose` now takes the closing session and the stuck minion's id (the depth-2 minion is `s3`).
+  Red at the base (`b37ba20`, the test file copied): `minionshare_0076_test.go:294: [R365] no warning names the minion the root's
+  servers wait for, its own close under way`. Audit A11 on the final tree: `CAUGHT A11 [R365]: minionshare_0076_test.go:294:
+  [R365] no warning names the minion …`, R365 alone.
+* **Plants (g11), on the final tree: 14 run, 12 caught by their own row alone, 2 caught by design** (PL49 by R49 plus R46, Q142;
+  PL86b by R86 plus R127, Q143), the failure lines as pass 2 records.
+* **The delta review (g15, second pass, on the review fixes and the new test): PASS WITH NOTES, no Critical or Important.** Every
+  finding of the first pass is fixed and tested. One Minor, a follow-up, not built: `swept` is never cleared, harmless while each
+  run opens a fresh session, but a session that runs again (P6's `resume`) would have each later terminal released at once;
+  the fix the reviewer names is `delete(c.swept, run.id)` in `track`. Its open question on R365's dated note is fixed in the
+  MADR; `cancel_before_answer` reaching `c.stops` between tries is kept, as a unit test of the lock's rule.
+* **Gates on the final tree.** g1 (`./acpserver ./subagent ./internal/cli`) 0. g2 on the changed file
+  (`acpserver/minionshare_0076_test.go`) "1 file(s) clean (gofmt, golangci-lint, govulncheck)". g4 on the Linux machine
+  (`--race`, the three packages) 0. **State:** P5d2 is built; its exit criterion is met (no blocker, every decided row tested,
+  plants caught or by design as ruled); nothing is staged.
 
 ### P5e. Entries, listings, the roll-up and its reconciliation, `/usage`
 

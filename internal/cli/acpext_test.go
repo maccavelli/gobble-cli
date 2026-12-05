@@ -29,8 +29,12 @@ func TestAcpextRequestsAreServed(t *testing.T) {
 	if err := jsonx.Unmarshal(raw, &meta); err != nil {
 		t.Fatalf("_meta.%s %s: %v", acpext.MetaKey, raw, err)
 	}
-	if !slices.Equal(meta.Extensions, acpext.Requests()) {
-		t.Errorf("acpserver serves %q,\nacpext publishes %q", meta.Extensions, acpext.Requests())
+	// _gobble/cancel_minion is published before gobble serves it: a recorded
+	// exception until 0076-PLAN P10b serves it and removes this line
+	// (0076-PLAN P3's R280 row).
+	published := slices.DeleteFunc(acpext.Requests(), func(m string) bool { return m == acpext.MethodCancelMinion })
+	if !slices.Equal(meta.Extensions, published) {
+		t.Errorf("acpserver serves %q,\nacpext publishes %q", meta.Extensions, published)
 	}
 }
 
@@ -89,13 +93,17 @@ func TestAcpextNotificationsAreSent(t *testing.T) {
 			return true
 		})
 	}
-	for _, m := range acpext.Notifications() {
+	// _gobble/turn_waiting is published before gobble sends it: a recorded
+	// exception until 0076-PLAN P11b sends it and removes this line
+	// (0076-PLAN P3's R143 row).
+	notifications := slices.DeleteFunc(acpext.Notifications(), func(m string) bool { return m == acpext.MethodTurnWaiting })
+	for _, m := range notifications {
 		if !sent[m] {
 			t.Errorf("acpext publishes %s, which acpserver never sends", m)
 		}
 	}
-	if len(published) != len(acpext.Notifications()) {
-		t.Errorf("this test names %d notifications, acpext publishes %d", len(published), len(acpext.Notifications()))
+	if len(published) != len(notifications) {
+		t.Errorf("this test names %d notifications, acpext publishes %d", len(published), len(notifications))
 	}
 }
 

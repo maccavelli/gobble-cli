@@ -30,9 +30,9 @@ import (
 )
 
 // mcpRoot is minionRoot with the agent's mcp.json at cfg, a rule allowing
-// the server's echo (a minion's questions are answered cancelled until
-// P5d), the root's turns a minion call, and the first minion's script one
-// echo.
+// the server's echo (so no question of a minion's reaches the root's
+// client), the root's turns a minion call, and the first minion's script
+// one echo.
 func mcpRoot(t *testing.T, row, cfg, server string) *minionFixture {
 	t.Helper()
 	echo := "mcp__" + server + "__echo"
@@ -193,8 +193,18 @@ func TestMinionSharesMCP_0076(t *testing.T) {
 		old := closeWait
 		closeWait = 100 * time.Millisecond
 		t.Cleanup(func() { closeWait = old })
-		for _, end := range []abandonEnd{endReleased, endAgentClosed, endLeftEarlier, endLeftEarlierEnded, endAgentClosedMidClose} {
-			t.Run(string(end), func(t *testing.T) { abandonedTurn(t, end) })
+		for _, end := range []abandonEnd{endReleased, endAgentClosed, endLeftEarlier, endLeftEarlierEnded, endAgentClosedMidClose, endLeftDuringClose,
+			endLeftDuringParentClose} {
+			t.Run(string(end), func(t *testing.T) {
+				if end == endLeftDuringClose || end == endLeftDuringParentClose {
+					// The root closes inside a minion's close's wait,
+					// which is long enough to be sure of it; restored after the
+					// fixture's own close.
+					closeWait = 2 * time.Second
+					t.Cleanup(func() { closeWait = 100 * time.Millisecond })
+				}
+				abandonedTurn(t, end)
+			})
 		}
 	})
 }
@@ -217,6 +227,13 @@ const (
 	// endAgentClosedMidClose: the Agent closes while the root's close is
 	// under way, past its minions' sweep; the turn never ends.
 	endAgentClosedMidClose abandonEnd = "agent_closed_mid_close"
+	// endLeftDuringClose: the root closes while the minion's own close waits
+	// for its turn, then the turn ends (MADR Amendment 36, Q134).
+	endLeftDuringClose abandonEnd = "left_during_close"
+	// endLeftDuringParentClose: the minion is a depth-2 one; the root closes
+	// while its parent minion's close waits for its turn, then the turn ends
+	// (MADR Amendment 36, Q134's closeChildren).
+	endLeftDuringParentClose abandonEnd = "left_during_parent_close"
 )
 
 // stayOpen is R365's warning for a root's servers kept for a minion.
@@ -248,17 +265,35 @@ func abandonedTurn(t *testing.T, end abandonEnd) {
 	released := sync.OnceFunc(func() { close(stuck.release) })
 	t.Cleanup(released)
 	logs := &syncBuffer{}
+	// The stuck minion: the root's first, s2, or for a parent's close m1's
+	// own, which the counter makes s3.
+	stuckID, closing := "s2", acp.SessionId("s2")
+	if end == endLeftDuringParentClose {
+		stuckID, closing = "s3", "m1"
+	}
 	f := minionRoot(t, "R365", Options{MCP: MCPOptions{Config: writeMCP(t, fileServer{name: "web", URL: url})},
 		Logger: slog.New(slog.NewTextHandler(logs, nil)),
 		Provider: func(_ *provider.ModelData, sid string, _ llm.Retry) (llm.Provider, error) {
-			if sid == "s2" {
+			if sid == stuckID {
 				return stuck, nil
 			}
 			return llmtest.NewScript(llmtest.Text("done")), nil
 		}})
 	waitR365(t, "the root's MCP server never started", func() bool { return started.Load() > 0 && rootSession.Load() != nil })
-	run := spawnMinion(t, "R365", f, f.root, minionJob("read"))
+	parent, job := f.root, minionJob("read")
+	if end == endLeftDuringParentClose {
+		parent = f.open(t, "R365", f.root, minionJob("read"), "m1")
+		job.Depth, job.ParentCall = 2, "call-2"
+	}
+	run := spawnMinion(t, "R365", f, parent, job)
+	if run.Session() != stuckID {
+		t.Fatalf("[R365] the stuck minion is %s, want %s", run.Session(), stuckID)
+	}
 	waitClosed(t, "R365", stuck.entered, "the minion's turn never started")
+	if end == endLeftDuringClose || end == endLeftDuringParentClose {
+		leftDuringClose(t, f, logs, &deletes, released, closing, stuckID)
+		return
+	}
 	if end == endLeftEarlier || end == endLeftEarlierEnded {
 		f.a.mu.Lock()
 		l := f.a.links[f.root.id]
@@ -335,6 +370,40 @@ func abandonedTurn(t *testing.T, end abandonEnd) {
 		released()
 	}
 	waitR365(t, "the root's MCP session never ended after "+string(end), func() bool { return deletes.Load() > 0 })
+}
+
+// leftDuringClose closes the root while closing's close, the stuck minion's
+// own or its parent's, waits for the stuck minion's turn: the turn, kept on
+// the root as the minion left the sessions, holds the root's MCP servers
+// until it ends (R365's note, MADR Amendment 36, Q134).
+func leftDuringClose(t *testing.T, f *minionFixture, logs *syncBuffer, deletes *atomic.Int32, released func(), closing acp.SessionId,
+	stuckID string,
+) {
+	t.Helper()
+	l := f.link()
+	minionClosed := make(chan error, 1)
+	go func() {
+		_, err := l.conn.CloseSession(t.Context(), acp.CloseSessionRequest{SessionId: closing})
+		minionClosed <- err
+	}()
+	waitR365(t, "the minion's close never took it out of the sessions", func() bool { return f.session(acp.SessionId(stuckID)) == nil })
+	if _, err := f.c.Client.CloseSession(t.Context(), acp.CloseSessionRequest{SessionId: f.root.id}); err != nil {
+		t.Fatalf("[R365] closing the root: %v", err)
+	}
+	waitR365(t, "no warning names the minion the root's servers wait for, its own close under way", func() bool {
+		return logLine(logs.String(), stayOpen, "session="+stuckID+" root="+string(f.root.id))
+	})
+	if n := deletes.Load(); n != 0 {
+		t.Fatalf("[R365] the root's MCP session ended %d time(s) under the turn its minion's close left", n)
+	}
+	released()
+	waitR365(t, "the root's MCP session never ended after the turn its minion's close left ended", func() bool { return deletes.Load() > 0 })
+	select {
+	case err := <-minionClosed: // the root's close may end the link under it
+		t.Logf("the minion's close: %v", err)
+	case <-time.After(10 * time.Second):
+		t.Fatal("[R365] the minion's close never answered")
+	}
 }
 
 // logLine says one line of logs holds every part.

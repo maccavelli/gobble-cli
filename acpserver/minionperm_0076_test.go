@@ -22,19 +22,21 @@ import (
 
 // P5d1's tests: a minion's mode fixed at spawn, the root's rules and
 // grants, the minion tool's subject, plan consent and a minion's brief
-// (0076-MADR R46, R47, R50, R51, R93, R94, R160, R366 to R369). Until P5d2
-// forwards them, a minion's questions are answered cancelled, so a call
-// that asks gets the decline text (minionDeclined below).
+// (0076-MADR R46, R47, R50, R51, R93, R94, R160, R366 to R369). The root's
+// client refuses every question a minion forwards (P5d2), so a call that
+// asks gets the decline text (minionDeclined below), and allows the root's
+// own.
 
-// The texts a minion's write call gets: run, asked (declined until P5d2),
-// or refused by a read-only mode.
+// The texts a minion's write call gets: run, asked (and refused), or
+// refused by a read-only mode.
 const (
 	minionDeclined = "The user declined this call"
 	readOnly       = "Your mode is read-only, set by your parent or your agent, so write did not run. Report what you would change instead."
 	verdictRan     = "ran"
 )
 
-// permRoot is minionRoot whose settings allow bypass and hold rules.
+// permRoot is minionRoot whose settings allow bypass and hold rules, its
+// client refusing minions' questions and allowing the root's.
 func permRoot(t *testing.T, row string, opts Options, rules ...permission.Spec) *minionFixture {
 	t.Helper()
 	if opts.Settings == nil {
@@ -42,7 +44,22 @@ func permRoot(t *testing.T, row string, opts Options, rules ...permission.Spec) 
 			return SessionSettings{Subagents: SubagentSettings{Enabled: true}, AllowBypass: true, Rules: rules}
 		}
 	}
-	return minionRoot(t, row, opts)
+	f := minionRoot(t, row, opts)
+	f.outer.Answer = refuseMinions
+	return f
+}
+
+// refuseMinions answers a question a minion forwarded, its title "[<agent>]
+// …", cancelled, and any other with its first allow option.
+func refuseMinions(r acp.RequestPermissionRequest) acp.RequestPermissionResponse {
+	if r.ToolCall.Title == nil || !strings.HasPrefix(*r.ToolCall.Title, "[") {
+		for _, o := range r.Options {
+			if o.Kind == acp.PermissionOptionKindAllowOnce {
+				return acp.RequestPermissionResponse{Outcome: acp.NewRequestPermissionOutcomeSelected(o.OptionId)}
+			}
+		}
+	}
+	return acp.RequestPermissionResponse{Outcome: acp.NewRequestPermissionOutcomeCancelled()}
 }
 
 // spec is a rule, failing the test, tagged row, when it does not parse.
@@ -366,6 +383,28 @@ func TestMinionSharedRules_0076(t *testing.T) {
 		}
 		if len(own[layerSession]) != 0 || len(own[layerGlobal]) != 0 {
 			t.Errorf("[R47] the minion's own engine was written: %v, %v", own[layerSession], own[layerGlobal])
+		}
+	})
+	// An "allow for this session" answer to a minion's forwarded question is
+	// saved on its root's engine, where its parent and siblings read it
+	// (P5d2).
+	t.Run("always_saved_on_root", func(t *testing.T) {
+		f := permRoot(t, "R47", Options{})
+		f.outer.Answer = choose(allowSession, "")
+		f.writeScript("s2")
+		startMinion(t, "R47", f, writeJob(""))
+		if n := len(f.outer.Permissions()); n != 1 {
+			t.Fatalf("[R47] %d question(s) at the client, want the minion's one", n)
+		}
+		f.a.mu.Lock()
+		root := slices.Clone(f.root.rules.Layers[layerSession])
+		var own []permission.Spec
+		if m := f.a.sessions["s2"]; m != nil {
+			own = slices.Clone(m.rules.Layers[layerSession])
+		}
+		f.a.mu.Unlock()
+		if len(root) != 1 || !strings.HasPrefix(root[0].String(), "allow: write(") || len(own) != 0 {
+			t.Errorf("[R47] the root's session rules %v, the minion's %v, want the answer's write rule on the root alone", root, own)
 		}
 	})
 }

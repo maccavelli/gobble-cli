@@ -303,9 +303,17 @@ var (
 )
 
 // noteSaveFailed tells the person a rule was not saved where they chose,
-// sent as a command's reply is (decision E).
+// sent as a command's reply is (decision E). A minion's answer is told on
+// its root's session, through the root's client, "[<agent>] " first, never
+// in the minion's own report (0076-MADR R372).
 func (a *Agent) noteSaveFailed(ctx context.Context, conn *acp.AgentSideConnection, s *liveSession, rules []permission.Spec, err error) {
 	a.logger.WarnContext(ctx, "permissions: a rule was not saved", slog.String("error", err.Error()))
+	prefix := ""
+	if s.minion != nil {
+		prefix = "[" + s.minion.agent + "] "
+		s = s.minion.root
+		conn = a.connOf(s)
+	}
 	if conn == nil {
 		return
 	}
@@ -314,6 +322,6 @@ func (a *Agent) noteSaveFailed(ctx context.Context, conn *acp.AgentSideConnectio
 	a.mu.Unlock()
 	for _, r := range rules {
 		newUpdates(ctx, conn, s.id).send(acp.UpdateAgentMessageText(
-			v.Text(personality.PermissionsFailed, personality.Args{argRule: r.String(), argError: err.Error()}) + "\n\n"))
+			prefix + v.Text(personality.PermissionsFailed, personality.Args{argRule: r.String(), argError: err.Error()}) + "\n\n"))
 	}
 }

@@ -1855,6 +1855,13 @@ func (a *Agent) closeSessionOn(ctx context.Context, pr *peer, p acp.CloseSession
 	var idle chan struct{}
 	if ok {
 		idle = s.idle
+		// A minion's running turn is its root's to wait for before its
+		// servers close, kept on the root as the minion leaves the map, so a
+		// root close during the wait below sees it; one that ends is
+		// dropped at the root's close (R365, MADR Amendment 36).
+		if s.minion != nil && idle != nil {
+			s.minion.root.leftTurns = append(running(s.minion.root.leftTurns), leftTurn{s.id, idle})
+		}
 	}
 	a.mu.Unlock()
 	if !ok {
@@ -1869,18 +1876,16 @@ func (a *Agent) closeSessionOn(ctx context.Context, pr *peer, p acp.CloseSession
 		case <-t.C:
 			a.logger.WarnContext(ctx, "session/close: the running turn did not release in time; closing its log",
 				slog.String("session", string(p.SessionId)), slog.Duration("waited", closeWait))
-			if s.minion != nil { // a minion's: its root's servers wait for it (R365)
-				a.leaveTurns(s.minion.root, []leftTurn{{s.id, idle}})
-			}
 		}
 		t.Stop()
 	}
+	a.releaseMinionTerminals(ctx, s) // R21
 	// A root's minions and its link close with it, first, so their turns
 	// end before the MCP servers they share with the root close with it
 	// (R331, R362). The close has happened whatever the link's agent says,
 	// such as a minion turn past closeWait: its error is a warning, the
 	// minions named by endTurns (R337).
-	left, lerr := a.closeLink(s)
+	left, lerr := a.closeLink(ctx, s)
 	if lerr != nil {
 		a.logger.WarnContext(ctx, "minion: the root's minion link closed with an error",
 			slog.String("session", string(s.id)), slog.String("error", lerr.Error()))
@@ -1890,7 +1895,7 @@ func (a *Agent) closeSessionOn(ctx context.Context, pr *peer, p acp.CloseSession
 	err := a.closeLiveKeep(s, a.deferMCP(s, left))
 	// A minion's own minions close with it (0076-MADR R335).
 	if s.minion != nil {
-		err = errors.Join(err, a.closeChildren(s))
+		err = errors.Join(err, a.closeChildren(ctx, s))
 	}
 	if err != nil {
 		return acp.CloseSessionResponse{}, acp.NewInternalError(errData(acpext.ErrorData{Reason: err.Error()}))

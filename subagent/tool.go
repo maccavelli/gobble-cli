@@ -110,17 +110,31 @@ func NewTool(r Runner, reg *Registry, o Options) tool.Tool {
 		}
 		return runForeground(ctx, r, spec, req, o, env)
 	}
-	return tool.New(toolName, description, run,
+	return callTool{tool.New(toolName, description, run,
 		tool.WithKind(tool.KindOther),
 		tool.WithExposure(tool.ExposureHidden),
-		tool.WithSubject(subject),
-		tool.WithDescribe(title),
 		tool.WithSchema(func(s *jsonschema.Schema) {
 			s.Properties["isolation"].Enum = []any{"auto", "worktree", "shared"}
 			s.Properties["schema"] = &jsonschema.Schema{Type: "object", Description: s.Properties["schema"].Description}
 		}),
-	)
+	)}
 }
+
+// callTool is the minion tool: its Run hands its call's id to the job, as
+// Job.ParentCall (0076-MADR R371); its calls' subject and title are its
+// agent's (R50).
+type callTool struct{ tool.Tool }
+
+// callKey is the context key of a minion call's id.
+type callKey struct{}
+
+func (t callTool) Run(ctx context.Context, call tool.Call, env tool.Env) (tool.Result, error) {
+	return t.Tool.Run(context.WithValue(ctx, callKey{}, call.ID), call, env)
+}
+
+func (callTool) Subject(call tool.Call, env tool.Env) tool.Subject { return subject(call, env) }
+
+func (callTool) Describe(call tool.Call, env tool.Env) string { return title(call, env) }
 
 // generalAgent is the agent a call that names none runs (R231).
 const generalAgent = "general"
@@ -204,8 +218,13 @@ func runForeground(ctx context.Context, r Runner, spec Spec, req Request, o Opti
 	if err != nil {
 		return tool.Result{}, err
 	}
-	// ParentCall stays empty until P5e's entries read it (R346).
-	run, err := r.Start(ctx, Job{Depth: o.Depth + 1, Spec: spec, Request: req, Model: resolved, Tools: tools, Mode: spec.Mode}, env.Progress)
+	// ParentCall is the call's id (R371, amending R346).
+	var parentCall string
+	if id, ok := ctx.Value(callKey{}).(string); ok {
+		parentCall = id
+	}
+	run, err := r.Start(ctx, Job{ParentCall: parentCall, Depth: o.Depth + 1, Spec: spec, Request: req, Model: resolved, Tools: tools,
+		Mode: spec.Mode}, env.Progress)
 	if err != nil {
 		return tool.Result{}, err
 	}
