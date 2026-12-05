@@ -1,6 +1,7 @@
 package subagent
 
 import (
+	"cmp"
 	"context"
 	"embed"
 	"fmt"
@@ -11,6 +12,7 @@ import (
 
 	"github.com/google/jsonschema-go/jsonschema"
 
+	"github.com/maccavelli/gobble-cli/jsonx"
 	"github.com/maccavelli/gobble-cli/tool"
 )
 
@@ -111,11 +113,40 @@ func NewTool(r Runner, reg *Registry, o Options) tool.Tool {
 	return tool.New(toolName, description, run,
 		tool.WithKind(tool.KindOther),
 		tool.WithExposure(tool.ExposureHidden),
+		tool.WithSubject(subject),
+		tool.WithDescribe(title),
 		tool.WithSchema(func(s *jsonschema.Schema) {
 			s.Properties["isolation"].Enum = []any{"auto", "worktree", "shared"}
 			s.Properties["schema"] = &jsonschema.Schema{Type: "object", Description: s.Properties["schema"].Description}
 		}),
 	)
+}
+
+// generalAgent is the agent a call that names none runs (R231).
+const generalAgent = "general"
+
+// callAgent is a call's agent and description, general when it names no
+// agent; a call whose arguments do not decode names general.
+func callAgent(call tool.Call) (agent, description string) {
+	var in minionInput
+	if err := jsonx.Unmarshal(call.Args, &in); err != nil {
+		return generalAgent, "" // its run refuses it
+	}
+	return cmp.Or(in.Agent, generalAgent), in.Description
+}
+
+// subject is what permissions.rules match on a minion call: its agent's
+// name, as a command is matched, so minion(explore) and minion(ex*) name
+// agents and an "always" saves minion(<agent>) (0076-MADR R50).
+func subject(call tool.Call, _ tool.Env) tool.Subject {
+	agent, _ := callAgent(call)
+	return tool.Subject{Commands: []string{agent}, Saves: []string{agent}}
+}
+
+// title is a minion call's title, which its question shows (0076-MADR R50).
+func title(call tool.Call, _ tool.Env) string {
+	agent, description := callAgent(call)
+	return "Start minion " + agent + ": " + description
 }
 
 // check is the call's definition, or its refusal: an unknown agent (R12),
@@ -124,7 +155,7 @@ func NewTool(r Runner, reg *Registry, o Options) tool.Tool {
 func check(reg *Registry, req Request) (Spec, error) {
 	agent := req.Agent
 	if agent == "" {
-		agent = "general"
+		agent = generalAgent
 	}
 	spec, ok := reg.lookup(agent)
 	if !ok {

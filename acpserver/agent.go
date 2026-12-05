@@ -893,6 +893,33 @@ func (a *Agent) Prompt(ctx context.Context, p acp.PromptRequest) (acp.PromptResp
 	return a.promptOn(ctx, a.outer, p)
 }
 
+// promptParts is a prompt's text read as a command, or a template or skill
+// to expand.
+type promptParts struct {
+	text, name, args, expanded string
+	isCommand, isExpanded      bool
+}
+
+// parsePrompt reads a prompt's text: a skill, or a template, is expanded
+// into the user's message, as Pi expands them; any other command runs, a
+// built-in or unknown. No template has a built-in's name (Agent.templates),
+// so a built-in wins (0005-PLAN F3-2, F3-3). A minion's prompt, its brief,
+// is its task's text: never a command, a template or a skill (0076-MADR
+// R366).
+func (a *Agent) parsePrompt(s *liveSession, text string) promptParts {
+	pp := promptParts{text: text}
+	if s.minion != nil {
+		return pp
+	}
+	pp.name, pp.args, pp.isCommand = command.Parse(text)
+	if pp.isCommand {
+		// The text as Parse reads it, from its "/".
+		pp.text = strings.TrimLeftFunc(text, unicode.IsSpace)
+	}
+	pp.expanded, pp.isExpanded = a.expand(s, pp.text)
+	return pp
+}
+
 // promptOn is Prompt asked by peer pr: a minion's id is refused from any
 // peer but a minion link (0076-MADR R148, R333).
 func (a *Agent) promptOn(ctx context.Context, pr *peer, p acp.PromptRequest) (acp.PromptResponse, error) {
@@ -912,17 +939,8 @@ func (a *Agent) promptOn(ctx context.Context, pr *peer, p acp.PromptRequest) (ac
 	}
 	defer release()
 	a.noteTrust(turnCtx, conn, s)
-	// A skill, or a template, is expanded into the user's message, as Pi
-	// expands them; any other command runs, a built-in or unknown. No
-	// template has a built-in's name (Agent.templates), so a built-in
-	// wins (0005-PLAN F3-2, F3-3).
-	text := promptText(p.Prompt)
-	name, args, isCommand := command.Parse(text)
-	if isCommand {
-		// The text as Parse reads it, from its "/".
-		text = strings.TrimLeftFunc(text, unicode.IsSpace)
-	}
-	expanded, isExpanded := a.expand(s, text)
+	pp := a.parsePrompt(s, promptText(p.Prompt))
+	text, name, args, isCommand, expanded, isExpanded := pp.text, pp.name, pp.args, pp.isCommand, pp.expanded, pp.isExpanded
 	// A session at level 5 asks first, unless the prompt chooses the voice
 	// (0022-MADR D10).
 	if !isCommand || isExpanded || (name != cmdPersonality && name != cmdHumor) {

@@ -410,6 +410,22 @@ func (t offered) Spec() tool.Spec {
 	return s
 }
 
+// Subject and Describe pass on the tool's own: the rules match a minion
+// call by its agent, and its question is titled by it (0076-MADR R50).
+func (t offered) Subject(call tool.Call, env tool.Env) tool.Subject {
+	if s, ok := t.Tool.(tool.Subjecter); ok {
+		return s.Subject(call, env)
+	}
+	return tool.Subject{}
+}
+
+func (t offered) Describe(call tool.Call, env tool.Env) string {
+	if d, ok := t.Tool.(tool.Describer); ok {
+		return d.Describe(call, env)
+	}
+	return ""
+}
+
 // minionRun is a started minion: it follows the minion's updates for its
 // report and progress, and ends when its prompt is answered (R24, R58,
 // R151).

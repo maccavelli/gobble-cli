@@ -1,6 +1,6 @@
 ---
 status: in-progress
-date: 2026-11-30
+date: 2026-12-04
 associated-madr: "0076-MADR-minion-sub-agents-on-any-model-over-in-process-acp.md"
 ---
 <!-- markdownlint-disable MD013 MD024 MD033 MD036 MD060 -->
@@ -2567,6 +2567,310 @@ client's files and terminals reached through the minion as through its parent (R
 
 **Gates.** g1, g2, g3, g4, g5, g7, g8, g9, g10, g11, g15. **Docs.** `docs/architecture.md` (permissions across the tree) — fixed.
 **Exit.** Plants caught. **Size.** M.
+
+**P5d re-ground and missing-cases review (2026-12-04, records only, at gobble `a797809`).** By hand, as P5a's to P5c's were;
+no code, nothing staged. It reads P5d's rows and steps, the follow-ups and known gaps P5a to P5c gave it (Q73's `Override.Mode`
+until R94, Q76's `RequestPermission`, follow-up (c)), and follow-up (k). Every case below is put to the owner before code, each
+with three options, the recommended first; P5d waits for the rulings.
+
+* **Anchors.** Each text unchanged. Moved: G9 `acpserver/agent.go:71` to `:72`; G12 `:635` to `:727`; G13 (P5c's `:710`) to
+  `:731` (a second hit, `:1587`, is the load path); G20 (P5c's `:997`) to `:1019`; G21 `:1000` to `:1030`; G23 `:1036` to `:1067`;
+  G24 `:1039` to `:1070`; G42 `acpserver/modes.go:135` to `:144`; G43 `:148` to `:157`. G17, G18 and G19, which P5a moved to
+  `:886`, `:891` and `:895`, are back on the index's `:872`, `:877` and `:881`. Hold: G44 `acpserver/rules.go:131`, G66
+  `acpclient/conn.go:395`, G94 `permission/rules.go:149`, G112 `0052-MADR…:199`, G139 `acpserver/clientterm.go:25`, G144 and G145
+  `acpserver/grants.go:31`, `:32`, K27 acp-go-sdk2 `v1.38.0` `README.md:1352`. Not re-checked: W59 (a fetched spec copy). Step 5's
+  R93 cites only G112; the code is `backgroundGate` at `acpserver/autocompact.go:110`, per provider, which a minion's compaction
+  already passes through (P5c's R71 path).
+* **Facts beside the lines.**
+  * `go.mod:20` still requires `acpext v0.6.0`. `acpext/v0.7.0` is tagged at `dc81a8a` and on origin; `acpext/` has not changed
+    since. Neither 0081 P3a nor 0082 P1 has landed (both PLANs `proposed`), so AD10's "whichever lands first" has not moved it.
+    The tag is not in this Mac's module cache. Moving it fails `TestAcpextRequestsAreServed` and `TestAcpextNotificationsAreSent`
+    (`internal/cli/acpext_test.go:19`, `:41`) until R280's and R143's recorded exceptions land with it.
+  * `minionClient` (`acpserver/minionclient.go:16-60`) holds only its runs map; `RequestPermission` answers cancelled; the fs and
+    terminal methods are `acp.ClientRefusals`'.
+  * `newSessionOn` sets every session's mode from `startMode`, a minion's included (`agent.go:722`): Q73's interim.
+    `readMinion` copies `minionNewMeta.Mode` into `minionInfo.ceiling` unchecked (`minionsession.go:115-116`). `Spec.Mode` is
+    `""`, `plan`, `default` or `accept-edits` (`subagent/spec.go:19`); the built-in explore is `plan` (`subagent/builtin.go:21`).
+  * `promptOn` parses every prompt as a command, a minion's brief included, and `runCommand` has no minion check
+    (`agent.go:919-937`).
+  * `planPolicy` refuses, in plan mode, a call that is not read-only or that would ask (`modes.go:162-164`), and its text names
+    `exit_plan_mode`; the `minion` tool has no `ReadOnlyHint` (`subagent/tool.go:111-118`).
+  * An "always" answer's failed save is written by `noteSaveFailed` through `p.inner.conn`, the minion's own session
+    (`modes.go:208-211`), where `minionClient.SessionUpdate` takes it as report text (`minionclient.go:51-52`).
+  * gobble's CLI shows `_meta.gobble.title` before `ToolCall.Title` (`internal/cli/permission.go:87`), and keys a tool's state, and
+    one consent question, by the call id (`internal/cli/view.go:147`, `internal/cli/personality.go:94`). `Job.ParentCall` is empty
+    (R346; `subagent/tool.go:176`), and the tool's closure gets no `tool.Call` (`:100`).
+  * `tool.Subject` has paths and commands only (`tool/tool.go:294-304`), the loop maps those two kinds (`agent/agent.go:1181-1184`).
+  * The SDK writes its own `$/cancel_request` from a goroutine (acp-go-sdk2 `v1.38.0` `connection.go:2960-2982`): a withdrawal is
+    not ordered against anything else the agent sends.
+  * The minion fixtures' outer client allows every question (`acpserver/minion_0076_test.go:136`, `acptest.Client{Allow: true}`).
+* **Files missing from P5d's list.** `go.sum` and `internal/cli/acpext_test.go` (D1); `acpserver/agent.go` (D2's `promptOn`, D6's
+  `newSessionOn`, D18's `closeSessionOn`); `acpserver/minion.go` (`minionClient`'s fields in `linkFor`, a run's cancel reaching its
+  questions, D18's `closeChildren`, D15's release at a run's end); `acpserver/minionsession.go` (D5's check); `acpserver/grants.go`
+  (R160's root session-scope grants); `acpserver/question.go` or `minionclient.go` (D9's meta merge); the tests
+  `acpserver/minionrun_0076_test.go` and `acpserver/minionshare_0076_test.go` (D18, D19) and a new P5d test file. Under D14's
+  option 2 only: `permission/rules.go`, `tool/tool.go`, `agent/agent.go`. **Gates** omit g6 (`go mod tidy` in preflight) and g13
+  (`make check-acpext-deps`), which a moved require needs; g10 is not applicable (no `scripts/check_claims.py`, as since P5c); g16
+  holds as for every phase. **Size** is L with the cases below, not M.
+* **Host assumptions.** H1: every host fetches `acpext v0.7.0` from `proxy.golang.org` (`GOPRIVATE` empty here) before g3, g4,
+  g6 and g16. H2: tests that set `closeWait` (`agent.go:46`, a package variable) are not parallel, which g5 checks. H3: every
+  `-race` run on the Linux machine; ordering is waited on through channels, never a sleep. H4: g11 uses go-shared's
+  `scripts/plant.py` from its sibling checkout. H5: g16's terminal tests use a fake client terminal and `t.TempDir` cwds, no shell.
+
+**Open cases.** Each: evidence, then options, the recommended first, with its cost.
+
+* **D1. Who moves `acpext` to `v0.7.0`** (R48 names `acpext.MinionMeta`; facts above).
+  1. *(Recommended)* P5d moves the require and adds both recorded exceptions; R280's and R143's rows read "the phase that moves
+     the require". Cost: `go.mod`, `go.sum`, `internal/cli/acpext_test.go`; g6 and g13 added; H1.
+  2. Wait for 0081 P3a or 0082 P1. Cost: P5d blocked on two `proposed` records.
+  3. An `acpserver`-local struct with `MinionMeta`'s JSON; the require moves later. Cost: a second type to keep in step; R48
+     amended.
+* **D2. A minion's brief runs as a slash command** (`agent.go:919-937`). A brief `/permissions allow bash global` adds a global
+  rule with no question; `/trust` asks the user once P5d forwards questions (ACP-15: no child may get around a restriction).
+  1. *(Recommended)* A minion's prompt is never a command or a template: `promptOn` skips `command.Parse` and `expand` for a
+     minion. Cost: one branch; a new row, test and plant.
+  2. The tool refuses a prompt that starts with `/`. Cost: a raw prompt over the link still runs commands.
+  3. An allowlist of harmless commands. Cost: a list with no use case.
+* **D3. A plan-mode root cannot start a minion** (R51 says it may; facts above).
+  1. *(Recommended)* In plan mode a `minion` call is decided as in default mode, asked unless a rule decides it, since its minion
+     is held to plan. Cost: one case in `planPolicy`; a row, a test through the tool, a plant.
+  2. Mark the tool read-only. Cost: allowed without asking in every mode; P5b's R36 test ("every minion call asks") changes.
+  3. Only an allow rule (R50) admits it. Cost: R51's "may call" holds only with a rule.
+* **D4. A minion's plan refusal names `exit_plan_mode`**, a tool no minion has.
+  1. *(Recommended)* A minion's text: "Your mode is read-only, set by your parent or your agent, so %s did not run. Report what you
+     would change instead." Cost: one branch; R51 asserts it.
+  2. The root's text. Cost: the minion calls a tool it lacks.
+  3. The first sentence alone. Cost: no guidance.
+* **D5. A definition's mode `""`, or an unknown value.**
+  1. *(Recommended)* `""` sets no ceiling of its own, so the parent's effective mode holds; an unknown value refuses the internal
+     `session/new` -32602, as R328 refuses bad fields. Cost: one check; `touched`'s second half (D19) holds.
+  2. `""` is `default`. Cost: a general minion of an accept-edits or bypass parent asks each edit; `touched` changes.
+  3. An unknown value is `plan`, not refused. Cost: a typo silently gives a read-only minion.
+* **D6. A minion's own mode field** (Q73's interim; R333 serves `set_mode` over the link).
+  1. *(Recommended)* `modeOf` of a minion is its live effective mode, the chain read under one hold of `a.mu`; its `s.mode` is
+     not read, `startMode` not applied; `set_mode` over the link stays served and no decision reads it; the start frames and the
+     `session/new` answer show the effective mode at spawn; no `current_mode_update` when it changes (spec mode, P10a). Every
+     `modeOf` caller then reads it (`compact.go:117`, `extensions.go:400`, `commands.go:326`). Cost: one branch.
+  2. The minion's own mode as a third term of "stricter", starting empty. Cost: a rule R94 does not name.
+  3. Refuse `set_mode` on a minion over the link. Cost: R333 and its served test amended.
+* **D7. A minion whose parent is no longer live** (a turn R365 kept).
+  1. *(Recommended)* Every call refused, "the minion's parent has closed". Cost: one branch, a test on a left turn.
+  2. The parent's last mode. Cost: decisions from a closed session.
+  3. `plan`. Cost: reads still run.
+* **D8. The forwarded question's tool call id.** The minion's own id, which its model chose, can match one of the root's, or a
+  sentinel the CLI keys on (facts above).
+  1. *(Recommended)* The id of the root-visible ancestor's `minion` call: the tool implements `Run(ctx, call, env)` itself and
+     fills `Job.ParentCall`, amending R346. Cost: `subagent/tool.go`; R346 amended.
+  2. A gobble-made id, `minion-<n>-<call>`, `n` a per-root counter. Cost: an id the client never saw.
+  3. The minion's id unchanged. Cost: the collisions above.
+* **D9. The forwarded title and `_meta.gobble`.**
+  1. *(Recommended)* `[<agent>]` and a space prefix both `ToolCall.Title` and `_meta.gobble.title`; every other member (`limit`,
+     `onceOnly`, `repeated`, `rule`, `saves`, `hides`) is kept; `minion` is merged in as `acpext.MinionMeta` (`session`, `agent`,
+     `description`, `model` as provider/model, `depth`, `parentSession` its parent's id), as `acpext` documents it for a question
+     to a fallback client. Cost: a merge helper; R48 asserts both titles.
+  2. `ToolCall.Title` alone, as R48 reads. Cost: gobble's CLI shows no prefix.
+  3. `_meta.gobble` replaced by the `minion` member. Cost: the limit marks lost; `--yes` would approve a limit's question.
+* **D10. The root's gate** (step 3 builds it; R86's fallback test is P7's; R127's queued case needs it).
+  1. *(Recommended)* One gate per root, first come first served, minions' questions only;
+     `TestMinionQuestion_0076/fallback_one_at_a_time` (R86, PL86b) moves to P5d over two minions started by the runner; the root's own questions do not
+     pass through it, and P6, which first makes them overlap, decides that. Cost: one test moved; P7 reruns PL86b.
+  2. The gate deferred to P7; P5d forwards at once. Cost: R127's queued case moves to P7.
+  3. The gate covers the root's own questions too. Cost: five call sites (`question.go:172`, `modes.go:260`, `grants.go:122`,
+     `personality.go:117`, `trust.go:105`) and root behaviour no row names.
+* **D11. R127's cancel: sources and order.**
+  1. *(Recommended)* A question resolves once, under `minionClient`'s lock, by the first of: the outer answer; the run's `Cancel`;
+     the internal request's context (`session/cancel`, `endTurns`, a close, the link's end); its root no longer live. A cancelled
+     one is answered `cancelled` on the internal link at once; one still queued is never sent; one sent is withdrawn by ending its
+     outer context, which the test awaits, bounded, not ordered against `session/close`'s answer; an answer that won is honoured,
+     its "always" saved; a question asked after its root closed is answered `cancelled`, unsent. Cost: a pending set per minion.
+  2. As 1, the withdrawal ordered before `session/close` answers through an observer on the outer connection. Cost: a seam on SDK
+     timing.
+  3. The internal context alone. Cost: the queued case and a cancel before the turn unproven.
+* **D12. Seeing that a late answer saved nothing** (R127).
+  1. *(Recommended)* The fake client waits for the withdrawal (2 s bound), then answers "allow always"; the test asserts after both
+     the run's end and that answer's send, checks the root's, the minion's and the store's rules, and first that the question
+     reached the outer client. Cost: none.
+  2. An observer for the agent's unmatched response. Cost: a seam.
+  3. A sleep. Cost: flaky under `-race`.
+* **D13. A failed save of a minion's "always"** lands in its report (facts above).
+  1. *(Recommended)* Sent to the root's session on the outer connection, `[<agent>]` and a space first. Cost: one branch.
+  2. Logged only. Cost: the user is not told.
+  3. As today. Cost: the report holds it; the user is not told.
+* **D14. R50's subject and follow-up (c)'s title.**
+  1. *(Recommended)* The `minion` tool's `Subject` is `Commands: [agent]`, `Saves: [agent]`, matched by the command wildcard
+     (`minion(explore)`, `minion(ex*)`), so an "always" saves `minion(<agent>)`; its title "Start minion <agent>: <description>".
+     Cost: `subagent/tool.go` alone; the log names the kind `command`.
+  2. A new `permission` subject kind. Cost: `permission/rules.go`, `tool/tool.go`, `agent/agent.go`, `ParseSpec` and `Remember`.
+  3. As paths. Cost: path semantics on a name.
+* **D15. Files and terminals.**
+  1. *(Recommended)* Both fs methods and all five terminal methods forwarded under the root's id; a `terminal/create` with no cwd
+     gets the minion's absolute cwd; terminal ids kept per minion, a request naming another's refused -32602; a minion's
+     unreleased terminals released when its run ends or it closes; with its root no longer live, refused locally; every client is
+     a fallback client until P10a. Cost: a map per minion; two subtests.
+  2. Forwarded with no id tracking or release. Cost: a minion can reach another session's terminal; leaks on a cancel.
+  3. Files now, terminals later. Cost: R21 split.
+* **D16. An outer failure** (no handler, -32601; no outer connection; a closed one).
+  1. *(Recommended)* Returned over the internal link as is, so the minion's turn says what the root's does ("the permission
+     request failed, so X did not run"). Cost: none.
+  2. Mapped to `cancelled`. Cost: unlike the root.
+  3. Mapped to `reject_once`. Cost: hides the failure.
+* **D17. A question waiting when the parent's mode changes** (R94's "at each decision").
+  1. *(Recommended)* The decision is made at `Decide`; an answer to a question asked before the parent tightened stands, as the
+     root's does today. Cost: none.
+  2. The ceiling read again after the answer. Cost: behaviour for minions alone.
+  3. Waiting questions withdrawn on any mode change. Cost: a mode watcher.
+* **D18. Follow-up (k).**
+  1. *(Recommended)* Fixed in P5d as a dated note on R365: `closeSessionOn` for a minion, and `closeChildren`, record the turn on
+     the root under the hold of `a.mu` that takes the session out of the map; subtest `abandoned_turn/left_during_close`; plant
+     PL365g, the record after the wait. As R365's own subtest, P5c's PL365c, PL331a, PL354 and PL362 fail it under R365, as their
+     recorded notes already say. Cost: about ten lines in `agent.go` and `minion.go`, one subtest.
+  2. A row of its own. Cost: those four plants become new overlaps.
+  3. Left to P6, as recorded. Cost: P5d's close paths (R127) tested over the latent window.
+* **D19. Existing tests on the interim.** `TestMinionResult_0076/touched`'s first half expects a refused write because a minion's
+  questions are answered cancelled (`minionrun_0076_test.go:399-403`); after P5d the fixture's client allows it. Its second half
+  (`:404`) rests on Q73's `Override.Mode`. `minionshare_0076_test.go:32-34` says questions are answered cancelled.
+  1. *(Recommended)* Named in R24's row by a dated note: the first half's outer client rejects (`Allow: false`); the second holds
+     under D5's option 1; the comments updated. Cost: a test edit, named.
+  2. The first half dropped. Cost: a refused write's case lost.
+  3. The refusal made by a deny rule. Cost: tests the rules, not the forwarded answer.
+* **D20. One phase or two.** Rows grow from 11 to about 17; P5c took five passes.
+  1. *(Recommended)* P5d1: the ceiling, rules, grants, R50, R93, D2 to D7, D14 (no forwarding). P5d2: questions, the gate, the
+     cancel, files and terminals, D1, D18. Cost: one more phase boundary, its gates.
+  2. One phase. Cost: a larger review surface.
+  3. Three phases. Cost: more overhead.
+
+**Vacuous tests.**
+
+* **V1.** R93's `TestMinionPlanConsent_0076` passes at the base on both halves (a minion's turn is never gated; its compaction
+  already passes `backgroundGate`). Its "red because: new" is wrong: a guard, held by PL93 and a second plant, the minion's
+  compaction ungated.
+* **V2.** R21's `…/not_advertised` passes at the base: a guard.
+* **V3.** Every refusal the rows assert (R46, R51, R94, R160's `never_past_ceiling`) passes at the base, where every minion
+  question is answered cancelled. Each asserts its refusal's text and the outer client's question count.
+* **V4.** R127's test passes at the base (nothing is saved) unless it first asserts the question reached the outer client (D12).
+* **V5.** R160's `…/turn_not_inherited` passes at the base: a guard, held by PLA14a.
+* **V6.** PL49, "asked anyway", cannot be built: the agent never knows print mode; the refusal is the client's
+  (`acpclient/conn.go:577-580`). Options: 1. *(Recommended)* R49 holds the forwarded refusal's outcome; PL49: a rejected or
+  cancelled outer outcome answered `allow_once` on the internal link. Cost: none. 2. A guard with no plant. Cost: R49 unheld.
+  3. R49 out of scope. Cost: a row dropped.
+
+**Overlapping plants.**
+
+* **O1.** P5a's PL18 (the minion's session opened bypassing the link) fails every P5d forwarding row (R21, R47, R48, R86, R127,
+  R160): nothing reaches `minionClient`. Options: 1. *(Recommended)* By design: caught by R18 plus the named others. 2. Narrow
+  PL18 to the recorded frames alone. Cost: it no longer bypasses the link. 3. Retire PL18 for R330's frames test. Cost: R18's
+  plant gone.
+* **O2.** R51's cells sit inside R46's table and R94's dynamics. Options: 1. *(Recommended)* Partition: every plan cell (parent or
+  definition) is R51's; R46 holds the static cells without plan; R94 the dynamic ones without plan (`live_tighten`: accept-edits
+  to default); R160's `never_past_ceiling` a plan definition under a default parent; PL51 is "the parent's plan not applied to its
+  minion"; R51 starts minions through the runner and does not assert the tool list (R22's PL22b). Cost: none. 2. By design: PL46
+  and PL51 caught by both rows. 3. R51 merged into R46. Cost: a row folded.
+* **O3.** P5b's PL26 (the call does not wait) fails a P5d test that reads a minion through the call. Options: 1.
+  *(Recommended)* P5d's tests start minions through the runner, but for rows whose subject is the tool's path (R50, D2, D3), which
+  await the minion's own requests, as R341's did. 2. By design. 3. PL26 narrowed. Cost: R26's plant weakened.
+* **O4.** D18 under R365 (its option 1) leaves no new overlap; as a row of its own (option 2) it adds four.
+* **O5.** PL47 (a per-minion engine) would pass R127's "nothing saved" if it read the root alone: R127 reads the root's, the
+  minion's and the store's rules (D12), so PL47 fails R47 alone.
+
+**Amendment (2026-12-04): P5d's cases ruled (MADR Amendment 36, Q116 to Q140); P5d split into P5d1 and P5d2.** The owner chose the
+recommended option of every case above but D6 and D7, which are in the owner's words, and then confirmed "Yes: fixed at spawn; a
+parent's later change never affects running minions". MADR Amendment 36 quotes them all and records rows R366 to R373 and dated
+notes on R21, R24, R48, R49, R50, R51, R86, R94, R127 and R365. P5d's Goal stands; its Files, Steps and Tests above are replaced by
+P5d1's and P5d2's below. Re-checked for rows that read the ceiling live: R87, R170 and R271 (annotated in the MADR; R271 out of
+scope, its `raised_read_only_claims_writes` test and PL271 dropped from P7f); P7's `depth2_chain` and PL94c recast as the
+amendment's readings say. A resumed or restarted minion's mode (R66, R139) is P14's open case, not a live ceiling. P5d1 needs no
+`acpext` name: `MinionMeta` is P5d2's (R48).
+
+#### P5d1. The mode at spawn, rules and grants through the root, R50, R93, a minion's brief (R46, R47's reading half, R50, R51, R93, R94, R160, R366 to R370)
+
+**Files.** `acpserver/modes.go` (`minionMode`, the stricter of two modes; a minion's plan text, R51; the `minion` call in plan mode,
+R367; `setMode` refuses a minion, R369), `acpserver/rules.go` (`ruleOwner`: `rulesOf`, `setLayer` and `addToLayer` act on the root's
+engine for a minion), `acpserver/permissions.go` (`dropFromLayer`, likewise), `acpserver/grants.go` (`grantsOf` of a minion: its
+root's `session` grants), `acpserver/minionsession.go` (`readMinion` checks the mode, R368; `asMinion` sets it, R94),
+`acpserver/agent.go` (`promptOn`: a minion's prompt is no command, R366), `acpserver/minion.go` (`offered` passes on its tool's
+subject and title), `subagent/tool.go` (`WithSubject`, `WithDescribe`, R50), the tests `acpserver/minionperm_0076_test.go` (new),
+`acpserver/minion_0076_test.go` (R369's case) and `acpserver/minionrun_0076_test.go` (R24's note). **Docs.** `docs/architecture.md`
+(`acpserver`: a minion's mode, rules and grants; `subagent`: the tool's subject and title).
+
+**Tests.** Every refusal is asserted by its text and every "asked" by the decline text a minion's question gets until P5d2 ("The
+user declined this call"), never by a bare failure (V3). Minions start through the runner or `open`, but for R50, R366 and R367,
+whose subject is the tool's path (Q140).
+
+| Row | Test | Red at the base because | Plant |
+| :--- | :--- | :--- | :--- |
+| R46 | `TestMinionCeiling_0076/static`: parent `default`, `accept-edits`, `bypass` × ceiling `default`, `accept-edits`, `bypass`, a write's outcome *(2026-12-04, pass 1's review: and a `poke`'s, a test tool neither read-only nor an edit, which only `bypass` allows, so `accept-edits` and `bypass` are told apart)* | the minion's mode is the run's start mode | PL46: the definition's mode wins; PL46b: `accept-edits` ranked above `bypass` |
+| R368 | `TestMinionCeiling_0076/no_ceiling` (parent `accept-edits`, ceiling `""`: the write runs); `TestMinionMetaChecked_0076/unknown_mode` | an unknown mode is taken | PL368a: `""` read as `default`; PL368b: an unknown mode accepted |
+| R94 | `TestMinionCeiling_0076/fixed_at_spawn` (`parent_loosens`: spawned under `default`, the parent to `accept-edits`, the write still asked; `parent_tightens`: under `accept-edits`, the parent to `default`, it still runs; `parent_enters_plan`: under `accept-edits`, the parent to `plan`, it still runs) | the minion's mode is the run's start mode | PL94d: the mode read from the parent at each decision |
+| R51 | `TestMinionUnderPlan_0076/parent_plan`, `…/definition_plan` (each: refused, "read-only" in the text, the file not written), `…/refusal_text` | the minion writes | PL51: the parent's plan not applied to its minion; PL51b: the root's plan text |
+| R367 | `TestMinionUnderPlan_0076/spawn_asked`: a root in plan mode calls `minion`; one question; the minion's model is called | plan refuses the call | PL367 |
+| R369 | `TestMinionClientLimits_0076`: `set_mode` on a minion over its link | it is served | PL369 |
+| R366 | `TestMinionBrief_0076/not_a_command`: the brief `/permissions allow bash global` reaches the minion's model; no rule added | the command runs | PL366 |
+| R47 | `TestMinionSharedRules_0076/reads_root`: a session rule added to the root after the spawn allows the minion's write | the minion reads its own engine | PL47 |
+| R50 | `TestMinionRuleSubject_0076/deny_agent`, `…/allow_agent`, `…/title` | no subject; no title | PL50: the subject ignored; PL50b: the title not built |
+| R93 | `TestMinionPlanConsent_0076/turn_not_gated`, `…/compaction_gated`: guards (V1) | passes at the base | PL93: the gate applied to a minion's turn; PL93b: a minion's compaction ungated |
+| R160 | `TestMinionGrants_0076/session_inherited`, `…/turn_not_inherited` (a guard, V5), `…/never_past_ceiling` (a `plan` definition under a `default` parent), `…/live` | the minion reads its own grants | PL160: the minion's own grants read; PLA14a: turn grants inherited; PLA14b: a grant lets a plan-mode minion write |
+| R24 *(note)* | `TestMinionResult_0076/touched`'s second half names `accept-edits` on its job | unchanged | none |
+| R370 | none: no call is reachable (MADR Amendment 36, readings) | — | none |
+
+**Gates.** g1 (`./subagent ./acpserver`), g2, g3, g4, g5, g7, g8, g9, g10 (not applicable), g11, g15, g16. **Exit.** Plants caught,
+the branch audit's entries each failing some test. **Size.** M.
+
+#### P5d2. Questions, the gate, the cancel, files and terminals (R21, R47's saving half, R48, R49, R86's fallback, R127, R365's note, R371 to R373)
+
+**Files.** `go.mod`, `go.sum` (`acpext v0.7.0`, Q116), `internal/cli/acpext_test.go` (R280's and R143's exceptions),
+`acpserver/minionclient.go` (forwarding, the pending set, terminals), `acpserver/gate.go` (new), `acpserver/minion.go`
+(`minionClient`'s fields, a run's cancel, `closeChildren` for R365's note), `acpserver/agent.go` (`closeSessionOn`, R365's note),
+`acpserver/modes.go` (R372's note), `subagent/tool.go` (R371), the tests, R24's first half (`Allow: false`) and
+`acpserver/minionshare_0076_test.go`'s comment. Its rows' tests and plants are MADR Amendment 36's and the P5d table's (R21, R48,
+R49, R127), with R86's `…/fallback_one_at_a_time` and PL86b moved from P7. **Plants by design (Q138):** P5a's PL18 is caught by R18
+plus R21, R47, R48, R86, R127 and R371 to R373. **Gates.** As P5d1's, with g6 and g13. Re-grounded at P5d1's commit before code.
+
+**P5d1, pass 1 (2026-12-04).**
+
+* **Built.** `acpserver/modes.go` (`minionMode`, `modeRank`, `knownCeiling`, `planRefusal`, `minionToolName`; `setMode` refuses a
+  minion), `acpserver/minionsession.go` (`readMinion` refuses an unknown mode; `asMinion` fixes the mode), `acpserver/rules.go`
+  (`ruleOwner` in `rulesOf`, `setLayer`, `addToLayer`), `acpserver/permissions.go` (`dropFromLayer`), `acpserver/grants.go`
+  (`grantsOf` of a minion), `acpserver/agent.go` (`parsePrompt`, which also brings `promptOn` under gocognit's 50),
+  `acpserver/minion.go` (`offered.Subject`, `offered.Describe`), `subagent/tool.go` (`subject`, `title`, `callAgent`,
+  `generalAgent`). Tests: `acpserver/minionperm_0076_test.go` (new), R369's case in `minion_0076_test.go`, R24's note in
+  `minionrun_0076_test.go`. Docs: `docs/architecture.md` (`subagent`, `acpserver`). Found while building, inside the rows: R47's
+  writing half is code P5d1 lands (`setLayer`, `addToLayer`, `dropFromLayer` act on the root), so `…/writes_root` holds it
+  now, through `remember` for the global layer; R366's template half is `TestMinionBriefTemplate_0076/not_a_template` with
+  PL366b, a minion's template expanded.
+* **Red at the base** (the final tests on a scratch clone at `a797809`): `[R369] err = <nil>, want a JSON-RPC error`; `[R46]
+  parent accept-edits, ceiling accept-edits: the write "The user declined this call", want "ran"` (and three more cells); `[R368]
+  no ceiling under an accept-edits parent: …`; `[R94] spawned under accept-edits, the parent then default: …` and `…then plan`;
+  `[R368] err = <nil>`; `[R51]` three subtests; `[R367] 0 question(s) for a plan-mode root's minion call, want 1`; `[R366]
+  session s2 made no model request`; `[R366] the minion's task "Fix a then b\n", want the brief as written`; `[R47]` both
+  subtests; `[R50]` three subtests; `[R160] session_inherited`, `never_past_ceiling`, `live`. Guards, passing at the base: R46's
+  `default` cells, R94's `parent_loosens`, R160's `turn_not_inherited`, R93's two, R24's note.
+* **Gates so far.** g1 (`./subagent ./acpserver`) 0. g2 "11 file(s) clean (gofmt, golangci-lint, govulncheck)", after fixes with
+  no suppression: errcheck on `callAgent`'s decode, gocritic's shadow of `tool`, unparam on `modeNames` and `setLayer` (no
+  new call site of either), goconst on `"general"`, gocognit 51 on `promptOn`.
+
+* **Review (g15, one pass): PASS WITH NOTES, one Important, fixed in R46's row.** The static table could not tell
+  `accept-edits` from `bypass` (a write runs under both): the reviewer's plant swapping their ranks passed every test. Each cell
+  now also runs a `poke`, a test tool neither read-only nor an edit, which only `bypass` allows; PL46b is that plant (R46's row,
+  dated note). Two open questions, not built, for the coordinator: a minion takes its own `allowBypass` from the settings at its
+  spawn, so a minion spawned in `bypass` after the settings on disk dropped `allowBypass` reports a mode outside its listed modes
+  on the internal link (nothing decides from it, since `setMode` refuses a minion); and `acpserver`'s `minionToolName` copies
+  `subagent`'s unexported `toolName` (R367's `spawn_asked` catches a rename).
+* **Plants (g11), on the final tree: 19 run, 19 caught,** each by its own row, PL46b among them, e.g. `CAUGHT PL46b [R46]:
+  minionperm_0076_test.go:162: [R46] parent accept-edits, ceiling bypass: the poke "ran", want "The user declined this call"`.
+  No by-design overlap was needed.
+* **Branch audit** (A01 to A08, scratch), each new branch removed: every entry makes some test fail, the ruled audit rule. A03 to
+  A08 fail their own row's test (A06 to A08 rerun after their first form broke the build, an unused import and two unused
+  variables: the entries' fault). A01 (`""` no longer a known ceiling) fails R18's and many rows' tests, every minion job naming
+  no ceiling; A02 (the mode not set at spawn) fails R368's `no_ceiling` first. Not audited: `offered`'s fallbacks when its tool
+  is no `Subjecter` or `Describer` (the minion tool is both), and `callAgent`'s decode failure (its run refuses the call; only the
+  question's title differs).
+* **Gates on the final tree.** g1 0. g2 "11 file(s) clean", then "1 file(s) clean" for the review's test change. g3 0 (the
+  Windows laptop, 41 packages). g4 0 on the Linux machine (`--race`, `./subagent ./acpserver`), then `make race` 0, 42 packages.
+  g5 "check-test-isolation: ok". g7: `make check-records` 0, `make markdownlint` 0 (66 files), the records' copies linted (only
+  the record style's MD004 and P5c's existing MD012 at the P5c/P5d boundary). g8 "0 hit(s) in 14 file(s)". g9 "would edit 0
+  file(s)". g10 not applicable. g16 0 (the Windows laptop, 41 packages). **Docs:** `docs/architecture.md` (`subagent`: the
+  subject and title, its imports, `jsonx` and `internal/modelmatch` added, which it already had; `acpserver`: a minion's mode,
+  rules, grants, brief and a plan-mode root's `minion` call) — fixed. **State:** P5d1 is built; nothing is staged.
 
 ### P5e. Entries, listings, the roll-up and its reconciliation, `/usage`
 

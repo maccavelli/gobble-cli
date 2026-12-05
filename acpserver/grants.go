@@ -198,10 +198,15 @@ func (a *Agent) addGrants(s *liveSession, read, write []string, scope string) {
 	}
 }
 
-// grantsOf are the session's grants now.
+// grantsOf are the session's grants now. A minion's are its root's session
+// grants, read live; its root's turn grants are that turn's alone, and it
+// makes none of its own (0076-MADR R160).
 func (a *Agent) grantsOf(s *liveSession) []grant {
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	if s.minion != nil {
+		return slices.DeleteFunc(slices.Clone(s.minion.root.grants), func(g grant) bool { return g.scope != grantSession })
+	}
 	return slices.Clone(s.grants)
 }
 

@@ -111,6 +111,8 @@ func (a *Agent) readMinion(v any) (minionNewMeta, *minionInfo, error) {
 		return m, nil, fmt.Errorf("minion: %w", errNoTools)
 	case m.Provider != "" && m.Provider != a.models().Provider && a.providerFor == nil:
 		return m, nil, fmt.Errorf("minion: provider %s cannot be built in this run: no provider switch is offered", m.Provider)
+	case !knownCeiling(m.Mode):
+		return m, nil, fmt.Errorf("minion: unknown mode %q", m.Mode)
 	}
 	return m, &minionInfo{root: root, parent: parent, call: m.ParentCall, depth: m.Depth, agent: m.Agent, description: m.Description,
 		ceiling: m.Mode, tools: m.Tools, omitContext: m.OmitContext, body: m.Body}, nil
@@ -120,7 +122,9 @@ func (a *Agent) readMinion(v any) (minionNewMeta, *minionInfo, error) {
 // and level, never the run's override (R326), on the job's provider (R327),
 // with no voice (R23) and the preamble's tool-call cap. It takes its
 // parent's document, which a parent with none takes then too (R88, R355),
-// and its parent's live retry (R358) and compaction (R357) settings.
+// and its parent's live retry (R358) and compaction (R357) settings. Its
+// mode is fixed now, from its parent's and its ceiling, never the run's
+// start mode (R94, R368).
 func (a *Agent) asMinion(s *liveSession, m minionNewMeta, info *minionInfo, ss SessionSettings) {
 	info.maxToolCalls = ss.Subagents.MaxToolCalls
 	s.minion, s.voice = info, nil
@@ -136,6 +140,7 @@ func (a *Agent) asMinion(s *liveSession, m minionNewMeta, info *minionInfo, ss S
 	defer a.mu.Unlock()
 	s.retry = p.retry
 	s.compaction, s.autoCompactOff = p.compaction, p.autoCompactOff
+	s.mode = minionMode(p.mode, info.ceiling)
 }
 
 // openMinion opens job's minion session, id, under parent, through the

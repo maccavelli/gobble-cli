@@ -152,10 +152,12 @@ func (a *Agent) removeRule(ctx context.Context, t *cmdTurn, n string) string {
 	return t.text(personality.PermissionsRemoved, args)
 }
 
-// dropFromLayer removes r from its layer, when it is still there.
+// dropFromLayer removes r from its layer, when it is still there: its
+// root's for a minion (0076-MADR R47).
 func (a *Agent) dropFromLayer(s *liveSession, r numbered) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	s = ruleOwner(s)
 	layer := s.rules.Layers[r.layer]
 	if r.index >= len(layer) || layer[r.index] != r.rule {
 		return

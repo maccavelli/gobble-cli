@@ -1192,10 +1192,15 @@ func TestMinionClientLimits_0076(t *testing.T) {
 	if _, err := c.CallExtension(ctx, "_gobble/get_state", map[string]any{"sessionId": "m1"}); err != nil {
 		t.Errorf("[R148] _gobble/get_state on a minion's id: %v, want served", err)
 	}
-	// The minion link itself is served.
+	// The minion link itself is served, but for set_mode: a minion's mode is
+	// fixed at its spawn (R369, amending R333).
 	link := f.link().conn
-	if _, err := link.SetSessionMode(ctx, acp.SetSessionModeRequest{SessionId: "m1", ModeId: modePlan}); err != nil {
-		t.Errorf("[R148] session/set_mode over the link: %v, want served", err)
+	_, err := link.SetSessionMode(ctx, acp.SetSessionModeRequest{SessionId: "m1", ModeId: modePlan})
+	if code, reason := rpcRefusal(t, "R369", err); code != -32602 || !strings.Contains(reason, "fixed at spawn") {
+		t.Errorf("[R369] session/set_mode over the link: %d %q, want -32602, its mode fixed at spawn", code, reason)
+	}
+	if s := f.session("m1"); s == nil || f.a.modeOf(s) == modePlan {
+		t.Errorf("[R369] set_mode over the link changed the minion: live %v", s != nil)
 	}
 	if _, err := link.SetSessionConfigOption(ctx, acp.SetSessionConfigOptionRequest{ValueId: &acp.SetSessionConfigOptionValueId{
 		SessionId: "m1", ConfigId: configThinking, Value: "low"}}); err != nil {

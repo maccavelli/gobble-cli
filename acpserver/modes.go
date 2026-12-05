@@ -96,6 +96,9 @@ func (a *Agent) modeOf(s *liveSession) string {
 // setMode changes a session's mode and confirms it with
 // current_mode_update. The mode is not persisted: Pi has no mode entry.
 func (a *Agent) setMode(ctx context.Context, s *liveSession, id string) error {
+	if s.minion != nil { // a minion's mode is fixed at its spawn (0076-MADR R94, R369)
+		return invalidParams(s.id, "session "+string(s.id)+" is a minion: its mode is fixed at spawn")
+	}
 	if !validMode(id, s.allowBypass) {
 		return invalidParams(s.id, fmt.Sprintf("unknown mode %q (the modes are %s)", id, modeNames(s.allowBypass, ", ")))
 	}
@@ -159,9 +162,8 @@ func (p planPolicy) Decide(ctx context.Context, r permission.Rule) (permission.D
 	switch {
 	case v.Effect == permission.ModeDeny:
 		return permission.Decision{Refusal: refusalOf(r, v), By: v.By}, nil
-	case mode == modePlan && (v.Effect == permission.ModeAsk || !r.ReadOnly):
-		return permission.Decision{Refusal: fmt.Sprintf(
-			"Plan mode is read-only, so %s did not run. Call %s with the plan to ask the user to leave plan mode.", r.Tool, exitPlanTool)}, nil
+	case mode == modePlan && r.Tool != minionToolName && (v.Effect == permission.ModeAsk || !r.ReadOnly):
+		return permission.Decision{Refusal: planRefusal(p.s, r.Tool)}, nil
 	case v.Effect == permission.ModeAllow:
 		return permission.Decision{Allow: true, By: v.By}, nil
 	}
@@ -201,6 +203,41 @@ func (p planPolicy) Decide(ctx context.Context, r permission.Rule) (permission.D
 	}
 	d.Grantable = !d.Allow && grantable(r, v)
 	return d, nil
+}
+
+// minionToolName is the minion tool's name. In plan mode its call is decided
+// as in default mode, asked unless a rule decides it, since its minion is
+// held to plan (0076-MADR R367, R51).
+const minionToolName = "minion"
+
+// planRefusal is the text a call plan mode refuses gets: a minion, which has
+// no exit_plan_mode, is told to report instead (0076-MADR R51).
+func planRefusal(s *liveSession, name string) string {
+	if s.minion != nil {
+		return fmt.Sprintf("Your mode is read-only, set by your parent or your agent, so %s did not run. Report what you would change instead.", name)
+	}
+	return fmt.Sprintf("Plan mode is read-only, so %s did not run. Call %s with the plan to ask the user to leave plan mode.", name, exitPlanTool)
+}
+
+// modeRank orders the modes from the strictest (0076-MADR R46).
+var modeRank = map[string]int{modePlan: 0, modeDefault: 1, modeAcceptEdits: 2, modeBypass: 3}
+
+// knownCeiling says m is a definition's ceiling: none, or one of the modes
+// (0076-MADR R368).
+func knownCeiling(m string) bool {
+	_, ok := modeRank[m]
+	return m == "" || ok
+}
+
+// minionMode is a minion's mode, fixed at its spawn: the stricter of its
+// parent's mode then and its definition's ceiling, the parent's when the
+// ceiling is "" (0076-MADR R46, R94, R368). bypass therefore holds only for
+// a minion spawned while its parent was in bypass.
+func minionMode(parent, ceiling string) string {
+	if ceiling != "" && modeRank[ceiling] < modeRank[parent] {
+		return ceiling
+	}
+	return parent
 }
 
 // save saves an "always" answer's rules in scope, telling the person when

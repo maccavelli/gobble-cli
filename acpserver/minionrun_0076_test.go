@@ -410,7 +410,11 @@ func TestMinionResult_0076(t *testing.T) {
 		f.scripts["s2"] = llmtest.NewScript(llmtest.ToolCall("w1", "write", `{"path":"made.txt","content":"x"}`),
 			llmtest.ToolCall("r1", "read", `{"path":"other.txt"}`), llmtest.Text("wrote it"))
 		f.mu.Unlock()
-		run, err := (&minionRunner{a: f.a, parent: f.root}).Start(t.Context(), minionJob("read", "write"), func(tool.Progress) {})
+		// The job names accept-edits itself, so a ceiling read wrongly
+		// (R368's PL368a) fails R368 alone (MADR Amendment 36, R24's note).
+		job := minionJob("read", "write")
+		job.Mode = modeAcceptEdits
+		run, err := (&minionRunner{a: f.a, parent: f.root}).Start(t.Context(), job, func(tool.Progress) {})
 		if err != nil {
 			t.Fatalf("[R24] start: %v", err)
 		}

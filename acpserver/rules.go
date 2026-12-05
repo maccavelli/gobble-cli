@@ -123,27 +123,40 @@ func (a *Agent) storedRules(root string) []permission.Spec {
 	return rules
 }
 
-// rulesOf is s's rule engine as it is now. Its layers are replaced, never
-// changed in place, so a copy stays whole.
+// ruleOwner is the session whose rule engine s reads and writes: its root's
+// for a minion, whose rules are its root's, live, both ways (0076-MADR
+// R47); s's own otherwise.
+func ruleOwner(s *liveSession) *liveSession {
+	if s.minion != nil {
+		return s.minion.root
+	}
+	return s
+}
+
+// rulesOf is s's rule engine as it is now, its root's for a minion. Its
+// layers are replaced, never changed in place, so a copy stays whole.
 func (a *Agent) rulesOf(s *liveSession) permission.Engine {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	return s.rules
+	return ruleOwner(s).rules
 }
 
-// setLayer replaces s's layer i with rules.
+// setLayer replaces s's layer i with rules, its root's for a minion.
 func (a *Agent) setLayer(s *liveSession, i int, rules []permission.Spec) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	s = ruleOwner(s)
 	layers := slices.Clone(s.rules.Layers)
 	layers[i] = rules
 	s.rules.Layers = layers
 }
 
-// addToLayer appends rules to s's layer i, each with source.
+// addToLayer appends rules to s's layer i, each with source, its root's for
+// a minion.
 func (a *Agent) addToLayer(s *liveSession, i int, source permission.RuleSource, rules []permission.Spec) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	s = ruleOwner(s)
 	add := make([]permission.Spec, len(rules))
 	for j, r := range rules {
 		r.Source = source
