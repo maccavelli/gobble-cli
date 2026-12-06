@@ -341,18 +341,36 @@ func (r *minionRunner) Start(ctx context.Context, job subagent.Job, progress fun
 		stopPrompt()
 	}
 	l.client.track(run)
-	if _, err := a.openMinion(ctx, r.parent, job, id); err != nil {
+	ms, err := a.openMinion(ctx, r.parent, job, id)
+	if err == nil {
+		// The parent's spawn entry, once the session has opened; failing, it
+		// closes the session and fails the call (0076-MADR R375).
+		if err = a.writeSpawn(ctx, r.parent, job, ms); err != nil {
+			_, cerr := l.conn.CloseSession(context.WithoutCancel(ctx), acp.CloseSessionRequest{SessionId: id})
+			err = errors.Join(err, cerr)
+		}
+	}
+	if err != nil {
 		l.client.untrack(ctx, id)
 		pool.Release()
 		stopPrompt()
 		return nil, err
 	}
+	claims := a.claimsOf(ms) // the turns it had claimed before this run (R388)
+	limit := closeWait       // read here: the goroutine below outlives a test that changes it
 	go func() {
 		defer pool.Release()
 		defer l.client.untrack(promptCtx, id)
 		defer stopPrompt()
 		resp, err := l.conn.Prompt(promptCtx, acp.PromptRequest{SessionId: id, Prompt: []acp.ContentBlock{acp.TextBlock(job.Request.Prompt)}})
-		run.finish(resp, err)
+		run.settle(resp, err)
+		// Its roll-up and end, once its turn has released, before the call's
+		// result (R375).
+		released := a.waitTurn(ms, claims, limit)
+		o := run.Outcome()
+		a.writeRollUp(context.WithoutCancel(promptCtx), r.parent, a.runRollUp(r.parent, ms, job.Spec.Name, !released),
+			string(o.Status), o.ToolCalls)
+		close(run.done)
 	}()
 	return run, nil
 }
@@ -541,9 +559,10 @@ func cutReply(text string) string {
 	return text + "\n" + cutAtLimit
 }
 
-// finish is the run's outcome from its prompt's answer, mapped as R151
-// maps a minion's end to R24's statuses.
-func (r *minionRun) finish(resp acp.PromptResponse, err error) {
+// settle sets the run's outcome from its prompt's answer, mapped as R151
+// maps a minion's end to R24's statuses; the run's goroutine closes done
+// once its roll-up is written (R375).
+func (r *minionRun) settle(resp acp.PromptResponse, err error) {
 	r.mu.Lock()
 	o := subagent.Outcome{Session: string(r.id), Text: r.text, ToolCalls: r.calls, Touched: slices.Clone(r.touched)}
 	switch {
@@ -564,5 +583,4 @@ func (r *minionRun) finish(resp acp.PromptResponse, err error) {
 	}
 	r.outcome = o
 	r.mu.Unlock()
-	close(r.done)
 }

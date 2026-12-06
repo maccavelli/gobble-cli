@@ -349,9 +349,13 @@ type liveSession struct {
 	// idle is closed when the running turn releases; nil with no turn
 	// (0005-PLAN F4-3c-1).
 	idle chan struct{}
-	mcp  *liveMCP
-	mode string
-	used int // the context's tokens, as the last usage_update said
+	// claims counts the turns this session has claimed, under Agent.mu: a
+	// minion's roll-up tells a turn that ended from one never claimed
+	// (0076-MADR R388).
+	claims int
+	mcp    *liveMCP
+	mode   string
+	used   int // the context's tokens, as the last usage_update said
 	// outLimit is the output limit the session's last model call asked for,
 	// under the agent's mu; zero before its first (0071-MADR D4, D10). Once
 	// the call's done event reports what it carried, it is that: the wire's
@@ -689,7 +693,8 @@ func (a *Agent) newSessionOn(ctx context.Context, pr *peer, p acp.NewSessionRequ
 	var forked []session.Entry
 	h := session.Header{Type: session.TypeHeader, Version: session.Version, ID: id, Timestamp: session.Timestamp(a.now()), Cwd: p.Cwd}
 	if info != nil {
-		h.Unknown = minionMark // a minion's file is marked (0076-MADR R336)
+		h.Unknown = minionMark      // a minion's file is marked (0076-MADR R336)
+		h.ParentSession = mm.Parent // its parent's id, never a path (R133)
 	}
 	if meta.ForkFrom != "" {
 		src, entries, _, err := a.store.Read(ctx, session.ID(meta.ForkFrom))
@@ -727,6 +732,15 @@ func (a *Agent) newSessionOn(ctx context.Context, pr *peer, p acp.NewSessionRequ
 		rules: engineOf(ss, p.Cwd, a.storedRules(cmp.Or(ss.ProjectRoot, p.Cwd)))}
 	if info != nil {
 		a.asMinion(s, mm, info, ss) // its parent's document among the rest (0076-MADR R355)
+		// Its first entry, before any other (R64, R374).
+		e, err := customEntry(customMinion, minionFirst{ParentSession: mm.Parent, ParentCall: mm.ParentCall, Agent: mm.Agent,
+			Depth: mm.Depth, Provider: a.provOf(s), Model: s.model})
+		if err == nil {
+			err = s.append(ctx, a.now(), e)
+		}
+		if err != nil {
+			return acp.NewSessionResponse{}, errors.Join(acp.NewInternalError(errData(acpext.ErrorData{Reason: err.Error()})), log.Close())
+		}
 	} else {
 		a.takeModelData(s) // its document, kept for its life (0072-MADR D19)
 	}
@@ -938,6 +952,9 @@ func (a *Agent) promptOn(ctx context.Context, pr *peer, p acp.PromptRequest) (ac
 		return acp.PromptResponse{}, err
 	}
 	defer release()
+	// A minion it spawned that a process left unended is rolled up first
+	// (0076-MADR R131, R380).
+	a.reconcileMinions(context.WithoutCancel(turnCtx), s)
 	a.noteTrust(turnCtx, conn, s)
 	pp := a.parsePrompt(s, promptText(p.Prompt))
 	text, name, args, isCommand, expanded, isExpanded := pp.text, pp.name, pp.args, pp.isCommand, pp.expanded, pp.isExpanded
@@ -1177,6 +1194,7 @@ func (a *Agent) claimTurn(ctx context.Context, s *liveSession) (context.Context,
 	}
 	idle := make(chan struct{})
 	s.cancel, s.idle = cancel, idle
+	s.claims++
 	return turnCtx, func() {
 		a.mu.Lock()
 		s.cancel, s.idle = nil, nil

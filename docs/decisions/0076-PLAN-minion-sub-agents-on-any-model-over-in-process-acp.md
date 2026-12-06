@@ -1,6 +1,6 @@
 ---
 status: in-progress
-date: 2026-12-04
+date: 2026-12-05
 associated-madr: "0076-MADR-minion-sub-agents-on-any-model-over-in-process-acp.md"
 ---
 <!-- markdownlint-disable MD013 MD024 MD033 MD036 MD060 -->
@@ -3075,6 +3075,340 @@ R65, R68 to R70, R131, R133's ownership, R136; A12's breakdown).
 **Gates.** g1 (`./session/... ./acpserver`), g2, g3, g4, g5, g7, g8, g9, g10, g11, g15. **Docs.** `docs/architecture.md` (`session`:
 `Summary.Parent`) — fixed. **Exit.** Plants caught. **Size.** M.
 
+**P5e re-ground and missing-cases review (2026-12-05, records only, at gobble `462560f`).** By hand, as P5a's to P5d's were; no
+code, nothing staged. It reads P5e's rows and steps, the MADR's "Persistence" and "Cost roll-up (O11)", R332's and R336's
+deferrals to P5e, R346 (closed by R371 in P5d2: `Job.ParentCall` is the call's id, `subagent/tool.go:226`, carried as
+`minionInfo.call`, `acpserver/minionsession.go:117`, `:159`), and follow-up (k). Every case below is put to the owner before
+code, each with three options, the recommended first; P5e waits for the rulings.
+
+* **Anchors.** Moved: G11 `acpserver/agent.go:607` to `:699`; G136 `:609` to `:701`; G29 `:1574` to `:1745`, its text now
+  `if !seen[id] && !hidden[id] && (f.Cwd == "" || s.cwd == f.Cwd) {` (P5a's R332 filter); G36 `acpserver/prompt.go:350` to
+  `:439`; the MADR's "Cost roll-up" range for `sessionTotals`, `acpserver/commands.go:194-230`, is now `:194-240`. Hold: G38
+  `acpserver/commands.go:214`; G39 `:208` (the line has grown, the quoted text is on it); G41 `:33`; G77 `session/session.go:95`;
+  G78 `:139`; G79 `:352`; G100 `acpext/methods.go:41`; G132 `acpserver/extensions.go:45`. Not re-checked: W24, W37 to W39, W41
+  (fetched spec copies).
+* **Facts beside the lines.**
+  * `Summary` is built by `session.Summarize` (`session/memory.go:118`), which both stores call (`session/memory.go:70`,
+    `session/jsonl/store.go:282`); `jsonl`'s `List` needs no change of its own.
+  * A minion's header today has no `ParentSession` and carries R336's mark (`acpserver/agent.go:690-693`); the mark's reader,
+    `markedMinion`, is `acpserver`'s (`acpserver/minionsession.go:63-77`). A new session's first appended entry is a
+    `thinking_level_change` when its level is not default (`acpserver/agent.go:743-749`), a minion's included.
+  * R339's fork of a minion copies the minion's entries in order (`acpserver/agent.go:694-704`, `:733-738`), so its first entry
+    is the minion's `gobble.minion` and its header's `ParentSession` is set (a path in a file store, G136): R136 as written hides
+    it, which R339 says is listed.
+  * There is no `/resume` command (`acpserver/commands.go:31-48`): the PLAN's "/resume" is the CLI's `-c`, `--session` and
+    session completion, each through `session/list` (`internal/cli/sessions.go:105-127`), so `ListSessions` covers them.
+  * `ListSessions` already hides every minion this process opened (`acpserver/agent.go:1722-1745`, R332).
+  * A cost is 0 for an unpriced model (`pricedUsage`, `acpserver/history.go:170-177`); `estimated` on a usage means the token
+    counts were estimated (`acpserver/history.go:229-230`); `usage_update.cost` is sent only when the session's model is priced
+    (`acpserver/prompt.go:437-440`).
+  * The internal endpoint serves `_gobble/` methods (`acpserver/peer.go:130-132`), but `SessionStats` carries no "priced" and no
+    per-run figure (`acpext/types.go:296-308`); `acpext.MinionTotals` is `{count, cost, estimated}`, "finished minion runs, each
+    counted once" (`acpext/minion.go:34-42`), so a per-minion breakdown has no `acpext` type at `v0.7.0`.
+  * The tool waits for the run's end after a cancel (`subagent/tool.go:232-235`), and a run's goroutine ends with `run.finish`
+    (`acpserver/minion.go:350-356`), so entries written before `close(r.done)` precede the parent's tool result
+    (`acpserver/agent.go:1432-1434`). `l.conn.Prompt` returns at its context's cancel, before the minion's turn has released.
+  * `Agent.Close` cancels and waits for minion turns only (`acpserver/agent.go:546`) and closes the root's log while its
+    foreground minion call may still wait: a roll-up after that fails its append.
+  * `/usage`'s figures are plain lines (`tokenLines`, `Cost: $%.3f`, `acpserver/commands.go:260-286`); only headings and notices
+    are voice keys (`personality/keys.go:48`).
+  * `docs/guides/terminal-mode.md:196` and `README.md:286` describe `/usage`.
+  * Follow-up (k) was fixed in P5d2 (D18, R365's note; `closeChildren`, `acpserver/minion.go:119-137`, `closeSessionOn`,
+    `acpserver/agent.go:1858-1864`); its row is annotated below.
+* **Files missing from P5e's list.** `session/memory.go` (`Summarize`, the only place `Parent` is set); `acpserver/minionsession.go`
+  (the mark's reader, under E1); `acpserver/agent.go` beyond `ListSessions`: `newSessionOn` (the header's `ParentSession`, the
+  first entry, E2) and `promptOn` (the reconciliation, E9); `acpserver/prompt.go` (`contextUpdate`, E8); the tests
+  `session/session_test.go` (`Summarize`), `acpserver/minion_0076_test.go` (`TestMinionFork_0076`, under E1) and a new
+  `acpserver/minionentries_0076_test.go`; the docs `docs/guides/terminal-mode.md` and `README.md` (`/usage`). Not needed under the
+  recommended options: `session/jsonl/store.go`, any `acpext` file, any `personality` file. **Gates** omit g16, which every phase
+  ends with; g10 is not applicable (no `scripts/check_claims.py`, as since P5c); g6 and g13 are not needed (no require moves).
+  **Size** is L with the cases below, not M.
+* **Host assumptions.** H1: the restart tests (R131, R65's stored case) use one `jsonl.New(t.TempDir())` store under two Agents in
+  turn, the first closed before the second opens, so no writer lock or Windows sharing mode is held across them. H2: the cost tests
+  use a priced fixture model, as `acpserver/catalog_test.go:23` does. H3: every `-race` run on the Linux machine; waits through
+  channels, never a sleep; tests that set `closeWait` are not parallel (g5). H4: g11 uses go-shared's `scripts/plant.py` from its
+  sibling checkout. H5: a fork's `ParentSession` is a Windows path on g3 and g16; under E1's option 1 nothing parses it. H6: costs
+  are compared within 1e-9 and through the formatted `$%.3f` text, never by `==` on a float sum.
+
+**Open cases.** Each: evidence, then options, the recommended first, with its cost.
+
+* **E1. `Summary.Parent` and R339's fork of a minion** (facts above).
+  1. *(Recommended)* `Parent` is the header's `ParentSession` when the header carries R336's mark, which a fork never takes (PL339);
+     the mark and its reader move to `session` (`Header.Minion()`), and `acpserver` uses them; R136 amended ("its first entry" to
+     "its header's minion mark"); PLW13 is "`Parent` set from `ParentSession` without the mark"; `TestMinionFork_0076/listed` added.
+     Cost: an exported `session` name; R136 amended.
+  2. A fork drops the copied `gobble.minion*` entries. Cost: a fork's history differs from its source; R339 amended.
+  3. `Parent` only when `ParentSession` is an id, not a path. Cost: the memory store stores an id for a fork too, so it fails there.
+* **E2. Where the minion's first entry goes** (`acpserver/agent.go:743-749`).
+  1. *(Recommended)* `newSessionOn` appends `gobble.minion` right after the store's `Create`, before every other entry; held in
+     memory until the brief writes the file. Cost: none.
+  2. In `asMinion`. Cost: it runs after the level is chosen but its append order still needs the same guarantee.
+  3. At the prompt's start. Cost: not first; R64 broken.
+* **E3. Order and failure of the parent's entries.**
+  1. *(Recommended)* The spawn entry is written after `openMinion` succeeds and before the prompt is sent; its append failing
+     closes the minion's session, frees the slot and fails the call with the append's error. At the end, in the run's goroutine
+     before `close(r.done)`: wait for the minion's turn to release (its `idle`, bounded by `closeWait`), then the roll-up `usage`,
+     then `gobble.minion_end`, so both precede the tool result; the MADR's order (end, then usage) is reversed so a failure between
+     them leaves no counted run without its cost; a failed end append is logged at warn. A spawn refused before its session opens
+     writes nothing. Cost: an amendment to "Persistence"; one bounded wait.
+  2. The MADR's order, end then usage. Cost: an end written and a usage lost is never reconciled (R131 skips an ended minion).
+  3. The entries written by the minion's own turn at its end. Cost: a prompt cancelled before its turn starts writes none.
+* **E4. How the roll-up reads a run's usage** (step 2 says `_gobble/get_session_stats` over the link; facts above).
+  1. *(Recommended)* In-process, from the minion's live session's log (the `*liveSession` `openMinion` returns); step 2 amended.
+     Cost: none.
+  2. `_gobble/get_session_stats` over the link, as written. Cost: no "priced", no per-run figure; an `acpext` change for both.
+  3. The store's file. Cost: a file read while the writer holds it.
+* **E5. A run's delta (R225) and its `estimated` flag.** `sessionTotals`' `estimated` is sticky over every entry.
+  1. *(Recommended)* The roll-up `usage` entry carries `"minion": {"session": <id>, "upTo": <the minion's last entry id>}`; a run's
+     usage is `sessionTotals` over the minion's entries after the last roll-up's `upTo` for that session (all of them for its first
+     run, or when `upTo` is not found, then estimated). Exact for tokens, cost and `estimated`; never negative. R225 reworded to
+     this, same outcome. Cost: a member on the entry; R225 and "Persistence" amended.
+  2. Totals less the earlier roll-ups, found by that member. Cost: `estimated` sticks to every later run; a clamp for negatives.
+  3. An in-memory snapshot at the run's start. Cost: no snapshot after a restart, so R131 needs option 2 anyway.
+* **E6. A cost that is unknown** (W38; G39).
+  1. *(Recommended)* Unknown when the minion's model is not priced in the catalog at the roll-up (or, at R131, the parent's spawn
+     entry's provider and model are not), or when any roll-up in its run's delta is itself unknown; the entry then holds cost 0,
+     `"estimated": true` (so G39's total is marked) and `"costUnknown": true`; `/usage` shows "cost unknown", never `$0.000`;
+     `MinionTotals.Estimated` set. Cost: one member.
+  2. `estimated` alone. Cost: "tokens estimated" and "cost unknown" read the same.
+  3. No entry for an unknown cost. Cost: the run is not counted; W38 broken.
+* **E7. Nested and interrupted** (a depth-1 minion reconciled by the root while its own file has a depth-2 spawn with no end).
+  1. *(Recommended)* The root writes only its own file: depth-1 is rolled up as its file stands, marked estimated; depth-1's own
+     next run (P14's `resume`) reconciles depth-2 into its file, and depth-1's next delta (E5) then holds it, so it is counted once.
+     Cost: the root's cost is short until then, and says so.
+  2. The root reconciles depth-2 into depth-1's file first. Cost: a write to another session's file.
+  3. The root adds depth-2's file's usage without writing it. Cost: counted twice after depth-1's resume.
+* **E8. `usage_update.cost` with an unknown part** (`acpserver/prompt.go:437-440`).
+  1. *(Recommended)* Sent only when the session's model is priced and no roll-up it sums is cost-unknown; otherwise omitted, as
+     an unknown cost (W38); `/usage` still shows the known part, labelled. Cost: a client loses the partial figure.
+  2. The known sum, with `_meta.gobble.costEstimated`. Cost: an `acpext` member, `v0.8.0`, g6, g13.
+  3. The known sum, unmarked. Cost: understates (W38).
+* **E9. The reconciliation (R131).**
+  1. *(Recommended)* In `promptOn` after `claimTurn`, so once per session at a time: each spawn entry with no `gobble.minion_end`
+     whose minion file's header names this session's id (R133; otherwise history, skipped) and which is not live in this process
+     gets E3's roll-up and an end `interrupted`, with `toolCalls` counted from its file's entries after the last `upTo`; a file
+     missing or unreadable gives a roll-up of zero usage, cost unknown, and a warning; never retried; `session/load` and
+     `session/resume` write nothing. Cost: a store read per unended minion at that prompt.
+  2. At load. Cost: R67 broken.
+  3. Only when the minion's file exists. Cost: such a spawn is retried at every prompt.
+* **E10. A roll-up the root's log no longer takes** (`Agent.Close`, `acpserver/agent.go:546`; a `session/close` that outran the
+  run's wait).
+  1. *(Recommended)* Logged at warn, not retried; R131 reconciles it at the next live prompt; a row and a test,
+     `TestMinionRollUp_0076/agent_closed_reconciled`. Cost: none beyond the test.
+  2. `Agent.Close` waits for root turns too. Cost: a close behaviour no row names (R137's wait is P6's).
+  3. Unrecorded. Cost: the case unpinned.
+* **E11. A run that spent nothing** (a cancel before the first model call).
+  1. *(Recommended)* A roll-up is written for every run's end, zero usage included, so `MinionTotals.Count` is the runs (acpext's
+     doc). Cost: a zero line in the file.
+  2. None for zero usage; `Count` from `gobble.minion_end` entries. Cost: two sources for one figure.
+  3. None for zero; such a run uncounted. Cost: `Count` undercounts.
+* **E12. `/usage`'s minions block** (R70, R158; task shares, R222, are P7h's).
+  1. *(Recommended)* Plain lines after the cost, no voice keys: `Minions: <n> runs, $X` (or `cost partly unknown`); then a line per
+     direct minion in spawn order, indented two spaces, `<agent> <id>  <provider/model>  <last status>  $X` (its runs summed,
+     "cost unknown" when unknown); then, indented likewise, `<provider/model>: $X` per model, in first-seen order. No block when the session has no roll-up.
+     `SessionStats.Minions` is `{count, cost, estimated}` from the same entries. Cost: none.
+  2. The same through voice keys. Cost: `personality/keys.go` and four `messages.md` files.
+  3. Per run, not per minion. Cost: a resumed minion listed twice.
+* **E13. Depth 2 in the breakdown.**
+  1. *(Recommended)* The root lists its direct minions; a minion with minions of its own shows its own spend, then its minions
+     indented under it, read from its log (live) or its file, so each model's subtotal is exact and the lines sum to the block's
+     total. Cost: a read per such minion at `/usage`.
+  2. Direct minions only, a nested cost under its parent's model. Cost: the per-model subtotal misattributes.
+  3. Direct minions only, no per-model subtotal. Cost: R158's subtotal dropped.
+* **E14. A fork's or clone's copied minion entries in `/usage`** (R133 makes them history).
+  1. *(Recommended)* Listed under an indented `from <original id>:`, by the minion file's header (R133), still in the totals, since the
+     copied `usage` entries are in the fork's cost. Cost: a header read per minion.
+  2. Listed as the fork's own. Cost: R133's ownership not shown.
+  3. Left out of the block. Cost: the block no longer sums to the cost it is part of.
+* **E15. One phase or two.** Rows grow from 9 to about 15; P5c took five passes.
+  1. *(Recommended)* P5e1: the entries, the roll-up, R225, R131, `usage_update` (R64, R68, R69, R131, R133, E2 to E11). P5e2: the
+     listings and `/usage` (R65, R70, R136, R158, E1, E12 to E14). Cost: one more phase boundary.
+  2. One phase. Cost: a larger review surface.
+  3. Three phases. Cost: more overhead.
+
+**Vacuous tests.**
+
+* **V1.** R65's `…/live_minion_skipped` passes at the base (R332, `acpserver/agent.go:1722-1745`). Options: 1. *(Recommended)* R65's
+  test is `…/stored_minion_hidden` (a second Agent over the same store, H1), red at the base; the live case stays R332's. 2. Kept as
+  a guard held by PL332. Cost: R332's plant counted twice. 3. Dropped. Cost: none, but R65's row names it.
+* **V2.** R136's `…/fork_still_listed` passes at the base (no `Parent` exists): a guard, held by PLW13.
+* **V3.** R69's tests pass at the base with an unpriced parent (no cost is sent): the fixture's parent and minion are priced (H2),
+  and the test first asserts a cost before the minion ends.
+* **V4.** R68's `…/unknown` passes at the base if it asserts only that no `$0.000` appears: it asserts the entry exists, with
+  `estimated` and `costUnknown` (E6).
+* **V5.** R131's test passes at the base if the fixture already ends the minion: it first asserts the parent's file has no end and
+  that the load wrote nothing.
+
+**Overlapping plants.**
+
+* **O1.** PL64 (no `ParentSession`) also fails R133's `parent_is_an_id`, R65's stored case and R131's ownership. Options: 1.
+  *(Recommended)* PL64 is "the minion's first entry not written"; the header's field is R133's (PLI9b), so each is caught by its own
+  row alone. 2. By design: caught by R64 plus R65, R131, R133. 3. R133's test merged into R64's. Cost: a row folded.
+* **O2.** PL68 (a minion-of-a-minion counted twice) fails R69's and R70's tests if they use depth 2. Options: 1. *(Recommended)*
+  Only R68's `…/tree` uses depth 2 (as `fallback_depth2` does); R69's and R70's use depth 1. 2. By design. 3. PL68 narrowed.
+  Cost: the tree's double count unplanted.
+* **O3.** PL70 (the line omitted) fails R158's breakdown if it drops the whole block. Options: 1. *(Recommended)* PL70 drops the
+  `Minions:` line only; PLA12a drops one minion's line. 2. By design. 3. One plant for both. Cost: a row unheld.
+* **O4.** PL225 (totals rolled up again) fails R131's test if its fixture has two runs. Options: 1. *(Recommended)* R131's fixture
+  has one run. 2. By design. 3. A second R131 subtest with two runs, tagged both. Cost: an overlap made on purpose.
+
+**Amendment (2026-12-05): P5e's cases ruled (MADR Amendment 38, Q145 to Q161); P5e split into P5e1 and P5e2.** The owner chose
+the recommended option of E1 to E15, V1 and O1; V2 to V5 and O2 to O4 stand as written above. MADR Amendment 38 quotes each and
+records rows R374, R375 and R377 to R385, R136 and R225 amended, and dated notes on "Persistence", "Cost roll-up", R131, R136
+and R225. P5e's Goal stands; its Files, Steps and Tests above are replaced by P5e1's and P5e2's below. Step 2's "read with
+`_gobble/get_session_stats` on the internal link" reads "read from the minion's live log" (Q148).
+
+#### P5e1. The entries, the roll-up, a run's delta, the reconciliation and `usage_update` (R64, R68, R69, R131, R133, R225, R374, R375, R377 to R382)
+
+**Files.** `acpserver/agent.go` (`newSessionOn`: a minion's header `ParentSession` and its first entry, R133, R374; `promptOn`:
+the reconciliation after `claimTurn`, R380), `acpserver/minion.go` (the runner: the spawn entry, the wait for the minion's turn,
+the roll-up and the end, R375, R381, R382; `minionRun.finish` split so the entries precede `close(r.done)`),
+`acpserver/minionroll.go` (new: the entries' shapes, the run delta, `costUnknown`, the reconciliation; R225, R377, R378, R380),
+`acpserver/commands.go` (`totals.costUnknown`), `acpserver/prompt.go` (`contextUpdate`, R379), the tests
+`acpserver/minionentries_0076_test.go` (new). **Docs.** `docs/architecture.md` (`acpserver`: a minion's entries, the roll-up and
+its reconciliation).
+
+**Tests.** Costs on a priced fixture model (H2), compared within 1e-9 (H6); every subtest first asserts its precondition (V3 to
+V5).
+
+| Row | Test | Red at the base because | Plant |
+| :--- | :--- | :--- | :--- |
+| R64 | `TestMinionEntries_0076` (the minion's first entry and the parent's spawn entry, their fields) | no entries | PL64: the minion's first entry not written |
+| R374 | `TestMinionEntries_0076/first_entry_first` (a minion with a thinking level) | no entry | PL374: the entry appended after the session's other start entries |
+| R133 | `TestMinionEntries_0076/parent_is_an_id` | no `ParentSession` | PLI9b: the parent stored as a path |
+| R375 | `TestMinionEntries_0076/order` (assistant call, spawn, roll-up, end, tool result), `…/spawn_append_fails`, `TestMinionRollUp_0076/cancel_waits_for_turn`, `…/turn_past_closewait` (Q162) | no entries | PL375a, PL375b, PL375c, PL375d: a roll-up past `closeWait` not marked estimated |
+| R68 | `TestMinionRollUp_0076/tree` (root 1.20 includes 0.30 includes 0.10, depth 2 as `fallback_depth2`; O2) | no roll-up | PL68: a minion-of-a-minion counted twice |
+| R377 | `TestMinionRollUp_0076/unknown` (V4) | no roll-up | PL377 |
+| R69 | `TestMinionUsageUpdate_0076`, `…/parent_updated_at_rollup` (depth 1; V3) | no roll-up | PL69: the minion's cost added again |
+| R379 | `TestMinionUsageUpdate_0076/unknown_part_omitted` | the known sum is sent | PL379 |
+| R225 | `TestMinionRollUp_0076/second_run_delta` (the minion session prompted again on the link and rolled up again) | no roll-up | PL225 |
+| R131, R380 | `TestMinionRollUp_0076/interrupted_reconciled` (one run, O4; V5), `…/fork_copy_skipped`, `…/missing_file`, `…/load_writes_nothing` (a guard) | no reconciliation | PLI6b, PL380a, PL380b |
+| R378 | `TestMinionRollUp_0076/nested_interrupted_estimated` | no reconciliation | PL378 |
+| R381 | `TestMinionRollUp_0076/agent_closed_reconciled` | no roll-up, no warning | PL381 |
+| R382 | `TestMinionRollUp_0076/zero_usage_rolled_up` | no roll-up | PL382 |
+| R386 *(pass 3, Q163)* | `TestMinionRollUp_0076/fork_copy_unreadable_skipped` | a fork writes a roll-up and a warning | PL386 |
+| R387 *(pass 3, Q164)* | `TestMinionRollUp_0076/end_lost_reconciled` | a second roll-up is written | PL387, PL387b |
+| R388 *(pass 3, Q165)* | `TestMinionRollUp_0076/turn_never_claimed` | no `claims`, so a never-claimed turn reads exact | PL388, PL388b |
+
+**Gates.** g1 (`./session/... ./acpserver`), g2, g3, g4, g5, g7, g8, g9, g10 (not applicable), g11, g15, g16. **Exit.** Plants
+caught, each by its own row; the branch audit's entries each failing some test. **Size.** M.
+
+#### P5e2. The listings and `/usage` (R65, R70, R136, R158, R383 to R385)
+
+**Files.** `session/session.go` (`Summary.Parent`, `Header.Minion()`), `session/memory.go` (`Summarize`),
+`acpserver/minionsession.go` (the mark from `session`), `acpserver/agent.go` (`ListSessions`), `acpserver/commands.go`
+(`usageText`'s block), `acpserver/extensions.go` (`statsOf`: `SessionStats.Minions`), the tests `session/session_test.go`,
+`acpserver/minion_0076_test.go` (`TestMinionFork_0076/listed`) and `acpserver/minionentries_0076_test.go`. **Docs.**
+`docs/architecture.md` (`session`: `Summary.Parent`), `docs/guides/terminal-mode.md` and `README.md` (`/usage`). Its rows'
+tests and plants are MADR Amendment 38's and the P5e table's (R65 as Q160, R70, R136 as Q145, R158). **Gates.** As P5e1's.
+Re-grounded at P5e1's tree before code.
+
+**P5e1, pass 1 (2026-12-05): stopped part-way, the builder's context; one question for the owner.**
+
+* **Re-ground.** At `462560f`, as the review above records; nothing moved since.
+* **Built.** `acpserver/minionroll.go` (new: the entries' shapes, `markOf`, `lastMark`, `runEntries`, `rollUp.entry`, `unended`,
+  `writeRollUp`, `writeSpawn`, `runRollUp`, `waitTurn`, `reconcileMinions`); `acpserver/minion.go` (the runner writes the spawn
+  entry after `openMinion`, closing the session over the link when it fails; its goroutine settles the outcome, waits for the
+  minion's turn, writes the roll-up and the end, then closes `done`; `minionRun.finish` is now `settle`); `acpserver/agent.go`
+  (`newSessionOn`: the minion's header `ParentSession` and its first entry before any other; `promptOn`: `reconcileMinions`
+  after `claimTurn`); `acpserver/commands.go` (`totals.costUnknown`); `acpserver/prompt.go` (`contextUpdate`, R379). Tests:
+  `acpserver/minionentries_0076_test.go` (new): `TestMinionEntries_0076` (R64, `parent_is_an_id`, `first_entry_first`, `order`,
+  `spawn_append_fails`), `TestMinionRollUp_0076` (`tree`, `unknown`, `second_run_delta`, `zero_usage_rolled_up`,
+  `cancel_waits_for_turn`, `interrupted_reconciled`, `load_writes_nothing`, `fork_copy_skipped`, `missing_file`,
+  `nested_interrupted_estimated`, `agent_closed_reconciled`), `TestMinionUsageUpdate_0076` (`parent_updated_at_rollup`,
+  `unknown_part_omitted`).
+* **Fixtures, as built (amending H1).** The restart tests run two Agents in turn over one memory store wrapped by `rollStore`,
+  which also fails chosen appends (R375's `spawn_append_fails`, R381) and reads (R380's `missing_file`); no jsonl store, so H1's
+  Windows concern does not arise. `cancel_waits_for_turn` holds the minion's cancelled model call and checks, in a bounded 300 ms
+  select, that the run has not ended before the call is released (PL375b's catch); no sleep orders anything.
+* **Gates so far.** `go build ./...` 0; `go vet ./acpserver` 0; g1's packages before the tests were added (`./acpserver
+  ./session/...`) 0; the three new tests 0 on this Mac. The first run of `cancel_waits_for_turn` hung on the test's own wait
+  (it cancelled before the model call began); fixed by waiting for the call, every wait bounded.
+* **Not done.** Red at the base on a scratch clone at `462560f`; the plants (g11, go-shared `plant.py` at `e4deec5`); the branch
+  audit; g1 on the whole tree, g2 to g16; docs (`docs/architecture.md`); the review (g15).
+* **Closed (2026-12-05): the roll-up of a turn past `closeWait`.** R375 bounded the wait by `closeWait` but did not say what the
+  roll-up then is. The owner chose option 1, quoted in MADR Amendment 38 as Q162: "Roll up what has been counted so far, marked
+  estimated, as R137 does past closeWait (Recommended)". R375's row is annotated; `TestMinionRollUp_0076/turn_past_closewait`
+  (added) asserts the mark, and that a released turn's roll-up is not marked; its plant is PL375d.
+
+**P5e1, pass 2 (2026-12-05): red at the base, plants, branch audit and docs done; g2 to g16 not run.**
+
+* **Red at the base** (scratch clone at `462560f`, the new test file copied in): `go test ./acpserver` fails to build, `undefined:
+  markOf`, `customMinion`, `minionFirst`, `minionSpawn`, and more ("too many errors"). It is a build failure, not a failing
+  assertion; each plant below is the behavioural proof.
+* **Plants (g11), go-shared `plant.py` at `e4deec5`, 18 run, 18 caught, each by its own row.** PL64, PL374, PLI9b, PL375a, PL375b,
+  PL375c, PL375d (new, Q162), PL68, PL377, PL69, PL379, PL225, PLI6b, PL380a, PL380b, PL378, PL381, PL382. First run: 12 caught, 6
+  not. Two were plant faults (PLI6b's anchor, PL380a's compile error). Four were overlaps, resolved in the tests, not by loosening
+  an assertion: PLI9b also failed the reconciliation tests, since they read the header the plant breaks, so `rollStore.parents`
+  gives the restart tests a header naming the parent and `parent_is_an_id` alone reads production's; PL382 failed R375's
+  `turn_past_closewait`, whose held turn had counted nothing, so its minion now spends in a first call (`heldAfterTool`); PL225's
+  lost-`upTo` case sat under R377's tag and is R225's now. Where an assertion holds only through another row's mechanism, its
+  failure names both rows (`[R380,R131]`, `[R380,R377]`, `[R380,R131,R382]`, `[R381,R375]`, `[R381,R131,R375]`, `[R379,R377]`,
+  `[R378,R131]`, `[R377,R131]`, `[R225,R131]`): R380's missing file is a zero-usage unknown-cost roll-up (R382, R377), R381 holds
+  because the end follows the roll-up (R375), and R131 is the reconciliation every restart test goes through. *(2026-12-05, the
+  owner's ruling: "Ratify as by design, with a one-line MADR/PLAN note (the 0251 AD67 precedent) (Recommended)". These nine tags
+  are by-design overlaps, noted in MADR Amendment 38.)*
+* **Tests added in pass 2** (each from a branch-audit break): `TestMinionRollUpUnits_0076` (`mark`, `last_mark`, `run_entries`,
+  `entry_fields`, `entry_flags`, `unended`, `totals_flags`); `TestMinionEntries_0076/spawn_survives_cancel`,
+  `…/spawn_append_and_close_fail`, `…/first_entry_append_fails`; `TestMinionRollUp_0076/turn_past_closewait`,
+  `…/end_failure_logged`, `…/end_counts_given_calls`, `…/interrupted_second_run`, `…/interrupted_unpriced`;
+  `TestMinionUsageUpdate_0076/unpriced_model_sends_no_cost`; `cancel_waits_for_turn` also asserts the released turn is not marked
+  estimated. `rollLog.Append` refuses a cancelled context and `rollLog.Close` can fail, as a store that honours them would.
+* **Branch audit** (scratch copy, 70 breaks of `minionroll.go` and of `newSessionOn`, `promptOn`, the runner's start and goroutine,
+  `sessionTotals` and `contextUpdate`, each with the three new tests' packages run): 67 caught, 3 not, (the owner's independent re-check of 2026-12-05 is recorded in pass 3: A03 redundant, A59 and A65 caught by new tests). Not caught at pass 2: A03 (`markOf`
+  without its `len(e.Unknown) == 0` guard: the unit `mark` asserts `jsonx.Unmarshal(nil, …)` fails, so the guard is redundant by
+  that line's evidence); A59 (`reconcileMinions` given `turnCtx` instead of `context.WithoutCancel(turnCtx)` at
+  `acpserver/agent.go`'s call in `promptOn`: only a `session/cancel` landing between `claimTurn` and that call makes them differ,
+  and no test can place one); A65 (the runner passing `-1` for `o.ToolCalls` at `acpserver/minion.go`'s `writeRollUp` call: the
+  end then counts the minion's tool-call blocks, which equal the run's count unless a cancel lands between the calls of one
+  message; no deterministic seam; A28, the `toolCalls < 0` branch itself, is caught by `end_counts_given_calls`). 30 breaks were
+  uncaught at first (five more did not compile and four missed their anchor, each fixed and rerun); the tests above caught them.
+* **Docs.** `docs/architecture.md`, the `acpserver` row: a minion's entries, the roll-up, the reconciliation.
+* **g1** `go test -count=1 ./session/... ./acpserver` on this Mac: 0.
+
+**P5e1, pass 3 (2026-12-05): the review's three rulings, the re-check and the review's fixes; MADR Amendment 38 rows Q163 to
+Q165, R386 to R388.**
+
+* **Rulings, each quoted in Amendment 38.** Q163 R386 (forks): "Reconcile only spawns this session itself wrote; copied entries
+  are skipped (Recommended)"; the spawn entry carries `parent`, the spawning session's id, checked before any read, which replaces
+  R380's header check. Q164 R387 (lost end): "On restart, if the last roll-up follows the last spawn, write only the end
+  (Recommended)"; the roll-up's mark carries `toolCalls`, which that end reads. Q165 R388 (early cancel): "Mark the roll-up
+  estimated whenever the cancel came before the turn was claimed (Recommended)"; `liveSession.claims` counts claimed turns and
+  `waitTurn(s, since)` reports a session that claimed none since `since` as not released.
+* **Red, before the code** (the new tests on the pass-2 tree, three symbols shimmed): `[R386,R380] the fork rolled up the
+  original's unreadable minion 1 time(s)`, and its warning; `[R387,R131] 2 roll-up(s) of s2 after the restart, want the one
+  written before it`; `[R387,R131] the end entries [{… Status:interrupted ToolCalls:0}]; want one … counting the run's 1 tool
+  call(s)`; `[R388] a session that claimed no turn is reported released`; `[R388] a second run that claimed no turn is reported
+  released`. `end_counts_runs_calls_when_halted` (A65) and `reconcile_survives_cancelled_request` (A59) pass at the pass-2 tree:
+  guards, their red is PL375e and PL380c.
+* **Re-check and fixes.** A03 confirmed redundant (nil, empty, `null` and a space read `{} false` with or without the guard:
+  `jsonx.Unmarshal` fails on empty input and `m.Minion == nil` catches `null`); the unit `mark` pins the empty case. A65
+  refuted and caught: a minion halted at a refused repeated call has made 3 calls and holds 4 tool-call blocks
+  (`end_counts_runs_calls_when_halted`, the run's count 3, the end's 3; PL375e, the mutant, ends at 4). A59 caught: a prompt whose
+  request context is already cancelled separates `turnCtx` from `context.WithoutCancel(turnCtx)`, and `rollLog.Append` honours
+  the context (`reconcile_survives_cancelled_request`; PL380c). The memory and jsonl stores ignore the context, so only a test
+  store shows it. `cancel_waits_for_turn`'s select now fails when `Done()` fires inside its 300 ms window (PL375b's catch stays the
+  roll-up's input). The warning and `writeRollUp`'s comment, and `docs/architecture.md`, say a failed roll-up is reconciled at a
+  live prompt after the process ends; R381's row is annotated.
+* **Plants (g11), go-shared `plant.py` at `e4deec5`, on the final tests, on the Linux hosts:** the 18 earlier plants and PL386,
+  PL387, PL387b, PL388, PL388b, PL375e, PL380c. PL380a and PL380b were recast for the new code (PL380a: the `parent` check
+  removed; PL380b: the unreadable file's `continue`). New by-design overlaps (the owner ratified the kind, Amendment 38):
+  `[R386,R380]`, `[R387,R131]`, `[R380,R131]`, `[R375,R388]`.
+* **Branch audit, pass 3** (18 breaks of the new branches): 16 caught, 2 not, each with its evidence. B05 (`rolledAfter` from
+  `entries[at:]`: the spawn entry at `at` is a custom entry, and the unit `mark` shows `markOf` is false for one). B08 (the
+  runner's `claims := 0`: `Start` opens a fresh session, `a.newID()` then `openMinion`, which has claimed no turn, and
+  `turn_never_claimed` fails its precondition if that changes). B02 was caught after the unit `rolled_after` was added.
+* **Tests moved:** `TestMinionRollUpUnits_0076` is split in two, `TestMinionRollUpFlags_0076` holding `entry_flags`, `unended`,
+  `rolled_after` and `totals_flags`, as gocognit (> 50) requires.
+* **g4's first run found a race, fixed in the code.** `go test -race ./session/... ./acpserver` on the Linux machine: `WARNING:
+  DATA RACE` between `TestMinionSharesMCP_0076/abandoned_turn`'s write of `closeWait` and `waitTurn`'s read of it in the run's
+  goroutine, which an abandoned minion's earlier subtest leaves alive (the one failure; no assertion failed). `Start` now reads
+  `closeWait` before it starts the goroutine and passes it as `waitTurn`'s `limit`. Pass 2's g1 to g3 and g16 could not show it
+  (no `-race`). After the change: g1, g2, g3, g5, g8, g9, g16 and g4 were rerun, and the five plants whose lines moved (PL375b,
+  PL375d, PL375e, PL388, PL388b) and the 18 branch breaks.
+* **Plants, final run:** 25 run, 25 caught on the final tests (13 and 12 on the two Linux hosts), then the five above again
+  after the `limit` change, 5 of 5. PL380c and PL375e are new, from A59 and A65.
+
 ### P6. Background delivery and the lifecycle (O7; R25, R27, R28, R83, R84, R91, R98, R118, R124, R130, R137, R138, R144; R145's fallback half, R147)
 
 **Goal.** A `minion` call returns at once by default, naming its minion even while it waits for a slot; its report is stored and
@@ -4770,7 +5104,7 @@ R124 to R240 are MADR Amendment 8's, R241 to R275 Amendment 9's, R276 to R282 Am
 | *(2026-12-01, P4b pass 5)* (f) with R322's later-neighbour rule removed, `literal_files`' Sessions case fails tagged R318 as well as R322's own cases, since a refusal carries its case's row (Q60) | P4b pass 5's review | the owner's call whether this overlap stands *(2026-12-01: accepted, "Let it stand, recorded (Recommended)", Q62)* |
 | *(2026-12-03, P5b)* (i) a failed log append at a `ToolEnd` returns from the prompt before `endProgress` (`acpserver/agent.go`, the `w.err` return in the event loop), so a progress update held back can be sent after the prompt's error answer; no crash | P5b's delta check 2 (Q95, MADR Amendment 31) | a later phase: end every call's progress when the turn returns |
 | *(2026-12-03, P5b)* (j) `no_minion_id_on_wire` over `stepper` catches only progress sent under `Progress.Session`, since `stepper` makes no minion session | P5b's delta check 2 (Q95, MADR Amendment 31) | a later phase's wire test over a real minion, apart from R26's wait |
-| *(2026-12-04, P5c pass 5)* (k) a minion turn left running by the minion's own `session/close`, or by its parent's `closeChildren`, reaches its root's `leftTurns` only after `closeWait`; a root close inside that window misses it and its MCP servers close under the turn (R365). Latent: only a minion link asks `session/close` of a minion, and no production code does. Fix: register the turn on the root under the same `a.mu` that removes the session from the sessions map | P5c's pass-4 review (Q113, MADR Amendment 35) | P5e's or P6's records, before any production path closes a minion on its own |
+| *(2026-12-04, P5c pass 5)* (k) a minion turn left running by the minion's own `session/close`, or by its parent's `closeChildren`, reaches its root's `leftTurns` only after `closeWait`; a root close inside that window misses it and its MCP servers close under the turn (R365). Latent: only a minion link asks `session/close` of a minion, and no production code does. Fix: register the turn on the root under the same `a.mu` that removes the session from the sessions map | P5c's pass-4 review (Q113, MADR Amendment 35) | P5e's or P6's records, before any production path closes a minion on its own *(2026-12-05: closed by P5d2, D18, R365's note; found in P5e's re-ground)* |
 
 ## Verification
 

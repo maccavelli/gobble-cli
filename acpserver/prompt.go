@@ -430,13 +430,14 @@ func acpUsage(u llm.Usage) *acp.Usage { //nolint:staticcheck // as the lint:igno
 
 // contextUpdate is a usage_update of used tokens: the session model's
 // window as its size, 0 when unknown, and the session's cost in USD when the
-// model is priced (0005-PLAN F4-2a).
+// model is priced (0005-PLAN F4-2a) and no usage it sums has an unknown cost,
+// which leaves the whole unknown (0076-MADR R379, W38).
 func (a *Agent) contextUpdate(s *liveSession, used int) acp.SessionUpdate {
 	model, _ := a.choices(s)
 	info := a.modelOf(s, a.provOf(s), model)
 	up := acp.UpdateUsage(count(int64(used)), count(int64(info.ContextWindow)))
-	if info.Priced {
-		up.UsageUpdate.Cost = &acp.Cost{Amount: sessionTotals(s.log.Entries()).cost, Currency: "USD"}
+	if tot := sessionTotals(s.log.Entries()); info.Priced && !tot.costUnknown {
+		up.UsageUpdate.Cost = &acp.Cost{Amount: tot.cost, Currency: "USD"}
 	}
 	return up
 }

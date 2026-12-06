@@ -187,6 +187,9 @@ type totals struct {
 	messages, user, assistant, toolCalls, toolResults int
 	input, output, cacheRead, cacheWrite              int64
 	estimated                                         bool
+	// costUnknown says a usage it sums has an unknown cost, a minion's
+	// roll-up on an unpriced model (0076-MADR R377).
+	costUnknown bool
 	// cost is the sum of each usage's cost, in USD (0005-PLAN F4-2a).
 	cost float64
 }
@@ -203,10 +206,12 @@ func sessionTotals(entries []session.Entry) totals {
 		t.cacheWrite += u.CacheWrite
 		t.cost += u.Cost.Total
 		var x struct {
-			Estimated bool `json:"estimated"`
+			Estimated   bool `json:"estimated"`
+			CostUnknown bool `json:"costUnknown"`
 		}
-		if len(u.Unknown) > 0 && jsonx.Unmarshal(u.Unknown, &x) == nil && x.Estimated {
-			t.estimated = true
+		if len(u.Unknown) > 0 && jsonx.Unmarshal(u.Unknown, &x) == nil {
+			t.estimated = t.estimated || x.Estimated
+			t.costUnknown = t.costUnknown || x.CostUnknown
 		}
 	}
 	for _, e := range entries {
