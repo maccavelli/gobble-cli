@@ -1,6 +1,6 @@
 ---
 status: in-progress
-date: 2026-12-05
+date: 2026-12-07
 associated-madr: "0076-MADR-minion-sub-agents-on-any-model-over-in-process-acp.md"
 ---
 <!-- markdownlint-disable MD013 MD024 MD033 MD036 MD060 -->
@@ -1082,7 +1082,7 @@ is the MADR's; "new" in a test table means the test names a name the phase adds,
 | P5c | what a minion shares: MCP, the parent's document, limits, compaction, retries | P5b | M |
 | P5d | permissions, the ceiling, the root's session grants (R160), fallback questions, fs and terminal | P3, P5c | M |
 | P5e | entries, listings, the roll-up per run (R225) and its reconciliation, `/usage` | P5d | M |
-| P6 | background delivery and the lifecycle (R130, R137, R138, R145's fallback half, R147) | P5e | L |
+| P6 | background delivery and the lifecycle (R130, R137, R138, R145's fallback half, R147) *(2026-12-07: P6a, delivery and cancel, 47 rows, L, after 0085's Phase 2; P6b, close, 9 rows, M; MADR Amendment 40)* | P5e | L |
 | P7 | parallel batches, pools per level and their waiting cap (R140), depth 2, the tool-call cap and its wait (R141), the budget (R152) | P6 | L |
 | P7b | workspace classes, claims, artifact locks, tree-wide refusals, the minion's environment (R170, R171, R173 to R175, R189 to R192, R194, R195's start text, R199's claims, R269, R271, R279) | P7 | L |
 | P7c | worktrees: placement, snapshot, detached creation, gobble's own git runs, confinement, `git stash`, the sweep (R172, R176 to R181, R188, R193, R199's removal, R259, R260, R262's root, R264, R272's sweep, R276, R285) | P7b | L |
@@ -3582,6 +3582,8 @@ directory's `porcelain.txt`.
 
 ### P6. Background delivery and the lifecycle (O7; R25, R27, R28, R83, R84, R91, R98, R118, R124, R130, R137, R138, R144; R145's fallback half, R147)
 
+*(2026-12-07: split into P6a and P6b, below, by Q186; MADR Amendment 40.)*
+
 **Goal.** A `minion` call returns at once by default, naming its minion even while it waits for a slot; its report is stored and
 reaches the parent mid-turn, or at the next prompt when the process ended first; a turn that would end waits for its minions with no
 model call; an early end holds its response; cancel and close stop the tree and leave its entries whole.
@@ -3663,6 +3665,185 @@ type turnQueue struct{ q *queue; in *subagent.Inbox }
 -count=20 -run 'TestMinion(Delivery|Lifecycle)_0076' ./acpserver`), g5, g6, g7, g8, g9, g10, g11, g15. **Docs.** `docs/architecture.md`
 (`agent`: `Background`) — fixed; doc comments on `agent.Background`, `subagent.Inbox`. **Exit.** The race runs clean; plants caught.
 **Size.** L (about 650 lines of Go, 1,000 of tests).
+
+**P6 re-ground at `e34ef07`, 2026-12-07 (records only).** By hand, as P5e's was; no code, nothing staged. The tree also holds
+another builder's uncommitted 0085 Phase 1 work (`go.mod`, `go.sum`, `llm/provider/`, the 0085 PLAN), which is not read here.
+It reads P6's goal, files, types, steps and tests above, the rules for every phase and the gate set, the P5e1 and P5e2 entries,
+the MADR rows P6 builds, R342, R386 to R394 and Q166 to Q174, and the items earlier reviews carried to P6. MADR Amendment 40 is
+P6's whole state table: 19 rows the record decides, 18 new rows decided by a reading each names (R395 to R412), and 13 open cases,
+Q175 to Q187, each with three options, the recommended first, with its cost; the MADR is `proposed` until they are ruled. P6 waits
+for the rulings; its Tests table above stands until Amendment 40's rows, as ruled, replace it.
+
+* **Anchors (the evidence rows P6 cites).** Moved: G2 `acpserver/agent.go:1032` to `:1193`; G10 `:45` to `:46`; G22 `:904` to
+  `:1066`; G25 `:964` to `:1125`; G28 `:1413` to `:1575`; G30 `:1686` to `:1891`; G133 `:581` to `:674`; G51 `agent/agent.go:117`
+  to `:122`; G52 `:396` to `:401`; G53 `:434` to `:439`; G115 `acpserver/title.go:167` to `:168`. Hold: G37
+  `acpserver/queue.go:28`; K26 (acp-go-sdk2 `v1.38.0` `README.md:810`) and K27 (`:1352`), read from the module cache's copy of
+  the tag. Each quoted text is unchanged on its line.
+* **Facts beside the lines.**
+  * The runner's `Start` (`acpserver/minion.go:313-376`) chooses the id (`:315`), waits for the pool before it returns (`:325`),
+    opens the session and writes the spawn entry (`:344-352`); its goroutine prompts, settles, waits for the turn (`:369`), writes
+    the roll-up and end (`:371-372`) and closes `done` (`:373`). The prompt's context is `context.WithoutCancel(ctx)` (`:334`), so
+    only `run.Cancel` ends it. Step 1's slot on the run's goroutine and context from the parent's turn both change this code.
+  * `background` omitted or true is refused (`subagent/tool.go:200-202`, R342); `runForeground` (`:212-247`) waits for `Done`,
+    and on the call's cancel calls `Cancel` and waits again (`:231-236`). `Run` and `Runner` are `subagent/spec.go:127-142`.
+  * `claimTurn` (`acpserver/agent.go:1187-1205`) sets `s.idle` at the claim and clears it at the release (`:1200`), then cancels
+    the turn's context (`:1202`): a run bound to the turn ends at its release unless the turn is held (R408).
+  * The loop ends a turn the repeated-call guard halted without polling follow-ups (`agent/agent.go:391-393`), and a reply with
+    no calls by its stop reason, `max_tokens` and `refusal` included (`:403-412`); `MaxCalls` ends it `max_turn_requests`
+    (`:359-361`); compaction runs at the top of each call (`:363`), after the previous poll's injection (`:414`) (Q180, R138).
+  * At `ToolEnd` the updates end the call's progress and send its terminal status (`acpserver/prompt.go:203-225`, `endProgress`
+    `:212`), and drop later progress (`:108-110`); a `Queued` message is echoed as a `user_message_chunk` (`:228-230`). When an
+    append fails at an event, `promptOn` returns before `out.event` (`acpserver/agent.go:1127-1131`), so `endProgress` is not
+    reached: the P5b follow-up (R401).
+  * `Cancel` cancels the session's own turn (`acpserver/agent.go:1572-1579`). `closeSessionOn` waits `closeWait` for the root's
+    turn (`:1890-1899`); `closeLink` (`:1906`) cancels every minion of the root and waits one `closeWait` for all
+    (`acpserver/minion.go:196-227`); the root's log then closes (`acpserver/agent.go:1913`). `Agent.Close` does the same for every
+    session (`:534-558`). Neither writes a minion's end or roll-up: a run's goroutine that comes later finds the log closed, R381's
+    path (`acpserver/minionroll.go:209-213`). R137 is not built (Q178, Q179, Q183).
+  * `reconcileMinions` (`acpserver/minionroll.go:305-334`) skips another session's spawn before any read (`:308`, R386) and a
+    minion whose session is in the sessions map (`:311-316`).
+  * `waitTurn` (`acpserver/minionroll.go:279-295`) reads `claimed` only when `idle` is nil (`:284-286`). `minionClient.track`
+    (`acpserver/minionclient.go:52-56`) never clears `swept` (`:41`), which `releaseTerminals` sets (`:381`) and `CreateTerminal`
+    reads (`:295-302`). Both need a second prompt to one minion session; every P6 run opens a fresh one (`acpserver/minion.go:315`,
+    `:344`).
+  * `minionClient.SessionUpdate` drops an update for a run it no longer follows (`acpserver/minionclient.go:69-75`); the gate is
+    the minions' questions only (`:27-29`).
+  * A cancelled turn's `_meta.gobble.cleared` empties the session's queue (`acpserver/queue.go:46-58`). Appends are one at a time
+    under `appendMu`, each a child of the leaf (`acpserver/agent.go:840-850`).
+  * `acpext/v0.7.0` (`go.mod:20`) already has `HeldOutcome` (`acpext/minion.go:49-55`) and `MinionMeta.Queued` (`:22`); since the
+    tag only `acpext/minion.go`'s doc comment changed (Q171). P6 needs no `acpext` tag (R405).
+  * 0085's Phase 2 (`0085-PLAN-adopt-go-llmprovider-sdk-v1-35-2.md`, steps 2.11 and 2.12) changes the end of `promptOn`'s turn
+    (`acpserver/agent.go:1116-1168`, `markFailure` `:1124`), where P6's wait and hold go (Q187, R407).
+  * `acpserver/minionentries_0076_test.go:749-750` sets `closeWait` before its restore is registered (`:761-762`) (R403).
+  * `/usage` is a prompt, so it is refused while a turn runs (G2), and no minion runs between turns: R391's running line is
+    unreachable, and R391 closes as written.
+* **Carried items, by where they are decided.**
+  * P6, as Amendment 40 rows: R137 not built (R137; Q178, Q179, Q183); depth-1 and depth-2 running one `closeWait` at once
+    (Q183); a reconcile racing a run whose session closed (R406, with Q178); R391's running line (R391, closed); the P5b `ToolEnd`
+    append failure before `endProgress` (R401); `minionentries_0076_test.go`'s `closeWait` restore (R403); Q126's root questions
+    against the gate (Q182).
+  * Closed: a fork's copied spawn entries read each prompt. R386's `parent` check precedes the read (`acpserver/minionroll.go:308`
+    before `:322`), so a copy reads no file; no row.
+  * Elsewhere: `swept` never cleared, and `waitTurn` with an older turn's `idle`: P14, the first phase that prompts one minion
+    session twice (R66, R139, R153); the P5d2 review's fix, `delete(c.swept, run.id)` in `track`, goes with R66's tests. A
+    resumed minion's mode: P14 (Amendment 36). P5d1's `allowBypass` note: P10a, where a minion's modes first reach a client.
+* **The reviewer's question, "which case is missing?", answered before handing back.** Three cases no earlier row held, each
+  now decided: a report that finishes between the loop's "would end" check and its `Wait`, a lost wake-up (R411); a background
+  minion that never ends, the wait having no bound of its own (R410, out of scope by R79); and a run's entries appended while its
+  parent's live turn writes its own, which only background makes concurrent (R412). Writing the rows also showed R130 silent on a
+  foreground run's report (Q175) and on a report's delivered mark once a minion runs twice (Q184).
+* **Files missing from P6's list.** `subagent/tool.go` (R342's refusal; the background path) and `subagent/spec.go` (where
+  `Start`'s contract changes); `acpserver/minionroll.go` (the end's order and writer, the reconciliation: Q176 to Q178);
+  `acpserver/minionclient.go` (Q182); `acpserver/queue.go` (`clear`, R397); `acpserver/minionentries_0076_test.go` (R403); the
+  tests Amendment 40 names. **Gates** omit g16, which every phase ends with; g10 is not applicable (no `scripts/check_claims.py`);
+  g6 stays, since `agent` and `subagent` gain exported names that `apidiff` in `make preflight` reports; g13 only if a ruling adds
+  an `acpext` member (R405). **Size**: 15 rows become 50 (Q186).
+* **Host assumptions.** As P5e's H3 and H4; a test that sets `closeWait` registers its restore first (R403).
+
+*(2026-12-07, later the same day: an independent review of this entry found eight more cases, a split ambiguity, rows lacking tests
+or plants and a follow-up (N13); the owner ruled every decision in six rounds. MADR Amendment 40 records the rulings, Q175 to Q195,
+and P6's 56 rows, none open; it is itself `proposed` until the owner accepts it, and the record's front matter stays `accepted`.
+The entry above stands as the re-ground; its "13 open cases" and "the MADR is `proposed`" describe it before the rulings.)*
+
+**Amendment (2026-12-07): P6's cases ruled (MADR Amendment 40, Q175 to Q195); P6 split into P6a and P6b (Q186, "Two phases,
+cancel in P6a (Recommended)").** P6's Goal stands. Its Files, Steps and Tests above are replaced by P6a's and P6b's below; its
+Types stand but for `Inbox.Started` and `Inbox.Finished`, which R425 replaces with a ticket. No interim state ships between P6a and
+P6b: both are committed before a release carries either.
+
+#### P6a. Background, the inbox, delivery, the wait, the hold, the report's persistence, compaction, cancel and the minion-session refusals (47 rows)
+
+**Needs.** 0085's Phase 2 committed (Q187, "0085 Phase 2 first (Recommended)"); P6a re-grounds `acpserver/agent.go:1116-1168`
+after it, then builds R407.
+
+**Rows.** R25, R26, R124, R342, R408, R27, R83, R118, R144, R411, R396, R425, R426, R395, R400, R138, R28, R130, R413, R414,
+R415, R424, R422, R427, R428, R423, R398, R397, R399, R91, R145, R401, ACP-22, R98, R418, R147, R84 (its cancel subtests), R419,
+R402, R420, R412, R391, R430, R431, R404, R405, R407. Their tests and plants are MADR Amendment 40's "Rows: P6a" table, one test
+per row and every plant named there, as P5e2's were Amendment 38's.
+
+**Files.** P6's list (`agent/agent.go`, `subagent/inbox.go`, `acpserver/queue.go`, `acpserver/agent.go`, `acpserver/minion.go`,
+`acpserver/prompt.go`, `acpserver/autocompact.go`, `compaction`), and: `subagent/tool.go` (R342's refusal removed; the background
+path), `subagent/spec.go` (`Start`'s contract, R424, R425), `acpserver/minionroll.go` (R414's order, R415's early spawn, R416's
+claim as R419 needs it, R380's reconciled end, R422's mark), `acpserver/minionclient.go` (R420's gate), `acpserver/minionusage.go`
+and `acpserver/extensions.go` (R430's running line; R431's refusals of `_gobble/compact`, `_gobble/set_session_name`,
+and of `_gobble/fork` and `_gobble/clone` while a minion's run is tracked;
+`extGetForkMessages`, `:537`, R427's fork targets), `acpserver/peer.go` (R431), `acpserver/history.go` (R427's replay skip),
+`internal/cli` (R404's test only), and `docs/decisions/0071-MADR-send-each-turn-the-models-output-cap-and-own-the-limit-policy.md`
+(a dated pointer note on P29 and P36 to R418). Tests: `agent`, `subagent` (`inbox_test.go`), `acpserver` (the `_0076` files
+Amendment 40 names), `internal/cli`. **Docs.** `docs/architecture.md` (`agent`: `Background`; `subagent`: `Inbox` and its ticket;
+`acpserver`: delivery, the wait, the hold, the report's entries, the refusals); `docs/guides/terminal-mode.md` (`/usage`'s running
+line); doc comments on `agent.Background`, `subagent.Inbox`, `subagent.Ticket`.
+
+**Steps, amending P6's.**
+
+1. Step 1, with R408 (the run's prompt context ends when the turn's does), R424 (a start that fails on the run's goroutine ends
+   `failed` at once: a zero roll-up, an end `failed` and a report) and R425 (`Start` writes R415's spawn entry at the id, then
+   takes the ticket from `Started` and keeps it on `minionRun`; `Finished` is called once per run by the winner of R416's claim,
+   deferred in the goroutine). *(2026-12-07, record pass 3: R424's entries and R425's ticket specified.)*
+2. Step 2, the depth-1 minion's inbox tested here (`…/depth1_inbox`), not only in P7.
+3. Step 3, with R426 (a sticky `Wake` from `_gobble/steer` and `_gobble/follow_up`) and R428 (one source: the inbox, seeded by a
+   load from the file's undelivered reports; delivery at a loop's first poll only).
+4. Step 4, with R418 (`max_tokens` waits, its cut notice moved to the first report's `Queued` event; a halt holds) and R395 (no
+   `Background`, no change on any end path).
+5. Step 5, as R413 (background only), R414 (the report first, `{session, parent, status, text}`), R415 (the spawn entry at the
+   id, `opened` later; an `interrupted` report at reconciliation), R422 (the delivering entry names the report entry's id), R427 (that
+   entry skipped in a fallback load's replay and in fork targets) and R423 (a failed report append: warn, deliver from memory).
+6. Step 6 as written (R28, R138).
+7. Step 7, with R418's halt, R423's append-failure end, and R407.
+8. Step 8's cancel: R84's cancel half, R419 (the response waits for every background minion, each bounded by `closeWait`; R416's
+   claim at the expiry), R402, R397, R398. Its close half is P6b's.
+9. Step 9, with R145, R401 and ACP-22.
+10. R420 (the root's own questions through the gate, interim, until the schema-driven live prompt queue's record), R430 (the
+    running line, and `queued` for a spawn not yet opened), R431 (the refusals, `_gobble/fork` and `_gobble/clone` of a tracked
+    minion run included, `acpserver/extensions.go:340`, `:363`, Q196; P10b's R59 row points to it), and R404's and R405's tests.
+
+**Red at the base.** Every row's test is new and fails at the base on its assertion (background is refused there, R342), but these
+guards, each held by its plant: R26 (PL26), R395 (PL395), R412's chain assertion (PL412; foreground runs pass it at the base), and
+R391's `running`, which this phase changes as R430 names.
+
+**Gates.** g1 (`./agent ./subagent ./acpserver ./internal/cli`), g2, g3, g4 (required: those packages; then `run-on-host --need
+linux --race -- go test -race -count=20 -run 'TestMinion(Delivery|Lifecycle|Background)_0076|TestInbox_0076' ./acpserver ./subagent`),
+g5, g6 (`agent` and `subagent` gain exported names: `apidiff`), g7, g8, g9, g10 (not applicable), g11, g15, g16. **Exit.** No
+blocker; every one of the 47 rows tested; every plant caught, each failure naming its row; the race runs clean. **Size.** L.
+
+#### P6b. Close: R137, the close's order and its writers (9 rows)
+
+**Needs.** P6a committed.
+
+**Rows.** R137, R416 (the close as a claimant), R417, R421, R429, R406, R409, R410, R403; and R84's `close_cancels_and_waits`
+with PL84c. Their tests and plants are MADR Amendment 40's "Rows: P6b" table.
+
+**Files.** `acpserver/agent.go` (`closeSessionOn` and `Agent.Close`: R137's entries between `closeLink` and `closeLiveKeep`,
+deepest first; R417, R421), `acpserver/minion.go` (`closeLink`, `endTurns`, the tracked runs R429 reads), `acpserver/minionroll.go`
+(the claim's close side; the reconciliation over tracked runs), `acpserver/minionentries_0076_test.go` (R403) and an `acpserver`
+`TestMain` (R403's check). **Docs.** `docs/architecture.md` (`acpserver`: a close's entries and their order).
+
+**Steps.** Step 8's close half: cancel, one `closeWait` for the tree, then R137's entries deepest first (R421), for `session/close`
+and `Agent.Close` alike (R417); R419's expiry is the close's one deadline, which `closeSessionOn`'s wait for the root's turn and
+`closeLink`'s wait for the minions share, with no second wait (R421, record pass 3); every writer of a run's end goes through R416's claim; the close and the reconciliation read the
+link's tracked runs, queued ones included (R429); R403's reorder and its `TestMain` check.
+
+**Red at the base.** Every test new and failing on its assertion, but R409's guard (PL409) and R403's `TestMain` check (PL403).
+
+**Gates.** As P6a's, g1 and g4 over `./acpserver`. **Exit.** As P6a's, for its 9 rows. **Size.** M.
+
+**Record pass 3, 2026-12-07: record failure — delta-review blockers; owner: "Apply, confirm, accept (Recommended)".** The delta
+review of Amendment 40 found blockers in the record itself, not in code. Fixed in MADR Amendment 40: R425's ticket specified in
+full (taken on the run after R415's spawn append, finished once by R416's claim winner, deferred; tests
+`expiry_claim_outstanding_zero` and `goroutine_early_return_finishes`, plants PL425b and PL425c); R424 reworded around R415's
+`gobble.minion_opened` entry, with its zero roll-up and end `failed` at once (PL424b); Q196, "Refuse while the run is tracked
+(Recommended)", folded into R431 (`_gobble/fork` and `_gobble/clone` of a tracked minion, PL431b); R392 and PL392d annotated for
+R430's finished-lines sum; R421 and P6b's steps name R419's expiry as the close's one deadline; R430's `queued` line for a spawn not
+yet opened (PL430c); R415's `gobble.minion_opened {session, parent}`; R428's inbox taking R415's `interrupted` reports; ACP-22's
+own plant, PLACP22; R410 stays out of scope. Row counts are unchanged: P6a 47, P6b 9.
+
+**Record pass 4, 2026-12-07: record failure — R430's states keyed on the file; owner: "Add clause, accept (Recommended)".** The
+delta review found R430 deciding `queued` and `running` from the file, so a spawn left unended by a restart read as `queued`. The
+owner ruled "Key on tracked runs (Recommended)": both states come from the link's tracked runs (R429), and an unended spawn no link
+tracks shows `interrupted (unreconciled)` with no cost; test `TestMinionUsageLine_0076/ext_usage_after_restart`, plant PL430d (a dead
+spawn shown as `queued`). MADR Amendment 40 carries the clause and is `accepted`. Row counts are unchanged: P6a 47, P6b 9.
+
+*(2026-12-07, approved by the owner: "Add clause, accept (Recommended)". P6a and P6b are approved as written above. P6a's entry
+gate: 0085's Phase 2 committed (Q187); P6b starts after P6a is committed.)*
 
 ### P7. Parallel batches, pools per level, depth 2, the tool-call cap and the budget (O6, O10; R140, R141, R152)
 
@@ -4451,7 +4632,7 @@ entry).
 | R48 | `TestMinionQuestion_0076/spec` | new | PL48 (again) |
 | R86 | `TestMinionQuestion_0076/spec_parallel`, `TestMinionSpecMode_0076/requires_action` | new | PL86a: spec questions serialised; PLW8: no `requires_action` while a question waits |
 | R21 | `TestMinionForwardsFS_0076/spec` (files and a terminal under the minion's id, the terminal's cwd set) | new | PL21 (again); PLM1a (again) |
-| R59, R148 | `TestMinionClientLimits_0076` (a table over every method gobble serves: the seven refused, `_gobble/steer` and the rest served) | new | PL59: `session/prompt` accepted; PLA4: `_gobble/steer` refused |
+| R59, R148 | `TestMinionClientLimits_0076` (a table over every method gobble serves: the seven refused, `_gobble/steer` and the rest served) *(2026-12-07: `session/prompt`, `_gobble/compact` and `_gobble/set_session_name` on a minion's session are refused in P6a, R431, Q195; this row points there for those three)* | new | PL59: `session/prompt` accepted; PLA4: `_gobble/steer` refused |
 | R60 | `TestMinionCancelOne_0076`, `…/order`, `…/cascades_to_its_minions`, `…/siblings_run_on` | new | PL60: the parent cancelled |
 | R127 | `TestMinionQuestion_0076/late_always_after_cancel_spec` | new | PLI4 (again) |
 | R145 | `TestMinionSessionMessage_0076/brief`, `…/report`, `…/steer` | new | PLA1a: the brief sent as a `user_message_chunk`; PLA1d: a steer sent as a `user_message_chunk` |

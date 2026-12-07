@@ -118,6 +118,10 @@ is open; the record stays `accepted`. See "Amendment 34" at the end.)*
 R362; R337, R340). Q111, how they wait past every bound the record has, is open. See "Amendment 35" at the end.)*
 *(2026-12-04: Q111 ruled, a deferred close; R365 decided, no row is open.)*
 
+*(2026-12-07, Amendment 40, `accepted` by the owner at record pass 4, "Add clause, accept (Recommended)": P6's re-ground at `e34ef07` and an independent review; the
+owner ruled Q175 to Q196 the same day (Q196 at record pass 3). P6's state table is 56 rows, none open (R395 to R431 new), split into P6a (47) and P6b (9).
+The record stays `accepted`; every row built in P0 to P5e2 stands. See "Amendment 40" at the end.)*
+
 *(2026-12-01, Amendment 22: P4b's pass 5, a record failure; first lines from the YAML lookup too: R322 amended. No row is
 open; the record stays `accepted`. See "Amendment 22" at the end.)*
 
@@ -1449,7 +1453,7 @@ failure names that row (the PLAN's rule). R124 to R138 are as PLAN pass 2 propos
 | R134 | which definitions a session's calls see | decided *(2026-11-29: accepted)* | the definitions loaded at the session's first prompt, with the description, kept for the session; an edit to a file applies from the next session | `TestLoadDefinitions_0076/snapshot_per_session` | PLI10: reloaded per call |
 | R135 | `subagents.maxToolCalls: 0` | decided *(2026-11-29: accepted)* | refused, as `maxDepth`'s other values are | `TestMinionSettings_0076/max_tool_calls_0_refused` | PLM3a: 0 accepted |
 | R136 | a session file whose header has `ParentSession` | decided *(2026-11-29: accepted)* *(2026-12-05: the header's minion mark, not the first entry, Q145, Amendment 38)* | `Summary.Parent` is set only when its first entry is `gobble.minion`, so a fork stays listed | `TestMinionHiddenFromList_0076/fork_still_listed` | PLW13: `Parent` set from the header alone |
-| R137 | `session/close` and a minion that has not ended within `closeWait` | decided *(2026-11-29: accepted)* *(2026-11-29: a close cancels its minions' tasks, R253; a restart waits for a run still live, R267; Amendment 9)* | before the parent's file closes, gobble writes the minion's `gobble.minion_end` (`interrupted`) and its roll-up so far, estimated | `TestMinionLifecycle_0076/close_wait_expired_entries` | PLM4: the parent's file closed without them |
+| R137 | `session/close` and a minion that has not ended within `closeWait` | decided *(2026-11-29: accepted)* *(2026-11-29: a close cancels its minions' tasks, R253; a restart waits for a run still live, R267; Amendment 9)* *(2026-12-07, Amendment 40: not built at `e34ef07`; its writer, `Agent.Close` and the tree's order are R416, R417 and R421, built in P6b)* | before the parent's file closes, gobble writes the minion's `gobble.minion_end` (`interrupted`) and its roll-up so far, estimated | `TestMinionLifecycle_0076/close_wait_expired_entries` | PLM4: the parent's file closed without them |
 | R138 | a report pending when the parent compacts | decided *(2026-11-29: accepted)* | never part of the compaction's input; it enters after the compaction as a queued message, so the model reads it whole before any summary holds it | `TestMinionDelivery_0076/report_during_compaction` | PLM5: the pending report injected before the compaction |
 | R139 | `resume` names an interrupted minion: its `gobble.minion_end` says `interrupted` (the process ended while it ran, R131, or `closeWait` ran out at close, R137) | decided *(2026-11-29: "Accept; let resume restart interrupted minions"; changed from the proposed refusal)* *(2026-11-29: it waits for a run still live, R267; an expired snapshot refuses it, R272; Amendment 9)* | it restarts from its stored history: before the first request, every tool call there with no recorded result gets the error result "interrupted: gobble stopped before this call returned; check its effects before repeating it", written to its file; the run opens with gobble's note "Your previous run was interrupted when gobble stopped. Your history up to then is above; files you were changing may be half-written." and then the call's `prompt`; its model is kept unless `model` is given (R66). The restart is a new run: its tool-call count starts at zero (R224); it needs a slot and counts toward R140 and R152 as any start; in spec mode it is announced again first when the client has not seen it (R125). Its placement and claims: R226; its task: R227 | `TestMinionResume_0076/interrupted_restarts` | PLM7: refused, as first proposed; PLM7b: the count carried over from the interrupted run; PLM7c: a call without a result left open |
 | R140 | B2: a spawn, a `resume` or a restart at a level whose running minions plus those waiting for a slot reach 2 × `subagents.maxConcurrent` (8 at the default 4) | decided *(2026-11-29: "Cap queued at 2× the running limit (Recommended)")* | refused before anything starts, with the tool error "Minion limit reached: 4 running and 4 waiting at this level. Use the reports you have, wait for one, or do the task yourself." (the numbers as configured); in a foreground batch each call over the limit gets that error and the others run; what counts as waiting is N14's | `TestMinionPool_0076/queue_cap_refuses`, `…/queue_cap_batch`, `…/queue_cap_counts_restarts` | PLB2: no cap on waiting minions (the ninth waits) |
@@ -2218,7 +2222,7 @@ in the rows. The text above is unchanged but for dated annotations.
 | Row | Condition | Status | Outcome | Test | Plant |
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | R341 | Q85: the `minion` tool before P12 | decided | `acpserver` keeps it out of every turn's tools; an unexported switch, set only by tests, offers it as a direct tool, so a scripted turn calls it through the loop; production offers it from P12 (R142) | the P5b tests that call `minion` through a turn (R17, R26, R36, R58) | none: a test seam; R142's own test is P12's |
-| R342 | Q86: a call with `background` omitted or true, before P6 | decided | refused, "background is not built yet", as R298's other unbuilt fields; `background: false` runs the minion in the foreground (R26) | `TestMinionTool_0076/background_not_built` | PL342: the field's refusal dropped |
+| R342 | Q86: a call with `background` omitted or true, before P6 | decided *(2026-12-07, Amendment 40: retired by R25 when P6a builds background; its test and PL342 go)* | refused, "background is not built yet", as R298's other unbuilt fields; `background: false` runs the minion in the foreground (R26) | `TestMinionTool_0076/background_not_built` | PL342: the field's refusal dropped |
 | R343 | Q87: the owner's list and a trusted project's (R308) | decided | `Defaults.ProjectAllowed []string` beside `Allowed`; a model is allowed when it matches a pattern of `Allowed` (empty: every model) and one of `ProjectAllowed` (empty: no narrowing), by `internal/modelmatch`'s rule (R316); a model outside either is R8's refusal, naming the list | `TestResolve_0076/project_allowlist` | PL343: `ProjectAllowed` ignored |
 | R344 | Q88: whether a listed model can call tools | decided | until P8's discovery gives a source, `Runner.Usable` gives every listed model `Tools: true`; R9's refusal stays held by `TestResolve_0076/no_tools_model` alone | none: a constant, which P8 replaces with its row | none |
 
@@ -2609,8 +2613,8 @@ after it are read per run: R389.
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | R389 *(2026-12-06, review)* | a minion's later roll-up has no end after it | decided | each roll-up starts a run with the status `unknown` and an end sets the status of the minion's latest run, in one pass over the file in order; the line shows the last run's status | `TestMinionUsageLine_0076/no_end_after_second_run` | PL389: the last end anywhere in the file |
 | R390 *(2026-12-06, Q166)* | a minion's runs are on different models | decided | each run's provider and model come from its own roll-up; the line shows the last run's; a run's spend sums under its own model | `TestMinionUsageLine_0076/model_change_between_runs` | PL390: every run on the first roll-up's model |
-| R391 *(2026-12-06, Q167)* | a minion has spawned and has no roll-up | decided (deferred) | no line; "a line per direct minion" reads "per finished minion"; P6's re-ground decides the running line | `TestMinionUsageLine_0076/running` | none: the row records a deferral, and the test is held by the branch audit's break of `rollsOf`'s guard for a spawn with no roll-up |
-| R392 *(2026-12-06, Q168)* | a minion with minions of its own | decided | its own spend, per run, is its entries' cost between its roll-ups' `upTo`s, without their roll-ups, and unknown only when its own model is not priced (`modelOf` at its provider and model) or those entries carry `costUnknown`; a child's unknown cost stays with the child; the block's cost is the sum of its lines | `TestMinionUsageLine_0076/nested_own_known`, `…/nested_own_unpriced`, `…/nested_own_entries_unknown` | PL392a: own unknown whenever its roll-up is; PL392b: the model's price not checked; PL392c: the entries' `costUnknown` not checked; PL392d: the block's cost from the roll-ups |
+| R391 *(2026-12-06, Q167)* | a minion has spawned and has no roll-up | decided (deferred) *(2026-12-07, Amendment 40, Q194: amended; `_gobble/usage` shows a running minion's line now, built in P6a; see R391 and R430 there)* | no line; "a line per direct minion" reads "per finished minion"; P6's re-ground decides the running line | `TestMinionUsageLine_0076/running` | none: the row records a deferral, and the test is held by the branch audit's break of `rollsOf`'s guard for a spawn with no roll-up |
+| R392 *(2026-12-06, Q168)* | a minion with minions of its own | decided | its own spend, per run, is its entries' cost between its roll-ups' `upTo`s, without their roll-ups, and unknown only when its own model is not priced (`modelOf` at its provider and model) or those entries carry `costUnknown`; a child's unknown cost stays with the child; the block's cost is the sum of its lines *(2026-12-07, Amendment 40, R430: "the sum of its lines" reads "the sum of its finished lines"; a running or queued minion's line is not in it)* | `TestMinionUsageLine_0076/nested_own_known`, `…/nested_own_unpriced`, `…/nested_own_entries_unknown` | PL392a: own unknown whenever its roll-up is; PL392b: the model's price not checked; PL392c: the entries' `costUnknown` not checked; PL392d: the block's cost from the roll-ups *(2026-12-07, R430: the block's cost is its finished lines' sum)* |
 | R393 *(2026-12-06, Q169)* | shell completion of `--session` over a store holding a minion's file | decided | a summary with a `Parent` is not offered | `TestStoredCandidates_0076` (`internal/cli`) | PL393: the parent not checked |
 | R394 *(2026-12-06, review gap in R65's scope)* | the mark in a file the jsonl store wrote | decided | a marked header's unknown member survives a write and `List`, so `Summary.Parent` is set from the file | `TestListMinionParent_0076` (`session/jsonl`) | PL394: `List` drops the header's unknown members |
 
@@ -2633,3 +2637,242 @@ The delta review approved pass 2. The owner ruled on 2026-12-06 and chose the re
 
 R389's test asserts the line reads `unknown` as well as not `completed`; its plant PL389 is caught by it, and the status wording
 it asserts is R383's, so that assertion is tagged `[R389,R383]`, an overlap of the same kind (ratified, Q174).
+
+## Amendment 40 (2026-12-07, accepted): P6's re-ground; background delivery and the lifecycle, every case ruled; P6 split
+
+**Status: accepted** (2026-12-07, the owner, at record pass 4: "Add clause, accept (Recommended)"). It was `proposed` until then.
+The record's front matter stays `accepted`, as earlier amendments that opened questions left it; every row built in P0 to P5e2
+stands.
+
+The PLAN's "P6 re-ground at `e34ef07`, 2026-12-07" read P6's rows at HEAD and the items earlier reviews carried to P6, and put 13
+cases to the owner (Q175 to Q187, "Cases as put" below). An independent review then found eight more cases, a split ambiguity,
+rows lacking tests or plants, and a follow-up (N13). The owner ruled every decision on 2026-12-07 in six rounds; the coordinator
+relayed them, and "Rulings, 2026-12-07" quotes each label exactly. This amendment is P6's whole state table, split as Q186 rules:
+56 rows, 47 in P6a and 9 in P6b; none is open. The text above is unchanged but for dated annotations on R137, R342 and R391. Code
+is cited at `e34ef07`.
+
+The classes checked for every row: malformed and unexpected input (late events, a session never started, a duplicate or
+out-of-order end, a fork's copies); every path into the changed code (foreground and background, fork, a restart, a load, depth 1
+and 2, ACP and the line CLI, a session that starts no minion, a prompt with no loop); failure, timeout and cancellation (the
+parent's cancel, a close, the process ending, `closeWait` running out, a failed append, a start that fails after the call
+returned); what is on disk when the process dies; and other records' outcomes (0085's `acpserver` changes, 0071's cut notice,
+`acpext`'s contract, magic-cli-remote).
+
+### Rulings, 2026-12-07
+
+| Row | Question | Ruling, quoted | What it decides |
+| :--- | :--- | :--- | :--- |
+| Q175 | R130 for a foreground run | "Background only (Recommended)" | R413 |
+| Q176 | the parent's entries at a background run's end | "Report first (Recommended)" | R414 |
+| Q177 | a background minion queued or running when the process ends | "Spawn early + interrupted report (Recommended)" | R415 |
+| Q178 | two writers of one run's end | "Per-run claim (Recommended)" | R416 |
+| Q179 | R137 for `Agent.Close` | "Yes, for Agent.Close too (Recommended)" | R417 |
+| Q180 | `max_tokens` or the guard's halt with minions outstanding | "max_tokens waits, halt holds (Recommended)" | R418; 0071-MADR P29 and P36 changed |
+| Q181 | a cancelled turn's response and its background minions' ends; with review case 6, a real end after the expiry | "Wait bounded; claim at expiry (Recommended)" | R419 |
+| Q182 | the root's own questions and the minions' gate (Q126) | option 1, the root's own questions take the same gate, first come first served, "documented that this will be moved to the new schema driven live-queue design once we get that design determined and the madr/plans drafted for it." | R420, interim |
+| Q183 | the tree's order under `closeWait` | "One wait, deepest first (Recommended)" | R421 |
+| Q184 | the delivered mark of a report | "Name the report entry's id (Recommended)" | R422 |
+| Q185 | a report whose append fails | "Warn, deliver from memory (Recommended)" | R423 |
+| Q186 | P6 as one phase or two | "Two phases, cancel in P6a (Recommended)" | the PLAN's P6a and P6b |
+| Q187 | 0085's Phase 2 and P6 in `acpserver/agent.go` | "0085 Phase 2 first (Recommended)" | P6a starts after 0085's Phase 2 is committed; R407 |
+| Q188 | review case 1: a background start that fails after the call returned | "Failed run with a report (Recommended)" | R424 |
+| Q189 | review case 2: a `Finished` with no `Started` | "Token from Started" (not the recommended option) | R425, amending R396 |
+| Q190 | review case 3: a steer or follow-up that comes before the wait | "Sticky wake from both (Recommended)" | R426 |
+| Q191 | review case 4: the delivered report in a load's replay and in fork targets | "Mark it; skip in both (Recommended)" | R427 |
+| Q192 | review case 5: where a pending report comes from, and when it enters | "One source, at first poll (Recommended)" | R428 |
+| Q193 | review case 7: which runs a close and a reconcile see | "Read the link's tracked runs (Recommended)" | R429 |
+| Q194 | review case 8: a running minion in `/usage` | "Build the running line now" (not the recommended option) | R430, amending R391 |
+| Q195 | follow-up N13: requests on a minion's session | "Refuse now, in P6a (Recommended)" | R431; P10b's R59 row a pointer |
+| Q196 | *(record pass 3)* R431's gap: `_gobble/fork` and `_gobble/clone` of a minion session | "Refuse while the run is tracked (Recommended)" | R431 |
+
+Review case 6 is Q181's ruling, quoted above. The review's fixes needing no ruling are made on R83, R130, R391, R395, R399, R403,
+R404, R405, R408 and R412 below.
+
+### Rows: P6a (47)
+
+| Row | Condition | Status | Outcome | Test | Plant |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| R25 | O7: `background` omitted or true | decided | the call returns at once with the start text, naming the id chosen before the slot (R124); R342's refusal (`subagent/tool.go:200-202`) is removed | `TestMinionBackground_0076/returns_at_once` | PL25: default false |
+| R26 | `background: false` | decided (a guard) | the call's result is the report, as P5b built | `TestMinionBackground_0076/foreground` | PL26: returns at once |
+| R124 | a background minion waits for a slot | decided | the start text names the id at once; the slot is taken on the run's goroutine, not in `Start` (`acpserver/minion.go:325`) | `TestMinionBackground_0076/queued_start_has_id` | PLB3: the id taken from `session/new`'s response |
+| R342 | `background` before P6 | retired by R25 | the refusal, its test `TestMinionTool_0076/background_not_built` and PL342 go | none | none |
+| R408 | a background run's lifetime | decided (a reading of R84 and R98) | the tool's context is the turn's own (`agent/agent.go:1148` passes `t.ctx`; `subagent/tool.go:132` adds the call id as a value), so it ends only at the turn's cancel or release (`acpserver/agent.go:1202`), never at the call's `ToolEnd`; the run's prompt context, today `context.WithoutCancel(ctx)` (`acpserver/minion.go:334`), is cancelled when that context ends; the turn is not released while a run of it is outstanding (R83, R98) | `TestMinionBackground_0076/outlives_call_not_turn` (the run lives past its call's `ToolEnd`, and a `session/cancel` ends it) | PL408: the prompt context left `WithoutCancel` with no link to the turn |
+| R27 | a background report's form | decided | a user-role queued message holding R24's text, recorded as `agent.Queued` | `TestMinionReportMessage_0076` | PL27: delivered as assistant text |
+| R83 | a report mid-turn, and a turn that would end with minions running | decided | as R83 says; the wait wakes on a report, a steer, a follow-up (R426) or the turn's end; a depth-1 minion's session has its own inbox and waits (step 2) | `TestMinionDelivery_0076/steer_mid_turn`, `…/turn_waits`, `…/steer_wakes_wait`, `…/depth1_inbox` (a root's foreground minion starts a background minion and its turn waits for that report); `…/depth1_waits` in P7 | PL83a: the turn ends with minions running; PL83b: a depth-1 minion's turn does not wait |
+| R118 | several reports pending at a poll | decided | one model call holds them all, whatever the queue modes, the user's steering read last | `TestMinionDelivery_0076/pending_reports_one_call` | PL118: one request per report |
+| R144 | reports arriving one by one while a turn waits | decided | as R83 and R118 | as R83 and R118 | as R83 and R118 |
+| R411 | a report finishes between the loop's "would end" check and its `Wait` (a lost wake-up) | decided (mechanical) | `Wait` returns at once when a report is pending or none is outstanding; it never blocks on its wake channel alone | `TestInbox_0076/finished_before_wait` | PL411: `Wait` blocks on the wake channel without checking what is pending |
+| R396 | `Finished` a second time for one run *(2026-12-07: a `Finished` with no `Started` is impossible by construction, R425)* | decided (mechanical) | the second is ignored; `Outstanding` never goes below zero; a foreground run takes no ticket | `TestInbox_0076/ticket_used_twice` | PL396: `Outstanding` decremented twice for one ticket |
+| R425 | Q189: the inbox's ticket, and a run that finishes before `Start` returns *(2026-12-07, record pass 3: specified in full)* | decided | `Inbox.Started(session string) Ticket` returns a ticket, an opaque value whose fields are unexported; `Start` takes it after R415's synchronous spawn append succeeds (a failed spawn append takes no ticket, and the call fails as R375 says) and before the run's goroutine starts, and keeps it on the run's record (`minionRun`), not on the goroutine's stack. `Inbox.Finished(t Ticket, report llm.Message)` is called exactly once per run, by whoever wins R416's per-run claim: the run's goroutine at its own end, R419's claimant at the `closeWait` expiry, or P6b's close; the goroutine defers it, so every exit path, an early return included, finishes the ticket unless a claimant already has. A zero ticket, or one already finished, is ignored. So no `Finished` comes without its `Started`, and `Outstanding` returns to zero on every path | `TestInbox_0076/finished_before_start_returns` (a runner whose run finishes inside `Start`; `Outstanding` is 0 after and the report pending), `…/zero_ticket_ignored`, `TestMinionLifecycle_0076/expiry_claim_outstanding_zero` (`Outstanding` is 0 after R419's claim, and stays 0 when the real end comes), `TestMinionBackground_0076/goroutine_early_return_finishes` (the prompt fails at once, the link closed: `Outstanding` is 0 and the turn ends) | PL425: the ticket taken after the run's goroutine starts; PL425b: the claimant skips `Finished`; PL425c: `Finished` not deferred in the goroutine |
+| R426 | Q190: a steer or a follow-up that comes before the loop waits, or while it waits | decided | `Wake` is a sticky signal, raised by `_gobble/steer` and by `_gobble/follow_up`; on waking the loop polls again, then waits again while minions are outstanding | `TestMinionDelivery_0076/steer_before_wait`, `…/follow_up_wakes_wait` | PL426a: an unbuffered `Wake`; PL426b: the turn ends on an empty wake |
+| R395 | a turn whose `agent.Config` has no `Background`: a session that starts no minion, a depth-2 minion | decided (mechanical) | the loop as today on each of its end paths, with no wait and no inbox poll: `MaxCalls` (`agent/agent.go:359-361`), a failed compaction (`:363-366`), a cancel (`:376-379`, `:388-390`), the guard's halt (`:391-393`), bad arguments (`:394-396`) and a reply with no calls by its stop reason (`:403-412`) | `TestRunWithoutBackground_0076` (a subtest per end path) and the existing `agent` suite | PL395: `Wait` called with `Background` nil |
+| R400 | a client's `session/prompt` while the turn waits (R83) or holds (R98) | decided (G2, `acpserver/agent.go:1193`) | refused -32602, "a prompt is already running"; the waiting turn runs on | `TestMinionDelivery_0076/prompt_while_waiting_refused` | PL400: the turn released during the wait |
+| R138 | a report pending when the parent compacts | decided | as R138 says; a report injected at a poll and not yet read by a model call counts as pending, since compaction runs at the top of the next call (`agent/agent.go:363`, `:414`) | `TestMinionDelivery_0076/report_during_compaction` | PLM5: the pending report injected before the compaction |
+| R28 | the parent compacts while minions run | decided | the summary input keeps the `<minions>` list (id, agent, description, state) | `TestMinionCompactionKeepsIDs_0076` | PL28: the list omitted |
+| R130 | a minion ends | decided *(2026-12-07: background only, R413; its order, R414; its mark, R422; a failed append, R423; one source, R428)* | its report is written to the parent's file; the entry that puts it in the history marks it delivered; an undelivered one enters at the next prompt, after a load included, once | `TestMinionReportPersisted_0076/delivered_next_prompt`, `…/delivered_once`, each over a second Agent on the same store, the first closed (P5e1's `rollStore`, H1) | PLI6a: the report kept in memory only |
+| R413 | Q175: a foreground run's report | decided | R130 is background only: a foreground run writes no `gobble.minion_report`; its tool result is its report | `TestMinionReportPersisted_0076/foreground_writes_no_report` | PL413: a foreground run writes a report entry |
+| R414 | Q176: the parent's entries at a background run's end | decided | the report first, as the run settles and before the wait for its turn, `gobble.minion_report {session, parent, status, text}`; then R375's roll-up and end; at the next live prompt, a spawn with a report and no end gets R380's roll-up and an end with the report's status, not `interrupted` (R375's order and R380's end status amended) | `TestMinionReportPersisted_0076/report_before_rollup`, `…/reconciled_end_takes_report_status` | PL414a: the report after the end; PL414b: a reconciled end `interrupted` despite its report |
+| R415 | Q177: a background minion queued or running when the process ends | decided | the spawn entry is written in `Start` when the id is chosen (`acpserver/minion.go:315`), before the slot; once the session opens the run appends the `opened` entry, `custom` `gobble.minion_opened` `{session, parent}` (`session` the minion's id, `parent` the spawning session's, as R386's spawn entry carries) (R375 amended); at the next live prompt R380 ends each such minion `interrupted` (one never opened: a zero roll-up, no file read, no warning) and writes for each a report, status `interrupted`, "gobble stopped before this minion reported; resume it to restart it.", which enters that prompt once (R130); R139's restart of a minion that never opened is P14's to test | `TestMinionReportPersisted_0076/queued_at_exit_reported`, `…/running_at_exit_reported` | PL415a: the spawn entry written at the open; PL415b: no `interrupted` report written |
+| R424 | Q188: a background start that fails after the call returned (`openMinion`, or R415's `gobble.minion_opened` append, on the run's goroutine; the spawn entry itself was written in `Start`, `acpserver/minion.go:315`) *(2026-12-07, record pass 3: reworded; its entries)* | decided | the run ends `failed` at once: a zero roll-up and an end `failed` are written (as R402 gives a queued one), and its report naming the error, delivered as R27; `Outstanding` drops through its ticket (R425); the report entry names its parent; R430 never shows it as running | `TestMinionBackground_0076/open_fails_after_return` (its roll-up, end and report, and `/usage`'s line `failed`) | PL424: `Finished` skipped; PL424b: no end written for a failed open |
+| R422 | Q184: the delivered mark of a report | decided | the entry that delivers a report names the report entry's id beside the session; a report is delivered when an entry names its id, so a minion that runs again (P14) reports again undelivered | `TestMinionReportPersisted_0076/mark_names_report_entry` (two reports of one minion, its session prompted again on the link as `second_run_delta` does) | PL422: the mark names the session only |
+| R427 | Q191: the delivered report in a load's replay and in fork targets | decided | the user-role message entry that delivers a report carries R422's mark; `session/load`'s replay skips it in fallback (spec mode shows it as the minion's `session_message`, R145, R266, P10b and P14); fork targets and their listing skip it | `TestMinionReportPersisted_0076/load_replay_no_user_text`, `…/fork_list_skips_report` | PL427a: the report replayed as a `user_message_chunk`; PL427b: the report entry offered as a fork target |
+| R428 | Q192: where a pending report comes from, and when it enters | decided | one source: the session's inbox, which a load seeds from the file's undelivered report entries; a report enters only at a loop's first steering poll, after the prompt's text; a prompt with no loop (`/usage`, `/compact`, a turn cancelled while it waited for discovery, `cancelledWaiting`) leaves it pending; the `interrupted` reports R415's reconciliation writes are pushed into the inbox as they are written, so they enter by the same source *(2026-12-07, record pass 3)* | `TestMinionReportPersisted_0076/live_hold_delivered_once`, `…/slash_prompt_keeps_report` | PL428a: a report delivered from the inbox and again from the file; PL428b: a slash prompt drains the inbox |
+| R423 | Q185: a report whose append fails | decided | logged at warn, naming the minion and its parent; the report still enters the live turn from memory; after a restart the run reads as R415 rules; R98 holds a turn that ended by an append failure as by any error | `TestMinionReportPersisted_0076/report_append_fails_delivered_live`, `TestMinionLifecycle_0076/append_failure_holds` | PL423a: the report dropped when its append fails; PL423b: an append-failure end not held |
+| R398 | a minion cancelled with its parent's turn (R84) | decided (a reading of R130) | its report, status `cancelled`, is undelivered when the turn ends, so it enters at the session's next prompt, once | `TestMinionReportPersisted_0076/cancelled_next_prompt` | PL398: a cancelled minion's report dropped |
+| R397 | a turn cancelled with reports pending | decided (a reading of R145) | `_meta.gobble.cleared` holds the user's queued text only (`acpserver/queue.go:46-58`); reports stay for the next prompt (R398) | `TestMinionLifecycle_0076/cleared_holds_no_report` | PL397: reports drained into `cleared` |
+| R399 | a fork or clone of a session with background minions, its history holding the original's spawn and report entries | decided (a reading of R133 and R386) | copies are history: the fork delivers no copied report, waits for no copied minion and reconciles none; the original delivers its own | `TestMinionReportPersisted_0076/fork_copy_not_delivered` (the original holds R398's undelivered `cancelled` report when it is forked) | PL399: a copied undelivered report delivered in the fork |
+| R91 | the parent's `minion` call in fallback | decided | after its `ToolEnd` (the start text in the history) the call stays `in_progress` with progress, and completes with the report when the minion ends, before the turn's response; `endProgress` (`acpserver/prompt.go:212`) waits for that end | `TestMinionFallback_0076/background_call_open` | PL91: completed with the start text |
+| R145 | the fallback half: the report's echo | decided | no `user_message_chunk` echo of a report (the `Queued` echo at `acpserver/prompt.go:228-230` skips a report); the open call completes with it (R91) | `TestMinionFallback_0076/report_not_user_text` | PLA1b: the report echoed as a `user_message_chunk` |
+| R401 | a turn's progress and its response, a `ToolEnd` whose append fails included (the P5b follow-up: `acpserver/agent.go:1127-1131` returns before `out.event`) | decided (ACP-22) | every call's progress, a background minion call's included, ends before the turn's response; the append-failure path ends it before it returns | `TestMinionFallback_0076/append_failure_ends_progress` | PL401: the append-failure path returns before `endProgress` |
+| ACP-22 | no update for a turn after its response | decided | as the PLAN's adherence matrix: met, stricter | `TestMinionLifecycle_0076/none_after_response` (a minion whose real end comes after R419's expiry sends progress late) | PLACP22: the turn's updates still send after its response (not sealed at the response) *(2026-12-07, record pass 3: its own plant, was "covered by PL83a")* |
+| R98 | a turn ends by error, `max_turn_requests` or refusal while its minions run | decided *(2026-12-07: the guard's halt, R418; an append failure, R423)* | as R98 says | `TestMinionLifecycle_0076/error_end_holds_response`, `…/question_while_held` | PL98a, PL98b, PL98c |
+| R418 | Q180: a turn that would end by `max_tokens`, or by the repeated-call guard's halt, with minions outstanding | decided | `max_tokens` waits as R83; its cut notice, which 0071's P29 sends at the turn's end (`acpserver/agent.go:1149-1152`), moves to the first report's `Queued` event, as 0071's P36 places it before queued messages (`:1140-1147`), so it is sent once, after the reply's text and before the report; a halt holds as R98. This changes 0071-MADR P29 and P36: `0071-MADR-send-each-turn-the-models-output-cap-and-own-the-limit-policy.md` gets a dated pointer note to this row at build time, in P6a's files | `TestMinionLifecycle_0076/max_tokens_waits` (the notice once, before the report's message), `…/halt_holds` | PL418a: `max_tokens` holds; PL418b: the cut notice sent at the end as well; PL418c: a halted turn waits |
+| R147 | `session/cancel` while a response is held | decided *(2026-12-07: when the response goes, R419)* | as R147 says | `TestMinionLifecycle_0076/cancel_while_held` | PLA3: the held outcome sent unchanged after a cancel |
+| R84 | the parent's cancel, its close, an early end | decided *(2026-12-07: the response's timing, R419; the close's order, R421; its close subtest is P6b's)* | as R84 says | `TestMinionLifecycle_0076/cancel_cancels_tree`, `…/error_end_survives`; `…/close_cancels_and_waits` in P6b | PL84a, PL84b; PL84c in P6b |
+| R419 | Q181, review case 6: a cancelled turn's response and its background minions' ends | decided | the cancelled response, R147's included, waits for every background minion of the turn to end, each bounded by `closeWait`; each call completes with its `cancelled` report first; at the expiry R416's claim ends a minion still running `interrupted` and writes its report, roll-up and end; its real end, coming later, is dropped | `TestMinionLifecycle_0076/cancel_waits_bounded`, `…/real_end_after_expiry_dropped` | PL419a: the response sent before the minions' calls complete; PL419b: a real end after the expiry written as a second end |
+| R402 | the parent's turn cancelled while a minion waits for a slot | decided (a reading of R84 and R268) | it never starts, makes no model call and ends `cancelled`; its report enters as R398's; its spawn entry, written at its id (R415), gets a zero roll-up and an end `cancelled` | `TestMinionLifecycle_0076/cancel_drops_queued` | PL402: a queued minion started after its parent's cancel |
+| R420 | Q182: the root's own permission questions while its minions' questions pass the gate | decided, interim | the root's own questions take the same gate (`acpserver/minionclient.go:27-29`), first come first served; interim, as the owner ruled: this moves to the schema-driven live prompt queue, a gobble record being drafted (expected 0086, "a schema-driven live prompt queue"), which will supersede this row | `TestMinionQuestion_0076/root_and_minion_one_gate` | PL420: the root's question bypasses the gate |
+| R412 | a background run's report, roll-up and end appended while its parent's turn writes its own entries | decided (as built: `liveSession.append` takes one append at a time under `appendMu`, `acpserver/agent.go:840-850`; replay reads messages only, as P5e1's `order` shows) | each entry is whole and a child of the leaf at its append; a reload's history equals the live one, the run's entries between any two of the turn's | `TestMinionDelivery_0076/entries_interleave_replay` (a run ends between the parent's other call and its result; then a reload), which asserts that the file's entries form one chain, each entry's parent the one before it | PL412: the run's append outside `appendMu`, caught by the chain assertion (two entries naming one parent) and under g4's `-race` |
+| R391 | `/usage` while a minion runs *(2026-12-07, Q194: amended; R391's deferral ends)* | decided | `_gobble/usage` (`acpserver/extensions.go:219-226`) and `_gobble/get_session_stats` (`:528`) claim no turn, so they are served while one runs; `/usage`'s minions block then shows a running minion's line, `<agent> <id>  <provider/model>  running  $X so far`, its cost read from its live log up to now, after the finished lines; that cost is not in the block's first line (R392's "the sum of its lines" reads "of its finished lines") nor in the session's cost; `SessionStats.Minions` stays the roll-ups' figures, finished runs only, as Q171 keeps them; `session/prompt` `/usage` stays refused during a turn (G2). *(2026-12-07, record pass 3:)* a spawn not yet opened (R415's spawn with no `gobble.minion_opened`, so no live log) shows `<agent> <id>  <provider/model>  queued`, with no cost; a start that failed after the call returned is finished, not running (R424). *(2026-12-07, record pass 4, the owner: "Key on tracked runs (Recommended)":)* `queued` and `running`, in `/usage` and `_gobble/usage` alike, are decided from the link's tracked runs (R429), not from the file: a tracked run not yet opened is `queued`, an opened one `running`; an unended spawn that no link tracks (a restart before R380 reconciles it) shows `<agent> <id>  <provider/model>  interrupted (unreconciled)`, with no cost | `TestMinionUsageLine_0076/ext_usage_while_running`, `…/ext_usage_queued`, `…/ext_usage_after_restart`, `…/stats_exclude_running`; `…/running` changes to assert the line (a test change this row names) | PL430a: a running minion's line omitted; PL430b: its cost added to `MinionTotals`; PL430c: a queued spawn shown `running` with a cost; PL430d: a dead spawn shown as `queued` |
+| R430 | Q194 | decided | as R391 above | as R391 | as R391 |
+| R431 | Q195, amending R148 for two methods: requests on a minion's session | decided | `session/prompt` from any peer but its minion link (R333, kept), and `_gobble/compact` and `_gobble/set_session_name` from every peer, are refused -32602, "session <id> is a minion: reach it through its parent", and nothing is done; P10b's R59 row is a pointer to this row for these three. *(2026-12-07, Q196:)* `_gobble/fork` and `_gobble/clone` (`acpserver/extensions.go:340`, `:363`) of a minion session are refused -32602, "session <id> is a minion whose run is in progress: fork or clone it after it ends", while its run is tracked (`track`, `acpserver/minion.go:343`; queued or running), and served once it has ended | `TestMinionClientLimits_0076/prompt_refused`, `…/compact_refused`, `…/set_session_name_refused`, `…/fork_refused_while_tracked`, `…/clone_refused_while_tracked`, `…/fork_after_end_allowed` | PL431: `_gobble/compact` served on a minion's session; PL431b: `_gobble/fork` of a tracked minion served |
+| R404 | interim, P6a to P11b: the line CLI while a turn only waits on minions | decided (interim; R143 closes it in P11b) | the turn shows as running and no input is read; Ctrl+C cancels it and its tree (R84); no user reaches it until P12 offers the tool (R341) | `internal/cli` `TestLineWaitingTurnInterim_0076` (the line CLI over an in-process Agent whose turn waits on a background minion; an interrupt ends the minion `cancelled`, and no `_gobble/steer` is sent) | PL404: the CLI's interrupt during a waiting turn sends no cancel |
+| R405 | the ACP wire and `acpext` | decided (fact: `acpext/minion.go:22`, `:49-55` at `acpext/v0.7.0`, `go.mod:20`) | P6 adds no `acpext` type or method, so no tag; magic-cli-remote sees no new frame until P12 offers the tool, and its 0195-MADR S3 fires where the PLAN's "Out of scope" says | `TestMinionWireDeclared_0076`: every `_gobble/*` method and `_meta.gobble` member in P6's recorded outer frames is one `acpext` `v0.7.0` declares; g13 `make check-acpext-deps` as its gate | PL405: an undeclared `_meta.gobble` member (`background`) sent on the `minion` call |
+| R407 | 0085-MADR S35 and S42 with R98 and R147: a held turn whose error marks its provider | decided (a reading of 0085's rows); P6a starts after 0085's Phase 2 is committed (Q187) | the mark is set at the error, before the hold; neither the held response nor its cancel clears it | `TestMinionLifecycle_0076/held_error_marks_first` | PL407: the mark set after the hold |
+
+### Rows: P6b (9)
+
+| Row | Condition | Status | Outcome | Test | Plant |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| R137 | `session/close` and a minion that has not ended within `closeWait` | decided *(2026-12-07: not built at `e34ef07`; R416, R417, R421)* | as R137 says: its end `interrupted` and its roll-up so far, estimated, before the parent's file closes (between `closeLink` and `closeLiveKeep`, `acpserver/agent.go:1906-1913`) | `TestMinionLifecycle_0076/close_wait_expired_entries` | PLM4: the parent's file closed without them |
+| R416 | Q178: two writers of one run's end | decided | a per-run claim: whichever of the run's goroutine, a close, or a cancel's expiry (R419) claims the run's end first writes its report, roll-up and end; the others write none, the goroutine logging one warning naming the minion. The claim is built in P6a for R419; P6b adds the close as a claimant | `TestMinionLifecycle_0076/close_vs_goroutine_one_end` | PL416: the goroutine writes without the claim |
+| R417 | Q179: R137 for `Agent.Close` | decided | each minion still running at the expiry gets its end and estimated roll-up before its parent's file closes, as R137 for `session/close` (`acpserver/agent.go:534-558`) | `TestMinionLifecycle_0076/agent_close_writes_entries` | PL417: `Agent.Close` closes the logs before the entries |
+| R421 | Q183: the tree's order under `closeWait` | decided | one `closeWait` for the tree, then R137's entries deepest first, so each depth-2 minion's end and roll-up are in its depth-1 parent's file before that parent's roll-up reads it. *(2026-12-07, record pass 3:)* R419's expiry is the close's deadline: `closeSessionOn`'s wait for the root's turn (`acpserver/agent.go:1890-1899`) and `closeLink`'s wait for the minions (`acpserver/minion.go:196-227`) share that one deadline, with no second wait racing an equal one | `TestMinionLifecycle_0076/close_deepest_first` (on depth-2 fixtures, as `fallback_depth2`) | PL421: depth-1's roll-up written before depth-2's entries |
+| R429 | Q193: which runs a close and a reconcile see | decided | the link's tracked runs (`track`, `acpserver/minion.go:343`), queued ones included, not the sessions map: a close ends a queued run too, and a reconcile skips a minion whose run is tracked on any link | `TestMinionLifecycle_0076/close_drops_queued` | PL429: a queued run missing from the close's set, so it starts after the close |
+| R406 | the parent closed, then loaded again in this process while its minion's turn, left past `closeWait` (R365), still runs | decided (a reading of R137 and R380, with R429) | the end R137 wrote makes R380 skip the minion, so no second roll-up; were that append to fail, R380 reconciles from the minion's file as it stands | `TestMinionLifecycle_0076/reload_after_close_no_second_rollup` | PL406: R380 run over an ended minion |
+| R409 | a minion's update or question after its run ended or its root closed | decided (as built, `acpserver/minionclient.go:69-75`; R127) | an update is dropped; a question is answered `cancelled`, unsent | `TestMinionLifecycle_0076/late_update_dropped` (a guard) | PL409: an update applied to an ended run |
+| R410 | a background minion that never ends | out of scope (R79: no wall-clock timeout); stays out of scope (2026-12-07, record pass 3) | the turn waits until a report, a steer, a cancel or a close; the minion's own bounds (its tool calls, `MaxCalls`, the provider's timeouts) end it | none | none |
+| R403 | a test that changes `closeWait` | decided (mechanical) | it registers the restore before the change; `acpserver/minionentries_0076_test.go:749-762` is reordered so | `acpserver`'s `TestMain` fails "[R403] closeWait left at <d>" when `closeWait` differs from its default after `m.Run()` | PL403: a test's `closeWait` restore removed |
+
+### Cases as put (ruled 2026-12-07, above)
+
+Each was put with its evidence and three options, the recommended first, each with its cost; the rulings above chose among them.
+
+* **Q175. R130 for a foreground run.** A foreground run's report is the `minion` call's result, written as its tool-result
+  entry (`acpserver/agent.go:1450-1452`); R130 names "a minion" in either mode, and its next-prompt delivery takes any report with
+  no delivering entry.
+  1. *(Recommended)* R130 is background only: a foreground run writes no `gobble.minion_report`; its tool result is its report.
+     Cost: R130 narrowed by a note; a crash between a foreground run's end and its tool result loses that result, as for any tool.
+  2. Both, the tool-result entry naming the minion's session as the delivering entry. Cost: a member on tool-result entries; two
+     copies of each foreground report in the file.
+  3. Both, unmarked. Cost: after a restart the next prompt delivers every foreground report a second time.
+* **Q176. The parent's entries at a background run's end.** R375 writes the roll-up, then the end, once the minion's turn has
+  released (`acpserver/minion.go:369-372`); R130 writes the report "when its minion ends", order unstated. R380 skips an ended
+  minion, so a report lost after its end is never recovered.
+  1. *(Recommended)* The report first, as the run settles, before the wait for its turn: `gobble.minion_report {session, status,
+     text}`; then R375's roll-up and end. At the next live prompt, a spawn with a report and no end gets R380's roll-up and an end
+     with the report's status, not `interrupted`. Cost: R375's order and R380's end status amended; a `status` member.
+  2. R375's order, the report last. Cost: a crash between the end and the report loses a finished minion's report.
+  3. One entry: the end carries the report (`gobble.minion_end {session, status, toolCalls, report}`), after the roll-up. Cost:
+     R130's entry folded into R64's end; a crash between the roll-up and the end loses the report, R387 writing the end alone.
+* **Q177. A background minion queued or running when the process ends.** R375 writes the spawn entry once the session opens
+  (`acpserver/minion.go:344-352`), so a minion still queued leaves nothing; R380 ends a running one `interrupted` with a roll-up
+  and tells the parent's model nothing, while its history holds the start text naming the id.
+  1. *(Recommended)* The spawn entry is written when the id is chosen, before the slot, with `opened` set once the session opens;
+     at the next live prompt R380 ends each such minion `interrupted` (one never opened: a zero roll-up, no file read, no warning)
+     and writes for each background one a report, status `interrupted`, "gobble stopped before this minion reported; resume it to
+     restart it.", which enters that prompt once (R130). Cost: R375 and R380 amended; one member; R139's restart of a minion that
+     never opened is P14's to test.
+  2. R380 as built; a queued minion leaves nothing. Cost: the model is never told, and may cite or wait on a report that never
+     comes.
+  3. Told only through the `<minions>` list (R28) at the next compaction. Cost: late, and never without a compaction.
+* **Q178. Two writers of one run's end.** R137 writes an end and a roll-up when `closeWait` runs out; the run's goroutine writes
+  them when its turn releases (`acpserver/minion.go:369-372`). A turn that releases just after the expiry, before the parent's file
+  closes, gives two roll-ups and two ends.
+  1. *(Recommended)* A per-run claim: whichever of the run's goroutine and the close claims the run's end first writes its report,
+     roll-up and end; the other writes none, the goroutine logging one warning naming the minion. Cost: one field and its lock.
+  2. The goroutine reads the parent's log for an end of its run before it writes. Cost: a scan per run, and still a race without
+     a lock.
+  3. The close waits for each run's goroutine instead of writing (R137 amended). Cost: a hung turn holds the close up to
+     `closeWait` again.
+* **Q179. R137 for `Agent.Close`.** R137 names `session/close`. `Agent.Close` (quitting gobble, or the connection ending)
+  cancels and waits as a close does (`acpserver/agent.go:534-558`) and writes nothing, so a minion past `closeWait` stays unended
+  until its parent's next live prompt (R380, R381).
+  1. *(Recommended)* R137 holds for `Agent.Close` too: each minion still running at the expiry gets its end and estimated
+     roll-up before its parent's file closes. Cost: `Close` orders the minions' entries before the logs close; one test.
+  2. As built: left to R380 at the parent's next live prompt. Cost: a parent never prompted again keeps an unended minion, and
+     `/usage` misses its cost.
+  3. `Agent.Close` waits for every minion's end, unbounded. Cost: quitting can hang on a turn that ignores its cancel (R340).
+* **Q180. A turn that would end by `max_tokens`, or by the guard's halt, with minions outstanding.** R98 names error,
+  `max_turn_requests` and refusal; the loop also ends at a cut reply with no calls (`agent/agent.go:405-406`) and at the
+  repeated-call guard's halt, without polling follow-ups (`:391-393`).
+  1. *(Recommended)* `max_tokens` waits as R83, the reports able to finish the cut reply's work; a halt holds as R98, since another
+     model call would defeat the guard. Cost: two rules, two tests.
+  2. Both wait (R83). Cost: a halted turn makes more model calls.
+  3. Both hold (R98). Cost: a cut reply's turn ends with its reports left for the next prompt.
+* **Q181. A cancelled turn's response and its background minions' ends (R84, R147, ACP-22).** The loop ends `cancelled` at once;
+  each background run ends later, after its turn releases (bounded by `closeWait`); R91 completes each minion's call with its
+  report, and ACP-22 allows no update after the response.
+  1. *(Recommended)* The cancelled response, R147's included, waits for every background minion of the turn to end, each bounded
+     by `closeWait` as R375's wait is; each call completes with its `cancelled` report first. Cost: a cancel can answer up to
+     `closeWait` later.
+  2. The response at once; each open `minion` call completed `failed` ("cancelled") before it, the minions' entries written later,
+     to the file only. Cost: the call's content is not the report; a `/usage` in the window misses them.
+  3. The response at once, the calls left open. Cost: ACP-22 broken.
+* **Q182. The root's own questions and the minions' gate.** Q126 left this to "P6, which first makes them overlap". The gate
+  is the minions' only (`acpserver/minionclient.go:27-29`); the root's own questions go to the client directly, so with background
+  minions a fallback client can hold two questions under the root's id at once.
+  1. *(Recommended)* The root's own questions take the same gate, first come first served. Cost: the root's question waits behind
+     a minion's.
+  2. The root's questions bypass the gate and are sent at once. Cost: two questions outstanding while a minion's is shown.
+  3. As built. Cost: as option 2, without a test.
+* **Q183. The tree's order under `closeWait` (carried: depth-1 and depth-2 run one `closeWait` at once).** A root's close waits
+  `closeWait` for its own turn (`acpserver/agent.go:1890-1899`), then `closeLink` cancels every minion of the root and waits one
+  `closeWait` for all (`acpserver/minion.go:196-227`), while each run's goroutine waits its own (`:360`, `:369`). A depth-2 turn
+  that ignores its cancel holds its depth-1 parent's call, so depth-1's roll-up is written, estimated, without depth-2's.
+  1. *(Recommended)* One `closeWait` for the tree, then R137's entries deepest first, so each depth-2 minion's end and roll-up are
+     in its depth-1 parent's file before that parent's roll-up reads it. Cost: an order rule in R137; a depth-2 test on P7's
+     fixtures.
+  2. A `closeWait` per level, deepest first. Cost: a close can take `maxDepth` times `closeWait`, 10 s at the defaults.
+  3. As built: depth-1 rolled up estimated without depth-2, which counts at depth-1's next run (R378). Cost: the root's cost is
+     short until P14's `resume`, if one comes.
+* **Q184. The delivered mark of a report.** R130 marks a report delivered by an entry naming the minion's session; a minion that
+  runs again (`resume`, R66, P14) reports again under the same id, so a session's name marks every report of it.
+  1. *(Recommended)* The delivering entry names the report entry's id beside the session; a report is delivered when an entry
+     names its id. Cost: one member; R130 noted.
+  2. Positional: delivered when a message naming its session follows it in the file. Cost: order-dependent; a rewrite of the
+     history breaks it.
+  3. The session alone now, P14 changing it. Cost: the entry's shape changes after files holding it exist.
+* **Q185. A report whose append fails.** R130 writes each report at once; R381 decides only a roll-up's failed append (logged,
+  not retried); R98 holds a turn ended by an error, and an append failure is one (`acpserver/agent.go:1127-1131`), after which
+  reports may fail to append too.
+  1. *(Recommended)* Logged at warn, naming the minion and its parent; the report still enters the live turn from memory; after a
+     restart the run reads as Q177 rules. R98 holds an append-failure end as any error. Cost: a report the model read has no
+     report entry, so a reload shows the minion's end only.
+  2. Not delivered when it cannot be written. Cost: the live model loses a finished minion's report.
+  3. Retried at each poll until written. Cost: a broken log is retried for the turn's life.
+* **Q186. P6 as one phase or two.** P6's rows grow from 15 to 50; P5c took five passes at about this size, and P5e was split at
+  fewer. The options put: 1. *(Recommended)* P6a (delivery) and P6b (cancel and close). 2. One phase. 3. Three phases. The ruling
+  is a variant of option 1, the cancel in P6a; the review's eight cases and N13 bring the rows to 56.
+* **Q187. 0085's Phase 2 and P6.** Both change the end of `promptOn`'s turn (`acpserver/agent.go:1116-1168`): 0085's steps 2.11
+  and 2.12 (`0085-PLAN-adopt-go-llmprovider-sdk-v1-35-2.md`) clear a provider's mark on a turn's success beside `markFailure`
+  (`:1124`); P6 adds the wait and the hold there.
+  1. *(Recommended)* 0085's Phase 2 lands first; P6 re-grounds `acpserver/agent.go` after it and tests R407. Cost: P6 waits for
+     0085's Phase 2.
+  2. P6 first; 0085's Phase 2 re-grounds after it and tests R407. Cost: 0085 waits for an L phase.
+  3. Both at once in one tree. Cost: two builders in one function, a merge mid-phase.
+
+### Rows moved elsewhere
+
+* `minionClient.swept` never cleared (`acpserver/minionclient.go:41`, `:52-56`): P14, the first phase that prompts one minion
+  session twice (`resume`, R66, R139, R153); the P5d2 review's fix, `delete(c.swept, run.id)` in `track`, goes with R66's tests.
+* `waitTurn` waiting on whatever turn is claimed when `idle` is set (`acpserver/minionroll.go:284-286`): P14, for the same
+  reason; P6 opens a fresh session per run (`acpserver/minion.go:315`, `:344`).
+* A resumed or restarted minion's mode (R66, R139): P14, as Amendment 36 records.
+* P5d1's `allowBypass` note (a minion's own `allowBypass` read at spawn can report a mode outside its listed modes over the
+  internal link): P10a, the first phase in which a minion's modes reach a client.
+* A fork's copied spawn entries read each prompt: closed by R386, whose `parent` check precedes the read
+  (`acpserver/minionroll.go:308` before `:322`); no row.
+* R420's gate for the root's own questions: superseded by the schema-driven live prompt queue's record when it lands.
+
+No row of P6 is open. This amendment is `accepted` (2026-12-07, record pass 4).
