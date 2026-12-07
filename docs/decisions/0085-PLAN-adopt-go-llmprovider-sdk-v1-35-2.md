@@ -1,5 +1,5 @@
 ---
-status: proposed
+status: in-progress
 date: 2026-12-06
 associated-madr: "0085-MADR-adopt-go-llmprovider-sdk-v1-35-2.md"
 ---
@@ -24,6 +24,10 @@ confirm, then accept (Recommended)". MADR amendment 2: S13's kind stays `other`;
 *(2026-12-06, approved. The owner: "Accept MADR, approve PLAN (Recommended)", after the delta review confirmed pass 3. The
 MADR is `accepted`. This PLAN stays `proposed` until Phase 1 starts, then reads `in-progress`. Phase 1 starts when the
 `v1.35.2` tag resolves through the proxy; Phase 2 when 0076 P5e2 is committed.)*
+
+*(2026-12-07, Phase 1 starts. The entry gate held: `git ls-remote --tags` prints `refs/tags/v1.35.2`, and from an empty directory
+outside any module `go list -m -json github.com/maccavelli/go-llmprovider-sdk@v1.35.2` exits 0 through the default `GOPROXY` with
+`Version` `v1.35.2`. HEAD is `ff555c1`. Status is `in-progress`.)*
 
 ## Goal
 
@@ -93,7 +97,7 @@ MADR is `accepted`. This PLAN stays `proposed` until Phase 1 starts, then reads 
 | Step | Rows | Change | Test, and its red | Plant |
 | :--- | :--- | :--- | :--- | :--- |
 | 1.1 | all | Re-ground F1 to F13 at HEAD. Record the other builder's files in `git status --porcelain`. If `docs/architecture.md` is still among them (0076 P5e2 changed it on 2026-12-06), step 1.9's edit to it waits until that work is committed; nothing else here overlaps | none | none |
-| 1.2 | S4, S5 | `llm/provider/sdk1352_test.go`: the issue's stream, the SDK's NE1 fixture copied verbatim as a constant, served by `cannedWire` (`llm/provider/wire_test.go`) through `New` for `openai` | `TestNestedStreamErrorIsQuota_0085`: `errors.Is(err, llm.ErrQuota)`, `ErrorKind` `quota`, not `llm.ErrUnavailable`; `Code`, `Message`, `Retryable` false, `Limit` `plan`. Red at `v1.35.1`: kind `unavailable`, code "" | S4: the `ErrQuotaExhausted` row removed from `sentinels`. S5: the code removed from `planCodes` |
+| 1.2 | S4, S5 | `llm/provider/sdk1352_test.go`: the issue's stream, built in the shape of the SDK's NE1 fixture (the same two events and the same error object; *2026-12-07: built, not copied verbatim*), served by `cannedWire` (`llm/provider/wire_test.go`) through `New` for `openai` | `TestNestedStreamErrorIsQuota_0085`: `errors.Is(err, llm.ErrQuota)`, `ErrorKind` `quota`, not `llm.ErrUnavailable`; `Code`, `Message`, `Retryable` false, `Limit` `plan`. Red at `v1.35.1`: kind `unavailable`, code "" | S4: the `ErrQuotaExhausted` row removed from `sentinels`. S5: the code removed from `planCodes` |
 | 1.3 | S6 | the same stream through `New` with `Retry: &llm.Retry{MaxRetries: 3, BaseDelay: time.Millisecond, MaxDelay: time.Millisecond}` and a notice hook | `TestNestedStreamQuotaNotRetried_0085`: one request, no notice. Red at `v1.35.1`: four requests, three notices of kind `unavailable` | none in gobble (MADR S6) |
 | 1.4 | S8 | the synthetic plan listing as a constant: 12 entries, 10 with `visibility` `list`, `gpt-6.2-sol` first, each with `display_name` and `context_window`; a `chatgpt_plan` `*auth.OAuthSession` built as `internal/auth`'s tests build one, with an account id, an access token valid through the test and no refresh token (step 1.1 re-grounds the constructor); `cannedClient` (`llm/provider/list_test.go`) serving it at `api.openai.com/v1/models`; `o.ModelData` the empty document | `TestPlanSessionListsLive_0085`: `listWith` gives `Live`, `Source` `live`, `Err` nil, `Usable` the 10 in order, `Models[0]` `gpt-6.2-sol`, no hidden slug; one request with the session's bearer. Red at `v1.35.1`: not live, `Models("openai")` | `listWith` given `NewStaticToken` of the session's token |
 | 1.5 | S9 | after step 1.4's listing, `ModelInfoWith` with `o.Logins` holding the plan login | `TestPlanSessionLookupUsesSession_0085`: `Name` is the entry's `display_name`. Red at `v1.35.1`: no name | `lookupSource` returns `NewStaticToken` of the session's token |
@@ -186,4 +190,57 @@ the owner asks for.
 
 ## Execution record
 
-None yet.
+### Phase 1, built 2026-12-07 (not committed)
+
+* **Entry gate** held: `git ls-remote --tags` printed `refs/tags/v1.35.2`; from an empty directory outside any module,
+  `go list -m -json ...@v1.35.2` exited 0 through the default `GOPROXY`, `Version` `v1.35.2`.
+* **Re-ground** (step 1.1), range `ff555c1..e34ef07` (0076 P5e2's commit `e34ef07`, so the 18 staged files were committed and
+  `docs/architecture.md` did not hold step 1.9 back): the range touches no `llm/provider` file, no `go.mod`, no `go.sum` and no
+  `README.md`, and in `docs/architecture.md` only rows 133 and 144. Every file Phase 1 cites was also unchanged between `c7b3bc3` and
+  `ff555c1`. No drift.
+* **Steps 1.2 to 1.6** (S4, S5, S6, S8, S9, S40, S41): six tests in `llm/provider/sdk1352_test.go`, each red at `v1.35.1` on its
+  assertion (the pin moved back, saved in the scratch directory), green at `v1.35.2`. The streams are built in the shape of the SDK's NE1
+  fixture, not copied verbatim (see MADR 2026-12-07 note). S6's red was two requests and one notice of kind `unavailable`, not four and
+  three; the MADR carries a dated note.
+* **Step 1.7:** `go.mod` and `go.sum` only; `go -C acpext mod tidy -diff` printed nothing, and `acpext/go.mod` does not require the SDK.
+* **Step 1.8:** `go test -count=1 ./...` passes with no existing test changed, so MADR S3 did not apply.
+* **Step 1.9:** `README.md:495` and `docs/architecture.md:220` name `v1.35.2`; the `llm/provider` row (`docs/architecture.md:126`)
+  gains the nested-error clause and says a plan session whose listing succeeds lists its own models, and that the static fallback on a
+  failed listing remains until Phase 2 (S12); the `docs/README.md` row of this PLAN reads `in-progress`. No `CHANGELOG.md` (S28, F13).
+* **Step 1.10, plants.** go-shared `scripts/plant.py` at `e4deec5`, from a clean clone, `--repo` this tree, through
+  `run-heavy`; the plants file is in the scratch directory. **Deviation and ruling.** Run as `packages` plants (`packages`
+  `./llm/provider/`, `test` the row's test), five of the six were NOT caught: `plant.py` runs the whole package and fails a plant when any
+  failure is not the row's, and an existing test of another row fails on the same change. The owner ruled 2026-12-07: "Ratify command
+  plants, full evidence (Recommended)". Those five were re-run as command plants, `go test -count=1 -run '^<row test>$' ./llm/provider/`,
+  each with a `want` that is the row test's own assertion text, so a build break or a panic elsewhere cannot count as caught. S5 stays a
+  `packages` plant: it was caught as written. Final run: `plants: 6 run, 6 caught, 0 not caught` (`run-heavy` status 0).
+
+| Plant | Form, command | `want` | Other test it broke as a `packages` plant | Row test's failing line (quoted) |
+| :--- | :--- | :--- | :--- | :--- |
+| S4: the `ErrQuotaExhausted` row removed from `sentinels` | command: `go test -count=1 -run '^TestNestedStreamErrorIsQuota_0085$' ./llm/provider/` | `want llm.ErrQuota, kind quota, not llm.ErrUnavailable` | `TestErrorKindAgreesWithLlmKind` (`errorkind_test.go:97`: a quota sent with HTTP 401: `ErrorKind` "rate_limited", want quota) | `sdk1352_test.go:88: err llm: api status 0: llm: rate limited: llmprovider: quota exhausted: openai stream subscription_sharing_usage_limit_exceeded: ...` |
+| S5: the code removed from `planCodes` | `packages` `./llm/provider/`, `test` `TestNestedStreamErrorIsQuota_0085` | `limit "", want "plan"` | none; caught as written | `sdk1352_test.go:95: limit "", want "plan"` |
+| S8: `listWith` given a static token of the session's token | command: `go test -count=1 -run '^TestPlanSessionListsLive_0085$' ./llm/provider/` | `want live, source live, no error` | `TestStoredLoginNamedForRefresh/List_named_true` (`login_test.go:465`: List's refresh sent the SDK's User-Agent, want gobble's) | `sdk1352_test.go:183: listing live false source "" err provider: the listing recommended no model, want live, source live, no error` |
+| S9: `lookupSource` returns a static token of the session's token | command: `go test -count=1 -run '^TestPlanSessionLookupUsesSession_0085$' ./llm/provider/` | `want the listing's display name` | `TestCompaction_WindowFromLimits_0066/chatgpt_plan` (`discover_test.go:468`: window 1050000, want the plan backend's 272,000) | `sdk1352_test.go:212: name "", want the listing's display name` |
+| S40: the `ErrContextOverflow` row removed from `sentinels` | command: `go test -count=1 -run '^TestNestedContextOverflowIsOverflow_0085$' ./llm/provider/` | `want llm.ErrContextOverflow, kind context_overflow, one request` | `TestAgentTurn_KiloWindowFormCompacts_0065` (`cut_test.go:195`: err is `other`, want `llm.ErrContextOverflow`) | `sdk1352_test.go:117: err llm: api status 0: llmprovider: context window exceeded: openai stream context_length_exceeded: ... kind "other" after 1 requests, want llm.ErrContextOverflow, kind context_overflow, one request` |
+| S41: `insufficient_quota` removed from `creditsCodes` | command: `go test -count=1 -run '^TestNestedInsufficientQuotaIsCredits_0085$' ./llm/provider/` | `want llm.ErrQuota with limit "credits" after one request` | `TestWireLimits/openai_insufficient_quota` (`limit_test.go:92`: limit "", want "credits") | `sdk1352_test.go:128: err llm: api status 0: llm: quota exhausted: llmprovider: quota exhausted: openai stream insufficient_quota: ... want llm.ErrQuota with limit "credits" after one request` |
+
+The "other test" column is the first failure `plant.py` named for each `packages` run; it reports the first failure that is not the row's, so it
+may not be the only one.
+
+* **Gates run, with routing and exit codes** (every one exited 0):
+
+| Gate | Routing | Exit |
+| :--- | :--- | :--- |
+| `go test -count=1 -run '_0085$' ./llm/provider/`, and `go test -count=1 ./llm/provider/` | this Mac | 0 |
+| `go test -count=1 ./...` | `run-heavy`, this Mac (41 packages ok) | 0 |
+| `make pre-add-check FILES="llm/provider/sdk1352_test.go"` | `run-heavy`, this Mac | 0 |
+| `make check-test-isolation` | `run-heavy`, this Mac | 0 |
+| `make preflight` | `run-heavy`, this Mac (darwin) | 0 |
+| `make preflight` | `run-on-host --need linux --race`, the Linux machine, natively | 0 |
+| `make preflight` | `run-on-host --need windows`, the Windows laptop | 0 |
+| `make race` | `run-on-host --need linux --race`, the Linux machine | 0 |
+| `python3 scripts/check_records.py --check-all` | this Mac | 0 |
+| `npx --yes markdownlint-cli2@0.23.2` | this Mac | 0 |
+| disclosure redact preview (coordinator) | the coordinator | "would edit 0 file(s)" |
+
+* **Code review** (the coordinator's): Phase 1's code approved, denyscan 0 hits.

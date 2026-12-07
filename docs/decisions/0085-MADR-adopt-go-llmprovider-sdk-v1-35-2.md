@@ -23,6 +23,12 @@ keeps the kind `other`, since the kinds are a closed list, and its reason carrie
 or narrow (0071-MADR D8 (d), 0025-MADR D5), each to get a dated pointer note at build time. S2 admits one doc-only `acpext` comment.
 S39 gains a plant and its test. F14's citation is corrected. Still 42 rows, none open.)*
 
+*(2026-12-07, a note from Phase 1's build; no row changes. S6's red at `v1.35.1` was two requests and one retry notice of kind
+`unavailable`, not the four requests and three notices the row predicted; the test's assertion, one request and no notice, fails either
+way. The likely cause, not run down: the SDK marks a failure to read a reply as `ErrProviderUnavailable` so that it is retried once
+(its 0021-MADR D1, `retryable` in `llmprovider/retry.go`), and the old pin read the nested error as that failure. S4, S5, S40 and S41 are
+unaffected.)*
+
 ## Context and Problem Statement
 
 Issue #20 reports that a ChatGPT plan sign-in looks broken in gobble `0.12.0`, though the credential is valid:
