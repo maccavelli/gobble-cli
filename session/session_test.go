@@ -288,3 +288,48 @@ func TestEmptyRawValue(t *testing.T) {
 		}
 	}
 }
+
+// A header carries a minion's mark only when its gobble member says so, and
+// only that header's list row has a parent: a fork's header names its source
+// in ParentSession and is no minion's (0076-MADR R136, R336).
+func TestSummaryParent_0076(t *testing.T) {
+	hdr := func(unknown, parent string) Header {
+		h := Header{Type: TypeHeader, Version: Version, ID: "x", Timestamp: "2026-12-02T10:00:00.000Z", Cwd: "/w", ParentSession: parent}
+		if unknown != "" {
+			h.Unknown = jsontext.Value(unknown)
+		}
+		return h
+	}
+	t.Run("mark", func(t *testing.T) {
+		for _, c := range []struct {
+			name string
+			h    Header
+			want bool
+		}{
+			{"marked", hdr(string(MinionMark), "p"), true},
+			{"marked_beside_others", hdr(`{"x":1,"gobble":{"minion":true,"y":2}}`, "p"), true},
+			{"marked_no_parent", hdr(string(MinionMark), ""), true},
+			{"false", hdr(`{"gobble":{"minion":false},"x":1}`, "p"), false},
+			{"no_mark", hdr("", "p"), false},
+			{"other_gobble_member", hdr(`{"gobble":{"other":true}}`, "p"), false},
+			{"not_an_object", hdr(`[1]`, "p"), false},
+		} {
+			if got := c.h.Minion(); got != c.want {
+				t.Errorf("[R336] %s: Minion() = %v, want %v", c.name, got, c.want)
+			}
+		}
+	})
+	t.Run("parent", func(t *testing.T) {
+		if got := Summarize(hdr(string(MinionMark), "s1"), nil, "").Parent; got != "s1" {
+			t.Errorf("[R136,R336] a minion's row has Parent %q, want its header's ParentSession s1", got)
+		}
+	})
+	t.Run("fork_has_no_parent", func(t *testing.T) {
+		if got := Summarize(hdr("", "s1"), nil, "").Parent; got != "" {
+			t.Errorf("[R136] a fork's row has Parent %q, want none: its header has no minion's mark", got)
+		}
+		if got := Summarize(hdr(`{"gobble":{"minion":false}}`, "s1"), nil, "").Parent; got != "" {
+			t.Errorf("[R136] a header marked false has Parent %q, want none", got)
+		}
+	})
+}

@@ -2,6 +2,7 @@ package cli
 
 import (
 	"bytes"
+	"encoding/json/jsontext"
 	"os"
 	"slices"
 	"strings"
@@ -10,6 +11,8 @@ import (
 	"github.com/alecthomas/kong"
 
 	"github.com/maccavelli/gobble-cli/internal/cli/complete"
+	"github.com/maccavelli/gobble-cli/session"
+	"github.com/maccavelli/gobble-cli/session/jsonl"
 )
 
 // Every flag and argument that takes a value names its completion: an enum
@@ -117,5 +120,39 @@ func TestCompletionEnvCleared(t *testing.T) {
 		if v, ok := os.LookupEnv(n); ok {
 			t.Fatalf("%s=%q survived Main", n, v)
 		}
+	}
+}
+
+// Completing --session offers a stored session's id, and not a minion's,
+// whose file the store lists with a parent (0076-MADR R65, R393).
+func TestStoredCandidates_0076(t *testing.T) {
+	st := jsonl.New(t.TempDir(), jsonl.Options{})
+	for _, c := range []struct {
+		id   string
+		mark bool
+	}{{"s1", false}, {"m1", true}} {
+		h := session.Header{Type: session.TypeHeader, Version: session.Version, ID: session.ID(c.id), Timestamp: "2026-12-02T10:00:00.000Z", Cwd: "/w"}
+		if c.mark {
+			h.ParentSession, h.Unknown = "s1", session.MinionMark
+		}
+		l, err := st.Create(t.Context(), h)
+		if err != nil {
+			t.Fatal(err)
+		}
+		msg := session.Entry{Type: session.TypeMessage, ID: "aaaa0001", Timestamp: "2026-12-02T10:00:01.000Z",
+			Message: &session.Message{Role: session.RoleUser, Content: jsontext.Value(`"hi"`), Timestamp: 1}}
+		if err := l.Append(t.Context(), msg); err != nil {
+			t.Fatal(err)
+		}
+		if err := l.Close(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var got []string
+	for c := range storedCandidates(t.Context(), st) {
+		got = append(got, c.Value)
+	}
+	if !slices.Equal(got, []string{"s1"}) {
+		t.Errorf("[R393] --session completes %q, want only s1: m1's file is a minion's", got)
 	}
 }

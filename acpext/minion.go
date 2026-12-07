@@ -34,7 +34,12 @@ type Workspace struct {
 // MinionTotals is SessionStats.Minions: the session's finished minion runs,
 // each counted once, and their cost, which includes their own minions'.
 // Estimated is set when a run's cost was estimated (gobble-cli 0076-MADR
-// R68, R70, R225).
+// R68, R70, R225). Cost is the sum of the roll-ups' known costs, as the
+// session's cost and usage_update are, and no file is read for it; it can
+// differ from the first line of gobble's /usage minions block, which sums the
+// block's lines: a minion on a priced model with $0.200 of its own and an
+// unpriced child reads "$0.200, cost partly unknown" there, and Cost 0 with
+// Estimated true here (0076-MADR R392).
 type MinionTotals struct {
 	Count     int     `json:"count"`
 	Cost      float64 `json:"cost"`

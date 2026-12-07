@@ -3408,6 +3408,177 @@ Q165, R386 to R388.**
   PL375d, PL375e, PL388, PL388b) and the 18 branch breaks.
 * **Plants, final run:** 25 run, 25 caught on the final tests (13 and 12 on the two Linux hosts), then the five above again
   after the `limit` change, 5 of 5. PL380c and PL375e are new, from A59 and A65.
+* **Committed (2026-12-06): P5e1 is `c7b3bc3`** (`feat(acpserver): roll minion usage up into the parent session`), CI and Docs
+  green, 2026-12-06 14:27 UTC. No earlier text of this PLAN cites it; P5e2 builds on it.
+
+**P5e2 re-ground at `c7b3bc3`, 2026-12-06.** Records and reads only, before code; the owner's ruling of 2026-12-06 ("Fresh builder
+keeps the WIP (Recommended)") keeps an interrupted builder's uncommitted work, which this phase builds on.
+
+* **Anchors, at the committed tree.** Hold: G77 `session/session.go:95`; G79 `:352` (`Summary`); G41 `acpserver/commands.go:33`
+  (`/usage`'s command row); G100 `acpext/methods.go:41`; G132 `acpserver/extensions.go:45`; `Summarize` `session/memory.go:118`, called
+  at `:70` and at `session/jsonl/store.go:282`; the mark and its reader `acpserver/minionsession.go:63-77`; the CLI's
+  `resumeID` `internal/cli/sessions.go:105` and `resolveSession` `:126`, each through `ListSessions`; `README.md:286` and
+  `docs/guides/terminal-mode.md:196` (and its table row `:70`) for `/usage`; `acpserver/history.go:229-230`; `personality/keys.go:48`
+  (and `:46-49` for the four `usage.*` keys). Moved: `sessionTotals` `acpserver/commands.go:194` to `:197` (G38 `:214` to `:219`;
+  G39 `:208` to `:213`, the quoted `x.Estimated {` is now `t.estimated = t.estimated || x.Estimated`, with `costUnknown` beside
+  it); `usageText` `:282`, its cost line `:290`; the minion's header, G11 `acpserver/agent.go:699` to `:696`, G136 `:701` to
+  `:704`, `:706`; G29 `acpserver/agent.go:1745` to `:1735` (`ListSessions`), its filter `:1763`; `pricedUsage`
+  `acpserver/history.go:170-177` to `:172`; `markedMinion`'s one other reader `acpserver/agent.go:1612`.
+* **No row's decision changes.** The rows' tests, plants and rulings stand as written (R65 as Q160, R70, R136 as Q145, R158, R336,
+  R383 to R385 as Q156 to Q158). `/resume` is the CLI's `-c` and `--session`, as P5e's re-ground says, so `ListSessions` covers it;
+  `internal/cli/completion.go`'s `sessionCandidates` reads the store's `List` directly and so would list a stored minion's id, which
+  no file here names: handed back as an open case, not built.
+* **Base and pins, a dated note (no pin change).** The "Base and pins" table above reads acp-go-sdk2 `v1.37.0` and
+  go-llmprovider-sdk `v1.35.0`; `go.mod:15-16` pins `v1.38.0` and `v1.35.1`, as its own dated notes record (R286 and the pre-P3
+  step). The table's lead cells are history, as those notes say.
+
+**P5e2, pass 1 (2026-12-06): built; g1 green; g2 to g16 not run (the code review comes first).**
+
+* **Kept from the interrupted builder's work** (the owner's ruling quoted above): `Summary.Parent`, `MinionMark`, `Header.Minion()`
+  (its body was a stub), `usageText`'s and `extUsage`'s `ctx`, the call to `minionBlock` after the cost line, and the session
+  test `TestSummaryParent_0076`. Changed within this phase's rows: the stub types of `acpserver/minionusage.go` named
+  `minionRun`, which the runner already owns (`acpserver/minion.go:467`), so they are `rolledMinion` and `rolledRuns`; and
+  `markedMinion` and `minionMark` left `acpserver/minionsession.go` for `session.Header.Minion()` and `session.MinionMark`
+  (E1), with their two readers (`acpserver/agent.go`'s refusal and `acpserver/minion_0076_test.go`) moved over.
+* **Built.** `session/session.go` (`Header.Minion`), `session/memory.go` (`Summarize` sets `Parent`), `acpserver/agent.go`
+  (`ListSessions` skips a summary with a `Parent`), `acpserver/minionusage.go` (new: `spend`, `rolledMinion`, `rollsOf`,
+  `through`, `minionEntries`, `nest`, `minionBlock`), `acpserver/extensions.go` (`statsOf`: `SessionStats.Minions`). Tests:
+  `session/session_test.go` `TestSummaryParent_0076` (`mark`, `parent`, `fork_has_no_parent`);
+  `acpserver/minionentries_0076_test.go` `TestMinionHiddenFromList_0076` (`stored_minion_hidden`, `fork_still_listed`),
+  `TestMinionUsageLine_0076` (`line`, `stats`, `none`, `breakdown`, `runs_summed`, `unknown`, `no_end`, `nested`,
+  `nested_after_upto`, `nested_unreadable`, `nested_live`, `nested_unknown`, `kidless`, `no_spawn_entry`, `running`,
+  `malformed_spawn`, `fork_copies_nested`, `fork_copies`, `fork_copies_only`); `acpserver/minion_0076_test.go`
+  `TestMinionFork_0076/listed`.
+* **What a line says, where the rows left it open.** `Minions: <n> runs` counts this session's roll-ups, one per run (R382),
+  not the runs inside its minions' files; a sum with an unknown part reads `$X, cost partly unknown` (the known part, labelled,
+  Q152) and one with no known part reads `cost unknown`; a roll-up with no end after it (R387 writes it at a live prompt) has the
+  status `unknown`; a minion still running has no roll-up and no line; a minion's own spend is the cost of its entries up to the
+  `upTo` of its last roll-up less its roll-ups, and reads `cost unknown` when its roll-up is; a minion's file that cannot be read
+  shows its roll-up's cost, no minions under it, and a warning; a fork's copies are told by the spawn entry's `parent`
+  (R386's field, no file read) where Q158 says the minion file's header (R133), the same outcome without a read; the session's
+  own minions come first and the copies after, grouped by their original.
+* **Red, before the code** (saved in the scratch directory, `red-session.txt`, `red-acpserver.txt`): `[R336] marked:
+  Minion() = false, want true` and `[R136] a minion's row has Parent "", want its header's ParentSession s1`; `[R65] a second
+  Agent's session/list gives ["s2" "s1"], want only the root s1`; `[R136] session/list gives ["b1" "s2" "s1"]`; every
+  `TestMinionUsageLine_0076` subtest that reads the block (`[R70] /usage's minions line is []`, `[R158] minion s2 has no line in
+  the block []`, `[R385] the block [] has no "from s0:" group`). `TestMinionFork_0076/listed`, `…/none` and
+  `…/nested_after_upto` pass at the base: guards, held by PLW13, PL383c and PL384b.
+* **Plants (g11), go-shared `scripts/plant.py` at `e4deec5`, on the final tests, on the Linux machine and its WSL distro (no
+  `-race`): 27 run, 27 caught, each by its own row.** PL65; PLW13; PL336a, PL336b, PL336c (the mark not written, not checked,
+  and `Minion()` always false); PL70 (the line), PL70b (`Minions` unset), PL70c (`Estimated`), PL70d (`Count` and `Cost`);
+  PLA12a (a minion's line omitted at depth 1; the MADR lists it under R383, its tag is R158's), PL158b (the subtotals omitted);
+  PL383a (the status omitted), PL383b (an unknown cost shown as `$0.000`), PL383c (a block with no roll-up), PL383d (roll-up
+  order, not spawn order), PL383e (the first status, not the last), PL383f (the last run's cost, not the sum), PL383g (no
+  status for a roll-up with no end), PL383i (a second spawn listed twice), PL383j and PL383k (a merged subtotal losing its
+  unknown or known part); PL384a (a nested minion's cost under its parent's model), PL384b (not bounded by `upTo`), PL384c
+  (own minions not read), PL384e (a live minion read from its file); PL385 (copies listed as own), PL385b (copies' minions not
+  read). The MADR's PL70 is the row R70's, so its R383 mention reads as PL383a to PL383c. The first run, on earlier tests, found
+  four tag faults, each fixed in the tests, not by loosening an assertion: PL384c and PLA12a's failures named R158 for a nested
+  line's absence (a nested or copied line's absence is its own row's now, and PLA12a drops a depth-1 line only); PLA12a's
+  order check named R383 over a line that was missing; PL336a and PL336c's failures named R65 (the overlap below); PL385's first
+  form did not compile. The WSL distro crashed once (`munmap_chunk(): invalid pointer`, exit 134) on its first plant file; the
+  run was repeated on the other Linux host and passed.
+* **By-design overlaps** (an assertion that holds only through another row's mechanism names both rows, as P5e1's): `[R65,R136,
+  R336]` (a stored minion is hidden because its file was marked, R336, and its summary has the parent, R136), `[R136,R336]`
+  (`Parent` is set only when `Minion()` reads the mark), `[R70,R383]` and `[R70,R385]` (the minions line, whose wording of an
+  unknown cost or of a fork's total belongs to the other row), `[R384,R383]` (a nested minion's own spend reading `cost
+  unknown`), `[R385,R384]` (a copied minion's own minions stand under it through `nest`).
+* **Branch audit** (scratch copy, 66 breaks of the new branches, `go test -run` of the new tests and the mark's,
+  refusal's and list tests): 65 caught, 1 not, B10, equivalent. B10 is `spend.String`'s `case p.unknown && !p.known:` read as
+  `case !p.known:`: they differ only for a spend nothing was added to, and none is printed: the header's `r.total` is added to
+  at `acpserver/minionusage.go:120` and printed only when `r.runs > 0` (`:246`); a minion's `total` is added to at `:130`, in the
+  block that makes it (`:122-125`); its `own` is that `total` (`:134`) or a `spend{}` added to at `:209-210`; a model's subtotal is
+  a merge of those (`:226`). The first audit found 15 breaks uncaught, not compiling or off their anchor; they are caught by `runs_summed`' second
+  spawn, `unknown`'s fifth and sixth minions, `stats`' trailing known run, `running`, `malformed_spawn`, `kidless`,
+  `nested_unknown`, `fork_copies_only`, `fork_copies_nested` and `nested_live`'s unreadable file, or were guards removed from the
+  code as redundant (the `TypeCustom` test and the empty-session test of `rollsOf`, `minionEntries`' `ok`).
+* **Docs.** `docs/architecture.md` (the `session` row, the `acpserver` row), `docs/guides/terminal-mode.md` (`/usage`'s block).
+  `README.md:286` and `docs/guides/terminal-mode.md:70` repeat the command's one-line description, unchanged
+  (`acpserver/commands.go:33`, `acpserver/testdata/session.golden`); the repository keeps no `CHANGELOG.md`.
+* **g1** `run-heavy -- go test -count=1 ./session/... ./acpserver` on this Mac: 0, on the final tree.
+* **Open, not built.** `internal/cli/completion.go`'s `sessionCandidates` lists the store's summaries directly, so a stored
+  minion's id completes at `--session`; R65's CLI paths (`-c`, `--session`) go through `session/list` and are covered. The file is
+  not in P5e2's list; it is put to the owner. *(2026-12-06: ruled "Pull into P5e2 (Recommended)", Q169; built in pass 2, R393.)*
+
+**P5e2, pass 2 (2026-12-06): the review's defect and five rulings; MADR Amendment 39, rows R389 to R394, Q166 to Q170.**
+
+* **Files added (dated note, Q169).** `internal/cli/completion.go` (`sessionCandidates`), `internal/cli/completion_test.go`,
+  `session/jsonl/store_test.go`; and, beyond pass 1's list, `acpserver/minionusage.go` is rewritten in the places named below.
+* **Rows.**
+
+| Row | Test | Plant |
+| :--- | :--- | :--- |
+| R389 (defect) | `TestMinionUsageLine_0076/no_end_after_second_run` | PL389: the last end anywhere in the file |
+| R390 (Q166) | `…/model_change_between_runs` | PL390: every run on the first roll-up's model |
+| R391 (Q167, deferred to P6) | `…/running` (pass 1) | none: a deferral; P6's re-ground decides the running line |
+| R392 (Q168) | `…/nested_own_known`, `…/nested_own_unpriced`, `…/nested_own_entries_unknown` | PL392a to PL392d |
+| R393 (Q169) | `internal/cli` `TestStoredCandidates_0076` | PL393 |
+| R394 (gap) | `session/jsonl` `TestListMinionParent_0076` | PL394 |
+
+* **Pointer for P6.** R391: P6's re-ground decides whether `/usage` lists a running minion (background minions have no roll-up
+  until their run ends).
+* **Built.** `acpserver/minionusage.go`: `rollsOf` reads the file in one ordered pass, each roll-up starting a run
+  (`rolledRun`: its own provider and model, status `unknown`, `upTo`) and each end setting the minion's latest run's status
+  (R389, R390); `nest` computes each run's own spend between the roll-ups' `upTo`s without their roll-ups, unknown only when
+  `a.modelOf` finds its model unpriced or those entries carry `costUnknown` (R392); the block's first line is the sum of its
+  lines (`rolledRuns.total` is now the plain `cost` that `SessionStats.Minions` reports, so its cost stays the roll-ups' known
+  part). `internal/cli/completion.go`: `storedCandidates` skips a summary with a `Parent` (R393). Tests added:
+  `TestMinionUsageLine_0076/no_end_after_second_run`, `…/model_change_between_runs`, `…/nested_own_known`, `…/nested_own_unpriced`,
+  `…/nested_own_entries_unknown`, `…/nested_two_runs`, `…/end_without_run` (`nested_unknown` is replaced by the three
+  `nested_own_*`); `…/running` is tagged R391; `internal/cli` `TestStoredCandidates_0076`; `session/jsonl`
+  `TestListMinionParent_0076`. The reviewer's defect is `no_end_after_second_run`; the jsonl gap has no earlier round-trip test
+  that reads a header's unknown member through `List`, so R394's test is new.
+* **Red, before the code** (`red2.txt` in the scratch directory): `[R389] minion s2's second run has no end, its line is "
+  explore s2  p/m  completed  $0.150"`; `[R390] … does not show its last run's model p/n` and `the subtotals are ["  p/m: $0.300"],
+  want ["  p/m: $0.100" "  p/n: $0.200"]`; `[R392] minion s2's line "  explore s2  p/m  completed  cost unknown" … want …
+  "$0.200"`; `[R393] --session completes ["m1" "s1"], want only s1`. `nested_own_unpriced`, `nested_own_entries_unknown` and
+  `TestListMinionParent_0076` pass at the base: guards, held by PL392b, PL392c and PL394.
+* **Plants (g11), plant.py at `e4deec5`, Linux machine and its WSL distro: 30 run, 30 caught, each by its own row** (the 22 of pass
+  1 whose anchors moved or whose tests changed, re-anchored, and PL389, PL390, PL392a to PL392d, PL393, PL394). The first run
+  found five tag faults, fixed in the tests: PL383f, PL383k, PL384a, PL384b and PL392d failed assertions that name R384, R70 or
+  R383 beside R392's; PL392d's first form dropped the unknown label as well (a plant of the block's cost, not of the wording), and
+  now keeps it. The five were rerun on the final tests: 5 of 5.
+* **Overlaps** ratified by Q170 and used: `[R65,R136,R336]`, `[R136,R336]`, `[R70,R383]`, `[R70,R385]`, `[R384,R383]`,
+  `[R385,R384]`. **New, ratified 2026-12-06 (Q172, Amendment 39's review):** `[R70,R384]` (the nested block's first line), `[R384,R392]` and
+  `[R384,R392,R383]` (a nested minion's own spend and its wording, which rest on R384's read of the file) and
+  `[R70,R383,R384,R392]` (that block's first line, whose unknown label and merge are R383's). R392 is asserted only together
+  with R384, by its nature; every R392 plant is caught. (`[R70,R384,R392]`, which an earlier note listed, is in no test.)
+* **Branch audit** (scratch copy, 61 breaks of `rollsOf`, `nest`, `write`, `minionBlock`, the subtotals and `completion.go`): 59
+  caught, 2 not, each equivalent. B10 as pass 1 records it (a zero spend is never printed). B04, `spend.add`'s `+=` as `=`: `add`
+  is called once on each spend that is printed, on a fresh `run.total` (`acpserver/minionusage.go:141`, a `rolledRun` made at
+  `:140`) and on `run.own` after `run.own = spend{}` (`:228-229`); `rolledRuns` no longer sums spends (`r.cost` is a float, `:132`),
+  so the accumulation of `+=` is never used. Two breaks of the first run did not compile or were off their anchor and were
+  rewritten; a break of the removed `r.total.add` is gone with it.
+* **Docs.** `docs/architecture.md` `acpserver` row (the block after the cost line and before the estimated note, "finished"
+  minions, status and model per run, own spend), `docs/guides/terminal-mode.md:196` ("finished"). `internal/cli`'s completion has
+  no doc that names it. `README.md:286` and `docs/guides/terminal-mode.md:70` unchanged.
+* **g1** `run-heavy -- go test -count=1 ./session/... ./acpserver` on this Mac: 0; `go test -count=1 ./internal/cli`: 0.
+* **Deviation (2026-12-06), found by g8.** `denyscan --changed` reported `session/jsonl/store_test.go:99: a machine home path`, the
+  Windows fixture of `TestEncodeCwd`, a path under a `Users` directory. It is pre-existing at `c7b3bc3` (a scratch clone scans the same hit at the same line),
+  and was found because pass 2 added `TestListMinionParent_0076` to the file. The owner ruled "Change the fixture path
+  (Recommended)" (Q173): the fixture and its encoded expectation are now `C:\work\proj` and `--C--work-proj--`, and
+  `store_test.go` is in P5e2's files for that line (gofmt realigned its two neighbours). Q174, "Ratify by design (Recommended)":
+  `[R389,R383]` on `no_end_after_second_run`'s `unknown` assertion.
+
+**P5e2 gates, 2026-12-06** (on the final tree: pass 2, its review's rulings, and the fixture change above).
+
+| Gate | Command, host | Exit | Result |
+| :--- | :--- | :--- | :--- |
+| g1 | `run-heavy -- go test -count=1 ./session/... ./acpserver`, this Mac | 0 | `ok` session, session/jsonl, acpserver (the fixture change followed: `go test ./session/jsonl` 0) |
+| g2 | `run-heavy -- make pre-add-check FILES="<14 Go files>"`, this Mac | 0 | `14 file(s) clean (gofmt, golangci-lint, govulncheck)`; its first run failed on gofmt's realignment of `TestEncodeCwd`'s map, fixed |
+| g3 | `run-on-host -- go test -count=1 ./...`, the Windows laptop (pick-host's choice), before the fixture change | 0 | every package `ok`; g16 below is the run after it |
+| g4 | `run-on-host --need linux --race -- go test -race -count=1 ./session/... ./acpserver ./internal/cli`, the Linux machine; then `-- make race` there | 0, 0 | `ok` each package; `make race` clean |
+| g5 | `run-heavy -- make check-test-isolation`, this Mac | 0 | `check-test-isolation: ok` |
+| g7 | `make check-records`, `make markdownlint`; the two changed records under the record profile against `HEAD` (scratch copies) | 0, 0 | 0 issues in 66 files; MADR 108 and 108 issues, PLAN 553 and 577, all MD004 (the PLAN's own `*` bullets), no new rule |
+| g8 | `denyscan.py --root <gobble> --changed`, this Mac | 1, then 0 | first: 1 hit, `session/jsonl/store_test.go:99` (the deviation above); after the fixture change: `0 hit(s) in 21 file(s)`, and again after the records were reworded |
+| g9 | `github-disclosure.py redact` (dry run), this Mac | 0 | `would edit 0 file(s)` |
+| g10 | not applicable (no `scripts/check_claims.py`) | | |
+| g11 | plants, plant.py at `e4deec5`, Linux machine and its WSL distro | | 30 of 30 caught (pass 2), 3 of 3 rerun after the review |
+| g15 | `code-reviewer` | | pass 1 and the delta review: approved, no blocker |
+| g16 | `run-on-host --need windows -- go test -count=1 ./...`; `-- go -C acpext test -count=1 ./...`, the Windows laptop | 0, 0 | every package `ok`; `acpext` `ok` (a doc comment changed there) |
+
+Record checks: `make check-records` 0; `make markdownlint` 0. The final `git status --porcelain --untracked-files=all` is in the scratch
+directory's `porcelain.txt`.
 
 ### P6. Background delivery and the lifecycle (O7; R25, R27, R28, R83, R84, R91, R98, R118, R124, R130, R137, R138, R144; R145's fallback half, R147)
 

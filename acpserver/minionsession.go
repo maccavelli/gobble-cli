@@ -3,7 +3,6 @@ package acpserver
 import (
 	"cmp"
 	"context"
-	"encoding/json/jsontext"
 	"errors"
 	"fmt"
 	"runtime"
@@ -13,7 +12,6 @@ import (
 
 	"github.com/maccavelli/gobble-cli/jsonx"
 	sysprompt "github.com/maccavelli/gobble-cli/prompt"
-	"github.com/maccavelli/gobble-cli/session"
 	"github.com/maccavelli/gobble-cli/subagent"
 	"github.com/maccavelli/gobble-cli/tool"
 )
@@ -58,22 +56,6 @@ type minionInfo struct {
 	omitContext  bool
 	body         string // the definition's instructions
 	maxToolCalls int    // subagents.maxToolCalls, for the preamble
-}
-
-// minionMark is the member a minion's session header carries,
-// "gobble": {"minion": true}: session.Header keeps it among its unknown
-// members, and Pi's reader ignores it. A file without it, every file
-// written before 0076-MADR R336, is no minion's.
-var minionMark = jsontext.Value(`{"gobble":{"minion":true}}`)
-
-// markedMinion says h carries minionMark.
-func markedMinion(h session.Header) bool {
-	var m struct {
-		Gobble struct {
-			Minion bool `json:"minion"`
-		} `json:"gobble"`
-	}
-	return jsonx.Unmarshal(h.Unknown, &m) == nil && m.Gobble.Minion
 }
 
 // minionRefusal is the refusal of a request naming minion id from any peer

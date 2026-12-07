@@ -271,15 +271,15 @@ func (t totals) tokenLines(b *strings.Builder) {
 	fmt.Fprintf(b, "Total: %s\n", thousands(t.input+t.output+t.cacheRead+t.cacheWrite))
 }
 
-func (a *Agent) cmdUsage(_ context.Context, t *cmdTurn, _ string) error {
-	t.say(a.usageText(t.s, t.voice, t.s.log.Entries()))
+func (a *Agent) cmdUsage(ctx context.Context, t *cmdTurn, _ string) error {
+	t.say(a.usageText(ctx, t.s, t.voice, t.s.log.Entries()))
 	return nil
 }
 
 // usageText is /usage's answer, in voice, and _gobble/usage's text, in
 // boring's: the cost is the session's when its model is priced (0005-PLAN
-// F4-2a).
-func (a *Agent) usageText(s *liveSession, voice *personality.Voice, entries []session.Entry) string {
+// F4-2a), then the minions' block, which has no voice (0076-MADR R383).
+func (a *Agent) usageText(ctx context.Context, s *liveSession, voice *personality.Voice, entries []session.Entry) string {
 	tot := sessionTotals(entries)
 	var b strings.Builder
 	b.WriteString(voice.Text(personality.UsageHeading, nil) + "\n\n")
@@ -295,6 +295,7 @@ func (a *Agent) usageText(s *liveSession, voice *personality.Voice, entries []se
 		}
 		b.WriteString(voice.Text(personality.UsageCostUnknown, personality.Args{argModel: name}) + "\n")
 	}
+	b.WriteString(a.minionBlock(ctx, s, entries))
 	if tot.estimated {
 		b.WriteString("\n" + voice.Text(personality.UsageEstimated, nil) + "\n")
 	}

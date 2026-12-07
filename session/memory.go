@@ -117,6 +117,9 @@ func (l *memoryLog) Close() error {
 // count, and the time of its last user or assistant message.
 func Summarize(h Header, entries []Entry, path string) Summary {
 	sum := Summary{ID: h.ID, Cwd: h.Cwd, Path: path}
+	if h.Minion() {
+		sum.Parent = ID(h.ParentSession)
+	}
 	if t, err := time.Parse(time.RFC3339, h.Timestamp); err == nil {
 		sum.Created = t
 	}

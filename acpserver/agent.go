@@ -693,8 +693,8 @@ func (a *Agent) newSessionOn(ctx context.Context, pr *peer, p acp.NewSessionRequ
 	var forked []session.Entry
 	h := session.Header{Type: session.TypeHeader, Version: session.Version, ID: id, Timestamp: session.Timestamp(a.now()), Cwd: p.Cwd}
 	if info != nil {
-		h.Unknown = minionMark      // a minion's file is marked (0076-MADR R336)
-		h.ParentSession = mm.Parent // its parent's id, never a path (R133)
+		h.Unknown = session.MinionMark // a minion's file is marked (0076-MADR R336)
+		h.ParentSession = mm.Parent    // its parent's id, never a path (R133)
 	}
 	if meta.ForkFrom != "" {
 		src, entries, _, err := a.store.Read(ctx, session.ID(meta.ForkFrom))
@@ -1609,7 +1609,7 @@ func (a *Agent) open(ctx context.Context, pr *peer, id acp.SessionId, cwd string
 	}
 	// A minion's file, marked when it was made, is reached only through its
 	// parent, whichever process made it (0076-MADR R336).
-	if !pr.internal && markedMinion(log.Header()) {
+	if !pr.internal && log.Header().Minion() {
 		return nil, errors.Join(minionRefusal(id), log.Close())
 	}
 	ss := a.sessionSettings(cwd)
@@ -1748,7 +1748,7 @@ func (a *Agent) ListSessions(ctx context.Context, p acp.ListSessionsRequest) (ac
 			return acp.ListSessionsResponse{}, acp.NewInternalError(errData(acpext.ErrorData{Reason: err.Error()}))
 		}
 		info := sessionInfo(sum)
-		if hidden[info.SessionId] {
+		if hidden[info.SessionId] || sum.Parent != "" { // a stored minion's file, from before this process too (R65)
 			continue
 		}
 		if err := info.Validate(); err != nil {

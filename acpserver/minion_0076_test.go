@@ -1240,12 +1240,17 @@ func TestMinionFork_0076(t *testing.T) {
 	if fork == nil || fork.minion != nil || listed {
 		t.Fatalf("[R339] the fork %s is a minion: live %v, minion %v, hidden %v", resp.SessionId, fork != nil, fork != nil && fork.minion != nil, listed)
 	}
-	if h, _, _, err := f.a.store.Read(t.Context(), session.ID(resp.SessionId)); err != nil || markedMinion(h) {
+	if h, _, _, err := f.a.store.Read(t.Context(), session.ID(resp.SessionId)); err != nil || h.Minion() {
 		t.Errorf("[R339] the fork's header is marked a minion's: %v", err)
 	}
 	if _, err := prompt(t, f.c, resp.SessionId, "go on"); err != nil {
 		t.Errorf("[R339] the outer client's prompt to the fork: %v, want served", err)
 	}
+	t.Run("listed", func(t *testing.T) {
+		if got := listIDs(t, "R136", f.c); !slices.Contains(got, resp.SessionId) {
+			t.Errorf("[R136] session/list gives %q, want the fork %s of minion m1, which is no minion's file", got, resp.SessionId)
+		}
+	})
 }
 
 // A minion's file is marked, and a later process refuses to load or resume

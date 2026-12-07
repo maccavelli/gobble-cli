@@ -93,9 +93,24 @@ func sessionCandidates(ctx context.Context) iter.Seq[complete.Candidate] {
 		if err != nil {
 			return
 		}
-		for sum, err := range jsonl.New(filepath.Join(dirs.Data, "sessions"), jsonl.Options{}).List(ctx, session.Filter{}) {
+		for c := range storedCandidates(ctx, jsonl.New(filepath.Join(dirs.Data, "sessions"), jsonl.Options{})) {
+			if !yield(c) {
+				return
+			}
+		}
+	}
+}
+
+// storedCandidates are store's sessions as sessionCandidates describes
+// them.
+func storedCandidates(ctx context.Context, store session.Store) iter.Seq[complete.Candidate] {
+	return func(yield func(complete.Candidate) bool) {
+		for sum, err := range store.List(ctx, session.Filter{}) {
 			if err != nil {
 				return
+			}
+			if sum.Parent != "" { // a minion's file: its parent's to reach, not a user's to resume (0076-MADR R393)
+				continue
 			}
 			title := sum.Name
 			if title == "" {

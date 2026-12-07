@@ -95,9 +95,9 @@ func TestLazyCreationAndLayout(t *testing.T) {
 
 func TestEncodeCwd(t *testing.T) {
 	for cwd, want := range map[string]string{
-		"/srv/work/proj":  "--srv-work-proj--",
-		`C:\Users\u\proj`: "--C--Users-u-proj--",
-		`\\srv\share`:     `---srv-share--`,
+		"/srv/work/proj": "--srv-work-proj--",
+		`C:\work\proj`:   "--C--work-proj--",
+		`\\srv\share`:    `---srv-share--`,
 	} {
 		if got := EncodeCwd(cwd); got != want {
 			t.Errorf("EncodeCwd(%q) = %q, want %q", cwd, got, want)
@@ -557,5 +557,43 @@ func TestLoneSurrogateLineLoads(t *testing.T) {
 	bs, err := entries[1].Message.Blocks()
 	if err != nil || len(bs) != 1 || bs[0].Text != "cut \uFFFD" {
 		t.Fatalf("the loaded line's text %+v, %v", bs, err)
+	}
+}
+
+// A minion's mark survives the file: List reads a marked header's unknown
+// member back, so its row has the parent, and a fork's row, which names its
+// source in the same field and has no mark, has none (0076-MADR R65, R136,
+// R394).
+func TestListMinionParent_0076(t *testing.T) {
+	s := New(t.TempDir(), Options{})
+	for _, c := range []struct {
+		id   session.ID
+		mark bool
+	}{{"m1", true}, {"f1", false}} {
+		h := header(c.id, "/w")
+		h.ParentSession = "p1"
+		if c.mark {
+			h.Unknown = session.MinionMark
+		}
+		l, err := s.Create(t.Context(), h)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := l.Append(t.Context(), userEntry("bbbb0001", "", "hi")); err != nil {
+			t.Fatal(err)
+		}
+		if err := l.Close(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got := map[session.ID]session.ID{}
+	for sum, err := range s.List(t.Context(), session.Filter{}) {
+		if err != nil {
+			t.Fatal(err)
+		}
+		got[sum.ID] = sum.Parent
+	}
+	if len(got) != 2 || got["m1"] != "p1" || got["f1"] != "" {
+		t.Errorf("[R394] List's parents %q, want m1's p1 (read from the file's mark) and none for the fork f1", got)
 	}
 }

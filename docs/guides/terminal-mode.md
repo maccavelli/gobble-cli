@@ -193,7 +193,11 @@ A session of Pi's version 1 or 2 loads, is migrated in memory, and is never rewr
 ## Context, usage and compaction
 
 `/context` shows the session's file, mode, model, message counts and how much of the model's
-context window is used. `/usage` shows the token counts and the cost.
+context window is used. `/usage` shows the token counts and the cost. Once a minion of the session has
+finished, it adds a block after the cost: the runs and what they cost, a line for each finished minion with
+its model, its last status and its cost (a minion's own minions indented under it, a fork's
+copied minions under `from <original session>:`), and a subtotal for each model. A cost that is
+unknown reads `cost unknown`, never `$0.000`.
 
 The conversation is compacted when it nears the model's window, and again when the model says it is
 over. `/compact` does it on demand; a focus says what the summary should keep — "keep the SQL

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"iter"
 	"log/slog"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -16,6 +17,7 @@ import (
 	acp "github.com/maccavelli/acp-go-sdk2"
 
 	"github.com/maccavelli/gobble-cli/acpclient/acptest"
+	"github.com/maccavelli/gobble-cli/acpext"
 	"github.com/maccavelli/gobble-cli/jsonx"
 	"github.com/maccavelli/gobble-cli/llm"
 	"github.com/maccavelli/gobble-cli/llm/llmtest"
@@ -1245,4 +1247,688 @@ func TestMinionUsageUpdate_0076(t *testing.T) {
 			t.Errorf("[R379,R377] the parent's cost %v was sent with an unknown part", *last)
 		}
 	})
+}
+
+// listIDs are the ids session/list gives over c.
+func listIDs(t *testing.T, row string, c *acptest.Conn) []acp.SessionId {
+	t.Helper()
+	resp, err := c.Client.ListSessions(t.Context(), acp.ListSessionsRequest{})
+	if err != nil {
+		t.Fatalf("[%s] list: %v", row, err)
+	}
+	var out []acp.SessionId
+	for _, s := range resp.Sessions {
+		out = append(out, s.SessionId)
+	}
+	return out
+}
+
+// A stored minion's file, which no Agent of this process opened, is left
+// out of session/list by its row's parent; a fork of its parent, whose
+// header names a source and carries no mark, stays listed (0076-MADR R65,
+// R136).
+func TestMinionHiddenFromList_0076(t *testing.T) {
+	t.Run("stored_minion_hidden", func(t *testing.T) {
+		st := newRollStore()
+		interrupted(t, "R65", st)
+		_, c := reopened(t, "R65", st, &syncBuffer{})
+		if got := listIDs(t, "R65", c); !slices.Equal(got, []acp.SessionId{"s1"}) {
+			t.Errorf("[R65,R136,R336] a second Agent's session/list gives %q, want only the root s1: minion s2's file is marked, so its summary has a parent", got)
+		}
+	})
+	t.Run("fork_still_listed", func(t *testing.T) {
+		st := newRollStore()
+		interrupted(t, "R136", st)
+		_, c := reopened(t, "R136", st, &syncBuffer{})
+		resp, err := c.Client.NewSession(t.Context(), acp.NewSessionRequest{Cwd: rootCwd(t, st), McpServers: []acp.McpServer{},
+			Meta: map[string]any{gobble: map[string]any{"forkFrom": "s1"}}})
+		if err != nil {
+			t.Fatalf("[R136] fork: %v", err)
+		}
+		got := listIDs(t, "R136", c)
+		if !slices.Contains(got, resp.SessionId) || !slices.Contains(got, "s1") {
+			t.Errorf("[R136] session/list gives %q, want the root s1 and its fork %s", got, resp.SessionId)
+		}
+	})
+}
+
+// A run's entries in its parent's file, as the runner writes them (R375).
+
+func spawnOf(t *testing.T, parent, id, agent, prov, model string) session.Entry {
+	t.Helper()
+	e, err := customEntry(customMinion, minionSpawn{Call: "c-" + id, Parent: parent, Session: id, Agent: agent, Provider: prov, Model: model})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return e
+}
+
+func endOf(t *testing.T, id, status string) session.Entry {
+	t.Helper()
+	e, err := customEntry(customMinionEnd, minionEnd{Session: id, Status: status})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return e
+}
+
+// rollOf is minion id's roll-up of cost, or of an unknown cost, taking its
+// run to the entry upTo of its file.
+func rollOf(agent, id, prov, model string, cost float64, unknown bool, upTo string) session.Entry {
+	u := spent(cost)
+	if unknown {
+		u.Cost = session.Cost{}
+		u.Unknown = jsontext.Value(`{"estimated":true,"costUnknown":true}`)
+	}
+	e := usageEntry("", usageKindMinion, u, &rollMark{Session: id, UpTo: upTo})
+	e.Provider, e.Model, e.Note = prov, model, agent+" "+id
+	return e
+}
+
+// withID is e, its id set.
+func withID(id string, e session.Entry) session.Entry {
+	e.ID = id
+	return e
+}
+
+func putAll(t *testing.T, s *liveSession, es ...session.Entry) {
+	t.Helper()
+	for _, e := range es {
+		if err := s.append(t.Context(), time.Now(), e); err != nil {
+			t.Fatalf("append: %v", err)
+		}
+	}
+}
+
+// storeMinion writes minion id's file, its entries as given.
+func storeMinion(t *testing.T, st session.Store, id string, es ...session.Entry) {
+	t.Helper()
+	log, err := st.Create(t.Context(), session.Header{Type: session.TypeHeader, Version: session.Version, ID: session.ID(id),
+		Timestamp: "2026-12-02T10:00:00.000Z", Cwd: "/w", ParentSession: "s1", Unknown: session.MinionMark})
+	if err != nil {
+		t.Fatalf("create %s: %v", id, err)
+	}
+	for _, e := range es {
+		if err := log.Append(t.Context(), e); err != nil {
+			t.Fatalf("append to %s: %v", id, err)
+		}
+	}
+	if err := log.Close(); err != nil {
+		t.Fatalf("close %s: %v", id, err)
+	}
+}
+
+// blockOf is /usage's minions block: the lines after the cost line that are
+// the "Minions:" line or are indented.
+func blockOf(text string) []string {
+	var out []string
+	after := false
+	for l := range strings.SplitSeq(text, "\n") {
+		switch {
+		case !after:
+			after = strings.HasPrefix(l, "Cost:")
+		case len(out) == 0 && strings.HasPrefix(l, "Minions:"), strings.HasPrefix(l, "  "):
+			out = append(out, l)
+		default:
+			return out
+		}
+	}
+	return out
+}
+
+// minionLine is a minion's line in the block, indented by indent spaces.
+func minionLine(indent int, agent, id, ref, status, cost string) string {
+	return strings.Repeat(" ", indent) + agent + " " + id + "  " + ref + "  " + status + "  " + cost
+}
+
+// lineOf is the block's line for minion id, "" when it has none.
+func lineOf(block []string, id string) string {
+	for _, l := range block {
+		if strings.Contains(l, " "+id+"  ") {
+			return l
+		}
+	}
+	return ""
+}
+
+// wantMinion is a minion's expected line.
+type wantMinion struct{ id, line string }
+
+// checkMinions asserts the block lists every minion (R158) and each listed
+// minion's line reads as wanted, in the order given (R383), and the model
+// lines follow the minions' models as they first appear (R383).
+func checkMinions(t *testing.T, block []string, wants ...wantMinion) {
+	t.Helper()
+	last := -1
+	var refs []string
+	missing := false
+	for _, w := range wants {
+		l := lineOf(block, w.id)
+		if l == "" {
+			t.Errorf("[R158] minion %s has no line in the block %q", w.id, block)
+			missing = true
+			continue
+		}
+		if l != w.line {
+			t.Errorf("[R383] minion %s's line is %q, want %q", w.id, l, w.line)
+		}
+		if at := slices.Index(block, l); at < last {
+			t.Errorf("[R383] minion %s's line comes before an earlier spawn's: %q", w.id, block)
+		} else {
+			last = at
+		}
+		if parts := strings.Split(strings.TrimSpace(l), "  "); len(parts) > 1 && !slices.Contains(refs, parts[1]) {
+			refs = append(refs, parts[1])
+		}
+	}
+	var got []string
+	for _, l := range modelLines(block) {
+		got = append(got, strings.SplitN(strings.TrimSpace(l), ":", 2)[0])
+	}
+	if len(got) > 0 && !missing && !slices.Equal(got, refs) {
+		t.Errorf("[R383] the subtotals are for %q in order, want the models in the order they first appear, %q", got, refs)
+	}
+}
+
+// checkPlaced asserts minion id's line is indented by indent and ends in
+// suffix: where a nested or copied minion stands (tag), not how its line is
+// worded.
+func checkPlaced(t *testing.T, tag string, block []string, id string, indent int, suffix string) {
+	t.Helper()
+	l := lineOf(block, id)
+	if l == "" {
+		missing := tag // a nested or copied minion's line is its row's to give (R384, R385)
+		if indent == 2 {
+			missing = "R158"
+		}
+		t.Errorf("[%s] minion %s has no line in the block %q", missing, id, block)
+		return
+	}
+	if got := len(l) - len(strings.TrimLeft(l, " ")); got != indent || !strings.HasSuffix(l, suffix) {
+		t.Errorf("[%s] minion %s's line %q is indented %d and ends %q, want %d and ending %q", tag, id, l, got, l[max(0, len(l)-len(suffix)):], indent, suffix)
+	}
+}
+
+// modelLines are the block's subtotal lines: a model, then a colon and its
+// cost.
+func modelLines(block []string) []string {
+	var out []string
+	for _, l := range block {
+		if rest, indented := strings.CutPrefix(l, "  "); indented && !strings.HasPrefix(rest, " ") && strings.Contains(rest, ": ") && !strings.Contains(strings.SplitN(rest, ": ", 2)[0], " ") {
+			out = append(out, l)
+		}
+	}
+	return out
+}
+
+// checkModels asserts the block has subtotals (R158) and that they are the
+// wanted lines, in any order (tag).
+func checkModels(t *testing.T, block []string, tag string, wants ...string) {
+	t.Helper()
+	got := modelLines(block)
+	if len(got) == 0 {
+		t.Errorf("[R158] the block %q has no subtotal per model", block)
+		return
+	}
+	if slices.Sort(got); !slices.Equal(got, slices.Sorted(slices.Values(wants))) {
+		t.Errorf("[%s] the subtotals are %q, want %q", tag, got, wants)
+	}
+}
+
+func usageOf(t *testing.T, f *minionFixture, s *liveSession) []string {
+	t.Helper()
+	return blockOf(f.a.usageText(t.Context(), s, nil, s.log.Entries()))
+}
+
+func TestMinionUsageLine_0076(t *testing.T) {
+	t.Run("line", usageLine)
+	t.Run("stats", usageStats)
+	t.Run("none", usageNone)
+	t.Run("breakdown", usageBreakdown)
+	t.Run("runs_summed", usageRunsSummed)
+	t.Run("unknown", usageUnknown)
+	t.Run("no_end", usageNoEnd)
+	t.Run("nested", usageNested)
+	t.Run("nested_after_upto", usageNestedAfterUpTo)
+	t.Run("nested_unreadable", usageNestedUnreadable)
+	t.Run("nested_live", usageNestedLive)
+	t.Run("nested_own_known", usageNestedOwnKnown)
+	t.Run("nested_own_unpriced", usageNestedOwnUnpriced)
+	t.Run("nested_own_entries_unknown", usageNestedOwnEntriesUnknown)
+	t.Run("nested_two_runs", usageNestedTwoRuns)
+	t.Run("end_without_run", usageEndWithoutRun)
+	t.Run("no_end_after_second_run", usageNoEndAfterSecondRun)
+	t.Run("model_change_between_runs", usageModelChange)
+	t.Run("kidless", usageKidless)
+	t.Run("no_spawn_entry", usageNoSpawn)
+	t.Run("running", usageRunning)
+	t.Run("malformed_spawn", usageMalformedSpawn)
+	t.Run("fork_copies_nested", usageForkCopiesNested)
+	t.Run("fork_copies", usageForkCopies)
+	t.Run("fork_copies_only", usageForkCopiesOnly)
+}
+
+// header asserts the block's first line is want (tag).
+func header(t *testing.T, tag string, block []string, want string) {
+	t.Helper()
+	if len(block) == 0 || block[0] != want {
+		t.Errorf("[%s] the minions line is %q, want %q", tag, block, want)
+	}
+}
+
+// twoRuns puts two finished minions in s's file: explore s2 on p/m at 0.100
+// and review s3 on p/n at 0.200, s3 rolled up first.
+func twoRuns(t *testing.T, s *liveSession) {
+	t.Helper()
+	id := string(s.id)
+	putAll(t, s, spawnOf(t, id, "s2", "explore", "p", "m"), spawnOf(t, id, "s3", "review", "p", "n"),
+		rollOf("review", "s3", "p", "n", 0.2, false, ""), endOf(t, "s3", "failed"),
+		rollOf("explore", "s2", "p", "m", 0.1, false, ""), endOf(t, "s2", "completed"))
+}
+
+// usageLine: a session with roll-ups has a line with the runs and the tree's
+// cost after the cost line (R70).
+func usageLine(t *testing.T) {
+	f := rollRoot(t, "R70", newRollStore(), &syncBuffer{})
+	twoRuns(t, f.root)
+	text := f.a.usageText(t.Context(), f.root, nil, f.root.log.Entries())
+	header(t, "R70", blockOf(text), "Minions: 2 runs, $0.300")
+	if cost, minions := strings.Index(text, "Cost:"), strings.Index(text, "Minions:"); cost < 0 || cost > minions {
+		t.Errorf("[R70] the minions line (at %d) is not after the cost line (at %d)", minions, cost)
+	}
+}
+
+// usageStats: SessionStats.Minions holds the runs, the known cost and the
+// estimate from the same entries, through get_session_stats and /usage's
+// extension (R70).
+func usageStats(t *testing.T) {
+	f := rollRoot(t, "R70", newRollStore(), &syncBuffer{})
+	if m := f.a.statsOf(f.root, f.root.log.Entries()).Minions; m != nil {
+		t.Errorf("[R70] a session with no minions has Minions %+v, want none", *m)
+	}
+	twoRuns(t, f.root)
+	check := func(what string, m *acpext.MinionTotals, count int, cost float64, estimated bool) {
+		t.Helper()
+		if m == nil || m.Count != count || !near(m.Cost, cost) || m.Estimated != estimated {
+			t.Errorf("[R70] %s Minions is %+v, want {%d %v %v}", what, m, count, cost, estimated)
+		}
+	}
+	check("the stats'", f.a.statsOf(f.root, f.root.log.Entries()).Minions, 2, 0.3, false)
+	res, err := f.a.extUsage(t.Context(), jsontext.Value(`{"sessionId":"`+string(f.root.id)+`"}`))
+	if err != nil {
+		t.Fatalf("[R70] extUsage: %v", err)
+	}
+	ur := res.(acpext.UsageResult)
+	check("_gobble/usage's stats'", ur.Stats.Minions, 2, 0.3, false)
+	header(t, "R70", blockOf(ur.Text), "Minions: 2 runs, $0.300")
+	id := string(f.root.id)
+	putAll(t, f.root, spawnOf(t, id, "s4", "x", "p", "m2"), rollOf("x", "s4", "p", "m2", 0, true, ""), endOf(t, "s4", "completed"),
+		spawnOf(t, id, "s5", "y", "p", "m"), rollOf("y", "s5", "p", "m", 0.05, false, ""), endOf(t, "s5", "completed"))
+	check("with an unknown run, then a known one, the stats'", f.a.statsOf(f.root, f.root.log.Entries()).Minions, 4, 0.35, true)
+}
+
+// usageNone: a minion that has not ended has no roll-up, so no block (R383).
+func usageNone(t *testing.T) {
+	f := rollRoot(t, "R383", newRollStore(), &syncBuffer{})
+	putAll(t, f.root, spawnOf(t, string(f.root.id), "s2", "explore", "p", "m"))
+	if got := usageOf(t, f, f.root); got != nil {
+		t.Errorf("[R383] a session with no roll-up has the block %q, want none", got)
+	}
+}
+
+// usageBreakdown: a line per direct minion in spawn order, each with its
+// model and last status and cost, then a subtotal per model (R383, R158).
+func usageBreakdown(t *testing.T) {
+	f := rollRoot(t, "R383", newRollStore(), &syncBuffer{})
+	twoRuns(t, f.root) // rolled up s3 first, spawned s2 first
+	got := usageOf(t, f, f.root)
+	checkMinions(t, got,
+		wantMinion{"s2", minionLine(2, "explore", "s2", "p/m", "completed", "$0.100")},
+		wantMinion{"s3", minionLine(2, "review", "s3", "p/n", "failed", "$0.200")})
+	checkModels(t, got, "R158", "  p/m: $0.100", "  p/n: $0.200")
+}
+
+// usageRunsSummed: a minion run twice is one line, its runs summed, its
+// status the last run's (R383).
+func usageRunsSummed(t *testing.T) {
+	f := rollRoot(t, "R383", newRollStore(), &syncBuffer{})
+	id := string(f.root.id)
+	putAll(t, f.root, spawnOf(t, id, "s2", "explore", "p", "m"),
+		rollOf("explore", "s2", "p", "m", 0.1, false, ""), endOf(t, "s2", "completed"),
+		spawnOf(t, id, "s2", "explore", "p", "m"), // its second run's spawn, as a resume writes it
+		rollOf("explore", "s2", "p", "m", 0.05, false, ""), endOf(t, "s2", "cancelled"))
+	got := usageOf(t, f, f.root)
+	checkMinions(t, got, wantMinion{"s2", minionLine(2, "explore", "s2", "p/m", "cancelled", "$0.150")})
+	checkModels(t, got, "R383", "  p/m: $0.150")
+}
+
+// usageUnknown: an unknown cost is "cost unknown", never $0.000, and a sum
+// with an unknown part shows its known part, labelled (R383, R377).
+func usageUnknown(t *testing.T) {
+	f := rollRoot(t, "R383", newRollStore(), &syncBuffer{})
+	id := string(f.root.id)
+	putAll(t, f.root, spawnOf(t, id, "s2", "explore", "p", "m"), spawnOf(t, id, "s3", "review", "p", "m2"), spawnOf(t, id, "s4", "mixed", "p", "m"),
+		spawnOf(t, id, "s5", "plain", "p", "m2"), spawnOf(t, id, "s6", "late", "p", "m"),
+		rollOf("explore", "s2", "p", "m", 0.1, false, ""), endOf(t, "s2", "completed"),
+		rollOf("review", "s3", "p", "m2", 0, true, ""), endOf(t, "s3", "completed"),
+		rollOf("mixed", "s4", "p", "m", 0.05, false, ""), endOf(t, "s4", "completed"),
+		rollOf("mixed", "s4", "p", "m", 0, true, ""), endOf(t, "s4", "completed"),
+		rollOf("plain", "s5", "p", "m2", 0.02, false, ""), endOf(t, "s5", "completed"),
+		rollOf("late", "s6", "p", "m", 0, true, ""), endOf(t, "s6", "completed"))
+	got := usageOf(t, f, f.root)
+	header(t, "R70,R383", got, "Minions: 6 runs, $0.170, cost partly unknown")
+	checkMinions(t, got,
+		wantMinion{"s2", minionLine(2, "explore", "s2", "p/m", "completed", "$0.100")},
+		wantMinion{"s3", minionLine(2, "review", "s3", "p/m2", "completed", "cost unknown")},
+		wantMinion{"s4", minionLine(2, "mixed", "s4", "p/m", "completed", "$0.050, cost partly unknown")},
+		wantMinion{"s5", minionLine(2, "plain", "s5", "p/m2", "completed", "$0.020")},
+		wantMinion{"s6", minionLine(2, "late", "s6", "p/m", "completed", "cost unknown")})
+	checkModels(t, got, "R383", "  p/m: $0.150, cost partly unknown", "  p/m2: $0.020, cost partly unknown")
+	g := rollRoot(t, "R383", newRollStore(), &syncBuffer{})
+	putAll(t, g.root, spawnOf(t, string(g.root.id), "s3", "review", "p", "m2"), rollOf("review", "s3", "p", "m2", 0, true, ""), endOf(t, "s3", "completed"))
+	header(t, "R70,R383", usageOf(t, g, g.root), "Minions: 1 runs, cost unknown")
+}
+
+// usageNoEnd: a roll-up whose end was not written (R387 reconciles it at a
+// live prompt) has the status unknown (R383).
+func usageNoEnd(t *testing.T) {
+	f := rollRoot(t, "R383", newRollStore(), &syncBuffer{})
+	id := string(f.root.id)
+	putAll(t, f.root, spawnOf(t, id, "s2", "explore", "p", "m"), rollOf("explore", "s2", "p", "m", 0.1, false, ""))
+	checkMinions(t, usageOf(t, f, f.root), wantMinion{"s2", minionLine(2, "explore", "s2", "p/m", "unknown", "$0.100")})
+}
+
+// nestedFile is minion s2's file: its own spend n1 of 0.200, its minion s3's
+// roll-up of 0.100 and end, which its parent's roll-up of s2 (0.300) goes up
+// to, and a run of s4 that ended after it.
+func nestedFile(t *testing.T, st session.Store) {
+	t.Helper()
+	nestedFileWith(t, st, usageEntry("", "turn", spent(0.2), nil), rollOf("review", "s3", "p", "n", 0.1, false, ""))
+}
+
+// nestedFileWith is nestedFile whose own spend entry and minion s3's roll-up
+// are as given.
+func nestedFileWith(t *testing.T, st session.Store, own, kid session.Entry) {
+	t.Helper()
+	storeMinion(t, st, "s2",
+		withID("n1", own),
+		withID("n2", spawnOf(t, "s2", "s3", "review", "p", "n")),
+		withID("n3", kid),
+		withID("n4", endOf(t, "s3", "completed")),
+		withID("n5", rollOf("late", "s4", "p", "m", 0.5, false, "")),
+		withID("n6", endOf(t, "s4", "completed")))
+}
+
+// rootOfNested is a root whose minion s2 rolled up 0.300 to its entry n4.
+func rootOfNested(t *testing.T, logs *syncBuffer) (*minionFixture, *rollStore) {
+	t.Helper()
+	st := newRollStore()
+	f := rollRoot(t, "R384", st, logs)
+	nestedFile(t, st)
+	putAll(t, f.root, spawnOf(t, string(f.root.id), "s2", "explore", "p", "m"),
+		rollOf("explore", "s2", "p", "m", 0.3, false, "n4"), endOf(t, "s2", "completed"))
+	return f, st
+}
+
+// usageNested: a minion with minions of its own shows its own spend, then its
+// minions under it, read from its file, so the lines sum to the total and
+// each model's subtotal is exact (R384).
+func usageNested(t *testing.T) {
+	f, _ := rootOfNested(t, &syncBuffer{})
+	got := usageOf(t, f, f.root)
+	header(t, "R70,R384", got, "Minions: 1 runs, $0.300")
+	checkPlaced(t, "R384,R392", got, "s2", 2, "$0.200")
+	checkPlaced(t, "R384", got, "s3", 4, "$0.100")
+	checkModels(t, got, "R384,R392", "  p/m: $0.200", "  p/n: $0.100")
+}
+
+// usageNestedAfterUpTo: a run of s2's own minions after the entry its
+// roll-up went up to is not in the roll-up, so not listed (R384).
+func usageNestedAfterUpTo(t *testing.T) {
+	f, _ := rootOfNested(t, &syncBuffer{})
+	if l := lineOf(usageOf(t, f, f.root), "s4"); l != "" {
+		t.Errorf("[R384] a minion run after the roll-up's upTo is listed: %q", l)
+	}
+}
+
+// usageNestedUnreadable: a minion whose file cannot be read shows its
+// roll-up's cost and no minions under it, and a warning (R384).
+func usageNestedUnreadable(t *testing.T) {
+	logs := &syncBuffer{}
+	f, st := rootOfNested(t, logs)
+	st.set(nil, "s2")
+	got := usageOf(t, f, f.root)
+	checkPlaced(t, "R384", got, "s2", 2, "$0.300")
+	if lineOf(got, "s3") != "" || !strings.Contains(logs.String(), "s2") {
+		t.Errorf("[R384] unreadable s2: block %q, log %q; want no nested line and a warning naming s2", got, logs.String())
+	}
+}
+
+// usageNestedLive: the same through real runs: a depth-2 minion's cost is
+// under its live parent's line, read from its log (R384, W37).
+func usageNestedLive(t *testing.T) {
+	st := newRollStore()
+	f := rollRoot(t, "R384", st, &syncBuffer{})
+	f.mu.Lock()
+	f.scripts["s2"] = llmtest.NewScript(usageTurn("d1", 3000, 300))
+	f.scripts["s3"] = llmtest.NewScript(usageTurn("d2", 1000, 100))
+	f.mu.Unlock()
+	d1 := f.open(t, "R384", f.root, minionJob("read"), "s2")
+	if err := f.a.writeSpawn(t.Context(), f.root, minionJob("read"), d1); err != nil {
+		t.Fatalf("[R384] spawn entry: %v", err)
+	}
+	job := minionJob("read")
+	job.Depth = 2
+	runMinion(t, "R384", f, d1, job)
+	f.prompt(t, "R384", "s2")
+	f.a.writeRollUp(t.Context(), f.root, f.a.runRollUp(f.root, d1, "general", false), "completed", 0)
+	own1, own2 := ownCost(d1.log.Entries()), ownCost(f.session("s3").log.Entries())
+	got := usageOf(t, f, f.root)
+	checkPlaced(t, "R384,R392", got, "s2", 2, fmt.Sprintf("$%.3f", own1))
+	checkPlaced(t, "R384", got, "s3", 4, fmt.Sprintf("$%.3f", own2))
+	checkModels(t, got, "R384,R392", fmt.Sprintf("  %s: $%.3f", refOf(f.a.provOf(d1), "m"), own1+own2))
+	st.set(nil, "s2") // a live minion is read from its log, not its file
+	if again := usageOf(t, f, f.root); !slices.Equal(again, got) {
+		t.Errorf("[R384] with s2's file unreadable the block is %q, want the same as from its log, %q", again, got)
+	}
+}
+
+// unknownRoot is a root whose minion s2, on model m2 of provider p, rolled up
+// an unknown cost to its entry n4 of the file nestedFileWith made.
+func unknownRoot(t *testing.T, model string, own, kid session.Entry) (*minionFixture, []string) {
+	t.Helper()
+	st := newRollStore()
+	f := rollRoot(t, "R392", st, &syncBuffer{})
+	nestedFileWith(t, st, own, kid)
+	putAll(t, f.root, spawnOf(t, string(f.root.id), "s2", "explore", "p", model),
+		rollOf("explore", "s2", "p", model, 0, true, "n4"), endOf(t, "s2", "completed"))
+	return f, usageOf(t, f, f.root)
+}
+
+// usageNestedOwnKnown: an unknown cost of a child stays with the child: its
+// parent, on a priced model, keeps its own spend, and the block's cost is the
+// lines' sum (R392).
+func usageNestedOwnKnown(t *testing.T) {
+	_, got := unknownRoot(t, "m", usageEntry("", "turn", spent(0.2), nil), rollOf("review", "s3", "p", "m2", 0, true, ""))
+	header(t, "R70,R383,R384,R392", got, "Minions: 1 runs, $0.200, cost partly unknown")
+	checkPlaced(t, "R384,R392", got, "s2", 2, "$0.200")
+	checkPlaced(t, "R384,R392,R383", got, "s3", 4, "cost unknown")
+	checkModels(t, got, "R384,R392,R383", "  p/m: $0.200", "  p/m2: cost unknown")
+}
+
+// usageNestedOwnUnpriced: a minion on a model that is not priced has an
+// unknown own spend, its priced child's cost known (R392).
+func usageNestedOwnUnpriced(t *testing.T) {
+	_, got := unknownRoot(t, "m2", usageEntry("", "turn", spent(0.2), nil), rollOf("review", "s3", "p", "n", 0.1, false, ""))
+	checkPlaced(t, "R384,R392,R383", got, "s2", 2, "cost unknown")
+	checkPlaced(t, "R384,R392", got, "s3", 4, "$0.100")
+}
+
+// usageNestedOwnEntriesUnknown: an entry of the minion's own whose cost is
+// unknown makes its own spend unknown (R392).
+func usageNestedOwnEntriesUnknown(t *testing.T) {
+	u := spent(0)
+	u.Unknown = jsontext.Value(`{"estimated":true,"costUnknown":true}`)
+	_, got := unknownRoot(t, "m", usageEntry("", "turn", u, nil), rollOf("review", "s3", "p", "n", 0.1, false, ""))
+	checkPlaced(t, "R384,R392,R383", got, "s2", 2, "cost unknown")
+	checkPlaced(t, "R384,R392", got, "s3", 4, "$0.100")
+}
+
+// usageNoEndAfterSecondRun: a roll-up with no end after it is `unknown`
+// whatever an earlier run's end said (R389).
+func usageNoEndAfterSecondRun(t *testing.T) {
+	f := rollRoot(t, "R389", newRollStore(), &syncBuffer{})
+	id := string(f.root.id)
+	putAll(t, f.root, spawnOf(t, id, "s2", "explore", "p", "m"), rollOf("explore", "s2", "p", "m", 0.1, false, ""), endOf(t, "s2", "completed"),
+		rollOf("explore", "s2", "p", "m", 0.05, false, ""))
+	l := lineOf(usageOf(t, f, f.root), "s2")
+	if l == "" || strings.Contains(l, "completed") {
+		t.Errorf("[R389] minion s2's second run has no end, its line is %q, want its status not the first run's completed", l)
+	}
+	if !strings.Contains(l, "unknown") {
+		t.Errorf("[R389,R383] minion s2's second run has no end, its line is %q, want its status unknown", l)
+	}
+}
+
+// usageNestedTwoRuns: a minion with minions of its own, run twice, has each
+// run's own spend counted once: the second run's entries are those after the
+// first roll-up's mark (R384).
+func usageNestedTwoRuns(t *testing.T) {
+	st := newRollStore()
+	f := rollRoot(t, "R384", st, &syncBuffer{})
+	storeMinion(t, st, "s2",
+		withID("n1", usageEntry("", "turn", spent(0.1), nil)),
+		withID("n2", spawnOf(t, "s2", "s3", "review", "p", "n")),
+		withID("n3", rollOf("review", "s3", "p", "n", 0.1, false, "")),
+		withID("n4", endOf(t, "s3", "completed")),
+		withID("n5", usageEntry("", "turn", spent(0.2), nil)))
+	putAll(t, f.root, spawnOf(t, string(f.root.id), "s2", "explore", "p", "m"),
+		rollOf("explore", "s2", "p", "m", 0.2, false, "n4"), endOf(t, "s2", "completed"),
+		rollOf("explore", "s2", "p", "m", 0.2, false, "n5"), endOf(t, "s2", "completed"))
+	got := usageOf(t, f, f.root)
+	checkPlaced(t, "R384,R383", got, "s2", 2, "$0.300")
+	checkPlaced(t, "R384", got, "s3", 4, "$0.100")
+	checkModels(t, got, "R384", "  p/m: $0.300", "  p/n: $0.100")
+}
+
+// usageEndWithoutRun: an end whose minion has no roll-up names no run, and
+// the minion has no line (R391).
+func usageEndWithoutRun(t *testing.T) {
+	f := rollRoot(t, "R391", newRollStore(), &syncBuffer{})
+	id := string(f.root.id)
+	putAll(t, f.root, spawnOf(t, id, "s2", "explore", "p", "m"), endOf(t, "s2", "completed"),
+		spawnOf(t, id, "s3", "review", "p", "n"), rollOf("review", "s3", "p", "n", 0.2, false, ""), endOf(t, "s3", "completed"))
+	got := usageOf(t, f, f.root)
+	if l := lineOf(got, "s3"); l == "" {
+		t.Errorf("[R158] minion s3 has no line in the block %q", got)
+	}
+	if l := lineOf(got, "s2"); l != "" {
+		t.Errorf("[R391] minion s2, which has an end and no roll-up, has the line %q", l)
+	}
+}
+
+// usageModelChange: a later run on another model sums under its own model,
+// and the line shows the last run's (R390).
+func usageModelChange(t *testing.T) {
+	f := rollRoot(t, "R390", newRollStore(), &syncBuffer{})
+	id := string(f.root.id)
+	putAll(t, f.root, spawnOf(t, id, "s2", "explore", "p", "m"), rollOf("explore", "s2", "p", "m", 0.1, false, ""), endOf(t, "s2", "completed"),
+		rollOf("explore", "s2", "p", "n", 0.2, false, ""), endOf(t, "s2", "completed"))
+	got := usageOf(t, f, f.root)
+	if l := lineOf(got, "s2"); !strings.Contains(l, "  p/n  ") {
+		t.Errorf("[R390] minion s2's line %q does not show its last run's model p/n", l)
+	}
+	checkModels(t, got, "R390", "  p/m: $0.100", "  p/n: $0.200")
+}
+
+// usageKidless: a minion with no minions of its own keeps its roll-up as its
+// own spend, whatever its file holds (R384).
+func usageKidless(t *testing.T) {
+	st := newRollStore()
+	f := rollRoot(t, "R384", st, &syncBuffer{})
+	storeMinion(t, st, "s2", withID("n1", usageEntry("", "turn", spent(0.2), nil)))
+	putAll(t, f.root, spawnOf(t, string(f.root.id), "s2", "explore", "p", "m"),
+		rollOf("explore", "s2", "p", "m", 0.3, false, "n1"), endOf(t, "s2", "completed"))
+	checkPlaced(t, "R384", usageOf(t, f, f.root), "s2", 2, "$0.300")
+}
+
+// usageNoSpawn: a minion with a roll-up and no spawn entry is the session's
+// own, and follows the minions that have one (R383).
+func usageNoSpawn(t *testing.T) {
+	f := rollRoot(t, "R383", newRollStore(), &syncBuffer{})
+	putAll(t, f.root, spawnOf(t, string(f.root.id), "s3", "review", "p", "n"),
+		rollOf("explore", "s2", "p", "m", 0.1, false, ""), endOf(t, "s2", "completed"),
+		rollOf("review", "s3", "p", "n", 0.2, false, ""), endOf(t, "s3", "completed"))
+	checkMinions(t, usageOf(t, f, f.root),
+		wantMinion{"s3", minionLine(2, "review", "s3", "p/n", "completed", "$0.200")},
+		wantMinion{"s2", minionLine(2, "explore", "s2", "p/m", "completed", "$0.100")})
+}
+
+// usageForkCopies: a fork's copied minion entries are listed under
+// "from <original id>:", and are in the total (R385).
+func usageForkCopies(t *testing.T) {
+	f := rollRoot(t, "R385", newRollStore(), &syncBuffer{})
+	id := string(f.root.id)
+	putAll(t, f.root, spawnOf(t, "s0", "s2", "explore", "p", "m"), rollOf("explore", "s2", "p", "m", 0.1, false, ""), endOf(t, "s2", "completed"),
+		spawnOf(t, id, "s3", "review", "p", "n"), rollOf("review", "s3", "p", "n", 0.2, false, ""), endOf(t, "s3", "completed"))
+	got := usageOf(t, f, f.root)
+	header(t, "R70,R385", got, "Minions: 2 runs, $0.300")
+	if from := slices.Index(got, "  from s0:"); from < 0 || from+1 >= len(got) || lineOf(got[from+1:from+2], "s2") == "" {
+		t.Errorf("[R385] the block %q has no %q group holding s2's line", got, "from s0:")
+	}
+	checkPlaced(t, "R385", got, "s2", 4, "$0.100")
+	checkPlaced(t, "R385", got, "s3", 2, "$0.200")
+	checkModels(t, got, "R385", "  p/m: $0.100", "  p/n: $0.200")
+}
+
+// usageMalformedSpawn: a spawn entry that does not decode, its session
+// readable, says nothing of the minion: it is the session's own, as one with
+// no spawn entry is (R383).
+func usageMalformedSpawn(t *testing.T) {
+	f := rollRoot(t, "R383", newRollStore(), &syncBuffer{})
+	putAll(t, f.root, session.Entry{Type: session.TypeCustom, CustomType: customMinion, Data: jsontext.Value(`{"session":"s2","parent":5}`)},
+		rollOf("explore", "s2", "p", "m", 0.1, false, ""), endOf(t, "s2", "completed"))
+	checkPlaced(t, "R383", usageOf(t, f, f.root), "s2", 2, "$0.100")
+}
+
+// usageRunning: a minion that has not ended has no line beside those that
+// have (R383).
+func usageRunning(t *testing.T) {
+	f := rollRoot(t, "R383", newRollStore(), &syncBuffer{})
+	id := string(f.root.id)
+	putAll(t, f.root, spawnOf(t, id, "s2", "explore", "p", "m"), spawnOf(t, id, "s3", "review", "p", "n"),
+		rollOf("review", "s3", "p", "n", 0.2, false, ""), endOf(t, "s3", "completed"))
+	got := usageOf(t, f, f.root)
+	checkMinions(t, got, wantMinion{"s3", minionLine(2, "review", "s3", "p/n", "completed", "$0.200")})
+	if l := lineOf(got, "s2"); l != "" {
+		t.Errorf("[R391] the minion s2, still running, has the line %q", l)
+	}
+}
+
+// usageForkCopiesNested: a copied minion's own minions stand under it
+// (R385, R384).
+func usageForkCopiesNested(t *testing.T) {
+	st := newRollStore()
+	f := rollRoot(t, "R385", st, &syncBuffer{})
+	nestedFile(t, st)
+	putAll(t, f.root, spawnOf(t, "s0", "s2", "explore", "p", "m"),
+		rollOf("explore", "s2", "p", "m", 0.3, false, "n4"), endOf(t, "s2", "completed"))
+	got := usageOf(t, f, f.root)
+	checkPlaced(t, "R385,R384", got, "s2", 4, "$0.200")
+	checkPlaced(t, "R385,R384", got, "s3", 6, "$0.100")
+}
+
+// usageForkCopiesOnly: a fork that has spawned nothing yet lists its copies,
+// two from one original under one group (R385).
+func usageForkCopiesOnly(t *testing.T) {
+	f := rollRoot(t, "R385", newRollStore(), &syncBuffer{})
+	putAll(t, f.root, spawnOf(t, "s0", "s2", "explore", "p", "m"), rollOf("explore", "s2", "p", "m", 0.1, false, ""), endOf(t, "s2", "completed"),
+		spawnOf(t, "s0", "s3", "review", "p", "n"), rollOf("review", "s3", "p", "n", 0.2, false, ""), endOf(t, "s3", "completed"))
+	got := usageOf(t, f, f.root)
+	header(t, "R70,R385", got, "Minions: 2 runs, $0.300")
+	from := slices.Index(got, "  from s0:")
+	if n := strings.Count(strings.Join(got, "\n"), "from s0:"); n != 1 || from < 0 || from+2 >= len(got) ||
+		lineOf(got[from+1:from+2], "s2") == "" || lineOf(got[from+2:from+3], "s3") == "" {
+		t.Errorf("[R385] the block %q has %d %q groups, want one holding s2's and s3's lines", got, n, "from s0:")
+	}
 }

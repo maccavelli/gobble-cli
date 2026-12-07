@@ -216,13 +216,13 @@ func (a *Agent) extCompact(ctx context.Context, params jsontext.Value) (any, err
 }
 
 // extUsage is /usage's text, with the figures it is made from.
-func (a *Agent) extUsage(_ context.Context, params jsontext.Value) (any, error) {
+func (a *Agent) extUsage(ctx context.Context, params jsontext.Value) (any, error) {
 	_, s, err := extSession[acpext.SessionParams](a, params)
 	if err != nil {
 		return nil, err
 	}
 	entries := s.log.Entries()
-	return acpext.UsageResult{Text: a.usageText(s, nil, entries), Stats: a.statsOf(s, entries)}, nil // boring: a client's text (0022-MADR D2)
+	return acpext.UsageResult{Text: a.usageText(ctx, s, nil, entries), Stats: a.statsOf(s, entries)}, nil // boring: a client's text (0022-MADR D2)
 }
 
 // extSetSessionName is /name's path (setName), for a name that is given.
@@ -518,6 +518,9 @@ func (a *Agent) statsOf(s *liveSession, entries []session.Entry) acpext.SessionS
 	if window := a.modelOf(s, a.provOf(s), model).ContextWindow; window > 0 {
 		used := a.usedOf(s)
 		st.ContextUsage = &acpext.ContextUsage{Tokens: used, ContextWindow: window, Percent: percentOf(used, window)}
+	}
+	if r := rollsOf(entries, string(s.id)); r.runs > 0 {
+		st.Minions = &acpext.MinionTotals{Count: r.runs, Cost: r.cost, Estimated: r.estimated}
 	}
 	return st
 }

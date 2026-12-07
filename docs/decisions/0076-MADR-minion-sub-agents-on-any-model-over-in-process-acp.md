@@ -2568,7 +2568,7 @@ unchanged but for dated annotations.
 | R382 | Q155: a run that spent nothing | decided | a roll-up of zero usage is written at its end | `TestMinionRollUp_0076/zero_usage_rolled_up` | PL382: no roll-up for zero usage |
 | R383 | Q156: `/usage`'s minions block | decided (P5e2) | as Q156 rules | `TestMinionUsageLine_0076`, `…/breakdown` | PL70: the `Minions:` line omitted; PLA12a: a minion's line omitted |
 | R384 | Q157: depth 2 in the breakdown | decided (P5e2) | as Q157 rules | `TestMinionUsageLine_0076/nested` | PL384: a nested minion's cost under its parent's model |
-| R385 | Q158: a fork's copied minion entries in `/usage` | decided (P5e2) | as Q158 rules | `TestMinionUsageLine_0076/fork_copies` | PL385: copies listed as the fork's own |
+| R385 | Q158: a fork's copied minion entries in `/usage` | decided (P5e2) | as Q158 rules *(2026-12-06, Q170: copies are told by the spawn entry's `parent`, R386; Amendment 39)* | `TestMinionUsageLine_0076/fork_copies` | PL385: copies listed as the fork's own |
 | R386 *(2026-12-05, Q163)* | Q163: a fork or clone prompts, its history holding its original's spawn entries | decided | the reconciliation takes only the spawn entries this session itself wrote, known from the spawning session's id the spawn entry carries (`parent`), checked before the minion's file is read, so a copy is skipped whether its file reads or not and writes no roll-up, no end and no warning; R380's "whose minion file's header names this session's id" reads as this | `TestMinionRollUp_0076/fork_copy_unreadable_skipped` (also `…/fork_copy_skipped`) | PL386: the ownership checked after the read; PL380a: another session's copy reconciled |
 | R387 *(2026-12-05, Q164)* | Q164: a minion's end failed to append after its roll-up was written, and the process ended | decided | at the next live prompt, a spawn entry with a roll-up after it and no end gets its end `interrupted` alone, its `toolCalls` the roll-up's (the roll-up's mark carries them), and no second roll-up | `TestMinionRollUp_0076/end_lost_reconciled` | PL387: a second roll-up written |
 | R388 *(2026-12-05, Q165)* | Q165: a cancel reaches a minion before its handler claims its turn | decided | the roll-up is marked estimated whenever the minion's session has claimed no turn since the run's prompt was sent, as for a turn past `closeWait` (R375) | `TestMinionRollUp_0076/turn_never_claimed` | PL388: a roll-up of a turn never claimed not marked estimated; PL388b: the claims counted after the prompt |
@@ -2580,3 +2580,56 @@ R64's plant is PL64 "the minion's first entry not written" (Q161). R131's outcom
 Plant overlaps by design: where an assertion holds only through another row's mechanism, its failure names both rows, and a
 plant of either row is caught by it: `[R380,R131]`, `[R380,R377]`, `[R380,R131,R382]`, `[R381,R375]`, `[R381,R131,R375]`,
 `[R379,R377]`, `[R378,R131]`, `[R377,R131]`, `[R225,R131]`.
+
+## Amendment 39 (2026-12-06): P5e2's review; a run's status and model, a minion's own spend, completion, the mark in the file store
+
+The `code-reviewer`'s pass on P5e2 found one defect against this record and put five items to the owner. The owner ruled on
+2026-12-06 and chose the recommended option of each; the coordinator relayed the rulings. R383 to R385 are amended as the rows
+below say; their text above is unchanged but for dated annotations.
+
+### Defect (no ruling)
+
+`/usage` took a minion's status from the last `gobble.minion_end` anywhere in its file, so spawn, roll-up, end `completed`,
+spawn, roll-up, and an end lost (R387) read `completed`. R383's "last status" and the status `unknown` of a roll-up with no end
+after it are read per run: R389.
+
+### Rulings
+
+| Row | Question | Ruling, quoted | What it decides |
+| :--- | :--- | :--- | :--- |
+| Q166 | A minion run on another model by a later run (a `resume`, R66) | "Per run now, with the fix (Recommended)" | R390: each run's provider and model are its own roll-up's; the minion's line shows the last run's, and each run sums under its own model's subtotal |
+| Q167 | A minion still running has no roll-up, so no line | "Defer to P6, recorded (Recommended)" | R391: R383's "no block when the session has no roll-up" and "a line per direct minion" read as each finished minion; P6's re-ground decides the running line (background minions) |
+| Q168 | A minion's own spend when its roll-up is unknown only through a child | "Unknown only if its own model is (Recommended)" | R392: own spend is unknown only when its own model is unpriced or its own non-roll-up entries carry `costUnknown`; a child's unknown cost stays with the child; the block's cost is the lines' sum |
+| Q169 | `internal/cli/completion.go`'s `sessionCandidates` lists a stored minion's id | "Pull into P5e2 (Recommended)" | R393: completion skips a summary with a `Parent`; the file joins P5e2's Files |
+| Q170 | R385's mechanism, and the six P5e2 overlap tags | "Ratify both, annotate (Recommended)" | R385 and Q158 are annotated: copies are told by the spawn entry's `parent` (R386), the same outcome where the header rule answers and no worse elsewhere; the tags `[R65,R136,R336]`, `[R136,R336]`, `[R70,R383]`, `[R70,R385]`, `[R384,R383]`, `[R385,R384]` are overlaps by design (see the note after the rows) |
+
+### Rows
+
+| Row | Case | State | Outcome | Test | Plant |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| R389 *(2026-12-06, review)* | a minion's later roll-up has no end after it | decided | each roll-up starts a run with the status `unknown` and an end sets the status of the minion's latest run, in one pass over the file in order; the line shows the last run's status | `TestMinionUsageLine_0076/no_end_after_second_run` | PL389: the last end anywhere in the file |
+| R390 *(2026-12-06, Q166)* | a minion's runs are on different models | decided | each run's provider and model come from its own roll-up; the line shows the last run's; a run's spend sums under its own model | `TestMinionUsageLine_0076/model_change_between_runs` | PL390: every run on the first roll-up's model |
+| R391 *(2026-12-06, Q167)* | a minion has spawned and has no roll-up | decided (deferred) | no line; "a line per direct minion" reads "per finished minion"; P6's re-ground decides the running line | `TestMinionUsageLine_0076/running` | none: the row records a deferral, and the test is held by the branch audit's break of `rollsOf`'s guard for a spawn with no roll-up |
+| R392 *(2026-12-06, Q168)* | a minion with minions of its own | decided | its own spend, per run, is its entries' cost between its roll-ups' `upTo`s, without their roll-ups, and unknown only when its own model is not priced (`modelOf` at its provider and model) or those entries carry `costUnknown`; a child's unknown cost stays with the child; the block's cost is the sum of its lines | `TestMinionUsageLine_0076/nested_own_known`, `…/nested_own_unpriced`, `…/nested_own_entries_unknown` | PL392a: own unknown whenever its roll-up is; PL392b: the model's price not checked; PL392c: the entries' `costUnknown` not checked; PL392d: the block's cost from the roll-ups |
+| R393 *(2026-12-06, Q169)* | shell completion of `--session` over a store holding a minion's file | decided | a summary with a `Parent` is not offered | `TestStoredCandidates_0076` (`internal/cli`) | PL393: the parent not checked |
+| R394 *(2026-12-06, review gap in R65's scope)* | the mark in a file the jsonl store wrote | decided | a marked header's unknown member survives a write and `List`, so `Summary.Parent` is set from the file | `TestListMinionParent_0076` (`session/jsonl`) | PL394: `List` drops the header's unknown members |
+
+*(2026-12-06, the owner's ruling Q170, "Ratify both, annotate (Recommended)".)* Plant overlaps by design, added to Amendment 38's:
+`[R65,R136,R336]` (a stored minion is hidden because its file is marked and its summary has the parent), `[R136,R336]`
+(`Parent` is set only when `Minion()` reads the mark), `[R70,R383]` and `[R70,R385]` (the minions line, whose wording of an unknown
+cost or of a fork's total belongs to the other row), `[R384,R383]` (a nested minion's own spend reading `cost unknown`),
+`[R385,R384]` (a copied minion's own minions stand under it through the same read).
+
+### Review of Amendment 39 (2026-12-06): the stats' cost; four more overlaps
+
+The delta review approved pass 2. The owner ruled on 2026-12-06 and chose the recommended option of each.
+
+| Row | Question | Ruling, quoted | What it decides |
+| :--- | :--- | :--- | :--- |
+| Q171 | `MinionTotals.Cost` against the `/usage` block's first line | "Keep stats as roll-ups, note it (Recommended)" | `SessionStats.Minions.Cost` stays the roll-ups' known sum, as the session's Cost line and `usage_update` are, and `get_session_stats` reads no file; the block's first line is the sum of its lines (R392) and can differ: a minion s2 on a priced model with $0.200 of its own and an unpriced child reads `Minions: 1 runs, $0.200, cost partly unknown` in the block, and cost 0 with `estimated` true in the stats. The doc comment of `acpext.MinionTotals` says so (ships with the next `acpext` tag) |
+| Q173 | g8 found a machine home path in `session/jsonl/store_test.go:99` (`TestEncodeCwd`'s Windows fixture, a path under a `Users` directory), pre-existing at `c7b3bc3`, because P5e2 touched the file | "Change the fixture path (Recommended)" | the fixture and its encoded expectation become a non-home Windows path, `C:\work\proj` and `--C--work-proj--`; nothing else of the test changes |
+| Q174 | the tag `[R389,R383]` on `no_end_after_second_run`'s `unknown` assertion | "Ratify by design (Recommended)" | overlap by design, of Q172's kind: the status wording asserted is R383's |
+| Q172 | the overlap tags P5e2's pass 2 added | "Ratify the four, note R392 (Recommended)" | `[R70,R384]`, `[R384,R392]`, `[R384,R392,R383]` and `[R70,R383,R384,R392]` are overlaps by design; R392 is asserted only together with R384 by its nature, since a minion's own spend is read from the file R384 reads, and every R392 plant is caught |
+
+R389's test asserts the line reads `unknown` as well as not `completed`; its plant PL389 is caught by it, and the status wording
+it asserts is R383's, so that assertion is tagged `[R389,R383]`, an overlap of the same kind (ratified, Q174).

@@ -96,6 +96,23 @@ type Header struct {
 	Unknown       jsontext.Value `json:",embed"`
 }
 
+// MinionMark is the member a minion's session header carries,
+// "gobble": {"minion": true}: Header keeps it among its unknown members, and
+// Pi's reader ignores it. A file without it, every file written before
+// 0076-MADR R336, is no minion's.
+var MinionMark = jsontext.Value(`{"gobble":{"minion":true}}`)
+
+// Minion says h carries MinionMark: its session is a minion's (0076-MADR
+// R136, R336).
+func (h Header) Minion() bool {
+	var m struct {
+		Gobble struct {
+			Minion bool `json:"minion"`
+		} `json:"gobble"`
+	}
+	return jsonx.Unmarshal(h.Unknown, &m) == nil && m.Gobble.Minion
+}
+
 // Entry is one line of a session after the header. ParentID is nil at a
 // root, and is written as null. The members gobble acts on are typed; any
 // other member, and any other entry type's members, round-trip through
@@ -358,6 +375,11 @@ type Summary struct {
 	Created  time.Time
 	Modified time.Time // the last user or assistant message, else Created
 	Messages int
+	// Parent is the id of the session that started this one, set only for a
+	// minion's file: a header with MinionMark names it in ParentSession. A
+	// fork's header names its source there too, and is no minion's
+	// (0076-MADR R65, R136).
+	Parent ID
 }
 
 // Filter selects sessions for Store.List. An empty Cwd selects every
