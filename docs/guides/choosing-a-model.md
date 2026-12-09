@@ -183,6 +183,10 @@ gobble found it. `--check` lists each provider with a credential, and Ollama, an
 - **not checked**: the provider lists its models without a key, so the listing cannot say whether
   the key works;
 - **not listed**: the listing failed, offline or unavailable; gobble offers the models it knows;
+- **no listing**: the same for a ChatGPT plan sign-in, whose models are the plan's own: the
+  listing failed or listed no model, so nothing is offered, and gobble does not offer its own
+  list, which the plan refuses. The reason says which: "(offline)", "(timed out)", "(HTTP 503)",
+  "(unreadable listing)" or "(lists no models)". The state clears when a listing succeeds;
 - **listing**: the listing has not answered yet;
 - **key rejected**, **quota exhausted**, **not permitted**: the provider refused the key, with the
   HTTP status, and its models are not offered until a listing succeeds or you sign in again;
@@ -192,7 +196,18 @@ In a session, `/providers` shows the same table, each provider with its state, a
 provider refuses for its key, its quota or its permissions marks it so for the rest of the session,
 or until you sign in again. A quota whose provider said when it lifts is marked until then: the
 mark reads, say, "quota exhausted (HTTP 429) — resets 14:05", and after that time the provider
-is offered again.
+is offered again. A quota that did not say when it lifts is marked for an hour at most, and the
+provider's next successful turn, or session title, that began after the mark clears that provider's mark at once, whatever it
+records (quota exhausted, key rejected or not permitted); a cancelled turn clears nothing.
+
+With a ChatGPT plan sign-in, the picker, `/model`, `/models openai`, `gobble models list` and
+`--model` use the plan's own listing and never the models gobble knows: while the listing runs
+nothing is offered from it, and if it fails the provider shows as **no listing** with its reason
+and the reason is also the run's warning ("model listing failed (offline); no models offered").
+`--model openai/<id>` still works with a failed listing: an id the listing does not hold is taken
+as you gave it, with no custom-id warning, and the plan answers it as it will. A listing kept from
+an earlier run is shown only for the same sign-in and account: an API key's is never shown to a plan
+sign-in, nor another account's to this one.
 
 ## Listing the models
 

@@ -244,3 +244,217 @@ may not be the only one.
 | disclosure redact preview (coordinator) | the coordinator | "would edit 0 file(s)" |
 
 * **Code review** (the coordinator's): Phase 1's code approved, denyscan 0 hits.
+
+### Phase 2, built 2026-12-08 (not committed)
+
+* **Entry gate** held: 0076 P5e2 is committed (`e34ef07`), so `acpserver/choice.go`, `outputlimit.go`, `agent.go` and `title.go` were free; the
+  tree was clean at HEAD `9557a58`. 0076 Q187: this phase's `acpserver/agent.go` change is one line, at the turn's success path
+  (`a.clearMark(a.provOf(s))`, the first statement inside `if end, ok := ev.(agent.End); ok`, just before the `max_tokens` cut notice), so it
+  sits clear of the places 0076 P6a will edit.
+* **Re-ground** (step 2.1) at `9557a58`: F2 (`llm/provider/list.go:141-146`, `ambient.go:166-173`), F3 (`internal/cli/models.go:320`, `:325`,
+  `:329` and `:365-370`), F4 (`models.go:279`), F5 (`modelscmd.go:219`), F6 (`internal/cli/choice.go:63-66`, `:113-124`; `acpserver/choice.go:39-45`,
+  `:71-95`), F7 (`choice.go:218-255`, `models.go:315-336`), F14 (`acpserver/agent.go:1124`, `choice.go:196-221`, `:288-306`), F15
+  (`outputlimit.go:249-272`, `agent.go:1125`, `internal/cli/line.go:400-409`), F16 (`modelflags.go:21-55`, `modelscmd.go:80`), F17 to F20
+  (`title.go`, `choice.go:101-108`, `acpserver/choice.go:346-351`, `:471-483`, `credentials.go`): every cited line holds its cited text, at the cited
+  line or within a few lines of it in the case of `agent.go`. No drift that changes a decision.
+* **Red first.** Every test below was written first, run at the base, and its failing line saved; where a row's test could not be red at the
+  base the record says so. Compile failures at the base were the first red (`undefined: errListedNone`, `ListedNone` for
+  `planlisting_0085_test.go`; none elsewhere once `StateNoListing` was declared); the assertion reds, quoted from the saved output:
+  S12/S13 `planlisting_0085_test.go: listing live false models ["gpt-6-luna" ...] err llm: api status 403 ... want not live, no models and the failure`
+  (cases 403, 503, unreadable reply and `listed-none`, the last with `err provider: the listing recommended no model`); the 401 case and the API
+  key's listing (S18) are guards that pass at the base. S12/S14 `state "not listed" reason "(HTTP 503)" usable true models ["gpt-6-luna" ...], want no
+  listing, "(HTTP 503)", not usable, no models`; S14 `msg="model listing failed; offering the curated static list" ... lack "model listing failed (offline); no
+  models offered"`, `StateOf = not listed "(listing failed)", want not listed "(unreadable listing)"`; S16 `openai while listing: state "listing" models [...], want
+  listing and none` and `default "gpt-6-luna", want ""`; S15 `a static id gpt-6-luna is listed`; S17/S32 `the plan session was handed the key's kept
+  listing ["key-1"]`, `account b was handed account a's kept listing ["a-1"]`, `a session with no account was handed ["n-1"]`; S37 `pickModel =
+  {Provider:openai Model:gpt-6.1-sol ...}, want openai/plan-sol-9`; S38 `warnings "Warning: Model \"custom-x\" not found for provider \"openai\". Using
+  custom model id.\n", want none`; S20 `message "Internal error", want it to say "Wait for the reset, or use an API key: ..."` and the CLI's
+  `stderr ..., want the message, then "Plan usage limit on openai\nWait for the reset ..."`; S34 `outputLimitNote "gobble asked for at most 32,000 output tokens
+  ..." want ""` and the CLI's `stderr ... prints the output-limit note`; S35 `/model after a successful turn, want the provider offered again` and the
+  title's `condition not met within 5 s`; S36 `/model at 60 minutes, want the provider offered again`.
+  **S31 could not be red at the base**: the base's failed plan listing is `not listed`, which is usable, so `withKnown` never reached it. Its red was taken in
+  step order, after step 2.3 made the state unusable and before step 2.6 stopped `withKnown`: `openai's known models ["gpt-6-luna" "gpt-5.6-luna" ...]`, want
+  none. The two `acpserver` S31 tests (`TestModelPickerUnusableWithoutKnown_0085`, `TestModelsCommandUnusableWithoutKnown_0085`) take a fixture choice
+  with no known models and so pass at the base; they are guards, and S31's plant is caught by the `internal/cli` test, not by them. S42's
+  `TestNestedQuotaMarksProvider_0085` is a guard too (`markFailure` already marks `llm.ErrQuota`; its red is the old pin, as the row says).
+* **Built**, by step: 2.2 `llm/provider/list.go` (`planSession`, `PlanKind`, `ErrListedNone`, `ListedNothing`); 2.3 `acpserver/choice.go` (`StateNoListing`,
+  `StateOf`'s two reasons), `internal/cli/choice.go` `listingState(..., plan)`; 2.4 `internal/cli/models.go` `listingWords`, the warning and the Info
+  record, stale included; 2.5 the three fallbacks, `choice.go`'s picker, `agent.go`'s default and its warning; 2.6 `withKnown`, `cmdModels`'s comment, 0025-MADR's
+  note; 2.7 `modelscmd.go`; 2.8 `catalogPath/readKept/writeKept(id, kind, fp)`, `keptIdentity`, `keptFingerprint`; 2.9 `modelflags.go` `resolveModel`
+  and `planListed`, used by `--model` and `models info`; 2.10 `acpserver.QuotaAction`, `internal/cli/limit.go`'s `quotaAction`, `line.go`; 2.11 `creditNote`,
+  `acpext/types.go`'s comment, 0071-MADR's note; 2.12 `mark.set`, `mark.lapsed`, `clearMark`, the turn's and the title's clear; 2.13 docs.
+
+* **Plants.** go-shared `scripts/plant.py` at `e4deec5`, from a clean clone, `--repo` this tree, through `run-heavy`, each as a COMMAND plant scoped to the row's own test (owner ruling 2026-12-07). Final run: `plants: 38 run, 38 caught, 0 not caught` (status 0). Four plants first failed as `FAIL ... want ... not in the output` because the planted text broke the build (an unused import or variable), which `want` correctly refuses to count; each was rewritten as a compiling change and the whole file re-run.
+
+| Plant | Form, command | `want` | Row test's failing line (quoted, cut) |
+| :--- | :--- | :--- | :--- |
+| S12-list-returns-static-for-session (S12) | command: `go test -count=1 -run ^TestPlanSessionFailedListingOffersNothing_0085$ ./llm/provider/` | `want not live, no models and the failure` | `planlisting_0085_test.go:68: listing live false models ["gpt-6-luna" "gpt-5.6-luna" "gpt-4.1-mini" "gpt-5.6-terra" "gpt-6.1-sol" "gpt-6-astra"] err ll` |
+| S13-listed-none-as-nothing-listed (S13) | command: `go test -count=1 -run ^TestPlanSessionFailedListingOffersNothing_0085$ ./llm/provider/` | `want ErrListedNone` | `planlisting_0085_test.go:46: err provider: the listing recommended no model, want ErrListedNone` |
+| S12-no-listing-made-usable (S12) | command: `go test -count=1 -run ^TestPickerPlanSessionFailedListingUnusable_0085$ ./internal/cli/` | `not usable, no models` | `plansession_0085_test.go:90: openai: state "no listing" reason "(HTTP 503)" usable true models [], want no listing, "(HTTP 503)", not usable, no model` |
+| S14-stateof-without-the-two-reasons (S14) | command: `go test -count=1 -run ^TestStateOfNamesTheReason_0085$ ./acpserver/` | `StateOf = not listed` | `plansession_0085_test.go:36: StateOf = not listed "(listing failed)", want not listed "(unreadable listing)"` |
+| S14-old-warning-text-restored (S14) | command: `go test -count=1 -run ^TestListingWarningNamesTheReason_0085$ ./internal/cli/` | `no models offered` | `plansession_0085_test.go:141: warnings "time=2026-12-08T15:03:55.213-06:00 level=WARN msg=\"model listing failed; offering the curated static list\" p` |
+| S16-static-models-while-listing (S16) | command: `go test -count=1 -run ^TestPickerPlanSessionWhileListing_0085$ ./internal/cli/` | `want listing and none` | `plansession_0085_test.go:178: openai while listing: state "listing" models ["gpt-6-luna" "gpt-5.6-luna" "gpt-4.1-mini" "gpt-5.6-terra" "gpt-6.1-sol" "` |
+| S16-run-default-static (S16) | command: `go test -count=1 -run ^TestPickerPlanSessionWhileListing_0085$ ./internal/cli/` | `want ""` | `plansession_0085_test.go:193: default "gpt-6-luna", want ""` |
+| S31-known-models-for-session (S31) | command: `go test -count=1 -run ^TestPickerPlanSessionNoKnownModels_0085$ ./internal/cli/` | `want none` | `plansession_0085_test.go:214: openai's known models ["gpt-6-luna" "gpt-5.6-luna" "gpt-4.1-mini" "gpt-5.6-terra" "gpt-6.1-sol" "gpt-6-astra" "gpt-4" "g` |
+| S15-known-models-listed-for-session (S15) | command: `go test -count=1 -run ^TestModelsListPlanSessionShowsOnlyThePlan_0085$ ./internal/cli/` | `a static id` | `plansession_0085_test.go:243: a static id gpt-6-luna is listed:` |
+| S17-account-dropped-from-fingerprint (S17) | command: `go test -count=1 -run ^TestKeptListingByKindAndAccount_0085$ ./internal/cli/` | `was handed account a's kept listing` | `plansession_0085_test.go:325: account b was handed account a's kept listing ["a-1"]` |
+| S17-kind-dropped-from-name-and-fingerprint (S17) | command: `go test -count=1 -run ^TestKeptListingByKindAndAccount_0085$ ./internal/cli/` | `was handed the key's kept listing` | `plansession_0085_test.go:308: the plan session was handed the key's kept listing ["key-1"]` |
+| S32-no-account-keyed-by-kind (S32) | command: `go test -count=1 -run ^TestKeptListingByKindAndAccount_0085$ ./internal/cli/` | `a session with no account` | `plansession_0085_test.go:342: a session with no account was handed ["n-1"]` |
+| S37-offline-models-for-session (S37) | command: `go test -count=1 -run ^TestPickModelPlanSessionUsesListing_0085$ ./internal/cli/` | `want openai/plan-sol-9` | `plansession_0085_test.go:368: pickModel = {Provider:openai Model:gpt-6.1-sol Thinking:}, <nil>, want openai/plan-sol-9` |
+| S38-custom-warning-kept (S38) | command: `go test -count=1 -run ^TestPickModelPlanSessionExactCustomNoWarning_0085$ ./internal/cli/` | `want none` | `plansession_0085_test.go:428: warnings "Warning: Model \"custom-x\" not found for provider \"openai\". Using custom model id.\n", want none` |
+| S39-api-key-resolved-against-plan-listing (S39) | command: `go test -count=1 -run ^TestPickModelPlanSessionUsesListing_0085$ ./internal/cli/` | `want a static id with an API key` | `plansession_0085_test.go:403: pickModel = {Provider:openai Model:plan-sol-9 Thinking:}, <nil>, want a static id with an API key` |
+| S20-cli-action-line-dropped (S20) | command: `go test -count=1 -run ^TestQuotaActions_0085$ ./internal/cli/` | `want the message, then` | `plansession_0085_test.go:501: stderr "No provider has a credential yet. Sign in to one now? [Y/n]: Warning: no model credential: set one of GEMINI_API` |
+| S20-reply-action-dropped (S20) | command: `go test -count=1 -run ^TestQuotaActionsInReply_0085$ ./acpserver/` | `want it to say` | `plansession_0085_test.go:113: message "Internal error", want it to say "Wait for the reset, or use an API key: gobble auth login openai --method api-k` |
+| S34-note-for-plan-limit-acpserver (S34) | command: `go test -count=1 -run ^TestCreditNoteSkippedForPlanLimits_0085$ ./acpserver/` | `outputLimitNote` | `plansession_0085_test.go:144: outputLimitNote "gobble asked for at most 32,000 output tokens (stated); some services hold credit or rate against that ` |
+| S34-note-for-plan-limit-cli (S34) | command: `go test -count=1 -run ^TestLineShowsNoCreditNoteForPlanLimit_0085$ ./internal/cli/` | `prints the output-limit note` | `plansession_0085_test.go:589: stderr "0s * -------------------- 0% 2.2k/1.1M * $0.0000\nI'm sorry to report that the turn did not go to plan.\nError: ` |
+| S35-turn-clear-dropped (S35) | command: `go test -count=1 -run ^TestQuotaMarkClearedBySuccess_0085$ ./acpserver/` | `want the provider offered again` | `plansession_0085_test.go:234: /model after a successful turn, want the provider offered again:` |
+| S35-title-clear-dropped (S35) | command: `go test -count=1 -run ^TestQuotaMarkClearedBySuccess_0085$ ./acpserver/` | `condition not met` | `plansession_0085_test.go:256: condition not met within 5 s` |
+| S36-lifetime-bound-removed (S36) | command: `go test -count=1 -run ^TestQuotaMarkWithoutResetLapses_0085$ ./acpserver/` | `want the provider offered again` | `plansession_0085_test.go:279: /model at 60 minutes, want the provider offered again:` |
+| S36-lapse-applies-to-every-mark (S36) | command: `go test -count=1 -run ^TestAuthMarkNotLapsedByTime_0085$ ./acpserver/` | `want the refused key's mark kept` | `plansession_0085_test.go:183: /model three hours on, want the refused key's mark kept:` |
+| S34-note-dropped-for-every-limit (S34) | command: `go test -count=1 -run ^TestCreditNoteKeptForOtherLimits_0085$ ./acpserver/` | `want the note` | `plansession_0085_test.go:164: creditNote = none, want the note` |
+| S16-default-model-setting-read-for-plan (S16) | command: `go test -count=1 -run ^TestPickerPlanSessionIgnoresDefaultModelSetting_0085$ ./internal/cli/` | `want no default and no model` | `plansession_0085_test.go:516: model choice {Provider:openai Models:[gpt-6-luna] Default:gpt-6-luna Providers:[{ID:gemini Label:Gemini (Google) State:n` |
+| S37-models-json-left-out (S37) | command: `go test -count=1 -run ^TestPickModelPlanSessionKeepsModelsJSON_0085$ ./internal/cli/` | `want models.json's custom-1` | `plansession_0085_test.go:529: pickModel = {Provider:openai Model:custom Thinking:}, <nil>, want models.json's custom-1` |
+| S15-line-not-printed-after-rows (S15) | command: `go test -count=1 -run ^TestModelsListPlanSessionLineAfterRows_0085$ ./internal/cli/` | `want claude's rows, then the openai line` | `plansession_0085_test.go:548: stdout "provider  model                       context  max-out  thinking  images\nclaude    claude-fable-5              ` |
+| S32-session-kind-fallback-dropped (S32) | command: `go test -count=1 -run ^TestKeptHelpers_0085$ ./internal/cli/` | `want session, no fingerprint` | `plansession_0085_test.go:559: keptIdentity with no login = "" "" false, want session, no fingerprint, not a plan` |
+| S17-kind-word-keeps-odd-characters (S17) | command: `go test -count=1 -run ^TestKeptHelpers_0085$ ./internal/cli/` | `want grok____x` | `plansession_0085_test.go:562: keptKindWord = "grok/../x", want grok____x` |
+| S37-first-non-empty-takes-empty (S37) | command: `go test -count=1 -run ^TestKeptHelpers_0085$ ./internal/cli/` | `want none` | `plansession_0085_test.go:568: firstNonEmpty of empty lists = [], want none` |
+| S12-plan-session-never-recognised (S12) | command: `go test -count=1 -run ^TestPlanSessionFailedListingOffersNothing_0085$ ./llm/provider/` | `want not live, no models and the failure` | `planlisting_0085_test.go:68: listing live false models ["gpt-6-luna" "gpt-5.6-luna" "gpt-4.1-mini" "gpt-5.6-terra" "gpt-6.1-sol" "gpt-6-astra"] err ll` |
+| S18-key-empty-listing-not-recognised (S18) | command: `go test -count=1 -run ^TestKeyListingKeepsStaticFallback_0085$ ./llm/provider/` | `want the static models and the key's own empty-listing error` | `planlisting_0085_test.go:85: listing {Models:[gpt-6-luna gpt-5.6-luna gpt-4.1-mini gpt-5.6-terra gpt-6.1-sol gpt-6-astra] Live:false Err:provider: the` |
+| S12-plan-kind-never-plan (S12) | command: `go test -count=1 -run ^TestPickerPlanSessionFailedListingUnusable_0085$ ./internal/cli/` | `not usable, no models` | `plansession_0085_test.go:90: openai: state "not listed" reason "(HTTP 503)" usable true models ["gpt-6-luna" "gpt-5.6-luna" "gpt-4.1-mini" "gpt-5.6-te` |
+| S16-no-model-warning-repeats (S16) | command: `go test -count=1 -run ^TestPickerPlanSessionWhileListing_0085$ ./internal/cli/` | `say` | `plansession_0085_test.go:199: warnings "time=2026-12-08T15:07:44.901-06:00 level=WARN msg=\"model listing failed (offline); no models offered\" provid` |
+| S38-warning-dropped-for-other-providers (S38) | command: `go test -count=1 -run ^TestPickModelPlanSessionKeepsOtherCustomWarning_0085$ ./internal/cli/` | `want Pi's custom-id warning` | `plansession_0085_test.go:444: warnings "", want Pi's custom-id warning` |
+| S12-providers-check-reads-session-as-key (S12) | command: `go test -count=1 -run ^TestProvidersCheckPlanSessionNoListing_0085$ ./internal/cli/` | `want openai's state no listing` | `plansession_0085_test.go:457: stdout "provider      name                credential                                                              sign-i` |
+| S12-start-reads-session-as-key (S12) | command: `go test -count=1 -run ^TestProvidersCheckPlanSessionNoListing_0085$ ./internal/cli/` | `want no listing (offline)` | `plansession_0085_test.go:465: unusable = "", want no listing (offline)` |
+| S42-markfailure-ignores-quota (S42) | command: `go test -count=1 -run ^TestNestedQuotaMarksProvider_0085$ ./acpserver/` | `want quota exhausted with no reset` | `plansession_0085_test.go:298: /model after the nested quota error, want quota exhausted with no reset:` |
+
+* **Branch audit** (new branches, by plant or test): every new branch of `list.go`, `acpserver/choice.go`, `outputlimit.go`, `prompt.go`, `title.go`,
+  `agent.go`, `internal/cli/{choice,models,modelflags,modelscmd,agent,limit,line,providerscmd,start}.go` has a test or plant above, but these. Simplified
+  after the audit: the turn's clear is unconditional (the PLAN says "ends without error"; a condition on `StopCancelled` had no test), `prompt.go`'s message needs
+  no `ErrQuota` test (`Limit` plan, window, daily or credits is a quota's), `modelChoice` sets `def = e.pick.Model` with no provider test (`pick.Model` is set only
+  with `pick.Provider`, which `ChooseWith` returns as given, `llm/provider/ambient.go:40-47`), `planSession` has no nil guard (`List` hands a session only when
+  `login != nil`, `list.go`), and `planListed` has no credential guard (`chooseWith` fails for a provider with none, `ambient.go:43-44`). Left, with evidence:
+  (a) `keptIdentity`'s `store != nil` guard is unreachable when `login` is true: `credentials.go:64-70` reads `auth.json` only when `authPath() != ""`, and
+  `logins()` is nil only then (`credentials.go:180-184`); (b) `listWith`'s plan branch with a non-live listing and no error (`errNothingListed`) is the
+  base's own defensive default and no fixture of the SDK's yields it, so it has no test; (c) `fallback()`'s plan arm at the `errListingsEnded` site is the same
+  closure the error site's test runs, and its `errNoListingKey` site is unreachable for a plan (`login` is true there, so `key == "" && !login` is false,
+  `models.go` modelListing). Count: 38 plants, 3 left-with-evidence branches, 0 untested without a reason.
+* **Deviations, for the owner's ratification** (none was a stop: each follows from a row's own words, but each changes a test or reads a row):
+  1. Three existing tests changed under MADR S3, each asserting what the row replaces: `TestModelChoiceFallsBack` (the old warning text, S14),
+     `TestLineSessionOutputLimitNote_0071/with_note` (the action line under the limit line, S20), `TestQuotaMarkLapses/credits` (a quota with no reset keeps
+     its mark for the process's life, S36). Needs a MADR amendment naming them.
+  2. S20's "the agent's reply text gets the same line": `ErrorData.Error` is pinned byte for byte by `TestErrorData`, `TestPromptQuotaData`,
+     `TestCreditRefusalLine_0071` and the `acpext` frames, and `acpext` is unchanged, so the reply's text is the JSON-RPC error's `message`
+     ("Internal error: <action>"); the CLI prints the action from the data under the limit line. A different reading (an agent message) would print it twice in the CLI.
+  3. `errListedNone` is exported as `provider.ErrListedNone` (with `ListedNothing`, `PlanKind`): `acpserver.StateOf` words it and cannot reach an unexported name.
+  4. S31's red and the two `acpserver` S31 tests: see "Red first".
+  5. S37/S38: with a plan session and no listing, `openai`'s set holds one placeholder model (`planTombstone`) so the resolver still knows the provider and takes
+     `openai/<id>` as given; the resolver's `custom` is unexported in `llm/catalog`, which this PLAN does not list.
+* **Files not in the PLAN's list but touched:** `internal/cli/providerscmd.go` and `start.go` (one argument each: `listingState`'s new parameter),
+  `acpserver/title.go` (S35's title clear, named by the row), `acpserver/prompt.go` (S20's message) and `acpserver/choice_test.go`, `internal/cli/choice_test.go`,
+  `models_test.go`, `limit_test.go` (existing tests, deviation 1 and the new `readKept`/`writeKept`/`catalogFile` signatures).
+* **Docs** (step 2.13): `docs/guides/choosing-a-model.md` (the `no listing` state, the plan's picker, `models list` and `--model`, the mark's hour and its clearing),
+  `docs/guides/credentials.md` (the plan's own models, the spent limit's line and actions, no note), `docs/architecture.md` (the `llm/provider`, `acpserver` and
+  `internal/cli` rows), pointer notes in 0025-MADR and 0071-MADR, `acpext/types.go`'s comment. No `CHANGELOG.md` (S28, F13). `docs/README.md` needs no new row.
+* **Gates run, with routing and exit codes** (every one exited 0):
+
+| Gate | Routing | Exit |
+| :--- | :--- | :--- |
+| `go test -count=1 -run '_0085$'` over `./llm/provider/`, `./internal/cli/`, `./acpserver/` | this Mac | 0 |
+| `go test -count=1 ./...` | `run-heavy`, this Mac | 0 |
+| `make pre-add-check FILES="<the 23 changed Go files>"` | `run-heavy`, this Mac | 0 |
+| `make check-test-isolation` | `run-heavy`, this Mac | 0 |
+| `make preflight` | `run-heavy`, this Mac (darwin) | 0 |
+| `make preflight` | `run-on-host --need linux --race`, the Linux machine, natively | 0 |
+| `make preflight` | `run-on-host --need windows`, the Windows laptop | 0 |
+| `make race` | `run-on-host --need linux --race`, the Linux machine | 0 |
+| `make check-records`; `make markdownlint` | this Mac | 0; 0 |
+| denyscan `--root . --changed` | this Mac | 0 (0 hits) |
+| go-shared `plant.py` at `e4deec5`, 38 command plants | `run-heavy`, this Mac | 0 (38 caught) |
+
+* Not committed; the code review is the coordinator's next step.
+
+### Phase 2, pass 2, 2026-12-08 (code review: fix required; not committed)
+
+* **Owner rulings** (quoted; MADR amendment 3 records them): A, "Key advice only for a sign-in (Recommended)"; B, "Ratify by amendment (Recommended)".
+  A: `acpserver.QuotaAction(id, limit, session)` offers "use an API key" only for a signed-in session, read from `ProviderChoice.Source` (`acpserver.SessionSource`)
+  in the agent and from `credentialWords` in the CLI; plan, window, daily, weekly and monthly limits get no credit-or-rate note. B: the amendment names
+  `TestModelChoiceFallsBack` (S14), `TestLineSessionOutputLimitNote_0071/with_note` (S20), `TestQuotaMarkLapses/credits` (S36) and, from A,
+  `TestPromptQuotaData`'s weekly case. Tests: `TestQuotaActions_0085` (session and key, grok, weekly, monthly, credits), `TestQuotaActionsInReply_0085`,
+  `TestCreditNoteSkippedForPlanLimits_0085` (weekly, monthly) and `TestLineShowsNoCreditNoteForPlanLimit_0085` (a key: no advice).
+* **Fixes** (each a test and a plant): (1) `openai/` and `openai/:high` resolved to the placeholder; `resolveModel` now refuses a result whose id is the
+  placeholder with Pi's "Model ... not found" error (S38 takes an id as given, and "" is none), `TestPickModelPlanSessionEmptyPattern_0085`. (2) A cancelled
+  turn clears no mark (`markAnswered`), `TestQuotaMarkKeptByCancelledOrOlderCall_0085/cancelled turn`. (3) `planListed` runs only when `--provider` or the `x/` prefix
+  names openai or none is named (`namedProvider`), `TestPickModelOtherProviderMakesNoListing_0085`. (4) `clearMark(provider, started)` clears only when the call began
+  at or after `mark.set`, for the turn (`turnStart`) and the title (`started`), `.../older call`. (5) The stale listing's warning has no `<reason>` since a stale
+  Listing carries no error: shipped as "model listing failed; showing the models listed at HH:MM" (`listingWords`, `internal/cli/models.go`), S14's words without
+  the reason; recorded as a deviation, amendment 3. (6) 0049-PLAN carries a dated note reversing "a mark with no `resetAt` stays as before" for a quota (S36).
+  (7) Files not in the PLAN's list, named: `internal/cli/agent.go` (S16: the plan's default and its warning), `internal/cli/line.go` (S20: the action line),
+  `acpserver/errordata_test.go` (ruling A). S13's `errListedNone` is built as `provider.ErrListedNone` (dated note: amendment 3). (8) `choosing-a-model.md` now
+  says a success that began after the mark clears that provider's mark, whatever it records, and a cancelled turn clears nothing; `credentials.md` and
+  `architecture.md` follow ruling A.
+* **Plants** (go-shared `plant.py` at `e4deec5`, `run-heavy`, all command plants): `plants: 48 run, 48 caught, 0 not caught (the first run caught 45 of its 49, one plant was dropped as equivalent, and the three others were rewritten and re-run alone)`. Those new or whose anchor moved this pass:
+
+| Plant | Form, command | `want` | Row test's failing line (quoted, cut) |
+| :--- | :--- | :--- | :--- |
+| S37-offline-models-for-session (S37) | command: `go test -count=1 -run ^TestPickModelPlanSessionUsesListing_0085$ ./internal/cli/` | `want openai/plan-sol-9` | `plansession_0085_test.go:368: pickModel = {Provider:openai Model:gpt-6.1-sol Thinking:}, <nil>, want openai/plan-sol-9` |
+| S20-cli-action-line-dropped (S20) | command: `go test -count=1 -run ^TestQuotaActions_0085$ ./internal/cli/` | `want the message, then` | `plansession_0085_test.go:566: stderr "0s\nError: the provider's own message\nPlan usage limit on openai\n", want the message, then "Plan usa` |
+| S20-cli-key-advice-to-keys (S20) | command: `go test -count=1 -run ^TestQuotaActions_0085$ ./internal/cli/` | `gives key advice` | `plansession_0085_test.go:569: stderr "0s\nError: the provider's own message\nPlan usage limit on openai\nWait for the reset, or use an API k` |
+| S20-reply-key-advice-to-keys (S20) | command: `go test -count=1 -run ^TestQuotaActionsInReply_0085$ ./acpserver/` | `want it to say` | `plansession_0085_test.go:140: message "Internal error: Wait for the reset, or use an API key: gobble auth login openai --method api-key", wa` |
+| S20-reply-source-not-read (S20) | command: `go test -count=1 -run ^TestQuotaActionsInReply_0085$ ./acpserver/` | `want it to say` | `plansession_0085_test.go:140: message "Internal error: Wait for the reset, or use an API key: gobble auth login openai --method api-key", wa` |
+| S20-reply-session-not-passed (S20) | command: `go test -count=1 -run ^TestQuotaActionsInReply_0085$ ./acpserver/` | `want it to say` | `plansession_0085_test.go:140: message "Internal error", want it to say "Wait for the reset, or use an API key: gobble auth login openai --me` |
+| S20-weekly-monthly-no-action (S20) | command: `go test -count=1 -run ^TestQuotaActionsInReply_0085$ ./acpserver/` | `want it to say` | `plansession_0085_test.go:140: message "Internal error", want it to say "Wait for the reset, or use an API key: gobble auth login openai --me` |
+| S34-weekly-monthly-keep-note (S34) | command: `go test -count=1 -run ^TestCreditNoteSkippedForPlanLimits_0085$ ./acpserver/` | `outputLimitNote` | `plansession_0085_test.go:171: outputLimitNote "gobble asked for at most 32,000 output tokens (stated); some services hold credit or rate aga` |
+| S38-empty-pattern-resolves (S38) | command: `go test -count=1 -run ^TestPickModelPlanSessionEmptyPattern_0085$ ./internal/cli/` | `want a not-found error` | `plansession_0085_test.go:459: pickModel("openai/") = {Provider:openai Model:  Thinking:}, <nil>, want a not-found error and no model` |
+| S37-listing-asked-for-any-provider (S37) | command: `go test -count=1 -run ^TestPickModelOtherProviderMakesNoListing_0085$ ./internal/cli/` | `listings for` | `plansession_0085_test.go:487: 1 listings for {Provider: Model:claude/x Thinking:}, want 0` |
+| S37-provider-flag-not-read (S37) | command: `go test -count=1 -run ^TestPickModelOtherProviderMakesNoListing_0085$ ./internal/cli/` | `listings for` | `plansession_0085_test.go:487: 1 listings for {Provider:claude Model:x Thinking:}, want 0` |
+| S35-cancelled-turn-clears (S35) | command: `go test -count=1 -run ^TestQuotaMarkKeptByCancelledOrOlderCall_0085$ ./acpserver/` | `want the mark kept` | `plansession_0085_test.go:271: /model after a cancelled turn, want the mark kept:` |
+| S35-older-call-clears (S35) | command: `go test -count=1 -run ^TestQuotaMarkKeptByCancelledOrOlderCall_0085$ ./acpserver/` | `want the mark kept by a call` | `plansession_0085_test.go:282: marks map[], want the mark kept by a call that began before it` |
+| S35-turn-clear-dropped (S35) | command: `go test -count=1 -run ^TestQuotaMarkClearedBySuccess_0085$ ./acpserver/` | `want the provider offered again` | `plansession_0085_test.go:314: /model after a successful turn, want the provider offered again:` |
+| S35-title-clear-dropped (S35) | command: `go test -count=1 -run ^TestQuotaMarkClearedBySuccess_0085$ ./acpserver/` | `condition not met` | `plansession_0085_test.go:336: condition not met within 5 s` |
+| S34-note-dropped-for-every-limit (S34) | command: `go test -count=1 -run ^TestCreditNoteKeptForOtherLimits_0085$ ./acpserver/` | `want the note` | `plansession_0085_test.go:190: creditNote = none, want the note` |
+
+* **Branch audit, pass 2:** new branches are `QuotaAction`'s session test (plants `S20-reply-key-advice-to-keys`, `S20-cli-key-advice-to-keys`), `signedIn`'s source test
+  and its default (`S20-reply-source-not-read`; the not-found default `return false` has no test: `provOf(s)` is always among `models().providerList()`'s providers, which
+  falls back to `Provider` alone, `acpserver/choice.go` `providerList`), `waitsForReset`'s weekly and monthly arms (`S34-weekly-monthly-keep-note`),
+  `namedProvider`'s two branches (`S37-listing-asked-for-any-provider`, `S37-provider-flag-not-read`; the id-prefix branch with an unknown prefix returns "" as an
+  unnamed provider, the same as before), the placeholder refusal, `markAnswered`'s cancel arm and `clearMark`'s ordering test.
+* ~~**One branch removed as equivalent:** `resolveModel`'s `res.Model.Provider == planProvider` conjunct.~~ *(Struck 2026-12-08, pass 3: the claim was wrong. `namedProvider` used `catalog.ProviderID`, which knows only Pi's aliases and the built-ins, so a models.json chat server (`--model local/foo`, `--provider local`) read as unnamed, `plan` became true, a custom `local/foo` lost Pi's warning and waited on openai's listing. The conjunct is restored, and `namedProvider` is now a method that also reads models.json's chat servers. The three plants that first failed on a compile error of their own were rewritten and re-run alone.)*
+* **Gates, pass 2** (every one exited 0; the preflights ran on the final tree, which differs from the `go test ./...`, `make race` and check-test-isolation runs only by two comments on
+  one line, `//lint:ignore ST1005` and its reason, that the first preflights on Linux, Windows and darwin refused; the first fix was refused too, since the reason must cite a record):
+
+| Gate | Routing | Exit |
+| :--- | :--- | :--- |
+| `go test -count=1 -run '_0085$'` over `./llm/provider/`, `./internal/cli/`, `./acpserver/` | this Mac | 0 |
+| `go test -count=1 ./...` | `run-heavy`, this Mac | 0 |
+| `make pre-add-check FILES="<the changed Go files>"` | `run-heavy`, this Mac | 0 |
+| `make check-test-isolation` | `run-heavy`, this Mac | 0 |
+| `make preflight` | `run-heavy` (darwin); `run-on-host --need linux --race`; `run-on-host --need windows` | 0; 0; 0 |
+| `make race` | `run-on-host --need linux --race` | 0 |
+| `make check-records`; `make markdownlint`; denyscan `--root . --changed` | this Mac | 0; 0; 0 |
+| go-shared `plant.py` at `e4deec5`, 48 command plants | `run-heavy` | 48 caught |
+
+* Not committed; the next step is the coordinator's re-review.
+
+### Phase 2, pass 3, 2026-12-08 (a deviation: the third build pass; owner ruled "Restore + test; fix compact too (Recommended)")
+
+* **Blocker 1.** `res.Model.Provider == planProvider` is back in `resolveModel`, and `(*runEnv).namedProvider` also names a models.json chat server
+  (`catalog.ModelsJSON.ChatServers`, matched without case), so `--model local/foo` and `--provider local` ask nothing of openai's listing and keep Pi's warning.
+  Test `TestPickModelPlanSessionChatServerNamed_0085` (both forms): the warning stays and openai is listed 0 times. Plants: `S37-chat-server-not-named`
+  (caught on the listing count), `S37-provider-flag-not-read`, and `S38-conjunct-and-chat-server-lookup-dropped`, the conjunct removal made with the lookup it
+  backs up. The conjunct alone is redundant once the lookup holds (a custom id under `plan` is then always openai's), and its removal alone is not caught; stated
+  here, not claimed otherwise.
+* **Blocker 2.** `promptError` passed `session=false`. A method `(*Agent).promptErr(id, err)` passes `signedIn(id)` and replaces it at its four callers
+  (`agent.go` session start, `compact.go` twice, `extensions.go`'s `_gobble/compact`); `promptError` stays for the unit tests. Test
+  `TestQuotaActionsInCompactReply_0085` (session: advice; key: none; the harness gained `harnessConfig.source`). Plant `S20-promptErr-session-not-passed`.
+* **Branch audit, pass 3:** `namedProvider`'s chat-server loop (plant), its no-slash `return ""` (every `--model` without a provider, covered by the unnamed case),
+  `promptErr` (plant). Nothing left untested.
+
+* **Gates, pass 3** (all exit 0): 51 command plants, 51 caught (the first run caught 49; two plants broke their own build and were rewritten and re-run alone); `go test -count=1 ./...` (`run-heavy`); `make pre-add-check` on the eight changed Go files; `make check-test-isolation`; `make preflight` on darwin (`run-heavy`), Linux (`run-on-host --need linux --race`) and Windows (`run-on-host --need windows`); `make race` (Linux); `make check-records`; `make markdownlint`; denyscan. Not committed.
+
+* **Review and commit, 2026-12-08.** The coordinator's code review of pass 1 found three Important bugs, one row needing a
+  ruling and two deviations needing rulings; pass 2 closed them under the owner's rulings in amendment 3. The delta review
+  of pass 2 found one blocker (the removed conjunct), closed by pass 3, which a delta confirmation approved with no new
+  defect. Before committing, the coordinator ran the new tests 50 times under CI-like scheduling on the Linux host:
+  `env GOMAXPROCS=2 go test -race -count=50 -run _0085 ./acpserver/ ./internal/cli/ ./llm/provider/` through
+  `run-on-host --need linux --race`, exit 0 (acpserver 93 s, internal/cli 176 s, llm/provider 3 s). Model tiers: the
+  build on a mainstream model at medium effort, the reviews on the review agent.

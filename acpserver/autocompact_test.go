@@ -58,6 +58,8 @@ type harnessConfig struct {
 	wrap func(*llmtest.Script) llm.Provider
 	// planConsent is Options.PlanConsent.
 	planConsent func(id string) (ConsentState, error)
+	// source, when set, is the credential source the choice gives "fake".
+	source string
 }
 
 // newCompactHarnessWith is newCompactHarness with cfg.
@@ -76,7 +78,11 @@ func newCompactHarnessWith(t *testing.T, cfg harnessConfig, settings SessionSett
 		Models: func() ModelChoice {
 			h.mu.Lock()
 			defer h.mu.Unlock()
-			return ModelChoice{Provider: "fake", Models: slices.Clone(h.offered), Default: "m1"}
+			c := ModelChoice{Provider: "fake", Models: slices.Clone(h.offered), Default: "m1"}
+			if cfg.source != "" {
+				c.Providers = []ProviderChoice{{ID: "fake", Label: "Fake", State: StateLive, Models: c.Models, Source: cfg.source}}
+			}
+			return c
 		},
 		ModelInfo: func(_ *provider.ModelData, provider, model string) llm.Model {
 			m := compactModels[model]

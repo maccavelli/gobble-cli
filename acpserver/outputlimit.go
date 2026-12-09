@@ -10,6 +10,7 @@ import (
 
 	acp "github.com/maccavelli/acp-go-sdk2"
 
+	"github.com/maccavelli/gobble-cli/acpext"
 	"github.com/maccavelli/gobble-cli/compaction"
 	"github.com/maccavelli/gobble-cli/llm"
 	"github.com/maccavelli/gobble-cli/llm/catalog"
@@ -254,11 +255,61 @@ const kiloProvider = "kilo"
 // whose calls carried no limit, and any other failure, gets "" (0071-MADR D8
 // (d) as amended 2026-11-24; L15).
 func creditNote(err error, lim llm.OutputLimit, model string) string {
-	if lim.Tokens <= 0 || !creditOrRate(err) {
+	if lim.Tokens <= 0 || !creditOrRate(err) || waitsForReset(err) {
 		return ""
 	}
 	return fmt.Sprintf("gobble asked for at most %s output tokens (%s); some services hold credit or rate against that number; "+
 		"set maxTokens for %s under modelOverrides in models.json to ask for less", thousands(int64(lim.Tokens)), lim.Basis, model)
+}
+
+// waitsForReset reports a refusal whose limit is a plan, window, daily,
+// weekly or monthly one: what is asked for in output tokens has nothing to do
+// with it, so it gets no credit-or-rate note (0085-MADR S34 as amended by the
+// owner's ruling of 2026-12-08, which amends 0071-MADR D8 (d)).
+func waitsForReset(err error) bool {
+	ae, ok := errors.AsType[*llm.APIError](err)
+	if !ok {
+		return false
+	}
+	switch ae.Limit {
+	case llm.LimitPlan, llm.LimitWindow, llm.LimitDaily, llm.LimitWeekly, llm.LimitMonthly:
+		return true
+	}
+	return false
+}
+
+// SessionSource is the credential source of a signed-in session, as
+// ProviderChoice.Source words it.
+const SessionSource = "auth.json: sign-in"
+
+// QuotaAction is what gobble tells the user to do about a refusal on limit of
+// provider id, in its own words, or "" when it says nothing: for a plan,
+// window, daily, weekly or monthly limit, wait or use an API key, but only when
+// the credential is a signed-in session (session), since a key has no other
+// credential to turn to; add credits for a credits limit (0085-MADR S20 as
+// amended by the owner's ruling of 2026-12-08). The CLI prints it under the
+// limit line, and the agent's failed prompt says it in its message.
+func QuotaAction(id string, limit acpext.LimitScope, session bool) string {
+	switch limit {
+	case acpext.LimitPlan, acpext.LimitWindow, acpext.LimitDaily, acpext.LimitWeekly, acpext.LimitMonthly:
+		if session {
+			return "Wait for the reset, or use an API key: gobble auth login " + id + " --method api-key"
+		}
+	case acpext.LimitCredits:
+		return "Add credits, or use another provider"
+	}
+	return ""
+}
+
+// signedIn reports whether provider id's credential is a signed-in session,
+// by the choice's own words for its source.
+func (a *Agent) signedIn(id string) bool {
+	for _, p := range a.models().providerList() {
+		if p.ID == id {
+			return strings.HasPrefix(p.Source, SessionSource)
+		}
+	}
+	return false
 }
 
 // creditOrRate reports a quota or rate-limit failure, or Kilo's 503 for an

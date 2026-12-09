@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/maccavelli/gobble-cli/acpext"
+	"github.com/maccavelli/gobble-cli/acpserver"
 )
 
 // limitWords are the line session's words for each limit a failed turn
@@ -50,6 +51,15 @@ func limitLine(d acpext.ErrorData, now time.Time) (line string, ok bool) {
 		words += ", in " + shortWait(wait)
 	}
 	return words, true
+}
+
+// quotaAction is the line under the limit line that says what to do about the
+// limit d names, in gobble's words, or "" for a limit it says nothing of; the
+// agent's failed reply says the same (0085-MADR S20 as amended by the owner's
+// ruling of 2026-12-08: advice to use an API key only for a signed-in session).
+func (e *runEnv) quotaAction(d acpext.ErrorData) string {
+	session := d.Provider != "" && strings.HasPrefix(e.credentialWords(d.Provider), acpserver.SessionSource)
+	return acpserver.QuotaAction(d.Provider, d.Limit, session)
 }
 
 // shortWait is d to the minute, as 1h33m, 2h or 2m, or to the second under

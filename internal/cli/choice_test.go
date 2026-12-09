@@ -258,8 +258,8 @@ func TestSettledWaitsForAStaleListing(t *testing.T) {
 	modelEnv(t)
 	t.Setenv("OPENAI_API_KEY", "test-only")
 	t.Setenv("ANTHROPIC_API_KEY", "test-only")
-	writeKept("claude", provider.Listing{Live: true, Source: "live", Models: []string{"c1"}, Usable: []string{"c1"},
-		FetchedAt: time.Now().Add(-time.Hour)})
+	writeKept("claude", keptKey, keptFingerprint(keptKey, "test-only"), provider.Listing{Live: true, Source: "live", Models: []string{"c1"},
+		Usable: []string{"c1"}, FetchedAt: time.Now().Add(-time.Hour)})
 	release := make(chan struct{})
 	withLister(t, func(ctx context.Context, id, _ string, _ provider.Options) (provider.Listing, error) {
 		if id == "claude" {
@@ -288,14 +288,15 @@ func TestSettledWaitsForAStaleListing(t *testing.T) {
 func TestReadKeptCreatesNothing(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("GOBBLE_HOME", home)
-	if k := readKept("claude", time.Now()); k.models != nil || !k.at.IsZero() {
+	fp := keptFingerprint(keptKey, "k")
+	if k := readKept("claude", keptKey, fp, time.Now()); k.models != nil || !k.at.IsZero() {
 		t.Fatalf("a kept listing %+v in a fresh home", k)
 	}
 	if _, err := os.Stat(filepath.Join(home, "catalog")); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("readKept made %s/catalog: %v", home, err)
 	}
-	writeKept("claude", provider.Listing{Live: true, Source: "live", Models: []string{"c1"}, FetchedAt: time.Now()})
-	if k := readKept("claude", time.Now()); len(k.models) != 1 {
+	writeKept("claude", keptKey, fp, provider.Listing{Live: true, Source: "live", Models: []string{"c1"}, FetchedAt: time.Now()})
+	if k := readKept("claude", keptKey, fp, time.Now()); len(k.models) != 1 {
 		t.Fatalf("the kept listing written is read as %+v", k)
 	}
 }
@@ -334,13 +335,14 @@ func TestKeptListingV1File(t *testing.T) {
 		t.Fatal(err)
 	}
 	modelEnv(t)
-	path, err := catalogFile("claude")
+	fp := keptFingerprint(keptKey, "k")
+	path, err := catalogFile("claude", keptKey, fp)
 	if err != nil {
 		t.Fatal(err)
 	}
 	writeFile(t, path, string(b))
 	at := time.Date(2026, 10, 31, 9, 30, 0, 123456789, time.FixedZone("", -4*60*60))
-	k := readKept("claude", at.Add(time.Hour))
+	k := readKept("claude", keptKey, fp, at.Add(time.Hour))
 	if !slices.Equal(k.models, []string{"c1", "c2"}) || k.usable != nil || !k.at.Equal(at) {
 		t.Fatalf("kept %q, usable %q, at %s; want [c1 c2], none, at %s", k.models, k.usable, k.at, at)
 	}

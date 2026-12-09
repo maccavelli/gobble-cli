@@ -119,7 +119,8 @@ func TestLineSessionOutputLimitNote_0071(t *testing.T) {
 	for _, c := range []struct {
 		name, data, want string // want "" for no note
 	}{
-		{"with_note", string(b), "Error: " + d.Error + "\nCredits used up on kilo\n" + d.OutputLimitNote + "\n"},
+		// The action line is 0085-MADR S20's, under the limit line.
+		{"with_note", string(b), "Error: " + d.Error + "\nCredits used up on kilo\nAdd credits, or use another provider\n" + d.OutputLimitNote + "\n"},
 		{"without_note", quota, ""},
 	} {
 		t.Run(c.name, func(t *testing.T) {

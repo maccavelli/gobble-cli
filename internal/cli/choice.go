@@ -1,12 +1,15 @@
 package cli
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json/jsontext"
 	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -43,29 +46,32 @@ func (e *runEnv) providerChoices(run string, runModels []string) []acpserver.Pro
 		if !e.hasCredential(id) {
 			p.State = acpserver.StateNoCredential
 			p.Reason = fmt.Sprintf("— set %s, or %s", provider.CredentialVar(id), e.signInHint(id))
-			out = append(out, withKnown(p))
+			out = append(out, withKnown(p, false))
 			continue
 		}
 		l := e.modelListing(provider.Selection{ID: id})
 		if id == run {
-			p.State, p.Reason, p.Age = listingState(id, l.get(), time.Now())
+			p.State, p.Reason, p.Age = listingState(id, l.get(), time.Now(), l.plan)
 			p.Models = runModels
-			out = append(out, withKnown(p))
+			out = append(out, withKnown(p, l.plan))
 			continue
 		}
 		r, ok := l.peek()
 		switch {
 		case ok:
-			p.State, p.Reason, p.Age = listingState(id, r, time.Now())
+			p.State, p.Reason, p.Age = listingState(id, r, time.Now(), l.plan)
 			if p.State.Usable() {
 				p.Models = r.Models
 			}
 		case len(l.kept.models) > 0:
 			p.State, p.Models, p.Age = acpserver.StateStale, l.kept.models, time.Since(l.kept.at)
 		default:
-			p.State, p.Models = acpserver.StateListing, provider.Models(id)
+			p.State = acpserver.StateListing
+			if !l.plan { // a plan session's menu is the plan's own, never gobble's (0085-MADR S16)
+				p.Models = provider.Models(id)
+			}
 		}
-		out = append(out, withKnown(p))
+		out = append(out, withKnown(p, l.plan))
 	}
 	for _, srv := range e.modelsJSON().ChatServers() {
 		out = append(out, e.chatProviderChoice(srv, run, runModels))
@@ -79,14 +85,14 @@ func (e *runEnv) chatProviderChoice(srv catalog.ChatServer, run string, runModel
 	p := acpserver.ProviderChoice{ID: srv.ID, Label: srv.Label}
 	l := e.modelListing(provider.Selection{ID: srv.ID})
 	if srv.ID == run {
-		p.State, p.Reason, p.Age = listingState(srv.ID, l.get(), time.Now())
+		p.State, p.Reason, p.Age = listingState(srv.ID, l.get(), time.Now(), false)
 		p.Models = runModels
-		return withKnown(p)
+		return withKnown(p, false)
 	}
 	r, ok := l.peek()
 	switch {
 	case ok:
-		p.State, p.Reason, p.Age = listingState(srv.ID, r, time.Now())
+		p.State, p.Reason, p.Age = listingState(srv.ID, r, time.Now(), false)
 		if p.State.Usable() {
 			p.Models = r.Models
 		}
@@ -95,13 +101,14 @@ func (e *runEnv) chatProviderChoice(srv catalog.ChatServer, run string, runModel
 	default:
 		p.State = acpserver.StateListing
 	}
-	return withKnown(p)
+	return withKnown(p, false)
 }
 
 // withKnown is p with the models gobble knows of it when it offers none, for
-// /models (0025-MADR D5).
-func withKnown(p acpserver.ProviderChoice) acpserver.ProviderChoice {
-	if !p.State.Usable() {
+// /models (0025-MADR D5); a plan session shows none, on any surface, since
+// the plan refuses them (0085-MADR S31, which narrows 0025-MADR D5).
+func withKnown(p acpserver.ProviderChoice, plan bool) acpserver.ProviderChoice {
+	if !p.State.Usable() && !plan {
 		p.Known = provider.KnownModels(p.ID)
 	}
 	return p
@@ -110,9 +117,9 @@ func withKnown(p acpserver.ProviderChoice) acpserver.ProviderChoice {
 // listingState is a listing's state, reason and age: a live listing's, a
 // stale one's with its age, a public one's not checked; a failed one's by
 // its error (0025-MADR D4, deviation 1).
-func listingState(id string, r provider.Listing, now time.Time) (acpserver.ProviderState, string, time.Duration) {
+func listingState(id string, r provider.Listing, now time.Time, plan bool) (acpserver.ProviderState, string, time.Duration) {
 	switch {
-	case r.Live && r.Source == "stale":
+	case r.Live && r.Source == sourceStale:
 		return acpserver.StateStale, "", now.Sub(r.FetchedAt)
 	case r.Live && provider.PublicListing(id):
 		return acpserver.StateNotChecked, "", 0
@@ -120,6 +127,11 @@ func listingState(id string, r provider.Listing, now time.Time) (acpserver.Provi
 		return acpserver.StateLive, "", 0
 	}
 	state, reason := acpserver.StateOf(id, r.Err)
+	if plan && state == acpserver.StateNotListed {
+		// A plan session never offers the static menu, which the plan
+		// refuses: `no listing` is not usable (0085-MADR S12).
+		state = acpserver.StateNoListing
+	}
 	return state, reason, 0
 }
 
@@ -215,18 +227,81 @@ type kept struct {
 	at             time.Time
 }
 
-// catalogPath is <cache>/catalog/<id>.json; nothing is created.
-func catalogPath(id string) (string, error) {
+// keptKey is the kept listing's kind for an API key, and keptSession the
+// kind of a session whose kind the SDK states none.
+const (
+	keptKey     = "key"
+	keptSession = "session"
+)
+
+// sourceStale is a listing's Source when it is the last good listing served after a
+// transient failure (0025-MADR D4).
+const sourceStale = "stale"
+
+// keptFingerprint is the first 16 hex characters of SHA-256 over kind, a NUL
+// and secret, the account id of a session or an API key: it names a kept
+// listing without spelling either (0085-MADR S17).
+func keptFingerprint(kind, secret string) string {
+	sum := sha256.Sum256([]byte(kind + "\x00" + secret))
+	return hex.EncodeToString(sum[:])[:16]
+}
+
+// keptIdentity is the credential a listing of provider id is made with, as
+// its kept listing is keyed: its kind (keptKey, or the session's kind) and
+// the fingerprint of its key or account, "" for a session with no account,
+// which keeps nothing (0085-MADR S17, S32); and whether it is a ChatGPT plan
+// session (S12). key is the resolved API key, "" when login is true.
+func (e *runEnv) keptIdentity(id, key string, login bool) (kind, fp string, plan bool) {
+	if !login {
+		return keptKey, keptFingerprint(keptKey, key), false
+	}
+	kind = keptSession
+	var l *provider.Login
+	if store := e.logins(); store != nil {
+		l, _ = store.Load(e.ctx, id) //nolint:errcheck // an unreadable login keeps and shows nothing
+	}
+	if k := provider.SessionKindOf(id, l); k != "" {
+		kind = k
+	}
+	if l != nil && l.AccountID != "" {
+		fp = keptFingerprint(kind, l.AccountID)
+	}
+	return kind, fp, provider.PlanKind(kind)
+}
+
+// errNoKeptFile is a kept listing with no file: the session has no account to
+// key it by (0085-MADR S32).
+var errNoKeptFile = errors.New("a session with no account keeps no listing")
+
+// keptKindWord is kind as a file name's word: lowercase letters, digits and
+// underscores, whatever the stored kind holds.
+func keptKindWord(kind string) string {
+	return strings.Map(func(r rune) rune {
+		if r >= 'a' && r <= 'z' || r >= '0' && r <= '9' || r == '_' {
+			return r
+		}
+		return '_'
+	}, strings.ToLower(kind))
+}
+
+// catalogPath is <cache>/catalog/<id>.<kind>.<fp>.json, kind being keptKey or
+// the session's kind and fp the fingerprint of the key or account
+// (keptFingerprint); nothing is created. A session with no account has an
+// empty fp and no path (0085-MADR S17, S32).
+func catalogPath(id, kind, fp string) (string, error) {
+	if fp == "" {
+		return "", errNoKeptFile
+	}
 	dirs, _, err := systemDirs()
 	if err != nil {
 		return "", err
 	}
-	return filepath.Join(dirs.Cache, "catalog", id+".json"), nil
+	return filepath.Join(dirs.Cache, "catalog", id+"."+keptKindWord(kind)+"."+fp+".json"), nil
 }
 
 // catalogFile is catalogPath, its directory created, for a write.
-func catalogFile(id string) (string, error) {
-	path, err := catalogPath(id)
+func catalogFile(id, kind, fp string) (string, error) {
+	path, err := catalogPath(id, kind, fp)
 	if err != nil {
 		return "", err
 	}
@@ -236,10 +311,10 @@ func catalogFile(id string) (string, error) {
 	return path, nil
 }
 
-// readKept is provider id's kept listing, when one exists within a day. It
-// creates nothing (0046-MADR D6).
-func readKept(id string, now time.Time) kept {
-	path, err := catalogPath(id)
+// readKept is provider id's kept listing for the credential kind and fp name,
+// when one exists within a day. It creates nothing (0046-MADR D6).
+func readKept(id, kind, fp string, now time.Time) kept {
+	path, err := catalogPath(id, kind, fp)
 	if err != nil {
 		return kept{}
 	}
@@ -256,8 +331,8 @@ func readKept(id string, now time.Time) kept {
 
 // writeKept keeps a live listing on disk for the next run; a failure is
 // not reported, since the listing itself succeeded.
-func writeKept(id string, r provider.Listing) {
-	path, err := catalogFile(id)
+func writeKept(id, kind, fp string, r provider.Listing) {
+	path, err := catalogFile(id, kind, fp)
 	if err != nil {
 		return
 	}

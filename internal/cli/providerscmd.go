@@ -84,7 +84,8 @@ func (e *runEnv) checkedState(id string) (string, string) {
 	if !e.listable(id) {
 		return "no credential", ""
 	}
-	state, reason, _ := listingState(id, e.modelListing(provider.Selection{ID: id}).get(), time.Now())
+	l := e.modelListing(provider.Selection{ID: id})
+	state, reason, _ := listingState(id, l.get(), time.Now(), l.plan)
 	return string(state), reason
 }
 

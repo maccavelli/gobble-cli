@@ -1362,3 +1362,5 @@ The MADR's Confirmation, as the phases map it:
   * A gobble release that sent a wrong member is fixed by the next release. Until then a client that finds a member
     absent or a value it does not know falls back to `error`; magic-cli-remote's 0243-MADR D3 falls back to its own
     code table and the text.
+
+*(2026-12-08: step 2's last sentence, "A mark with no `resetAt` (credits, a refused key, not permitted) stays as before", is reversed for a quota by [0085-MADR-adopt-go-llmprovider-sdk-v1-35-2.md](0085-MADR-adopt-go-llmprovider-sdk-v1-35-2.md) S36: a quota mark with no `resetAt` lapses an hour after it was set; a refused key's and a not-permitted mark still stay. The test it names, `TestQuotaMarkLapses`'s credits case, reads "live" after the clock passes the hour.)*

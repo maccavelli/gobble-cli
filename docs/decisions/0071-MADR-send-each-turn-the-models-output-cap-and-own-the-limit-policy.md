@@ -1124,3 +1124,5 @@ R7; P47 to P52 below are R1 to R6. No owner question; no row is open.)*
 | P52 | A request that names no model | decided | its output reported under the model its cap was saved under | `TestSavedCapDroppedWhenExceeded_0071/saved_under` | P25; R6 |
 
 Counts after this amendment: 99 decided, 7 out of scope, 0 open; 107 rows (P47 to P52 added).
+
+*(2026-12-08: D8 (d) (the credit-or-rate note) and L15's expectations are amended by [0085-MADR-adopt-go-llmprovider-sdk-v1-35-2.md](0085-MADR-adopt-go-llmprovider-sdk-v1-35-2.md) S34: a quota failure whose limit is a plan, window or daily one carries no `outputLimitNote`, since what was asked for in output tokens does not cause it; credits, rate and Kilo's 503 keep it.)*

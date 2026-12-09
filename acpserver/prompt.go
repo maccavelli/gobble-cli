@@ -359,19 +359,32 @@ const workspaceAdvice = "claude needs an Anthropic workspace for this key: run /
 // auth_required for a missing or refused credential, otherwise an internal
 // error, each carrying errorData (0049-MADR D7).
 func promptError(provider string, err error) error {
-	return promptErrorNoted(provider, err, "")
+	return promptErrorNoted(provider, err, "", false)
+}
+
+// promptErr is promptError with the key advice a signed-in session earns
+// (0085-MADR S20; code review pass 3).
+func (a *Agent) promptErr(id string, err error) error {
+	return promptErrorNoted(id, err, "", a.signedIn(id))
 }
 
 // promptErrorNoted is promptError with the error data's outputLimitNote set
-// to note when it is not empty (0071-MADR D8 (d), creditNote).
-func promptErrorNoted(provider string, err error, note string) error {
+// to note when it is not empty (0071-MADR D8 (d), creditNote); session says
+// provider's credential is a signed-in session (0085-MADR S20).
+func promptErrorNoted(provider string, err error, note string, session bool) error {
 	ed := errorData(provider, err)
 	ed.OutputLimitNote = note
 	d := errData(ed)
 	if errors.Is(err, llm.ErrAuth) && !errors.Is(err, llm.ErrWorkspace) {
 		return acp.NewAuthRequired(d)
 	}
-	return acp.NewInternalError(d)
+	re := acp.NewInternalError(d)
+	// The reply's own text says what to do about a spent limit, beside the
+	// data, whose error text stays the failure's (0085-MADR S20).
+	if action := QuotaAction(provider, ed.Limit, session); action != "" {
+		re.Message += ": " + action
+	}
+	return re
 }
 
 // errorData is a failed turn's error data: its message, provider and kind,

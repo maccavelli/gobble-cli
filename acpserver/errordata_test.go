@@ -213,7 +213,8 @@ func TestPromptQuotaData(t *testing.T) {
 		{"prompt-quota.error.json", "opencode-zen", quotaErr(), note},
 		{"prompt-rate-over-cap.error.json", "openai", overCapErr(), note},
 		{"prompt-after-retries.error.json", "claude", afterRetriesErr(), ""},
-		{"prompt-weekly.error.json", "openai", weeklyErr(), note},
+		// A weekly limit waits for its reset: no note (0085-MADR S34, the owner's ruling of 2026-12-08).
+		{"prompt-weekly.error.json", "openai", weeklyErr(), ""},
 	} {
 		t.Run(c.frame, func(t *testing.T) {
 			want := strictData(t, c.frame, readFrame(t, c.frame))

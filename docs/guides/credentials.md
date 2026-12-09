@@ -253,7 +253,14 @@ Three providers let you sign in with your account instead of pasting a key:
   installation's host id, a random `urn:uuid`, in `host-id` in its state directory (`gobble config path`
   shows the directory), registers the plan's client under it, and keeps the issued client in
   `clients.json` beside it, so that signing out and in again reuses the client instead of registering
-  another. The host id is written once, to a temporary file renamed into place under the lock file
+  another. The plan's models are its own: gobble lists them with the session, never offers its own
+  list for the plan, and shows the session's known models nowhere (`gobble models list`, the picker,
+  `/models openai`); a plan whose usage limit is spent fails the turn at once as a terminal quota with
+  OpenAI's message and "Plan usage limit on openai", is not retried, and carries no output-limit note; with a
+  signed-in session (not with an API key) a line under it says what to do ("Wait for the reset, or use an API
+  key: gobble auth login openai --method api-key"). A weekly or monthly limit reads the same, and other providers' plan,
+  window or daily limits, reached with a key, get no advice to use one.
+  The host id is written once, to a temporary file renamed into place under the lock file
   `host-id.lock` beside it, so two gobble processes keep one id; an empty `host-id`, left by a write that
   was interrupted, is replaced, and one that holds anything but a `urn:uuid` is an error and is left as
   it is. When the state directory cannot be read or written, the sign-in goes on with no host id of

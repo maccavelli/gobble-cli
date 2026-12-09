@@ -314,3 +314,22 @@ The first draft's questions, kept as history. The rulings are in "Owner rulings"
 * The review's follow-ups, which are not rows here, are listed in the PLAN's "Follow-ups".
 * Follow-up, not a row here: with the SDK's session key (its D6, SL25), `CachedLimits` could read a login's limits safely after a refresh,
   where 0066-MADR S19 reads the layers alone. That is a change of 0066's decision, not of this adoption.
+
+*(2026-12-08, amendment 3, from Phase 2's code review. Two owner rulings, quoted, and the review's fixes. Rows are not rewritten; this
+amendment governs where it differs.)*
+
+* **Ruling A, S20 and S34:** "Key advice only for a sign-in (Recommended)". The action "Wait for the reset, or use an API key: gobble auth login <id>
+  --method api-key" is offered only when the provider's credential is a signed-in session; a plan, window, daily, weekly or monthly limit reached with
+  an API key, or on a provider with no sign-in (OpenCode, Gemini), gets no key advice. Credits keep "Add credits, or use another provider". Weekly and
+  monthly limits get the plan wording and, like plan, window and daily, no credit-or-rate note. The credential check is in `acpserver` (`ProviderChoice.Source`
+  is `auth.json: sign-in`) for the agent's reply, and `internal/cli` reads the same words for the line it prints.
+* **Ruling B, existing tests:** "Ratify by amendment (Recommended)". MADR S3 is applied to four existing tests, each asserting what a row replaces:
+  `TestModelChoiceFallsBack` (S14's warning text), `TestLineSessionOutputLimitNote_0071/with_note` (S20's action line under the limit line),
+  `TestQuotaMarkLapses/credits` (S36: a quota with no reset lapses after an hour), and, from ruling A, `TestPromptQuotaData`'s weekly case (no note for a
+  weekly limit).
+* **Review fixes, no ruling:** (1) an empty pattern (`openai/`, `openai/:high`) is refused as not found, not resolved to the placeholder a plan session with
+  no listing holds (S38: an id is taken as given, and "" is none). (2) A cancelled turn clears no mark. (3) `--model` or `--provider` naming another provider
+  makes no call on openai's plan listing. (4) A success clears a mark only if its call began at or after the mark was set (S35). (5) A stale listing's
+  warning has no reason, since the stale Listing carries no error: it reads "model listing failed; showing the models listed at HH:MM", S14's words minus
+  `<reason>`. (6) 0049-PLAN gets a dated pointer note for S36. (7) S13's `errListedNone` is built as the exported `provider.ErrListedNone`, because
+  `acpserver.StateOf` words it.

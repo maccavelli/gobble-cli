@@ -978,7 +978,7 @@ func (a *Agent) promptOn(ctx context.Context, pr *peer, p acp.PromptRequest) (ac
 	}
 	model, err := a.sessionProvider(s)
 	if err != nil {
-		return acp.PromptResponse{}, promptError(a.provOf(s), err)
+		return acp.PromptResponse{}, a.promptErr(a.provOf(s), err)
 	}
 	abort := make(chan struct{})
 	a.mu.Lock()
@@ -1113,6 +1113,7 @@ func (a *Agent) promptOn(ctx context.Context, pr *peer, p acp.PromptRequest) (ac
 		out.send(acp.UpdateAgentMessageText("\n\n" + a.voice(s).Text(personality.TurnStopMaxTokensTool,
 			personality.Args{argModel: chosen})))
 	}
+	turnStart := a.now()
 	for ev, err := range ag.Run(turnCtx, env, history, prompt) {
 		if err != nil {
 			out.flush()
@@ -1122,7 +1123,7 @@ func (a *Agent) promptOn(ctx context.Context, pr *peer, p acp.PromptRequest) (ac
 			// (0005-PLAN F5-2 decision 3; 0037-MADR D15).
 			a.replayFile(s)
 			a.markFailure(a.provOf(s), err)
-			return acp.PromptResponse{}, promptErrorNoted(a.provOf(s), limitLine(err, limits.last, chosen), creditNote(err, limits.last, chosen))
+			return acp.PromptResponse{}, promptErrorNoted(a.provOf(s), limitLine(err, limits.last, chosen), creditNote(err, limits.last, chosen), a.signedIn(a.provOf(s)))
 		}
 		w.event(ev)
 		if w.err != nil {
@@ -1147,6 +1148,7 @@ func (a *Agent) promptOn(ctx context.Context, pr *peer, p acp.PromptRequest) (ac
 		}
 		out.event(ev, &last)
 		if end, ok := ev.(agent.End); ok {
+			a.markAnswered(a.provOf(s), end.StopReason, turnStart)
 			if end.StopReason == agent.StopMaxTokens && cuts.take() {
 				sayCut()
 			}
@@ -1166,6 +1168,16 @@ func (a *Agent) promptOn(ctx context.Context, pr *peer, p acp.PromptRequest) (ac
 		}
 	}
 	return withTurnMetaAsked(s, acp.PromptResponse{StopReason: acp.StopReasonCancelled}, true, limits.shown, limits.failed)
+}
+
+// markAnswered lifts provider id's mark when a turn that began at started ended
+// without error: a cancelled turn proved nothing of its provider, and a turn
+// that began before the mark leaves it (0085-MADR S35, as amended by the code
+// review of 2026-12-08).
+func (a *Agent) markAnswered(id string, stop agent.StopReason, started time.Time) {
+	if stop != agent.StopCancelled {
+		a.clearMark(id, started)
+	}
 }
 
 // cancelledWaiting ends a turn cancelled while its first call waited for

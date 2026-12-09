@@ -11,6 +11,7 @@ import (
 
 	"github.com/maccavelli/gobble-cli/llm"
 	"github.com/maccavelli/gobble-cli/llm/catalog"
+	llmprovider "github.com/maccavelli/gobble-cli/llm/provider"
 	"github.com/maccavelli/gobble-cli/personality"
 )
 
@@ -27,6 +28,7 @@ const (
 	StateNotChecked     ProviderState = "not checked"
 	StateNotListed      ProviderState = "not listed"
 	StateListing        ProviderState = "listing"
+	StateNoListing      ProviderState = "no listing"
 	StateKeyRejected    ProviderState = "key rejected"
 	StateQuotaExhausted ProviderState = "quota exhausted"
 	StateNotPermitted   ProviderState = "not permitted"
@@ -84,6 +86,10 @@ func StateOf(id string, err error) (ProviderState, string) {
 		return StateKeyRejected, joinReason(status, "— gobble auth login "+id)
 	case errors.Is(err, llm.ErrNotPermitted):
 		return StateNotPermitted, status
+	case errors.Is(err, llmprovider.ErrListedNone):
+		return StateNotListed, "(lists no models)" // a plan session's listing that listed none (0085-MADR S13)
+	case errors.Is(err, llm.ErrIncomplete):
+		return StateNotListed, "(unreadable listing)" // a listing's reply that could not be read (0085-MADR S14)
 	case errors.Is(err, llm.ErrOffline):
 		return StateNotListed, "(offline)"
 	case errors.Is(err, context.DeadlineExceeded):
@@ -203,7 +209,7 @@ func (a *Agent) choice() ModelChoice {
 	a.marksMu.Lock()
 	defer a.marksMu.Unlock()
 	for id, m := range a.marks {
-		if !m.resetAt.IsZero() && !now.Before(m.resetAt) {
+		if m.lapsed(now) {
 			delete(a.marks, id)
 		}
 	}
@@ -268,6 +274,34 @@ type mark struct {
 	reason  string
 	gen     uint64
 	resetAt time.Time
+	// set is when the mark was set, on the agent's clock: a quota mark with no
+	// resetAt lapses markLifetime after it (0085-MADR S36).
+	set time.Time
+}
+
+// markLifetime is how long a quota mark with no reset time lasts: a stale
+// mark hides a working provider and refuses a switch to it, while a mark that
+// lapses too soon costs one refused request each time (0085-MADR S36).
+const markLifetime = time.Hour
+
+// lapsed reports whether m no longer holds at now: its stated reset has
+// passed, or a quota with no stated reset is markLifetime old.
+func (m mark) lapsed(now time.Time) bool {
+	if !m.resetAt.IsZero() {
+		return !now.Before(m.resetAt)
+	}
+	return m.state == StateQuotaExhausted && !now.Before(m.set.Add(markLifetime))
+}
+
+// clearMark drops provider's mark: a call that began at started succeeded
+// (0085-MADR S35). A call that began before the mark was set proves nothing
+// of what the mark records, so it leaves the mark (pass 2).
+func (a *Agent) clearMark(provider string, started time.Time) {
+	a.marksMu.Lock()
+	defer a.marksMu.Unlock()
+	if m, ok := a.marks[provider]; ok && !started.Before(m.set) {
+		delete(a.marks, provider)
+	}
 }
 
 // generation is provider id's credential generation, or 0 when the
@@ -301,7 +335,7 @@ func (a *Agent) markFailure(provider string, err error) {
 	if a.marks == nil {
 		a.marks = map[string]mark{}
 	}
-	a.marks[provider] = mark{state, reason, gen, resetAt}
+	a.marks[provider] = mark{state, reason, gen, resetAt, a.now()}
 }
 
 // heading is a provider's line above its models: its label, its state, and
@@ -459,7 +493,8 @@ func (a *Agent) cmdProviders(_ context.Context, t *cmdTurn, _ string) error {
 // cmdModels is /models [provider] [words]: one provider's models, or every
 // provider's, those matching words, numbered as /model numbers them, so
 // /model N picks one; a provider that offers none shows its state and the
-// models gobble knows of it (0025-MADR D5).
+// models gobble knows of it (0025-MADR D5), but a ChatGPT plan session shows
+// none, since it carries no known models (0085-MADR S31).
 func (a *Agent) cmdModels(_ context.Context, t *cmdTurn, arg string) error {
 	c := a.choice()
 	ps := c.providerList()

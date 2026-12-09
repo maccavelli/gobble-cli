@@ -18,6 +18,18 @@ import (
 // errNothingListed is a listing that answered but recommended no model.
 var errNothingListed = errors.New("provider: the listing recommended no model")
 
+// ErrListedNone is a ChatGPT plan session's valid listing that keeps no
+// model. Its kind word stays "other": the kinds are the SDK auth contract's
+// closed list, so the reason text carries the difference (0085-MADR S13).
+// It is exported so acpserver's StateOf can word it.
+var ErrListedNone = errors.New("provider: the session's listing lists no model")
+
+// ListedNothing reports a listing that answered but listed no model: a plan
+// session's (ErrListedNone) or an API key's (errNothingListed).
+func ListedNothing(err error) bool {
+	return errors.Is(err, ErrListedNone) || errors.Is(err, errNothingListed)
+}
+
 // Listing is one model listing of a provider (0020-MADR D2).
 type Listing struct {
 	// Models are the provider's full curated catalog, ranked by the
@@ -140,12 +152,35 @@ func listWith(ctx context.Context, id string, src llmprovider.TokenSource, o Opt
 	}
 	if !cat.Live || len(cat.Recommended) == 0 {
 		reason := mapError(cat.Err)
+		if planSession(src) {
+			// A plan session never falls back to gobble's static models,
+			// which the plan refuses: no models, and the reason (0085-MADR
+			// S12, S13).
+			if reason == nil {
+				reason = errNothingListed
+				if cat.Live {
+					reason = ErrListedNone
+				}
+			}
+			return Listing{Err: reason}, nil
+		}
 		if reason == nil {
 			reason = errNothingListed
 		}
 		return Listing{Models: Models(id), Err: reason}, nil
 	}
 	return Listing{Models: cat.Recommended, Live: true, Source: string(cat.Source), FetchedAt: cat.FetchedAt, Usable: cat.Usable, catalog: cat, held: true}, nil
+}
+
+// PlanKind reports whether kind, as SessionKindOf gives it, is the ChatGPT
+// plan's (0085-MADR S12).
+func PlanKind(kind string) bool { return kind == string(auth.SessionChatGPTPlan) }
+
+// planSession reports whether src is a ChatGPT plan session, by the SDK's
+// own kind (0085-MADR S12).
+func planSession(src llmprovider.TokenSource) bool {
+	s, ok := src.(*auth.OAuthSession) // List hands a session only when o.login found one (list.go: login != nil)
+	return ok && kindOfSession(s) == string(auth.SessionChatGPTPlan)
 }
 
 // listChat lists a Chat Completions server through catalog.List, with its id

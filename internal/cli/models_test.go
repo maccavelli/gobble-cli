@@ -144,7 +144,8 @@ func TestModelChoiceFallsBack(t *testing.T) {
 		t.Fatal(err)
 	}
 	w := warnings.String()
-	for _, want := range []string{"model listing failed; offering the curated static list", "provider=openai", "kind=auth"} {
+	// The words are gobble's, with the state's reason (0085-MADR S14).
+	for _, want := range []string{"model listing failed — gobble auth login openai; offering the models gobble knows", "provider=openai", "kind=auth"} {
 		if !strings.Contains(w, want) {
 			t.Errorf("warnings %q lack %q", w, want)
 		}
@@ -231,7 +232,7 @@ func TestEndListingsWaits(t *testing.T) {
 	if !l.idle() {
 		t.Fatal("endListings returned while claude's listing ran")
 	}
-	path, err := catalogFile("claude")
+	path, err := catalogFile("claude", keptKey, keptFingerprint(keptKey, "test-only"))
 	if err != nil {
 		t.Fatal(err)
 	}

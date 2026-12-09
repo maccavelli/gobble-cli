@@ -404,6 +404,9 @@ func (ls *lineSession) turn(p Prompt) error {
 		if line, ok := limitLine(pe.Data, e.now()); ok {
 			e.out.Notef("%s", line)
 		}
+		if action := e.quotaAction(pe.Data); action != "" {
+			e.out.Notef("%s", action) // what to do, under the limit line (0085-MADR S20)
+		}
 		if pe.Data.OutputLimitNote != "" {
 			e.out.Notef("%s", pe.Data.OutputLimitNote)
 		}

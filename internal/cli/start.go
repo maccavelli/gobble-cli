@@ -94,7 +94,8 @@ func (e *runEnv) unusable(id string) string {
 	if !e.hasCredential(id) {
 		return "has no credential"
 	}
-	state, reason, _ := listingState(id, e.modelListing(provider.Selection{ID: id}).get(), time.Now())
+	l := e.modelListing(provider.Selection{ID: id})
+	state, reason, _ := listingState(id, l.get(), time.Now(), l.plan)
 	if !state.Usable() {
 		return strings.TrimSpace(string(state) + " " + reason)
 	}

@@ -186,6 +186,7 @@ func (s *liveSession) nameNow() string {
 // call's usage, a failed call's too when it reported tokens, and names s
 // with it unless s was named meanwhile.
 func (a *Agent) writeTitle(ctx context.Context, s *liveSession, retry llm.Retry, prompt string) error {
+	started := a.now()
 	p, err := a.titles.Provider(a.dataOf(s), string(s.id), retry) // the session's document (0072-MADR M62, M86)
 	if err != nil {
 		return err
@@ -234,6 +235,7 @@ func (a *Agent) writeTitle(ctx context.Context, s *liveSession, retry llm.Retry,
 	if err != nil {
 		return err
 	}
+	a.clearMark(a.titles.ProviderID, started) // the title's provider answered (0085-MADR S35)
 	if stop == llm.StopMaxTokens {
 		// A title cut at its limit is not used, as a cut summary is not; its
 		// usage is written (0071-MADR P30, the owner's "Discard a cut title

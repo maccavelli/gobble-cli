@@ -6,6 +6,7 @@ import (
 	"errors"
 	"log/slog"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -183,6 +184,14 @@ type modelListing struct {
 	// kept is the listing an earlier run kept on disk, shown while this
 	// one runs (0025-MADR D4).
 	kept kept
+	// plan says the listing is made with a ChatGPT plan session, whose
+	// models are the plan's own and never gobble's static ones (0085-MADR
+	// S12). kind and fp name the credential the kept listing is keyed by
+	// (S17).
+	plan     bool
+	kind, fp string
+	// noDefaultOnce makes the run's "no model is offered" warning once.
+	noDefaultOnce sync.Once
 }
 
 func newModelListing(fetch func() provider.Listing, now func() time.Time, spawn func(func()) bool) *modelListing {
@@ -258,7 +267,7 @@ func (l *modelListing) retry() {
 func (l *modelListing) unwarned() (provider.Listing, bool) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	if l.result.Live || l.attempts == 0 || l.warned == l.attempts {
+	if (l.result.Live && l.result.Source != sourceStale) || l.attempts == 0 || l.warned == l.attempts {
 		return provider.Listing{}, false
 	}
 	l.warned = l.attempts
@@ -271,12 +280,28 @@ func (l *modelListing) unwarned() (provider.Listing, bool) {
 // at start (0020-MADR D6; 0025-MADR D4).
 func (e *runEnv) warnListing(id string, l *modelListing) {
 	if r, ok := l.unwarned(); ok {
-		e.log().WarnContext(e.ctx, listingFailed, slog.String("provider", id), slog.String("kind", provider.ErrorKind(r.Err)))
+		e.log().WarnContext(e.ctx, listingWords(id, r, l.plan), slog.String("provider", id), slog.String("kind", provider.ErrorKind(r.Err))) //nolint:sloglint // the warning's words name the reason (0085-MADR S14)
 	}
 }
 
-// listingFailed is a failed listing's record.
-const listingFailed = "model listing failed; offering the curated static list"
+// listingWords is a degraded listing's warning and log record in gobble's
+// words, never the provider's text (0085-MADR S14): a failed listing and its
+// reason, a valid listing that listed no model, or a stale one with the time
+// it was listed. A failed plan session's listing offers no models; any other
+// credential's offers the models gobble knows.
+func listingWords(id string, r provider.Listing, plan bool) string {
+	_, reason, _ := listingState(id, r, time.Now(), plan)
+	failed := strings.Join(slices.DeleteFunc([]string{"model listing failed", reason}, func(s string) bool { return s == "" }), " ")
+	switch {
+	case r.Live && r.Source == sourceStale:
+		return failed + "; showing the models listed at " + r.FetchedAt.Local().Format("15:04")
+	case provider.ListedNothing(r.Err):
+		return "the listing lists no models"
+	case plan:
+		return failed + "; no models offered"
+	}
+	return failed + "; offering the models gobble knows"
+}
 
 // cachedListing is the listing this run already started for id, or none
 // when it started no listing. It waits for the one it started.
@@ -312,31 +337,42 @@ func (e *runEnv) modelListing(sel provider.Selection) *modelListing {
 	}
 	// The listing an earlier run kept is shown while this one runs, and
 	// served after a transient failure (0025-MADR D4).
-	k := readKept(sel.ID, time.Now())
+	kind, fp, plan := e.keptIdentity(sel.ID, key, login)
+	k := readKept(sel.ID, kind, fp, time.Now())
 	o.LastGood, o.LastGoodAt = k.usable, k.at
+	// fallback is what a listing that was not made offers: gobble's static
+	// models, and for a plan session none, since the plan refuses them
+	// (0085-MADR S12).
+	fallback := func() []string {
+		if plan {
+			return nil
+		}
+		return provider.Models(sel.ID)
+	}
 	l := newModelListing(func() provider.Listing {
 		ctx := e.listingCtx()
 		if ctx.Err() != nil { // the run's listings have ended (0046-MADR D1)
-			return provider.Listing{Models: provider.Models(sel.ID), Err: errListingsEnded}
+			return provider.Listing{Models: fallback(), Err: errListingsEnded}
 		}
 		if key == "" && !login && provider.CredentialVar(sel.ID) != "" { // Ollama takes no key (0025-MADR D5)
 			// A key that did not resolve, already warned of, lists nothing: no
 			// request goes without one (0005-PLAN F4-3a deviation 3).
-			return provider.Listing{Models: provider.Models(sel.ID), Err: errNoListingKey}
+			return provider.Listing{Models: fallback(), Err: errNoListingKey}
 		}
 		r, err := listModels(ctx, sel.ID, key, o)
 		if err != nil {
-			r = provider.Listing{Models: provider.Models(sel.ID), Err: err}
+			r = provider.Listing{Models: fallback(), Err: err}
 		}
-		if !r.Live { // the log file's record; warnListing warns of the run's (0025-MADR D4)
-			e.log().InfoContext(e.ctx, listingFailed, slog.String("provider", sel.ID), slog.String("kind", provider.ErrorKind(r.Err)))
+		if !r.Live || r.Source == sourceStale { // the log file's record; warnListing warns of the run's (0025-MADR D4)
+			e.log().InfoContext(e.ctx, listingWords(sel.ID, r, plan), slog.String("provider", sel.ID), slog.String("kind", provider.ErrorKind(r.Err))) //nolint:sloglint // the record's words name the reason (0085-MADR S14)
 		}
 		if r.Live && r.Source == "live" {
-			writeKept(sel.ID, r)
+			writeKept(sel.ID, kind, fp, r)
 		}
 		return r
 	}, time.Now, e.goListing)
 	l.kept = k
+	l.plan, l.kind, l.fp = plan, kind, fp
 	if e.listings == nil {
 		e.listings = map[string]*modelListing{}
 	}

@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"github.com/maccavelli/gobble-cli/llm"
@@ -77,7 +78,7 @@ func (c *ModelsInfoCmd) Run(e *runEnv) error {
 	e.ensureSettingsFile()
 	e.startModelsCmdData()
 	mj := e.modelsJSON()
-	res, err := catalog.ResolveModel("", c.Model, "", offlineModels(e.ctx, mj), e.hasCredential)
+	res, err := e.resolveModel("", c.Model, "")
 	if err != nil {
 		return usageErrorf("%v", err)
 	}
@@ -215,15 +216,23 @@ func (e *runEnv) printModels(search, only string, all bool) error {
 	}
 	mj := e.modelsJSON()
 	var rows []llm.Model
+	var lines []string // a plan session with no listing, one line each (0085-MADR S15)
 	for i, sel := range sels {
 		ids := withModelsJSON(provider.KnownModels(sel.ID), mj, sel.ID)
+		if listings[i].plan { // a plan session's rows are the plan's own, never the known models
+			ids = nil
+		}
 		e.warnListing(sel.ID, listings[i])
-		if l := listings[i].get(); l.Live {
+		l := listings[i].get()
+		if l.Live {
 			for _, m := range l.Models {
 				if !slices.Contains(ids, m) {
 					ids = append(ids, m)
 				}
 			}
+		} else if listings[i].plan {
+			state, reason, _ := listingState(sel.ID, l, time.Now(), true)
+			lines = append(lines, fmt.Sprintf("%s: %s\n", sel.ID, strings.Join(slices.DeleteFunc([]string{string(state), reason}, func(s string) bool { return s == "" }), " ")))
 		}
 		for _, id := range ids {
 			rows = append(rows, provider.ModelInfoContext(e.ctx, sel.ID, "", id, mj))
@@ -236,6 +245,9 @@ func (e *runEnv) printModels(search, only string, all bool) error {
 	}
 	rows = searchModels(rows, search, liveListings(listings, sels))
 	if len(rows) == 0 {
+		if len(lines) > 0 {
+			return e.out.Result([]byte(strings.Join(lines, "")))
+		}
 		return e.out.Resultf("No models matching %q\n", search)
 	}
 	if strings.TrimSpace(search) == "" { // a search keeps the listing's matches first (0036-MADR D6)
@@ -244,6 +256,10 @@ func (e *runEnv) printModels(search, only string, all bool) error {
 		})
 	}
 	out := modelTable(rows)
+	for _, line := range lines {
+		out = append(out, '\n')
+		out = append(out, line...)
+	}
 	switch {
 	case only != "" && len(unkeyed) == 1:
 		out = fmt.Appendf(out, "\n%s has no credential: these are the models gobble knows of it. gobble auth login %s sets one.\n", only, only)

@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"io"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"slices"
@@ -261,6 +262,10 @@ func mcpConfigPath() string {
 	return filepath.Join(dirs.Config, "mcp.json")
 }
 
+// noModelOffered is the warning of a run on a plan session with no listing and
+// no --model (0085-MADR S16).
+const noModelOffered = "no model is offered until the listing answers; --model provider/id names one"
+
 // modelChoice is the run's provider's listed models, then models.json's,
 // the listing's first the default, or its static models and
 // StaticModels[0] when the listing failed; none without a credential
@@ -273,10 +278,25 @@ func (e *runEnv) modelChoice() acpserver.ModelChoice {
 		return acpserver.ModelChoice{}
 	}
 	l := e.modelListing(sel)
-	ids, def := models(sel, l.get())
+	got := l.get()
+	ids, def := models(sel, got)
+	planNone := l.plan && (!got.Live || len(got.Models) == 0)
+	if planNone {
+		// A plan session with no listing offers no model, and no default but
+		// the one --model chose (0085-MADR S16).
+		// pick.Model is set only with pick.Provider, which chooseWith then
+		// selects as it is (llm/provider/ambient.go:40-47), so it is sel's.
+		ids, def = nil, e.pick.Model
+	}
 	e.warnListing(sel.ID, l) // the run's provider's failure warns (0025-MADR D4)
+	if planNone && def == "" {
+		l.noDefaultOnce.Do(func() {
+			e.log().WarnContext(e.ctx, noModelOffered,
+				slog.String("provider", sel.ID))
+		})
+	}
 	ids = withModelsJSON(ids, e.modelsJSON(), sel.ID)
-	if p := e.defaultProvider(); p == "" || p == sel.ID { // a setting the start passed by is not read
+	if p := e.defaultProvider(); !planNone && (p == "" || p == sel.ID) { // a setting the start passed by is not read
 		def = cmp.Or(e.defaultModel(sel.ID, ids), def)
 	}
 	if m := e.startModel(); m != "" && e.pick.Provider == "" && e.startProvider() == sel.ID && slices.Contains(ids, m) {
