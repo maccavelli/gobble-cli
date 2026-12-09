@@ -197,7 +197,10 @@ context window is used. `/usage` shows the token counts and the cost. Once a min
 finished, it adds a block after the cost: the runs and what they cost, a line for each finished minion with
 its model, its last status and its cost (a minion's own minions indented under it, a fork's
 copied minions under `from <original session>:`), and a subtotal for each model. A cost that is
-unknown reads `cost unknown`, never `$0.000`.
+unknown reads `cost unknown`, never `$0.000`. A minion that has not ended has a line after the finished
+ones: `running` with its cost so far (not in the block's first line or its subtotals), `queued` while it
+waits for a slot, or `interrupted (unreconciled)` when a restart left it unended and the session has
+not been prompted since, with no cost.
 
 The conversation is compacted when it nears the model's window, and again when the model says it is
 over. `/compact` does it on demand; a focus says what the summary should keep — "keep the SQL

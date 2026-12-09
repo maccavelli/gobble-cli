@@ -90,8 +90,8 @@ type minionInput struct {
 // coordinator section is built (R142). A call naming an unknown agent is
 // refused listing the agents (R12); a field whose phase has not landed
 // refuses the call that uses it; prompt is required unless tasks is true;
-// background runs are P6's (R342). A call that passes every check runs a
-// foreground minion over r with o's defaults and tools (R26, R345); with
+// A call that passes every check runs a minion over r with o's defaults and
+// tools, in the background unless it says background: false (R25, R26, R345); with
 // no runner, defaults or tools it is refused, "running a minion is not
 // built yet" (R298).
 func NewTool(r Runner, reg *Registry, o Options) tool.Tool {
@@ -108,7 +108,7 @@ func NewTool(r Runner, reg *Registry, o Options) tool.Tool {
 		if r == nil || o.Defaults == nil || o.Tools == nil {
 			return tool.Result{}, refusal("running a minion is not built yet")
 		}
-		return runForeground(ctx, r, spec, req, o, env)
+		return launch(ctx, r, spec, req, o, env)
 	}
 	return callTool{tool.New(toolName, description, run,
 		tool.WithKind(tool.KindOther),
@@ -164,8 +164,7 @@ func title(call tool.Call, _ tool.Env) string {
 }
 
 // check is the call's definition, or its refusal: an unknown agent (R12),
-// a field not built yet, a missing prompt (R231), and a background run,
-// which P6 builds (R342).
+// a field not built yet, and a missing prompt (R231).
 func check(reg *Registry, req Request) (Spec, error) {
 	agent := req.Agent
 	if agent == "" {
@@ -197,19 +196,14 @@ func check(reg *Registry, req Request) (Spec, error) {
 	if req.Prompt == "" {
 		return Spec{}, refusal("prompt is required unless tasks is true")
 	}
-	if req.Background == nil || *req.Background {
-		return Spec{}, refusal("background is not built yet")
-	}
 	return spec, nil
 }
 
-// runForeground runs a foreground minion (R26): its model resolved against
-// the usable models with the session's defaults, read now (R132), its
-// tools the session's for the definition (R22, R13), then started and
-// waited for; a cancelled call cancels it. The result is its report (R24):
-// titled by the description, summarized by its first line, located at the
-// files it changed.
-func runForeground(ctx context.Context, r Runner, spec Spec, req Request, o Options, env tool.Env) (tool.Result, error) {
+// launch runs a minion call: its model resolved against the usable models
+// with the session's defaults, read now (R132), its tools the session's for
+// the definition (R22, R13), then started. A background call (the default,
+// R25) returns at once with the minion's id; a foreground one (R26) waits.
+func launch(ctx context.Context, r Runner, spec Spec, req Request, o Options, env tool.Env) (tool.Result, error) {
 	resolved, err := Resolve(req, spec, o.Defaults(), r.Usable(ctx))
 	if err != nil {
 		return tool.Result{}, err
@@ -223,8 +217,33 @@ func runForeground(ctx context.Context, r Runner, spec Spec, req Request, o Opti
 	if id, ok := ctx.Value(callKey{}).(string); ok {
 		parentCall = id
 	}
-	run, err := r.Start(ctx, Job{ParentCall: parentCall, Depth: o.Depth + 1, Spec: spec, Request: req, Model: resolved, Tools: tools,
-		Mode: spec.Mode}, env.Progress)
+	job := Job{ParentCall: parentCall, Depth: o.Depth + 1, Spec: spec, Request: req, Model: resolved, Tools: tools, Mode: spec.Mode}
+	if req.Background == nil || *req.Background {
+		job.Background = true
+		job.Report = func(out Outcome) string { return Report(out, spec.Name, refText(resolved.Ref), o.SpecClient) }
+		run, err := r.Start(ctx, job, env.Progress)
+		if err != nil {
+			return tool.Result{}, err
+		}
+		res := tool.TextResult(startText(run.Session(), spec.Name, req.Description))
+		res.Title = req.Description
+		res.Summary = "Started minion " + run.Session()
+		return res, nil
+	}
+	return runForeground(ctx, r, job, resolved, spec, req, o, env)
+}
+
+// startText is a background call's result: the minion's id, which is named
+// before the minion has a pool slot (R25, R124).
+func startText(id, agent, description string) string {
+	return "Started minion " + id + " (" + agent + ": " + description + "). It runs in the background; its report arrives as a message when it ends."
+}
+
+// runForeground runs a foreground minion (R26) and waits for it; a cancelled
+// call cancels it. The result is its report (R24): titled by the description,
+// summarized by its first line, located at the files it changed.
+func runForeground(ctx context.Context, r Runner, job Job, resolved Resolved, spec Spec, req Request, o Options, env tool.Env) (tool.Result, error) {
+	run, err := r.Start(ctx, job, env.Progress)
 	if err != nil {
 		return tool.Result{}, err
 	}

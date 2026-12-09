@@ -3,6 +3,7 @@ package subagent
 import (
 	"context"
 	"errors"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -178,6 +179,69 @@ func TestPool_0076(t *testing.T) {
 		}
 		cancel()
 		wg.Wait()
+	})
+}
+
+// A place is admitted, or refused, at once; its wait comes later; an
+// abandoned or cancelled one gives its place back (R124, R140).
+func TestPoolAdmit_0076(t *testing.T) {
+	t.Run("admit_refuses_at_once", func(t *testing.T) {
+		p := NewPool(1)
+		first, err := p.Admit() // the slot
+		if err != nil {
+			t.Fatal(err)
+		}
+		second, err := p.Admit() // the one place in the queue
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := p.Admit(); err == nil || !strings.Contains(err.Error(), "Minion limit reached: 1 running and 1 waiting at this level") {
+			t.Errorf("[R140] a third place = %v, want R140's refusal at once", err)
+		}
+		if err := first.Wait(t.Context()); err != nil {
+			t.Fatalf("[R124] the held slot's Wait = %v", err)
+		}
+		done := make(chan error, 1)
+		go func() { done <- second.Wait(t.Context()) }()
+		p.Release() // the slot goes to the waiting place
+		if err := <-done; err != nil {
+			t.Fatalf("[R124] the queued place's Wait = %v, want the slot handed over", err)
+		}
+		p.Release()
+	})
+	t.Run("abandon_gives_back", func(t *testing.T) {
+		p := NewPool(1)
+		held, err := p.Admit()
+		if err != nil {
+			t.Fatal(err)
+		}
+		queued, err := p.Admit()
+		if err != nil {
+			t.Fatal(err)
+		}
+		queued.Abandon() // out of the queue
+		held.Abandon()   // its slot given back
+		if p.waiters() != 0 {
+			t.Errorf("[R124] %d waiter(s) after the queued place was abandoned", p.waiters())
+		}
+		if err := p.Acquire(t.Context()); err != nil {
+			t.Errorf("[R124] Acquire after both places were abandoned: %v, want a free slot", err)
+		}
+	})
+	t.Run("wait_after_cancel_gives_back", func(t *testing.T) {
+		p := NewPool(1)
+		held, err := p.Admit()
+		if err != nil {
+			t.Fatal(err)
+		}
+		ctx, cancel := context.WithCancel(t.Context())
+		cancel()
+		if err := held.Wait(ctx); !errors.Is(err, context.Canceled) {
+			t.Errorf("[R402] Wait on a cancelled context = %v, want its cause", err)
+		}
+		if err := p.Acquire(t.Context()); err != nil {
+			t.Errorf("[R402] the cancelled place kept its slot: %v", err)
+		}
 	})
 }
 

@@ -294,7 +294,7 @@ func (e exitPlan) Run(ctx context.Context, call tool.Call, _ tool.Env) (tool.Res
 	if e.conn == nil {
 		return tool.ErrorResult("there is no client to ask"), nil
 	}
-	resp, err := e.conn.RequestPermission(ctx, acp.RequestPermissionRequest{
+	resp, err := e.a.askRoot(ctx, e.s, e.conn, acp.RequestPermissionRequest{
 		SessionId: e.s.id,
 		ToolCall: acp.ToolCallUpdate{ToolCallId: acp.ToolCallId(call.ID), Title: new("Leave plan mode and carry out the plan"),
 			Content: []acp.ToolCallContent{acp.ToolContent(acp.TextBlock(cutBytes(in.Plan, maxSummary)))}},

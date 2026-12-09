@@ -6744,6 +6744,97 @@ The owner's rulings Q81 to Q84 (MADR Amendment 27; the PLAN's P5a deviation "pas
   only). The coordinator's own gate on a clean clone passed: gofmt, the pre-add check, the full suite, race, preflight, test
   isolation, records, markdownlint and denyscan.
 
+### P6a, execution (2026-12-08)
+
+Base: gobble `4123aa1`. The build is in the work tree, unstaged and uncommitted; nothing is staged. P6a is the PLAN's 47 rows plus
+the rows of the MADR's "P6a build notes (2026-12-08)".
+
+* **Rows built.** The 47 rows of P6a's list, and the rows the build notes add or change: R138 (Q197: `agent.Background` has `Take` and
+  `Restore` beside `Outstanding` and `Wait`; a poll's reports and the user's steering are held until after the compaction the next call
+  may make), R140 and R124 (Q197: `Pool.Admit` and `Place.Wait`, `Abandon`), R419 and R416 (Q197: a background run's goroutine waits for
+  its minion's turn with no bound; the claimant of its end bounds it by `closeWait`), R404 (Q198), R400 (Q199), the R383, R391, R430
+  `/usage` case (`TestMinionUsageLine_0076/none`, `…/ext_usage_after_restart`, PL430d) and R425 (PL425).
+* **The owner's rulings, as the MADR records them.** Q197, "Ratify as dated amendment (Recommended)". Q198, "Test the real Agent
+  (Recommended)", then, when its test could not be built in `internal/cli`: "an unexported setter in an `export_test.go` of
+  `acpserver` is not visible to another package, so the owner ruled again, 'acpserver test, real Agent (Recommended)': the assertion
+  moves to `acpserver_test`, which drives the real in-process Agent directly, with no CLI; the CLI's own test, on
+  `acptest.ScriptAgent`, stays for what the CLI does. No public API changes." Q199, "-32600, fix the row (Recommended)": R400's refusal
+  is the invalid request -32600 as G2 builds it, "a prompt is already running".
+* **Red-first.** The new tests fail at the base only by compile error: `agent` (`unknown field Background in struct literal of type
+  agent.Config`), `subagent` (`undefined: Inbox`) and `acpserver` (`undefined: minionReport`); `internal/cli`'s
+  `TestLineWaitingTurnInterim_0076` passes at the base, because it guards what the CLI already does. Red-first on the assertions is
+  therefore shown by the plants below, each of which breaks one row's behaviour on a scratch clone and must make that row's test fail.
+* **Plants** (go-shared's `plant.py` at `e4deec5`, on a scratch clone each). Run 1: 71 run, 65 caught, 6 not caught: PLM5 and PL422
+  ("nothing failed"), PL419b (its anchor found 0 times), PL414b and PL415b (their expected failure line not in the output) and PL404
+  (the same). Each was a defect of the plant or of the test it ran against, not of product code; the previous builder corrected the
+  plants file and the tests. Run 2, after those fixes: 71 run, 70 caught, 1 not caught, PL404 (the plant's expected line was not in the
+  output: the test `TestLineWaitingTurnInterim_0076` did not exist yet at run 2's tree, and, once it did, the plant's edit
+  `if err := error(nil); err != nil {` left `ctx` unused in `internal/cli/line.go`, so the clone did not compile). The plant's edit is
+  now `if err := error(nil); err != nil || ctx == nil {`, a plants-file change only; it is caught by `TestLineWaitingTurnInterim_0076`
+  (a `go test` 20 s timeout naming it, the interrupt sending no `session/cancel`). A plant for R404's half in `acpserver`, PL404b (the
+  run's context not tied to the turn's), was added: caught, `--- FAIL: TestWaitingTurnInterim_0076`. PL411, PL396, PL426a, PLM5, PL422,
+  PL419b, PL414b and PL415b were run again on the final tests, one each, and all are caught. **Final: 72 run, 72 caught**, each failure
+  naming its row. No product code was changed to make a plant fail or pass.
+* **Branch audit.** Unreachable branches and their probe are in the MADR's "P6a build notes (2026-12-08)", "Branch audit": the error
+  returns after `customEntry` in `writeSpawnAt`, `writeOpened` and `writeReport` (`acpserver/minionbg.go`) and the `withTurnMeta` and
+  `SetMember` returns in `settleTurn`; the probe was `jsonx.Marshal(minionSpawn{Description: "\xff"})`, which returned no error.
+* **Repeated race runs** (56 tests: every `Test…` function added or changed by P6a, including `TestWaitingTurnInterim_0076`;
+  `GOMAXPROCS=2 go test -race -count=50` over `./acpserver ./subagent ./agent ./internal/cli`). The Linux machine
+  (`run-on-host --need linux --race`): exit 0, `ok` for all four packages, no race reported. This Mac (`run-heavy`): exit 0, `ok` for all
+  four. An earlier Linux run, before `TestWaitingTurnInterim_0076` existed, was abandoned and not counted.
+* **Gates, on the final tree.**
+
+  | Gate | Where | Exit |
+  | :--- | :--- | :--- |
+  | g2 `make pre-add-check` over the 42 changed Go files | this Mac, `run-heavy` | 0 ("42 file(s) clean") |
+  | g3 `go test -count=1 ./...` | the Linux machine, placed by `run-on-host` | 0, 41 packages |
+  | g5 `make check-test-isolation` | this Mac, `run-heavy` | 0 |
+  | g6 `make preflight`, darwin | this Mac, `run-on-host --need darwin` | 0 |
+  | g6 `make preflight`, linux | `run-on-host --need linux --race`, the Linux machine | 0 |
+  | g6 `make preflight`, windows | `run-on-host --need windows`, the Windows laptop | 0, on a second run (see below) |
+  | g8 denyscan `--changed` | this Mac | 0 |
+  | g9 `github-disclosure.py redact`, dry run | this Mac | 0 ("would edit 0 file(s)") |
+  | g16 `go test -count=1 ./...` | the Windows laptop | 0, 41 packages |
+  | `make race` | `run-on-host --need linux --race`, the Linux machine | 0 |
+  | g7 `make check-records markdownlint` | this Mac | 0 (the record-profile lint of the changed records on a scratch copy was not repeated) |
+
+  Two g6 runs failed for causes in the hosts, not in P6a, and were run again. Linux placed on the Windows laptop's WSL
+  `Ubuntu-24.04` (no `--race`) failed in `make check-icon`: `scripts/gen_icon.py`, which P6a does not touch, raised `TypeError:
+  unsupported operand type(s) for *: 'builtin_function_or_method' and 'float'` in `rdp`; the run was placed on the Linux machine by
+  `--race` (as the brief names, "linux --race"), where preflight passed. Windows failed in `make markdownlint`: `npx` died with a
+  segmentation fault (exit 139) under the Git-for-Windows shell, with `CYG_SYS_BASHRC: unbound variable` noise before it; the same
+  command on the unchanged tree of the second run passed. The first failures are recorded here, not hidden; the WSL `gen_icon.py` error
+  is a follow-up for the coordinator, outside P6a.
+* **Not run:** g10 (not applicable), g15 (the review, the coordinator's), g11's plants are above; g1's four packages are inside g3's `./...` and g4's `-count=20` run is covered by
+  the `-count=50` runs above (a superset of its tests).
+
+### P6a, pass 2 (2026-12-09): the code review's fixes
+
+The coordinator's code review of pass 1 required four items, each recorded in the MADR's "P6a build notes" (dated 2026-12-09). Nothing
+is staged.
+
+* **1. A lost report (R83, R411), critical.** `agent/agent.go`: the loop took reports, then counted what was outstanding; a run's
+  `Finished` (which moves its report from live to pending in one step) between the two, or after a wake, left the turn to end
+  `end_turn` with the report unread. The turn now takes again before it ends. Tests, in `agent/background_0076_test.go`, with a fake
+  `Background` whose `Outstanding` or `Wait` itself finishes the run, so no clock: `TestBackgroundLoop_0076/finished_between_poll_and_count`
+  and `…/finished_during_wake`. Plants PL411b and PL411c remove the re-take: both caught.
+* **2. The slot at the claim (R419, Q197).** The owner's ruling of 2026-12-09, "Free the slot at the claim (Recommended)": the claim
+  of an expiry gives the run's pool slot back once, and the run stays tracked until its real end, so fork and clone stay refused until
+  then. `acpserver/minionbg.go`: `minionRun.holdSlot` and `freeSlot` (the function is taken out under the run's lock, so the goroutine's
+  deferred call does not release twice). Test: `TestMinionLifecycle_0076/expiry_frees_slot` (a deaf minion expired; the next background call at
+  a limit of one starts; fork and clone of the deaf one are refused). Plants: PL419c (no release at the claim), caught as the test's
+  30 s bound failing; PL419d (the function kept, so it releases twice), caught as the pool's panic, `Release … with no slot taken`.
+* **3. The R404 test (`acpserver/waitingturn_0076_test.go`).** The cancel is sent only once the root's turn is blocked in its wait:
+  `WaitingOf(a, id)` in `export_test.go`, spun on bounded by the test's deadline. PL404b run again: caught.
+* **4. Minor.** `minionRun.ctx` stays and is now used: `outcomeOf` reads it, where it took the same context as a parameter (tests
+  also read it). The 0071-MADR pointer note says "at the first queued message's `Queued` event" (a report, a steer or a follow-up).
+* **Plants.** The whole file again, since anchors moved: 76 run, 76 caught (the 72 of pass 1 and these four), each failure naming its
+  row. No plant was changed.
+* **Race.** `GOMAXPROCS=2 go test -race -count=50` over `./acpserver ./subagent ./agent ./internal/cli` with the same 56 tests: the
+  Linux machine (`run-on-host --need linux --race`, not WSL) exit 0, `ok` for all four; this Mac (`run-heavy`) exit 0, `ok` for all four.
+* **Gates, on the final tree.** g2 0 (the changed Go files); g3 0 (the Linux machine, 41 packages); g5 0; g6 darwin 0, linux
+  (`--race`, the Linux machine) 0, windows 0; g8 0; g9 0; g16 0 (the Windows laptop); `make race` 0; g7 0 (`make check-records markdownlint`; g8 and g9 repeated on the final records, 0). First runs, no reruns.
+
 ## History
 
 *(2026-11-28: the PLAN before this rewrite, word for word from its first dated note to its end (the file's SHA-256 was `a2ffbca7c5ef5a60`), its headings moved down one level so they sit under this one. Its execution record was "Nothing executed." Where it and the PLAN above disagree, the PLAN above holds.)*

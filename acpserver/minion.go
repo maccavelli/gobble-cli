@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	acp "github.com/maccavelli/acp-go-sdk2"
@@ -311,6 +312,9 @@ var _ subagent.Runner = (*minionRunner)(nil)
 // minion's updates until the prompt is answered; its slot is then given
 // back.
 func (r *minionRunner) Start(ctx context.Context, job subagent.Job, progress func(tool.Progress)) (subagent.Run, error) {
+	if job.Background {
+		return r.startBackground(ctx, job, progress)
+	}
 	a := r.a
 	id := acp.SessionId(a.newID())
 	root := r.parent
@@ -483,6 +487,26 @@ type minionRun struct {
 	// run's cancel, not its failure (R24).
 	cancelled bool
 	outcome   subagent.Outcome
+
+	// A background run's (0076-MADR R25, R425): its parent, job and inbox
+	// ticket, which the run keeps from Start to the claim of its end; the
+	// parent's turn's updates and the id of its call, which stays open until
+	// the report (R91); and its session, once opened. claimed is set by the
+	// one writer of the run's end (R416).
+	background bool
+	ctx        context.Context // the run's: its parent's turn's, cancelled with it (R408)
+	parent     *liveSession
+	job        subagent.Job
+	inbox      *subagent.Inbox
+	ticket     subagent.Ticket
+	out        *updates
+	callID     acp.ToolCallId
+	claimed    atomic.Bool
+	finishOnce sync.Once
+	session    *liveSession // under mu; nil until the minion's session opens
+	// release gives back the run's pool slot, once: the claim of an expiry or
+	// the run's goroutine at its end, whichever comes first (R419, Q197).
+	release func() // under mu
 }
 
 var _ subagent.Run = (*minionRun)(nil)
@@ -550,6 +574,9 @@ const errRefused = reportLine("The model refused to continue.")
 // statusCancelled is a cancelled minion's status (R24).
 const statusCancelled subagent.Status = "cancelled"
 
+// statusFailed is a failed minion's status (R24).
+const statusFailed subagent.Status = "failed"
+
 // cutReply is a reply cut at the output limit: its text, then the cut line,
 // which stands alone when the reply had no text (R349).
 func cutReply(text string) string {
@@ -569,11 +596,11 @@ func (r *minionRun) settle(resp acp.PromptResponse, err error) {
 	case err != nil && r.cancelled:
 		o.Status = statusCancelled
 	case err != nil:
-		o.Status, o.Err = "failed", err
+		o.Status, o.Err = statusFailed, err
 	case resp.StopReason == acp.StopReasonMaxTokens:
 		o.Status, o.Text = "completed", cutReply(o.Text)
 	case resp.StopReason == acp.StopReasonRefusal:
-		o.Status, o.Err = "failed", errRefused
+		o.Status, o.Err = statusFailed, errRefused
 	case resp.StopReason == acp.StopReasonCancelled:
 		o.Status = statusCancelled
 	case resp.StopReason == acp.StopReasonMaxTurnRequests:

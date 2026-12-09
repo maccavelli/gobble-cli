@@ -103,6 +103,10 @@ type Config struct {
 	// tool.Env.Progress to it, since a tool.Progress does not name its call
 	// (0076-MADR R58).
 	Progress func(call tool.Call, p tool.Progress)
+	// Background is the turn's background work: its reports are polled
+	// with the steering, and a turn that would end while it has work
+	// outstanding waits for it (0076-MADR R83). Nil has none (R395).
+	Background Background
 }
 
 // Compacted is the session after a compaction (Config.Compact): its
@@ -122,6 +126,28 @@ type Queue interface {
 	Steering() []llm.Message
 	// FollowUps is polled only when the turn would otherwise end.
 	FollowUps() []llm.Message
+}
+
+// Background is where a turn's background work reports back: messages that
+// may still arrive after the turn would otherwise end (0076-MADR Q1, R83).
+// When the turn would end with Outstanding above zero, the loop calls Wait
+// instead of ending, with no model call, and takes what Wait returns as the
+// turn's next messages. Reports taken at a poll are read by the next model
+// call, after any compaction that call's turn makes first, never summarised
+// by it (R138); the user's steering polled with them is read last (R118).
+// A Config with no Background polls nothing and waits for nothing (R395).
+type Background interface {
+	// Outstanding is the number of background tasks that have not reported.
+	Outstanding() int
+	// Take removes and returns the reports pending now, in the order they
+	// came.
+	Take() []llm.Message
+	// Wait blocks until a report is pending, a steer or a follow-up has come
+	// (the Queue's owner wakes it), no task is outstanding, or ctx ends; it
+	// removes and returns the reports pending, none for the last three.
+	Wait(ctx context.Context) []llm.Message
+	// Restore gives back reports the turn took and ended without reading.
+	Restore(reports []llm.Message)
 }
 
 // Agent runs turns: model calls and the tool calls they ask for, until the
@@ -275,6 +301,11 @@ type turn struct {
 	again   bool
 	same    bool
 	cutWait bool
+	// heldReports and heldUser are what the last poll took when it took a
+	// background report: they enter after the compaction the next call may
+	// make, so no summary holds a report, reports first and the user's words
+	// last (0076-MADR R118, R138).
+	heldReports, heldUser []llm.Message
 }
 
 // encodeSpecs is specs as a request carries them, or nil for none.
@@ -351,17 +382,27 @@ func (t *turn) end(reason StopReason) {
 // the prompt and after each reply and its tool results, and the turn goes
 // on while the reply asked for tools or steering came; when it would end,
 // follow-ups are polled, and any keep it going.
+//
+// With a Background (0076-MADR R83), reports are polled with the steering and
+// held until after the compaction the next call may make (R138), and a turn
+// that would end with background work outstanding waits for it, with no
+// model call, unless the reply was a refusal.
 func (t *turn) run(ctx context.Context) {
-	if !t.inject(t.steering()) {
+	if !t.hold(t.takeReports(), t.steering()) {
 		return
 	}
 	for calls := 0; ; calls++ {
 		if calls == t.a.cfg.MaxCalls {
+			t.dropHeld()
 			t.end(StopMaxTurnRequests)
 			return
 		}
 		if _, err := t.compact(false); err != nil {
+			t.dropHeld()
 			t.fail(err)
+			return
+		}
+		if !t.flushHeld() {
 			return
 		}
 		reply, ok := t.next(ctx)
@@ -396,11 +437,32 @@ func (t *turn) run(ctx context.Context) {
 				return
 			}
 		}
+		reports := t.takeReports()
 		pending := t.steering()
-		if len(reply.calls) == 0 && len(pending) == 0 {
+		idle := len(reply.calls) == 0
+		if idle && len(pending) == 0 && len(reports) == 0 {
 			pending = t.followUps()
 		}
-		if len(reply.calls) == 0 && len(pending) == 0 {
+		for idle && len(pending) == 0 && len(reports) == 0 && t.waits(reply) {
+			reports = t.a.cfg.Background.Wait(ctx)
+			if t.ctx.Err() != nil {
+				t.a.cfg.Background.Restore(reports)
+				t.end(StopCancelled)
+				return
+			}
+			pending = t.steering()
+			if len(pending) == 0 && len(reports) == 0 {
+				pending = t.followUps()
+			}
+		}
+		if idle && len(pending) == 0 && len(reports) == 0 {
+			// A run may have finished between the poll above and the
+			// Outstanding check that ended the loop, or after a wake: its
+			// report moved to pending in one step, so a Take now finds it
+			// (0076-MADR R83, R411).
+			reports = t.takeReports()
+		}
+		if idle && len(pending) == 0 && len(reports) == 0 {
 			switch reply.stop {
 			case llm.StopMaxTokens:
 				t.end(StopMaxTokens)
@@ -411,9 +473,61 @@ func (t *turn) run(ctx context.Context) {
 			}
 			return
 		}
-		if !t.inject(pending) {
+		if !t.hold(reports, pending) {
 			return
 		}
+	}
+}
+
+// takeReports is the background reports pending now, none with no
+// Background or once the turn is cancelled.
+func (t *turn) takeReports() []llm.Message {
+	if t.a.cfg.Background == nil || t.ctx.Err() != nil {
+		return nil
+	}
+	return t.a.cfg.Background.Take()
+}
+
+// waits says the turn that reply ended should wait for its background work
+// instead of ending: some is outstanding, and the reply was no refusal, which
+// ends the turn for the caller to hold (0076-MADR R83, R98, R418).
+func (t *turn) waits(r *reply) bool {
+	return t.a.cfg.Background != nil && r.stop != llm.StopRefusal && t.a.cfg.Background.Outstanding() > 0
+}
+
+// hold takes the messages a poll gave. With no report they enter at once, as
+// they always did; with reports they are held, reports first, to enter after
+// the next call's compaction (0076-MADR R118, R138).
+func (t *turn) hold(reports, user []llm.Message) bool {
+	if len(reports) == 0 {
+		return t.inject(user)
+	}
+	t.heldReports = append(t.heldReports, reports...)
+	t.heldUser = append(t.heldUser, user...)
+	return true
+}
+
+// flushHeld enters the held messages, reports first.
+func (t *turn) flushHeld() bool {
+	if len(t.heldReports) == 0 && len(t.heldUser) == 0 {
+		return true
+	}
+	msgs := slices.Concat(t.heldReports, t.heldUser)
+	t.heldReports, t.heldUser = nil, nil
+	return t.inject(msgs)
+}
+
+// dropHeld is for a turn that ends before it reads what it held: the reports
+// go back to the Background for the next turn, and the user's messages, taken
+// from their queue, enter the turn's record.
+func (t *turn) dropHeld() {
+	if len(t.heldReports) > 0 {
+		t.a.cfg.Background.Restore(t.heldReports)
+		t.heldReports = nil
+	}
+	if user := t.heldUser; len(user) > 0 {
+		t.heldUser = nil
+		t.inject(user)
 	}
 }
 

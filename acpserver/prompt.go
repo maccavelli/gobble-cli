@@ -55,6 +55,11 @@ type updates struct {
 	// directly: no progress is sent then.
 	mu    sync.Mutex
 	calls map[acp.ToolCallId]*callProgress
+	// held are the calls a background minion keeps open: their terminal status
+	// waits for the report (0076-MADR R91); sealed says the turn has answered,
+	// after which nothing is sent (ACP-22).
+	held   map[acp.ToolCallId]heldState
+	sealed bool
 }
 
 // callProgress is one running call's progress: when its last update went,
@@ -86,7 +91,7 @@ func (u *updates) send(su acp.SessionUpdate) {
 
 // sendLocked is send with u.mu held.
 func (u *updates) sendLocked(su acp.SessionUpdate) {
-	if u.err != nil || u.conn == nil {
+	if u.err != nil || u.conn == nil || u.sealed {
 		return
 	}
 	u.err = u.conn.SessionUpdate(u.ctx, acp.SessionNotification{SessionId: u.session, Update: su})
@@ -156,7 +161,7 @@ func progressUpdate(id acp.ToolCallId, p tool.Progress) acp.SessionUpdate {
 func (u *updates) notify(method string, params any) {
 	u.mu.Lock()
 	defer u.mu.Unlock()
-	if u.err != nil || u.conn == nil {
+	if u.err != nil || u.conn == nil || u.sealed {
 		return
 	}
 	v, err := jsonx.Value(params)
@@ -202,23 +207,14 @@ func (u *updates) event(ev agent.Event, last *llm.Usage) {
 		u.send(acp.UpdateToolCall(u.running, acp.WithUpdateStatus(acp.ToolCallStatusInProgress)))
 	case agent.ToolEnd:
 		u.flush()
-		status := acp.ToolCallStatusCompleted
-		if ev.Result.IsError {
-			status = acp.ToolCallStatusFailed
-		}
-		// The terminal status goes alone in its update, with the content
-		// (0008-MADR D19 item 2); no progress goes after it.
 		id := acp.ToolCallId(ev.Call.ID)
-		u.endProgress(id)
-		content := resultContent(ev.Result)
-		if term := u.terms[id]; term != "" {
-			content = append([]acp.ToolCallContent{acp.ToolTerminalRef(term)}, content...)
+		if u.toolEnded(id) {
+			// A background minion's call stays in progress, with its progress,
+			// until the minion's report completes it (R91).
+			u.running = ""
+			return
 		}
-		opts := []acp.ToolCallUpdateOpt{acp.WithUpdateStatus(status), acp.WithUpdateContent(content)}
-		if locs := acpLocations(ev.Result.Locations); len(locs) > 0 {
-			opts = append(opts, acp.WithUpdateLocations(locs))
-		}
-		u.send(acp.UpdateToolCall(id, opts...))
+		u.finishCall(id, ev.Result)
 		u.running = ""
 		if ev.Result.Plan != nil {
 			u.send(planUpdate(ev.Result.Plan))
@@ -231,6 +227,124 @@ func (u *updates) event(ev agent.Event, last *llm.Usage) {
 	case agent.End:
 		u.flush()
 	}
+}
+
+// finishCall sends call id's terminal status with its result's content, alone
+// in its update (0008-MADR D19 item 2), and no progress after it.
+func (u *updates) finishCall(id acp.ToolCallId, res tool.Result) {
+	status := acp.ToolCallStatusCompleted
+	if res.IsError {
+		status = acp.ToolCallStatusFailed
+	}
+	u.endProgress(id)
+	content := resultContent(res)
+	u.mu.Lock()
+	term := u.terms[id] // under the lock: a held call completes from a goroutine of its own
+	u.mu.Unlock()
+	if term != "" {
+		content = append([]acp.ToolCallContent{acp.ToolTerminalRef(term)}, content...)
+	}
+	opts := []acp.ToolCallUpdateOpt{acp.WithUpdateStatus(status), acp.WithUpdateContent(content)}
+	if locs := acpLocations(res.Locations); len(locs) > 0 {
+		opts = append(opts, acp.WithUpdateLocations(locs))
+	}
+	u.send(acp.UpdateToolCall(id, opts...))
+}
+
+// hold keeps call id open past its ToolEnd: a background minion's call, which
+// completes with the report (R91).
+func (u *updates) hold(id acp.ToolCallId) {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	if u.held == nil {
+		u.held = map[acp.ToolCallId]heldState{}
+	}
+	u.held[id] = heldRunning
+}
+
+// heldState is where a held call is: its tool still running, ended and
+// waiting for the report, or already completed by the report, which came
+// before the tool's end.
+type heldState int
+
+const (
+	heldRunning heldState = iota + 1
+	heldOpen
+	heldDone
+)
+
+// isHeld says call id is open on account of a background minion: its report
+// has not completed it.
+func (u *updates) isHeld(id acp.ToolCallId) bool {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	return u.held[id] == heldRunning || u.held[id] == heldOpen
+}
+
+// toolEnded is called as call id's tool ends, and says the call is not
+// completed with its result: it stays open for the report, or the report
+// completed it already (R91).
+func (u *updates) toolEnded(id acp.ToolCallId) bool {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	switch u.held[id] {
+	case heldRunning:
+		u.held[id] = heldOpen
+		return true
+	case heldDone:
+		delete(u.held, id)
+		return true
+	}
+	return false
+}
+
+// completeHeld completes a held call with res, once; a call not held, or
+// completed already, is left (R91). A report that comes before the tool's end
+// completes the call at once, and the tool's end then adds nothing.
+func (u *updates) completeHeld(id acp.ToolCallId, res tool.Result) {
+	u.mu.Lock()
+	switch u.held[id] {
+	case heldOpen:
+		delete(u.held, id)
+	case heldRunning:
+		u.held[id] = heldDone
+	default:
+		u.mu.Unlock()
+		return
+	}
+	u.mu.Unlock()
+	u.finishCall(id, res)
+}
+
+// failure is the error that stopped the updates, read under the lock: a
+// background minion's call completes from its own goroutine (R91).
+func (u *updates) failure() error {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	return u.err
+}
+
+// fail stops the updates with err, unless they stopped already.
+func (u *updates) fail(err error) {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	if u.err == nil {
+		u.err = err
+	}
+}
+
+// seal ends the turn's updates: nothing is sent after its response (ACP-22).
+func (u *updates) seal() {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	u.sealed = true
+}
+
+// sealed says the updates are sealed.
+func (u *updates) isSealed() bool {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	return u.sealed
 }
 
 // locate gives the updates the turn's tools and environment, so each
@@ -249,7 +363,9 @@ func (u *updates) terminal(id string) {
 	if u.running == "" {
 		return
 	}
+	u.mu.Lock()
 	u.terms[u.running] = id
+	u.mu.Unlock()
 	u.send(acp.UpdateToolCall(u.running, acp.WithUpdateContent([]acp.ToolCallContent{acp.ToolTerminalRef(id)})))
 }
 

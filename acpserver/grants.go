@@ -119,7 +119,7 @@ func (r requestPermissions) Run(ctx context.Context, call tool.Call, env tool.En
 		return tool.ErrorResult("there is no client to ask"), nil
 	}
 	what := grantText(read, write)
-	resp, err := r.conn.RequestPermission(ctx, acp.RequestPermissionRequest{
+	resp, err := r.a.askRoot(ctx, r.s, r.conn, acp.RequestPermissionRequest{
 		SessionId: r.s.id,
 		ToolCall:  acp.ToolCallUpdate{ToolCallId: acp.ToolCallId(call.ID), Title: new(cutTitle("Grant " + what + " for this " + scope + ": " + in.Reason))},
 		Options: []acp.PermissionOption{

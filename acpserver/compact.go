@@ -115,7 +115,7 @@ func (a *Agent) runCompaction(ctx context.Context, s *liveSession, prep *compact
 	defer s.tree.Release(id) // nothing once the entry has spent it
 	report.started(id)
 	res, err := compaction.Compact(ctx, prep, m, compaction.Request{Instructions: instructions, PlanMode: a.modeOf(s) == modePlan,
-		Prompts: a.compactionPromptsOf(s)})
+		Prompts: a.compactionPromptsOf(s), Minions: a.minionLines(s)})
 	if err != nil {
 		return compaction.Result{}, 0, err
 	}

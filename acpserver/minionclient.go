@@ -5,7 +5,10 @@ import (
 	"errors"
 	"log/slog"
 	"maps"
+	"slices"
+	"strings"
 	"sync"
+	"sync/atomic"
 
 	acp "github.com/maccavelli/acp-go-sdk2"
 
@@ -25,8 +28,9 @@ type minionClient struct {
 	a    *Agent
 	root *liveSession
 	// gate holds the one question forwarded at a time, its waiters served
-	// first come first served (R86).
-	gate chan struct{}
+	// first come first served (R86); the root's own questions take it too
+	// (R420).
+	gate *askGate
 
 	mu   sync.Mutex
 	runs map[acp.SessionId]*minionRun
@@ -43,8 +47,60 @@ type minionClient struct {
 
 // newMinionClient is root's link's client.
 func newMinionClient(a *Agent, root *liveSession) *minionClient {
-	return &minionClient{a: a, root: root, gate: make(chan struct{}, 1), runs: map[acp.SessionId]*minionRun{},
+	return &minionClient{a: a, root: root, gate: newAskGate(), runs: map[acp.SessionId]*minionRun{},
 		stops: map[acp.SessionId]chan struct{}{}, terminals: map[acp.TerminalId]acp.SessionId{}, swept: map[acp.SessionId]bool{}}
+}
+
+// askGate is the one question at a time a root's client is asked, served first
+// come first served: the minions' questions and, interim, the root's own
+// (0076-MADR R86, R420). waiting counts the questions blocked at it.
+type askGate struct {
+	ch      chan struct{}
+	waiting atomic.Int32
+}
+
+func newAskGate() *askGate { return &askGate{ch: make(chan struct{}, 1)} }
+
+// acquire takes the gate, waiting its turn, and says whether it did: ctx
+// ended first when it did not.
+func (g *askGate) acquire(ctx context.Context) bool {
+	g.waiting.Add(1)
+	defer g.waiting.Add(-1)
+	select {
+	case g.ch <- struct{}{}:
+		return true
+	case <-ctx.Done():
+		return false
+	}
+}
+
+func (g *askGate) release() { <-g.ch }
+
+// runsOf are the background runs followed on the link that session s started,
+// which have not finished, queued ones included (R429), in id order.
+func (c *minionClient) runsOf(s *liveSession) []*minionRun {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	var out []*minionRun
+	for _, r := range c.runs {
+		if r.background && r.parent == s {
+			select {
+			case <-r.done:
+			default:
+				out = append(out, r)
+			}
+		}
+	}
+	slices.SortFunc(out, func(a, b *minionRun) int { return strings.Compare(string(a.id), string(b.id)) })
+	return out
+}
+
+// runOf is the run of minion id this link follows, queued or running, nil
+// when it follows none (R429).
+func (c *minionClient) runOf(id acp.SessionId) *minionRun {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.runs[id]
 }
 
 // track follows run's updates; untrack stops, and releases the terminals
@@ -136,12 +192,10 @@ func (c *minionClient) RequestPermission(ctx context.Context, r acp.RequestPermi
 		case <-qctx.Done():
 		}
 	}()
-	select {
-	case c.gate <- struct{}{}:
-	case <-qctx.Done():
+	if !c.gate.acquire(qctx) {
 		return cancelled, nil
 	}
-	defer func() { <-c.gate }()
+	defer c.gate.release()
 	if qctx.Err() != nil {
 		return cancelled, nil
 	}

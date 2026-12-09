@@ -261,6 +261,51 @@ func (m *rolledMinion) write(b *strings.Builder, indent int, models *subtotals) 
 	}
 }
 
+// unfinishedLines are the lines of s's own minions that have spawned and not
+// rolled up, after the finished ones (R391, R430), and whether any is followed
+// by a link, queued or running. Both states are decided from the link's
+// tracked runs, not from the file: a run opened is `running`, its cost read
+// from its live log so far, one not opened is `queued`; a spawn left unended
+// that no link tracks, as a restart leaves it, is `interrupted (unreconciled)`
+// with no cost. A failed or ended run has its end, so it is no line here
+// (R424). None is in the block's first line, its subtotals, or the stats.
+func (a *Agent) unfinishedLines(s *liveSession, entries []session.Entry) (lines []string, tracked bool) {
+	rolled := map[string]bool{}
+	for _, e := range entries {
+		if m, ok := markOf(e); ok {
+			rolled[m.Session] = true
+		}
+	}
+	root := s
+	if s.minion != nil {
+		root = s.minion.root
+	}
+	for _, sp := range unended(entries) {
+		if sp.Parent != string(s.id) || rolled[sp.Session] {
+			continue
+		}
+		ref := refOf(sp.Provider, sp.Model)
+		head := fmt.Sprintf("  %s %s  %s  ", sp.Agent, sp.Session, ref)
+		run := a.trackedRun(root, sp.Session)
+		if run == nil {
+			lines = append(lines, head+"interrupted (unreconciled)\n")
+			continue
+		}
+		tracked = true
+		ms := run.opened()
+		if ms == nil {
+			lines = append(lines, head+"queued\n")
+			continue
+		}
+		seg, _ := runEntries(ms.log.Entries(), lastMark(entries, sp.Session))
+		t := sessionTotals(seg)
+		var cost spend
+		cost.add(t.cost, !a.modelOf(ms, sp.Provider, sp.Model).Priced || t.costUnknown)
+		lines = append(lines, head+"running  "+cost.String()+" so far\n")
+	}
+	return lines, tracked
+}
+
 // minionBlock is /usage's minions block (0076-MADR R383 to R385, R392): plain
 // lines after the cost, with no voice: the runs and the cost of the lines
 // below, a line for each finished direct minion in spawn order (R391) with
@@ -268,7 +313,8 @@ func (m *rolledMinion) write(b *strings.Builder, indent int, models *subtotals) 
 // copies, then each model's subtotal. A session with no roll-up has no block.
 func (a *Agent) minionBlock(ctx context.Context, s *liveSession, entries []session.Entry) string {
 	r := rollsOf(entries, string(s.id))
-	if r.runs == 0 {
+	unfinished, tracked := a.unfinishedLines(s, entries)
+	if r.runs == 0 && !tracked {
 		return ""
 	}
 	var b strings.Builder
@@ -288,6 +334,9 @@ func (a *Agent) minionBlock(ctx context.Context, s *liveSession, entries []sessi
 		for _, m := range g.by {
 			m.write(&b, 4, models)
 		}
+	}
+	for _, l := range unfinished {
+		b.WriteString(l)
 	}
 	var total spend
 	for _, ref := range models.order {

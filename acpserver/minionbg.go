@@ -1,0 +1,612 @@
+package acpserver
+
+import (
+	"cmp"
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"maps"
+	"strings"
+	"time"
+
+	acp "github.com/maccavelli/acp-go-sdk2"
+
+	"github.com/maccavelli/gobble-cli/acpext"
+	"github.com/maccavelli/gobble-cli/agent"
+	"github.com/maccavelli/gobble-cli/jsonx"
+	"github.com/maccavelli/gobble-cli/llm"
+	"github.com/maccavelli/gobble-cli/session"
+	"github.com/maccavelli/gobble-cli/subagent"
+	"github.com/maccavelli/gobble-cli/tool"
+)
+
+// Background minions (0076-MADR R25, Amendment 40): a call that returns at
+// once, a run on a goroutine of its own whose end is a report, the parent's
+// inbox that carries it to the turn, and what the turn does about it: waits,
+// holds, or answers a cancel.
+
+// A background run's entries beside R375's: its report, written as the run
+// settles and before its roll-up and end (R414), and the entry that says its
+// session opened (R415).
+const (
+	customMinionReport = "gobble.minion_report"
+	customMinionOpened = "gobble.minion_opened"
+)
+
+// minionReport is a background run's report entry (R130, R414): the minion,
+// its parent, its status, and the report's text as R24 frames it.
+type minionReport struct {
+	Session string `json:"session"`
+	Parent  string `json:"parent"`
+	Status  string `json:"status"`
+	Text    string `json:"text"`
+}
+
+// minionOpened is the entry that says a queued run opened its session (R415).
+type minionOpened struct {
+	Session string `json:"session"`
+	Parent  string `json:"parent"`
+}
+
+// interruptedReport is the report of a background run a process ended before
+// it reported (R415).
+const interruptedReport = "gobble stopped before this minion reported; resume it to restart it."
+
+// reportMark is what the entry that delivers a report carries: the minion's
+// session and the report entry's id, so a minion that runs again reports
+// again undelivered (R422, R427).
+type reportMark struct {
+	Session string `json:"session"`
+	Report  string `json:"report,omitzero"`
+}
+
+// markMember is the member of an entry that holds a reportMark.
+type markMember struct {
+	MinionReport *reportMark `json:"minionReport"`
+}
+
+// markOfEntry is e's report mark, when e is the entry that delivered a
+// report.
+func reportMarkOf(e session.Entry) (reportMark, bool) {
+	if e.Type != session.TypeMessage || len(e.Unknown) == 0 {
+		return reportMark{}, false
+	}
+	var m markMember
+	if jsonx.Unmarshal(e.Unknown, &m) != nil || m.MinionReport == nil {
+		return reportMark{}, false
+	}
+	return *m.MinionReport, true
+}
+
+// reportRef is a report the session has not delivered: its text, the model
+// message the turn will read, and where it is in the file.
+type reportRef struct {
+	text, session, entry string
+}
+
+// minionLines are the lines of the minions list a compaction keeps (R28): one
+// per minion s spawned on its path, with its agent, description and state, the
+// status of its end or, with none, queued, running or interrupted as the link
+// tracks it.
+func (a *Agent) minionLines(s *liveSession) []string {
+	path := s.tree.Path()
+	root := s
+	if s.minion != nil {
+		root = s.minion.root
+	}
+	ends := map[string]string{}
+	for _, e := range path {
+		if e.Type == session.TypeCustom && e.CustomType == customMinionEnd {
+			var end minionEnd
+			if jsonx.Unmarshal(e.Data, &end) == nil {
+				ends[end.Session] = end.Status
+			}
+		}
+	}
+	var out []string
+	for _, e := range path {
+		var sp minionSpawn
+		if e.Type != session.TypeCustom || e.CustomType != customMinion || jsonx.Unmarshal(e.Data, &sp) != nil || sp.Session == "" || sp.Parent != string(s.id) {
+			continue
+		}
+		state, ended := ends[sp.Session]
+		if !ended {
+			switch run := a.trackedRun(root, sp.Session); {
+			case run == nil:
+				state = statusInterrupted
+			case run.opened() == nil:
+				state = "queued"
+			default:
+				state = "running"
+			}
+		}
+		out = append(out, fmt.Sprintf("- %s (%s): %s [%s]", sp.Session, sp.Agent, sp.Description, state))
+	}
+	return out
+}
+
+// userEntry says e is a user's message a fork may name: a message entry of the
+// user's, which is not the entry that delivered a minion's report (R427).
+func userEntry(e session.Entry) bool {
+	if e.Type != session.TypeMessage || e.Message == nil || e.Message.Role != session.RoleUser {
+		return false
+	}
+	_, report := reportMarkOf(e)
+	return !report
+}
+
+// reportMessage is a report as the model reads it: a user-role message
+// holding R24's text (R27).
+func reportMessage(text string) llm.Message {
+	return llm.Message{Role: llm.RoleUser, Content: []llm.Content{{Type: llm.ContentText, Text: text}}}
+}
+
+// noteReport records that the report with text, of minion id, is entry in
+// parent's file (entry is empty when its append failed), so the entry that
+// delivers it carries its mark and no client sees it echoed (R145, R422).
+func (a *Agent) noteReport(parent *liveSession, text, id, entry string) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	parent.reports = append(parent.reports, reportRef{text: text, session: id, entry: entry})
+}
+
+// takeRef is the first undelivered report whose text is text, removed.
+func (a *Agent) takeRef(s *liveSession, text string) (reportRef, bool) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	for i, r := range s.reports {
+		if r.text == text {
+			s.reports = append(s.reports[:i:i], s.reports[i+1:]...)
+			return r, true
+		}
+	}
+	return reportRef{}, false
+}
+
+// seedReports makes the undelivered reports of s's own minions in entries
+// pending in its inbox: a load's one source (R428). A report another session
+// wrote, as a fork's copy of its original's is, is history (R399), and one
+// an entry's mark names is delivered (R422).
+func (a *Agent) seedReports(s *liveSession, entries []session.Entry) {
+	delivered := map[string]bool{}
+	for _, e := range entries {
+		if m, ok := reportMarkOf(e); ok && m.Report != "" {
+			delivered[m.Report] = true
+		}
+	}
+	var seed []llm.Message
+	for _, e := range entries {
+		if e.Type != session.TypeCustom || e.CustomType != customMinionReport || delivered[e.ID] {
+			continue
+		}
+		var r minionReport
+		if jsonx.Unmarshal(e.Data, &r) != nil || r.Parent != string(s.id) {
+			continue
+		}
+		a.noteReport(s, r.Text, r.Session, e.ID)
+		seed = append(seed, reportMessage(r.Text))
+	}
+	s.inbox.Push(seed...)
+}
+
+// inboxOf is s's inbox.
+func (a *Agent) inboxOf(s *liveSession) *subagent.Inbox { return s.inbox }
+
+// backgroundOf is the Background of s's turn: its inbox, when the session can
+// start minions or has background work or reports pending; none otherwise, so
+// a session that starts no minion, and a depth-2 minion, polls and waits for
+// nothing (R395).
+func (a *Agent) backgroundOf(s *liveSession) agent.Background {
+	canStart := s.minion == nil && s.subagents.Enabled && a.offerMinions ||
+		s.minion != nil && s.minion.depth == 1 && a.limits.MaxDepth == 2
+	if canStart || s.inbox.Outstanding() > 0 || s.inbox.Pending() > 0 {
+		return s.inbox
+	}
+	return nil
+}
+
+// outOf is the updates of s's running turn, nil with none.
+func (a *Agent) outOf(s *liveSession) *updates {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return s.out
+}
+
+// writeSpawnAt appends parent's spawn entry for job's minion id, written when
+// the id is chosen, before the minion has a slot (R415).
+func (a *Agent) writeSpawnAt(ctx context.Context, parent *liveSession, job subagent.Job, id acp.SessionId) error {
+	e, err := customEntry(customMinion, minionSpawn{Call: job.ParentCall, Parent: string(parent.id), Session: string(id), Agent: job.Spec.Name,
+		Description: job.Request.Description, Provider: cmp.Or(job.Model.Ref.Provider, a.models().Provider), Model: job.Model.Ref.Model,
+		Background: job.Background})
+	if err != nil {
+		return err
+	}
+	return parent.append(context.WithoutCancel(ctx), a.now(), e)
+}
+
+// startBackground is Start for a background job (R25): the id is chosen and
+// the spawn entry written at once (R415), the ticket taken (R425), and the
+// run's goroutine takes the slot, opens the session and prompts it (R124).
+// The run's context is the parent's turn's, so it ends with that turn's
+// cancel or release and never with its call (R408).
+func (r *minionRunner) startBackground(ctx context.Context, job subagent.Job, progress func(tool.Progress)) (subagent.Run, error) {
+	a, parent := r.a, r.parent
+	id := acp.SessionId(a.newID())
+	root := parent
+	if root.minion != nil {
+		root = root.minion.root
+	}
+	l, err := a.linkFor(ctx, root)
+	if err != nil {
+		return nil, err
+	}
+	// A call over the level's limit is refused here, before anything starts
+	// (R140); the run waits for its slot on its own goroutine (R124).
+	place, err := l.pools.For(job.Depth).Admit()
+	if err != nil {
+		return nil, err
+	}
+	if err := a.writeSpawnAt(ctx, parent, job, id); err != nil {
+		place.Abandon()
+		return nil, err // no ticket is taken, and the call fails (R375)
+	}
+	if progress == nil {
+		progress = func(tool.Progress) {}
+	}
+	promptCtx, stopPrompt := context.WithCancel(ctx)
+	run := &minionRun{id: id, label: job.Spec.Name, progress: progress, done: make(chan struct{}), changing: map[acp.ToolCallId][]string{},
+		background: true, ctx: promptCtx, parent: parent, job: job, inbox: a.inboxOf(parent)}
+	run.cancel = func() {
+		run.mu.Lock()
+		run.cancelled = true
+		run.mu.Unlock()
+		l.client.cancelQuestions(id)
+		stopPrompt()
+	}
+	run.ticket = run.inbox.Started(string(id))
+	if out := a.outOf(parent); out != nil && job.ParentCall != "" {
+		run.out, run.callID = out, acp.ToolCallId(job.ParentCall)
+		out.hold(run.callID)
+	}
+	l.client.track(run)
+	go a.runBackground(promptCtx, stopPrompt, l, run, place)
+	return run, nil
+}
+
+// outcomeOf is the end of a run that stopped before its minion's turn did: a
+// cancel is cancelled, anything else failed with err.
+func (r *minionRun) outcomeOf(err error) subagent.Outcome {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	o := subagent.Outcome{Session: string(r.id), ToolCalls: r.calls, Touched: append([]string(nil), r.touched...)}
+	if r.cancelled || r.ctx.Err() != nil {
+		o.Status = statusCancelled
+		return o
+	}
+	o.Status, o.Err = statusFailed, err
+	return o
+}
+
+// runBackground is a background run's goroutine: its slot, its session, its
+// prompt, then its end, which every path out of it makes (R425).
+func (a *Agent) runBackground(ctx context.Context, stop context.CancelFunc, l *minionLink, run *minionRun, place *subagent.Place) {
+	parent, job := run.parent, run.job
+	var (
+		ms        *liveSession
+		o         = subagent.Outcome{Session: string(run.id), Status: statusFailed, Err: errors.New("the minion's run ended before it reported")}
+		estimated bool
+	)
+	defer stop()
+	defer l.client.untrack(context.WithoutCancel(ctx), run.id)
+	defer func() { a.endRun(context.WithoutCancel(ctx), run, ms, o, estimated) }()
+	if err := place.Wait(ctx); err != nil {
+		o = run.outcomeOf(err) // a queued minion's turn was cancelled: it never starts (R402)
+		return
+	}
+	run.holdSlot(l.pools.For(job.Depth).Release)
+	defer run.freeSlot()
+	ms, err := a.openMinion(ctx, parent, job, run.id)
+	if err == nil {
+		err = a.writeOpened(ctx, parent, ms)
+		if err != nil {
+			_, cerr := l.conn.CloseSession(context.WithoutCancel(ctx), acp.CloseSessionRequest{SessionId: run.id})
+			err = errors.Join(err, cerr)
+			ms = nil
+		}
+	}
+	if err != nil {
+		o = run.outcomeOf(err) // R424
+		return
+	}
+	run.mu.Lock()
+	run.session = ms
+	run.mu.Unlock()
+	claims := a.claimsOf(ms)
+	resp, err := l.conn.Prompt(ctx, acp.PromptRequest{SessionId: run.id, Prompt: []acp.ContentBlock{acp.TextBlock(job.Request.Prompt)}})
+	if ctx.Err() != nil {
+		run.mu.Lock()
+		run.cancelled = true // the parent's turn ended it
+		run.mu.Unlock()
+	}
+	run.settle(resp, err)
+	// No bound of its own: the claimant of its end, its parent's cancelled
+	// response or a close, bounds it by closeWait (R416, R419).
+	released := a.waitTurn(ms, claims, 0)
+	o, estimated = run.Outcome(), !released
+}
+
+// writeOpened appends the entry that says minion ms opened (R415).
+func (a *Agent) writeOpened(ctx context.Context, parent, ms *liveSession) error {
+	e, err := customEntry(customMinionOpened, minionOpened{Session: string(ms.id), Parent: string(parent.id)})
+	if err != nil {
+		return err
+	}
+	return parent.append(context.WithoutCancel(ctx), a.now(), e)
+}
+
+// claim takes the right to write the run's end: it is true once, for the
+// first of the run's goroutine and an expiry's claimant (R416).
+func (r *minionRun) claim() bool { return r.claimed.CompareAndSwap(false, true) }
+
+// holdSlot records how to give back the pool slot the run holds.
+func (r *minionRun) holdSlot(release func()) {
+	r.mu.Lock()
+	r.release = release
+	r.mu.Unlock()
+}
+
+// freeSlot gives the run's slot back, once: whoever calls first does, the
+// claim of an expiry or the run's goroutine at its end.
+func (r *minionRun) freeSlot() {
+	r.mu.Lock()
+	release := r.release
+	r.release = nil
+	r.mu.Unlock()
+	if release != nil {
+		release()
+	}
+}
+
+// finish closes the run's done channel, once.
+func (r *minionRun) finish() { r.finishOnce.Do(func() { close(r.done) }) }
+
+// opened says the run's minion session has opened.
+func (r *minionRun) opened() *liveSession {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.session
+}
+
+// endRun is the run's goroutine's end of it: when it wins the claim it writes
+// the end, and when an expiry's claimant has it already, its end is dropped
+// with one warning (R416, R419).
+func (a *Agent) endRun(ctx context.Context, run *minionRun, ms *liveSession, o subagent.Outcome, estimated bool) {
+	if !run.claim() {
+		a.logger.WarnContext(ctx, "minion: its end came after an earlier claimant wrote it; dropped",
+			slog.String("session", string(run.id)), slog.String("parent", string(run.parent.id)))
+		return
+	}
+	a.settleRun(ctx, run, ms, o, estimated)
+}
+
+// expireRun ends a run still going when its parent's cancelled turn has waited
+// closeWait for it: its claim, then its report, roll-up so far, estimated, and
+// end `interrupted` (R419).
+func (a *Agent) expireRun(ctx context.Context, run *minionRun) {
+	if !run.claim() {
+		return
+	}
+	run.freeSlot() // the deaf minion holds no slot now; it stays tracked until its real end (Q197)
+	run.mu.Lock()
+	o := subagent.Outcome{Session: string(run.id), Status: statusInterrupted, ToolCalls: run.calls, Touched: append([]string(nil), run.touched...)}
+	run.mu.Unlock()
+	a.logger.WarnContext(ctx, "minion: it did not end in time after its parent's turn was cancelled; ended interrupted",
+		slog.String("session", string(run.id)), slog.String("parent", string(run.parent.id)), slog.Duration("waited", closeWait))
+	a.settleRun(ctx, run, run.opened(), o, true)
+}
+
+// settleRun writes a background run's end, for the claimant: its report first
+// (R414), the call's completion (R91), the roll-up and end (R375), and then the
+// ticket's Finished, once (R425).
+func (a *Agent) settleRun(ctx context.Context, run *minionRun, ms *liveSession, o subagent.Outcome, estimated bool) {
+	text := a.reportRun(ctx, run, o)
+	a.rollRun(ctx, run, ms, o, estimated)
+	run.mu.Lock()
+	run.outcome = o // valid once Done is closed
+	run.mu.Unlock()
+	run.inbox.Finished(run.ticket, reportMessage(text))
+	run.finish() // Done closes with nothing outstanding for the run
+}
+
+// reportRun writes o's report to the parent's file, makes it known to the
+// turn as undelivered, and completes the parent's open call with it; it
+// returns the report's text. A report whose append fails is logged and still
+// delivered, from memory; after a restart the run reads as R415 says (R423).
+func (a *Agent) reportRun(ctx context.Context, run *minionRun, o subagent.Outcome) string {
+	parent, job := run.parent, run.job
+	text := fmt.Sprintf("<minion_report session=%q status=%q>\n</minion_report>", run.id, o.Status)
+	if job.Report != nil {
+		text = job.Report(o)
+	}
+	id, err := a.writeReport(ctx, parent, minionReport{Session: string(run.id), Parent: string(parent.id), Status: string(o.Status), Text: text})
+	if err != nil {
+		a.logger.WarnContext(ctx, "minion: its report was not written; it is delivered from memory",
+			slog.String("session", string(run.id)), slog.String("parent", string(parent.id)), slog.String("error", err.Error()))
+	}
+	a.noteReport(parent, text, string(run.id), id)
+	run.completeCall(o, text, job.Request.Description)
+	return text
+}
+
+// rollRun writes the run's roll-up and end to the parent's file (R375): the
+// opened session's usage, or a roll-up of nothing for a run that never opened.
+func (a *Agent) rollRun(ctx context.Context, run *minionRun, ms *liveSession, o subagent.Outcome, estimated bool) {
+	parent, job := run.parent, run.job
+	var r rollUp
+	if ms != nil {
+		r = a.runRollUp(parent, ms, job.Spec.Name, estimated)
+	} else {
+		prov := cmp.Or(job.Model.Ref.Provider, a.models().Provider)
+		r = rollUp{id: string(run.id), agent: job.Spec.Name, provider: prov, model: job.Model.Ref.Model,
+			priced: a.modelOf(parent, prov, job.Model.Ref.Model).Priced}
+	}
+	a.writeRollUp(ctx, parent, r, string(o.Status), o.ToolCalls)
+}
+
+// writeReport appends a report entry to parent's file and returns its id
+// (R414).
+func (a *Agent) writeReport(ctx context.Context, parent *liveSession, r minionReport) (string, error) {
+	e, err := customEntry(customMinionReport, r)
+	if err != nil {
+		return "", err
+	}
+	got, err := parent.appendEntry(ctx, a.now(), e)
+	if err != nil {
+		return "", err
+	}
+	return got.ID, nil
+}
+
+// completeCall completes the parent's open minion call with the report (R91):
+// the call's result is the report, titled by the description, as a foreground
+// call's is.
+func (r *minionRun) completeCall(o subagent.Outcome, text, description string) {
+	if r.out == nil {
+		return
+	}
+	res := tool.TextResult(text)
+	res.Title = description
+	first, _, _ := strings.Cut(text, "\n")
+	res.Summary = cutBytes(first, maxSummary)
+	res.IsError = o.Status == statusFailed
+	for _, p := range o.Touched {
+		res.Locations = append(res.Locations, tool.Location{Path: p})
+	}
+	r.out.completeHeld(r.callID, res)
+}
+
+// askRoot asks conn the question req, which session s itself asks (not a
+// minion). A root with a minion link takes the link's gate, as its minions'
+// questions do, first come first served; interim, until the schema-driven live
+// prompt queue's record supersedes this (0076-MADR R420, Q182).
+func (a *Agent) askRoot(ctx context.Context, s *liveSession, conn *acp.AgentSideConnection, req acp.RequestPermissionRequest) (acp.RequestPermissionResponse, error) {
+	if s.minion == nil {
+		a.mu.Lock()
+		l := a.links[s.id]
+		a.mu.Unlock()
+		if l != nil {
+			if !l.client.gate.acquire(ctx) {
+				return acp.RequestPermissionResponse{}, context.Cause(ctx)
+			}
+			defer l.client.gate.release()
+		}
+	}
+	return conn.RequestPermission(ctx, req)
+}
+
+// runsOf are the background runs s started that have not ended, queued ones
+// included (R429), read from its root's link.
+func (a *Agent) runsOf(s *liveSession) []*minionRun {
+	root := s
+	if s.minion != nil {
+		root = s.minion.root
+	}
+	a.mu.Lock()
+	l := a.links[root.id]
+	a.mu.Unlock()
+	if l == nil {
+		return nil
+	}
+	return l.client.runsOf(s)
+}
+
+// trackedRun is minion id's run, when its root's link follows it: queued or
+// running (R429).
+func (a *Agent) trackedRun(root *liveSession, id string) *minionRun {
+	a.mu.Lock()
+	l := a.links[root.id]
+	a.mu.Unlock()
+	if l == nil {
+		return nil
+	}
+	return l.client.runOf(acp.SessionId(id))
+}
+
+// settleTurn is the end of a turn that started minions: it holds the response
+// while minions run when the turn ended by error, max_turn_requests, refusal or
+// the guard's halt (R98, R418), answering `cancelled` with the held outcome if
+// the user cancels meanwhile (R147); and a cancelled response waits for the
+// turn's minions, each bounded by closeWait (R419). Its updates are sealed with
+// the response (ACP-22).
+func (a *Agent) settleTurn(turnCtx context.Context, s *liveSession, out *updates, resp acp.PromptResponse, err error) (acp.PromptResponse, error) {
+	defer out.seal()
+	if s.inbox.Outstanding() == 0 {
+		return resp, err
+	}
+	if cancelled := err == nil && resp.StopReason == acp.StopReasonCancelled; cancelled {
+		a.awaitRuns(context.WithoutCancel(turnCtx), s)
+		return resp, err
+	}
+	if s.inbox.Drained(turnCtx) {
+		return resp, err
+	}
+	// Cancelled during the hold: the minions end cancelled, and the response
+	// is cancelled, holding what the turn had ended with.
+	a.awaitRuns(context.WithoutCancel(turnCtx), s)
+	held := acpext.HeldOutcome{}
+	if err != nil {
+		held.Error = errorOf(err)
+	} else {
+		held.StopReason = string(resp.StopReason)
+	}
+	resp, rerr := withTurnMeta(s, acp.PromptResponse{StopReason: acp.StopReasonCancelled}, true, llm.OutputLimit{})
+	if rerr != nil {
+		return acp.PromptResponse{}, rerr
+	}
+	g, _ := jsonx.Member[map[string]any](resp.Meta, gobble)
+	g = maps.Clone(g)
+	if g == nil {
+		g = map[string]any{}
+	}
+	g[metaHeld] = held
+	meta, merr := jsonx.SetMember(maps.Clone(resp.Meta), gobble, g)
+	if merr != nil {
+		return acp.PromptResponse{}, acp.NewInternalError(errData(acpext.ErrorData{Reason: merr.Error()}))
+	}
+	resp.Meta = meta
+	return resp, nil
+}
+
+// metaHeld is _meta.gobble's member for a held response cancelled (R147).
+const metaHeld = "heldOutcome"
+
+// errorOf is err as the error data a client reads: its request error's own
+// data when it has one.
+func errorOf(err error) *acpext.ErrorData {
+	if re, ok := errors.AsType[*acp.RequestError](err); ok && re.Data != nil {
+		var d acpext.ErrorData
+		if b, merr := jsonx.Marshal(re.Data); merr == nil && jsonx.Unmarshal(b, &d) == nil && (d.Error != "" || d.Reason != "") {
+			return &d
+		}
+	}
+	return &acpext.ErrorData{Error: err.Error()}
+}
+
+// awaitRuns waits for each of s's background runs to end, all within one
+// closeWait; a run still going at its expiry is ended by the claim (R419).
+func (a *Agent) awaitRuns(ctx context.Context, s *liveSession) {
+	runs := a.runsOf(s)
+	t := time.NewTimer(closeWait)
+	defer t.Stop()
+	for i, r := range runs {
+		select {
+		case <-r.done:
+		case <-t.C:
+			for _, late := range runs[i:] {
+				a.expireRun(ctx, late) // a run that ended meanwhile has claimed its end: nothing to write
+			}
+			return
+		}
+	}
+}

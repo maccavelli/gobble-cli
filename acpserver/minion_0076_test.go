@@ -1219,6 +1219,18 @@ func TestMinionClientLimits_0076(t *testing.T) {
 		SessionId: "m1", ConfigId: configThinking, Value: "low"}}); err != nil {
 		t.Errorf("[R148] session/set_config_option over the link: %v, want served", err)
 	}
+	// P6a's refusals of requests on a minion's session (R431).
+	t.Run("prompt_refused", func(t *testing.T) {
+		_, err := c.Prompt(ctx, acp.PromptRequest{SessionId: "m1", Prompt: []acp.ContentBlock{acp.TextBlock("x")}})
+		if code, reason := rpcRefusal(t, "R431", err); code != -32602 || !strings.Contains(reason, "session m1 is a minion: reach it through its parent") {
+			t.Errorf("[R431] session/prompt on a minion's session: %d %q, want -32602, reach it through its parent", code, reason)
+		}
+	})
+	t.Run("compact_refused", clientLimitsRefused("_gobble/compact", map[string]any{}))
+	t.Run("set_session_name_refused", clientLimitsRefused("_gobble/set_session_name", map[string]any{"name": "x"}))
+	t.Run("fork_refused_while_tracked", clientLimitsTracked("_gobble/fork"))
+	t.Run("clone_refused_while_tracked", clientLimitsTracked("_gobble/clone"))
+	t.Run("fork_after_end_allowed", clientLimitsAfterEnd)
 }
 
 // The outer client may fork a minion: the fork is an ordinary session with

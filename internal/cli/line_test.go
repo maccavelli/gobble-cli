@@ -5,6 +5,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -465,6 +466,48 @@ func TestLineSessionCancel(t *testing.T) {
 	}
 	if h.e.intr.take() {
 		t.Fatal("an interrupt was taken with no turn running")
+	}
+}
+
+// spinUntil yields until cond holds; it decides nothing by time, and a
+// condition that never holds is go test's timeout's to name.
+func spinUntil(cond func() bool) {
+	for !cond() {
+		runtime.Gosched()
+		time.Sleep(50 * time.Microsecond)
+	}
+}
+
+// Until P11b gives a turn that only waits on its minions a prompt of its own
+// (R143), the line CLI shows it as running and reads no input; Ctrl+C
+// cancels it, which ends the minions, and no steer or follow-up is sent
+// (0076-MADR R404). The agent here holds a turn open until session/cancel, as
+// a turn waiting on a background minion is held, and sends nothing but its
+// updates.
+func TestLineWaitingTurnInterim_0076(t *testing.T) {
+	agent := &acptest.ScriptAgent{Turns: []acptest.Turn{{WaitCancel: true}, {Updates: []string{chunk("after")}}}}
+	h := newLineHarness(t, agent)
+	h.start(Prompt{})
+	h.press("start a minion\r")
+	spinUntil(func() bool { return len(agent.Prompts()) == 1 })
+	if !h.e.intr.take() {
+		t.Fatal("[R404] the waiting turn did not take the interrupt: it is not shown as running")
+	}
+	spinUntil(func() bool { return agent.Cancels() == 1 })
+	spinUntil(func() bool { return strings.Contains(h.stderr.String(), "cancelled") })
+	h.press("again\r")
+	spinUntil(func() bool { return strings.Contains(h.stdout.String(), "after") })
+	h.press("\x04")
+	if err := <-h.done; err != nil {
+		t.Fatal(err)
+	}
+	if n := agent.Cancels(); n != 1 {
+		t.Errorf("[R404] %d session/cancel sent by the interrupt, want 1", n)
+	}
+	for _, m := range agent.Methods() {
+		if strings.HasPrefix(m, "_gobble/") {
+			t.Errorf("[R404] the CLI sent %s while its turn waited, want no steer or follow-up", m)
+		}
 	}
 }
 

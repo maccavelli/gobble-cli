@@ -64,6 +64,16 @@ func minionRefusal(id acp.SessionId) error {
 	return invalidParams(id, "session "+string(id)+" is a minion: reach it through its parent")
 }
 
+// refuseTracked refuses -32602 a fork or clone of a minion session whose run
+// is still followed, queued or running: it is forked or cloned once it ends
+// (0076-MADR R431, Q196). Any other session is served.
+func (a *Agent) refuseTracked(s *liveSession) error {
+	if s.minion == nil || a.trackedRun(s.minion.root, string(s.id)) == nil {
+		return nil
+	}
+	return invalidParams(s.id, "session "+string(s.id)+" is a minion whose run is in progress: fork or clone it after it ends")
+}
+
 // errNoTools is R13's refusal.
 var errNoTools = errors.New("the minion would run with no tools")
 

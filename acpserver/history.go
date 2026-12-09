@@ -477,6 +477,9 @@ func replayCompaction(e session.Entry) (acp.SessionUpdate, bool) {
 // display is not true, and a bash execution excluded from the context, are
 // not shown, as Pi hides them.
 func replayMessage(e session.Entry, m *session.Message, st state, tools map[string]tool.Tool, cwd string) []acp.SessionUpdate {
+	if _, report := reportMarkOf(e); report {
+		return nil // a minion's report is no user text; it is replayed as a message in spec mode (R427, R145)
+	}
 	switch m.Role {
 	case session.RoleCompactionSummary:
 		return []acp.SessionUpdate{acp.UpdateAgentMessageText(compactedText(e))}

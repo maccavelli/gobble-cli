@@ -182,6 +182,14 @@ func TestMinionBackground_0076(t *testing.T) {
 			t.Error("[R341] the minion was offered the minion tool")
 		}
 	})
+	t.Run("returns_at_once", backgroundReturnsAtOnce)
+	t.Run("queued_start_has_id", backgroundQueuedStartHasID)
+	t.Run("outlives_call_not_turn", backgroundOutlivesCall)
+	t.Run("goroutine_early_return_finishes", backgroundEarlyReturnFinishes)
+	t.Run("open_fails_after_return", backgroundOpenFails)
+	t.Run("limit_refused_at_call", backgroundLimitRefusedAtCall)
+	t.Run("start_fails", backgroundStartFails)
+	t.Run("no_turn_no_call", backgroundNoTurnNoCall)
 }
 
 // The repeated-call guard applies to minion: the third identical call asks
@@ -269,6 +277,9 @@ func TestMinionFallback_0076(t *testing.T) {
 			}
 		}
 	})
+	t.Run("background_call_open", fallbackBackgroundCallOpen)
+	t.Run("report_not_user_text", fallbackReportNotUserText)
+	t.Run("append_failure_ends_progress", fallbackAppendFailureEndsProgress)
 }
 
 // A minion's steps reach its run's progress sink, the last five, each

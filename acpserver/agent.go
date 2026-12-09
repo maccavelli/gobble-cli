@@ -34,6 +34,7 @@ import (
 	"github.com/maccavelli/gobble-cli/personality"
 	sysprompt "github.com/maccavelli/gobble-cli/prompt"
 	"github.com/maccavelli/gobble-cli/session"
+	"github.com/maccavelli/gobble-cli/subagent"
 	"github.com/maccavelli/gobble-cli/tool"
 	"github.com/maccavelli/gobble-cli/tool/builtin"
 )
@@ -450,6 +451,13 @@ type liveSession struct {
 	// minion makes the session a minion; nil for any other (0076-MADR R18).
 	// It is set before the session is live and never changes.
 	minion *minionInfo
+	// inbox holds the reports of the session's finished background minions
+	// until its turn takes them (0076-MADR R83, R428); reports are the ones
+	// not delivered yet, as they are in the file, and out the updates of the
+	// running turn, or of the last one, both under the Agent's mu.
+	inbox   *subagent.Inbox
+	reports []reportRef
+	out     *updates
 	// leftTurns, a root's, under the Agent's mu, are its minions' turns that
 	// a close left running before the root's own close: its servers wait
 	// for them too (0076-MADR R365).
@@ -726,7 +734,7 @@ func (a *Agent) newSessionOn(ctx context.Context, pr *peer, p acp.NewSessionRequ
 	s := &liveSession{id: acp.SessionId(id), peer: pr, cwd: p.Cwd, dirs: dirs, log: log, tree: session.NewTree(nil),
 		think: cmp.Or(a.override.Thinking, ss.Thinking), model: cmp.Or(a.override.Model, a.models().Default), mode: a.startMode(ss.AllowBypass),
 		allowBypass: ss.AllowBypass, subagents: ss.Subagents,
-		queue: sessionQueue(ss), compaction: ss.Compaction, cache: cacheOf(ss.CacheRetention), retry: ss.Retry,
+		queue: sessionQueue(ss), inbox: subagent.NewInbox(), compaction: ss.Compaction, cache: cacheOf(ss.CacheRetention), retry: ss.Retry,
 		autoCompactOff: ss.AutoCompactionOff, noAutoResize: ss.NoAutoResize, voice: a.voiceOf(ss), insultsAccepted: ss.BombasticAccepted,
 		root: ss.ProjectRoot, trust: ss.Trust, project: projectOf(ss.Project),
 		rules: engineOf(ss, p.Cwd, a.storedRules(cmp.Or(ss.ProjectRoot, p.Cwd)))}
@@ -838,15 +846,21 @@ func (a *Agent) restore(s *liveSession, entries []session.Entry) {
 // append stamps an entry as a child of the tree's leaf, writes it, and only
 // then adds it to the tree as the leaf, one append at a time.
 func (s *liveSession) append(ctx context.Context, now time.Time, e session.Entry) error {
+	_, err := s.appendEntry(ctx, now, e)
+	return err
+}
+
+// appendEntry is append, giving the entry as written, with its id.
+func (s *liveSession) appendEntry(ctx context.Context, now time.Time, e session.Entry) (session.Entry, error) {
 	s.appendMu.Lock()
 	defer s.appendMu.Unlock()
 	e = s.tree.Next(e)
 	e.Timestamp = session.Timestamp(now)
 	if err := s.log.Append(ctx, e); err != nil {
-		return err
+		return session.Entry{}, err
 	}
 	s.tree.Add(e)
-	return nil
+	return e, nil
 }
 
 // state is the session's replay state along its tree's path.
@@ -1062,12 +1076,14 @@ func (a *Agent) promptOn(ctx context.Context, pr *peer, p acp.PromptRequest) (ac
 		Tools:    tools,
 		Model:    chosen,
 		Thinking: think,
-		Policy:   planPolicy{a: a, s: s, mcp: mcpTools, inner: &acpPolicy{conn: conn, session: p.SessionId}},
+		Policy:   planPolicy{a: a, s: s, mcp: mcpTools, inner: &acpPolicy{a: a, s: s, conn: conn, session: p.SessionId}},
 		Queue:    s.queue,
-		Search:   searchFor(tools),
-		Loaded:   loaded,
-		System:   system,
-		Cache:    s.cache,
+		// The reports of background minions, and the wait for them (R83).
+		Background: a.backgroundOf(s),
+		Search:     searchFor(tools),
+		Loaded:     loaded,
+		System:     system,
+		Cache:      s.cache,
 		// The session's retry settings, as the turn starts (0005-PLAN F5-1).
 		Retry:       &retry,
 		RetryAbort:  abort,
@@ -1081,6 +1097,9 @@ func (a *Agent) promptOn(ctx context.Context, pr *peer, p acp.PromptRequest) (ac
 		SaveObservation: func(o llm.LimitObservation) { a.learnedCap(s, w.provider, chosen, o) },
 	}
 	out := newUpdates(ctx, conn, p.SessionId)
+	a.mu.Lock()
+	s.out = out // a background minion's call is held open on it (R91)
+	a.mu.Unlock()
 	cfg.Progress = out.progress // a running call's progress, a minion's (0076-MADR R58)
 	auto.out = out
 	a.sendNotices(out, s) // the start-up and MCP diagnostics, as notices (0016-MADR D8)
@@ -1123,13 +1142,16 @@ func (a *Agent) promptOn(ctx context.Context, pr *peer, p acp.PromptRequest) (ac
 			// (0005-PLAN F5-2 decision 3; 0037-MADR D15).
 			a.replayFile(s)
 			a.markFailure(a.provOf(s), err)
-			return acp.PromptResponse{}, promptErrorNoted(a.provOf(s), limitLine(err, limits.last, chosen), creditNote(err, limits.last, chosen), a.signedIn(a.provOf(s)))
+			// The provider's mark is set before the hold: neither the held
+			// response nor its cancel clears it (0076-MADR R407).
+			return a.settleTurn(turnCtx, s, out, acp.PromptResponse{}, promptErrorNoted(a.provOf(s), limitLine(err, limits.last, chosen), creditNote(err, limits.last, chosen), a.signedIn(a.provOf(s))))
 		}
+		w.report = false
 		w.event(ev)
 		if w.err != nil {
 			out.flush()
-			a.replayFile(s) // the file holds the entries written before the failed one
-			return acp.PromptResponse{}, appendFailed(w.err)
+			a.replayFile(s)                                                                 // the file holds the entries written before the failed one
+			return a.settleTurn(turnCtx, s, out, acp.PromptResponse{}, appendFailed(w.err)) // its progress ends before the response (R401, ACP-22)
 		}
 		limits.sayNote(out)
 		a.sayNotes(out, s)
@@ -1138,15 +1160,13 @@ func (a *Agent) promptOn(ctx context.Context, pr *peer, p acp.PromptRequest) (ac
 			s.waiting = r.Phase == agent.RetryStart
 			a.mu.Unlock()
 		}
-		if _, ok := ev.(agent.Queued); ok && cuts.take() {
-			// Queued messages carry the turn on after a call the limit cut
-			// while it wrote a tool call: the notice comes first, after the
-			// reply's text (0071-MADR P36, "Show the notice anyway
-			// (Recommended)").
-			out.flush()
-			sayCut()
+		echo := true
+		if _, ok := ev.(agent.Queued); ok {
+			echo = relayQueued(out, w.report, cuts, sayCut)
 		}
-		out.event(ev, &last)
+		if echo {
+			out.event(ev, &last)
+		}
 		if end, ok := ev.(agent.End); ok {
 			a.markAnswered(a.provOf(s), end.StopReason, turnStart)
 			if end.StopReason == agent.StopMaxTokens && cuts.take() {
@@ -1159,15 +1179,34 @@ func (a *Agent) promptOn(ctx context.Context, pr *peer, p acp.PromptRequest) (ac
 			used := int(last.InputTokens + last.OutputTokens)
 			a.setUsed(s, used)
 			out.send(a.contextUpdate(s, used))
-			if out.err != nil {
-				return acp.PromptResponse{}, out.err
+			if err := out.failure(); err != nil {
+				return a.settleTurn(turnCtx, s, out, acp.PromptResponse{}, err)
 			}
 			//lint:ignore SA1019 acp-go-sdk2 keeps this unstable-schema name under v1 (0035-MADR D6)
 			resp := acp.PromptResponse{StopReason: acp.StopReason(end.StopReason), Usage: acpUsage(end.Usage)} //nolint:staticcheck // as the lint:ignore above
-			return withTurnMetaAsked(s, resp, end.StopReason == agent.StopCancelled, limits.shown, limits.failed)
+			resp, err := withTurnMetaAsked(s, resp, end.StopReason == agent.StopCancelled, limits.shown, limits.failed)
+			return a.settleTurn(turnCtx, s, out, resp, err)
 		}
 	}
-	return withTurnMetaAsked(s, acp.PromptResponse{StopReason: acp.StopReasonCancelled}, true, limits.shown, limits.failed)
+	resp, err := withTurnMetaAsked(s, acp.PromptResponse{StopReason: acp.StopReasonCancelled}, true, limits.shown, limits.failed)
+	return a.settleTurn(turnCtx, s, out, resp, err)
+}
+
+// relayQueued is what a queued message does before its echo: queued messages
+// carry the turn on after a call the limit cut while it wrote a tool call, so
+// the notice comes first, after the reply's text (0071-MADR P36, "Show the
+// notice anyway (Recommended)"). It says whether the message is echoed as the
+// user's text: a minion's report is not (0076-MADR R145).
+func relayQueued(out *updates, report bool, cuts *cutWatch, sayCut func()) (echo bool) {
+	if cuts.take() {
+		out.flush()
+		sayCut()
+	}
+	if report {
+		out.flush()
+		return false
+	}
+	return true
 }
 
 // markAnswered lifts provider id's mark when a turn that began at started ended
@@ -1393,6 +1432,9 @@ type writer struct {
 	// is answered, not this one, which ends the prompt only if the turn goes
 	// on instead (0070-MADR D5).
 	held error
+	// report says the last event was a queued background report, whose entry
+	// carries its delivered mark (0076-MADR R422).
+	report bool
 }
 
 func (w *writer) add(e session.Entry) {
@@ -1451,7 +1493,16 @@ func (w *writer) event(ev agent.Event) {
 	ts := func() string { return session.Timestamp(w.a.now()) }
 	switch ev := ev.(type) {
 	case agent.Queued:
-		w.add(session.Entry{Type: session.TypeMessage, Message: userEntryMessage(ev.Message, ts())})
+		e := session.Entry{Type: session.TypeMessage, Message: userEntryMessage(ev.Message, ts())}
+		if ref, ok := w.a.takeRef(w.s, userText(ev.Message)); ok {
+			// The entry that delivers a background report names its entry's id
+			// beside the minion's session (R422).
+			if mark, err := jsonx.Marshal(markMember{MinionReport: &reportMark{Session: ref.session, Report: ref.entry}}); err == nil {
+				e.Unknown = mark
+			}
+			w.report = true
+		}
+		w.add(e)
 	case agent.Message:
 		m, err := assistantEntryMessage(ev, w.provider, w.model, w.a.modelOf(w.s, w.provider, w.model), ts())
 		if err != nil || ev.Err == nil {
@@ -1628,12 +1679,13 @@ func (a *Agent) open(ctx context.Context, pr *peer, id acp.SessionId, cwd string
 	// The history's thinking level wins: restore sets it (0018-MADR D17).
 	s := &liveSession{id: id, peer: pr, cwd: cwd, dirs: dirs, log: log, think: thinkingDefault, model: a.models().Default, mode: a.startMode(ss.AllowBypass),
 		allowBypass: ss.AllowBypass, subagents: ss.Subagents,
-		queue: sessionQueue(ss), compaction: ss.Compaction, cache: cacheOf(ss.CacheRetention), retry: ss.Retry,
+		queue: sessionQueue(ss), inbox: subagent.NewInbox(), compaction: ss.Compaction, cache: cacheOf(ss.CacheRetention), retry: ss.Retry,
 		autoCompactOff: ss.AutoCompactionOff, noAutoResize: ss.NoAutoResize, voice: a.voiceOf(ss), insultsAccepted: ss.BombasticAccepted,
 		root: ss.ProjectRoot, trust: ss.Trust, project: projectOf(ss.Project),
 		rules: engineOf(ss, cwd, a.storedRules(cmp.Or(ss.ProjectRoot, cwd)))}
 	a.takeModelData(s) // the document current at its load or resume (0072-MADR D19)
 	a.restore(s, log.Entries())
+	a.seedReports(s, log.Entries()) // a load's undelivered reports, once (R428)
 	if err := a.takeSystemPrompt(ctx, s, client); err != nil {
 		return nil, errors.Join(appendFailed(err), log.Close())
 	}

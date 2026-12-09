@@ -147,6 +147,8 @@ func (q question) meta() (map[string]any, error) {
 // acpPolicy asks the client about a call (session/request_permission). A
 // cancelled request is a refusal.
 type acpPolicy struct {
+	a       *Agent
+	s       *liveSession
 	conn    *acp.AgentSideConnection
 	session acp.SessionId
 }
@@ -169,7 +171,7 @@ func (p *acpPolicy) ask(ctx context.Context, r permission.Rule, q question) (ans
 	if err != nil {
 		return answer{}, err
 	}
-	resp, err := p.conn.RequestPermission(ctx, acp.RequestPermissionRequest{
+	resp, err := p.a.askRoot(ctx, p.s, p.conn, acp.RequestPermissionRequest{
 		Meta:      meta,
 		SessionId: p.session,
 		ToolCall:  acp.ToolCallUpdate{ToolCallId: acp.ToolCallId(r.CallID), Title: new(ruleTitle(r)), RawInput: jsonx.Splice(r.Input)},

@@ -135,6 +135,7 @@ func (a *Agent) enqueue(params jsontext.Value, add func(*queue, string)) (any, e
 	text, _ = a.expand(s, text)
 	text = files + text
 	add(s.queue, text)
+	s.inbox.Wake() // a turn that waits for its minions reads it now (0076-MADR R426)
 	// Pi's QueuedInputDisposition: gobble has no input handlers before
 	// 0005-PLAN F7, so a message is always queued.
 	return acpext.QueuedResult{Disposition: acpext.DispositionQueued}, nil
@@ -179,6 +180,9 @@ func (a *Agent) extCompact(ctx context.Context, params jsontext.Value) (any, err
 	p, s, err := extSession[acpext.CompactParams](a, params)
 	if err != nil {
 		return nil, err
+	}
+	if s.minion != nil {
+		return nil, minionRefusal(s.id)
 	}
 	turnCtx, release, err := a.claimTurn(ctx, s)
 	if err != nil {
@@ -230,6 +234,9 @@ func (a *Agent) extSetSessionName(ctx context.Context, params jsontext.Value) (a
 	p, s, err := extSession[acpext.SetSessionNameParams](a, params)
 	if err != nil {
 		return nil, err
+	}
+	if s.minion != nil {
+		return nil, minionRefusal(s.id)
 	}
 	if oneLine(p.Name) == "" {
 		return nil, invalidParams(s.id, "Session name cannot be empty")
@@ -342,6 +349,9 @@ func (a *Agent) extFork(ctx context.Context, params jsontext.Value) (any, error)
 	if err != nil {
 		return nil, err
 	}
+	if err := a.refuseTracked(s); err != nil {
+		return nil, err
+	}
 	turnCtx, release, err := a.claimTurn(ctx, s)
 	if err != nil {
 		return nil, err
@@ -363,6 +373,9 @@ func (a *Agent) extFork(ctx context.Context, params jsontext.Value) (any, error)
 func (a *Agent) extClone(ctx context.Context, params jsontext.Value) (any, error) {
 	_, s, err := extSession[acpext.SessionParams](a, params)
 	if err != nil {
+		return nil, err
+	}
+	if err := a.refuseTracked(s); err != nil {
 		return nil, err
 	}
 	turnCtx, release, err := a.claimTurn(ctx, s)
@@ -541,7 +554,7 @@ func (a *Agent) extGetForkMessages(_ context.Context, params jsontext.Value) (an
 	}
 	res := acpext.ForkMessagesResult{Messages: []acpext.ForkMessage{}}
 	for _, e := range s.log.Entries() {
-		if e.Type == session.TypeMessage && e.Message != nil && e.Message.Role == session.RoleUser {
+		if userEntry(e) {
 			if text := e.Message.Text(); text != "" {
 				res.Messages = append(res.Messages, acpext.ForkMessage{EntryID: e.ID, Text: text})
 			}

@@ -104,6 +104,13 @@ type Job struct {
 	Model                    Resolved
 	Tools                    []string // the resolved tool names
 	Mode                     string   // the resolved ceiling
+	// Background says the call returns at once: the run's report reaches the
+	// parent through its Inbox, as Report builds it, when the minion ends
+	// (0076-MADR R25, R413). A foreground job's report is its call's result.
+	Background bool
+	// Report is the text of an outcome's report, R24's, as the tool frames it
+	// for the model; a background run's runner calls it at the run's end.
+	Report func(Outcome) string
 }
 
 // Status is how a minion ended: "completed", "failed", "cancelled",
@@ -135,6 +142,14 @@ type Run interface {
 // connection (O5); a test runner, an external-ACP runner and an A2A runner
 // can implement it later.
 type Runner interface {
+	// Start starts job's minion. It chooses the minion's session id at once,
+	// so a background call can name it before a pool slot is free (R124), and
+	// writes the parent's spawn entry at that id (R415); a background run
+	// takes its slot, opens its session and prompts it on a goroutine of its
+	// own, whose end is the report (R25, R425). A background run's context is
+	// the parent's turn's: it ends at that turn's cancel or release, never at
+	// the call's end (R408). A run whose start fails after Start returned ends
+	// failed at once, with a report (R424).
 	Start(ctx context.Context, job Job, progress func(tool.Progress)) (Run, error)
 	// Usable is every model of every usable provider, those that cannot
 	// call tools included, with Tools false (R291).

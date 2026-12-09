@@ -1,6 +1,7 @@
 package acpserver
 
 import (
+	"cmp"
 	"context"
 	"encoding/json/jsontext"
 	"log/slog"
@@ -45,6 +46,11 @@ type minionSpawn struct {
 	Agent    string `json:"agent"`
 	Provider string `json:"provider"`
 	Model    string `json:"model"`
+	// Description is the call's label, which a compaction's minions list
+	// shows (R28); Background says the run reports through the parent's inbox,
+	// so a restart that ends it writes it a report (R415).
+	Description string `json:"description,omitzero"`
+	Background  bool   `json:"background,omitzero"`
 }
 
 // minionEnd is the parent's entry at a run's end, after its roll-up (R64,
@@ -246,7 +252,7 @@ func rolledAfter(entries []session.Entry, id string, at int) (rollMark, bool) {
 func (a *Agent) writeSpawn(ctx context.Context, parent *liveSession, job subagent.Job, ms *liveSession) error {
 	model, _ := a.choices(ms)
 	e, err := customEntry(customMinion, minionSpawn{Call: job.ParentCall, Parent: string(parent.id), Session: string(ms.id), Agent: job.Spec.Name,
-		Provider: a.provOf(ms), Model: model})
+		Provider: a.provOf(ms), Model: model, Description: job.Request.Description})
 	if err != nil {
 		return err
 	}
@@ -275,7 +281,9 @@ func (a *Agent) claimsOf(s *liveSession) int {
 // stands, estimated, as R137 rolls up a minion past closeWait (R375). A
 // session that has claimed no turn since it had claimed `since` of them, a
 // cancel having come before its handler claimed one, did not release one
-// either (R388).
+// either (R388). A limit of zero is no bound: a background run's goroutine
+// waits for its turn without one, since the claimant of its end, its parent's
+// cancelled response or a close, bounds it by closeWait (R416, R419).
 func (a *Agent) waitTurn(s *liveSession, since int, limit time.Duration) bool {
 	a.mu.Lock()
 	idle := s.idle
@@ -283,6 +291,10 @@ func (a *Agent) waitTurn(s *liveSession, since int, limit time.Duration) bool {
 	a.mu.Unlock()
 	if idle == nil {
 		return claimed
+	}
+	if limit <= 0 {
+		<-idle
+		return true
 	}
 	t := time.NewTimer(limit)
 	defer t.Stop()
@@ -304,6 +316,7 @@ func (a *Agent) waitTurn(s *liveSession, since int, limit time.Duration) bool {
 // a roll-up of nothing, its cost unknown (R131, R380).
 func (a *Agent) reconcileMinions(ctx context.Context, s *liveSession) {
 	entries := s.log.Entries()
+	reported, opened := reportsAndOpens(entries, string(s.id))
 	for _, sp := range unended(entries) {
 		if sp.Parent != string(s.id) {
 			continue
@@ -314,21 +327,73 @@ func (a *Agent) reconcileMinions(ctx context.Context, s *liveSession) {
 		if live {
 			continue
 		}
+		// A run that reported before the process ended ends with its report's
+		// status, not interrupted (R414).
+		report, hasReport := reported[sp.Session]
+		status := cmp.Or(report.Status, statusInterrupted)
 		if m, ok := rolledAfter(entries, sp.Session, sp.at); ok {
-			a.writeEnd(ctx, s, sp.Session, statusInterrupted, m.ToolCalls)
+			a.writeEnd(ctx, s, sp.Session, status, m.ToolCalls)
 			continue
 		}
 		r := rollUp{id: sp.Session, agent: sp.Agent, provider: sp.Provider, model: sp.Model, upTo: lastMark(entries, sp.Session)}
-		_, mine, _, err := a.store.Read(ctx, session.ID(sp.Session))
 		switch {
-		case err != nil:
-			a.logger.WarnContext(ctx, "minion: an interrupted minion's file cannot be read; its cost is unknown",
-				slog.String("session", sp.Session), slog.String("parent", string(s.id)), slog.String("error", err.Error()))
+		case sp.Background && !opened[sp.Session]:
+			// Queued when the process ended: no session, no file to read, no
+			// warning, a roll-up of nothing (R415).
+			r.priced = a.modelOf(s, sp.Provider, sp.Model).Priced
 		default:
+			_, mine, _, err := a.store.Read(ctx, session.ID(sp.Session))
+			if err != nil {
+				a.logger.WarnContext(ctx, "minion: an interrupted minion's file cannot be read; its cost is unknown",
+					slog.String("session", sp.Session), slog.String("parent", string(s.id)), slog.String("error", err.Error()))
+				break
+			}
 			r.entries = mine
 			r.priced = a.modelOf(s, sp.Provider, sp.Model).Priced
 			r.estimated = len(unended(mine)) > 0
 		}
-		a.writeRollUp(ctx, s, r, statusInterrupted, -1)
+		if sp.Background && !hasReport {
+			a.reportInterrupted(ctx, s, sp)
+		}
+		a.writeRollUp(ctx, s, r, status, -1)
 	}
+}
+
+// reportsAndOpens are the last report of each of parent's minions in entries,
+// and the minions whose session opened (R414, R415).
+func reportsAndOpens(entries []session.Entry, parent string) (reported map[string]minionReport, opened map[string]bool) {
+	reported, opened = map[string]minionReport{}, map[string]bool{}
+	for _, e := range entries {
+		if e.Type != session.TypeCustom {
+			continue
+		}
+		switch e.CustomType {
+		case customMinionReport:
+			var r minionReport
+			if jsonx.Unmarshal(e.Data, &r) == nil && r.Parent == parent {
+				reported[r.Session] = r
+			}
+		case customMinionOpened:
+			var o minionOpened
+			if jsonx.Unmarshal(e.Data, &o) == nil && o.Parent == parent {
+				opened[o.Session] = true
+			}
+		}
+	}
+	return reported, opened
+}
+
+// reportInterrupted writes the report of a background minion a process ended
+// before it reported, and makes it pending for s's turn as any report is
+// (R415, R428).
+func (a *Agent) reportInterrupted(ctx context.Context, s *liveSession, sp openSpawn) {
+	out := subagent.Outcome{Session: sp.Session, Status: statusInterrupted, Text: interruptedReport}
+	text := subagent.Report(out, sp.Agent, sp.Provider+"/"+sp.Model, false)
+	id, err := a.writeReport(ctx, s, minionReport{Session: sp.Session, Parent: string(s.id), Status: statusInterrupted, Text: text})
+	if err != nil {
+		a.logger.WarnContext(ctx, "minion: its interrupted report was not written; it is delivered from memory",
+			slog.String("session", sp.Session), slog.String("parent", string(s.id)), slog.String("error", err.Error()))
+	}
+	a.noteReport(s, text, sp.Session, id)
+	s.inbox.Push(reportMessage(text))
 }

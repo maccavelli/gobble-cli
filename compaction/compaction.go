@@ -316,7 +316,13 @@ func Compact(ctx context.Context, p *Preparation, m Model, r Request) (Result, e
 			}
 			before, usage = text, u
 		}
-		prefix := func(conv string) string { return "# Conversation\n" + conv + "\n\n# Instructions\n" + r.turnPrefix() }
+		prefix := func(conv string) string {
+			block := r.minionsBlock()
+			if block != "" {
+				block += "\n\n"
+			}
+			return "# Conversation\n" + conv + "\n\n" + block + "# Instructions\n" + r.turnPrefix()
+		}
 		text, u, err := summariseFitting(ctx, m, r.system(), p.turnPrefix, prefix, "Turn prefix summarization", false)
 		if err != nil {
 			return Result{}, err
@@ -331,6 +337,9 @@ func Compact(ctx context.Context, p *Preparation, m Model, r Request) (Result, e
 		summary, usage = text, u
 	}
 	d := p.files.lists()
+	if block := r.minionsBlock(); block != "" {
+		summary += "\n\n" + block // kept whole, whatever the summary kept (R28)
+	}
 	return Result{Summary: summary + d.format() + reminder(p.todos, r.PlanMode), FirstKeptEntryID: p.FirstKeptEntryID,
 		TokensBefore: p.TokensBefore, Usage: usage, Details: d}, nil
 }
@@ -497,6 +506,9 @@ func historyPrompt(conv string, r Request, previous string) string {
 	}
 	var b strings.Builder
 	b.WriteString("<conversation>\n" + conv + "\n</conversation>\n\n")
+	if block := r.minionsBlock(); block != "" {
+		b.WriteString(block + "\n\n")
+	}
 	if previous != "" {
 		b.WriteString("<previous-summary>\n" + previous + "\n</previous-summary>\n\n")
 	}

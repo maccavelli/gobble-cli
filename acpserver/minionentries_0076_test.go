@@ -45,6 +45,9 @@ type rollStore struct {
 	failRead   session.ID
 	failClose  bool
 	parents    map[string]string // a minion's id to the header's ParentSession, read at Create
+	// before, when set, is called with each entry about to be appended, in
+	// the appending goroutine, and may block it (P6a's interleaving test).
+	before func(session.Entry)
 }
 
 func (s *rollStore) set(fail func(session.Entry) bool, read session.ID) {
@@ -108,8 +111,11 @@ func (l *rollLog) Append(ctx context.Context, e session.Entry) error {
 		return err
 	}
 	l.s.mu.Lock()
-	fail := l.s.failAppend
+	fail, before := l.s.failAppend, l.s.before
 	l.s.mu.Unlock()
+	if before != nil {
+		before(e)
+	}
 	if fail != nil && fail(e) {
 		return errors.New("append refused")
 	}
@@ -1502,6 +1508,10 @@ func TestMinionUsageLine_0076(t *testing.T) {
 	t.Run("kidless", usageKidless)
 	t.Run("no_spawn_entry", usageNoSpawn)
 	t.Run("running", usageRunning)
+	t.Run("ext_usage_while_running", usageWhileRunning(false))
+	t.Run("stats_exclude_running", usageWhileRunning(true))
+	t.Run("ext_usage_queued", usageQueued)
+	t.Run("ext_usage_after_restart", usageAfterRestart)
 	t.Run("malformed_spawn", usageMalformedSpawn)
 	t.Run("fork_copies_nested", usageForkCopiesNested)
 	t.Run("fork_copies", usageForkCopies)
@@ -1900,8 +1910,14 @@ func usageRunning(t *testing.T) {
 		rollOf("review", "s3", "p", "n", 0.2, false, ""), endOf(t, "s3", "completed"))
 	got := usageOf(t, f, f.root)
 	checkMinions(t, got, wantMinion{"s3", minionLine(2, "review", "s3", "p/n", "completed", "$0.200")})
-	if l := lineOf(got, "s2"); l != "" {
-		t.Errorf("[R391] the minion s2, still running, has the line %q", l)
+	// A spawn with no end that no link follows, as a restart leaves one, has a
+	// line with no cost (R391, R430): the block lists it after the finished
+	// lines.
+	if l, want := lineOf(got, "s2"), "  explore s2  p/m  interrupted (unreconciled)"; l != want {
+		t.Errorf("[R391] the minion s2, left unended by a restart, has the line %q, want %q", l, want)
+	}
+	if at, s3 := slices.Index(got, "  explore s2  p/m  interrupted (unreconciled)"), slices.Index(got, minionLine(2, "review", "s3", "p/n", "completed", "$0.200")); at < s3 {
+		t.Errorf("[R391] the unfinished line (at %d) comes before the finished one (at %d), want it after", at, s3)
 	}
 }
 

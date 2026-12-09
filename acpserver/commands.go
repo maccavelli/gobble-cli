@@ -634,7 +634,7 @@ func (a *Agent) cmdFork(ctx context.Context, t *cmdTurn, arg string) error {
 	if arg == "" {
 		var b strings.Builder
 		for _, e := range entries {
-			if e.Type == session.TypeMessage && e.Message != nil && e.Message.Role == session.RoleUser {
+			if userEntry(e) {
 				if text := e.Message.Text(); text != "" {
 					fmt.Fprintf(&b, "  %s  %s\n", e.ID, cutTitle(firstLine(text)))
 				}
@@ -669,7 +669,7 @@ func forkTarget(entries []session.Entry, id string) (*session.Entry, string) {
 	var target *session.Entry
 	for i := range entries {
 		e := &entries[i]
-		if e.ID == id && e.Type == session.TypeMessage && e.Message != nil && e.Message.Role == session.RoleUser {
+		if e.ID == id && userEntry(*e) {
 			target = e
 		}
 	}

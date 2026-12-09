@@ -120,15 +120,6 @@ func TestMinionTool_0076(t *testing.T) {
 			}
 		}
 	})
-	// A background run is P6's: background omitted, which is true, or
-	// true, is refused (R342).
-	t.Run("background_not_built", func(t *testing.T) {
-		for _, args := range []string{`{"description":"d","prompt":"p"}`, `{"description":"d","prompt":"p","background":true}`} {
-			if res := runMinion(t, args); !res.IsError || res.Text() != "background is not built yet" {
-				t.Errorf("[R342] %s: result %q (error %v), want the error %q", args, res.Text(), res.IsError, "background is not built yet")
-			}
-		}
-	})
 }
 
 func TestBuiltinMinions_0076(t *testing.T) {

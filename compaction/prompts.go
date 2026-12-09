@@ -169,6 +169,19 @@ type Request struct {
 	Instructions string
 	PlanMode     bool
 	Prompts      Prompts
+	// Minions are the lines of the session's minions list, one per minion
+	// (id, agent, description, state): the summary request carries them, and
+	// the summary keeps them, so a minion the session started is not lost to
+	// the compaction (0076-MADR R28). Empty is none.
+	Minions []string
+}
+
+// minionsBlock is the minions list as a tagged block, or "" for none.
+func (r Request) minionsBlock() string {
+	if len(r.Minions) == 0 {
+		return ""
+	}
+	return "<minions>\n" + strings.Join(r.Minions, "\n") + "\n</minions>"
 }
 
 func (r Request) system() string { return or(r.Prompts.System, systemPrompt) }

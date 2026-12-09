@@ -33,25 +33,60 @@ func (p *Pool) Acquire(ctx context.Context) error {
 	if ctx.Err() != nil {
 		return context.Cause(ctx)
 	}
+	place, err := p.Admit()
+	if err != nil {
+		return err
+	}
+	return place.Wait(ctx)
+}
+
+// Place is a spot in a Pool that Admit gave: a slot already, or a place in
+// the queue for one. A background minion's call takes its place when it
+// starts, so a call over the limit is refused at once (R140), and its run
+// waits for the slot on its own goroutine (R124).
+type Place struct {
+	p    *Pool
+	turn chan struct{} // nil when the slot is held already
+}
+
+// Admit takes a place in the pool: a slot when one is free and none waits,
+// else a place in the queue, and R140's refusal when n others already wait.
+// The caller then calls Wait, or Abandon, once.
+func (p *Pool) Admit() (*Place, error) {
 	p.mu.Lock()
+	defer p.mu.Unlock()
 	if p.running < p.n && len(p.queue) == 0 {
 		p.running++
-		p.mu.Unlock()
-		return nil
+		return &Place{p: p}, nil
 	}
 	if len(p.queue) >= p.n {
-		p.mu.Unlock()
-		return refusef("Minion limit reached: %d running and %d waiting at this level. Use the reports you have, wait for one, or do the task yourself.", p.n, p.n)
+		return nil, refusef("Minion limit reached: %d running and %d waiting at this level. Use the reports you have, wait for one, or do the task yourself.", p.n, p.n)
 	}
 	turn := make(chan struct{})
 	p.queue = append(p.queue, turn)
+	return &Place{p: p, turn: turn}, nil
+}
+
+// Wait waits for the place's slot while ctx lasts, and returns ctx's cause
+// when ctx ends first, the place given back. With a nil error the slot is the
+// caller's, to Release on the pool.
+func (pl *Place) Wait(ctx context.Context) error {
+	p := pl.p
+	if pl.turn == nil { // a slot already
+		if ctx.Err() != nil {
+			p.Release()
+			return context.Cause(ctx)
+		}
+		return nil
+	}
+	p.mu.Lock()
 	beforeWait := p.beforeWait
 	p.mu.Unlock()
 	if beforeWait != nil {
 		beforeWait()
 	}
 	select {
-	case <-turn:
+	case <-pl.turn:
 		if ctx.Err() != nil { // the turn came as ctx ended: give it on
 			p.Release()
 			return context.Cause(ctx)
@@ -59,15 +94,31 @@ func (p *Pool) Acquire(ctx context.Context) error {
 		return nil
 	case <-ctx.Done():
 	}
+	pl.giveBack()
+	return context.Cause(ctx)
+}
+
+// giveBack leaves the queue, or gives on the slot the place was handed.
+func (pl *Place) giveBack() {
+	p := pl.p
 	p.mu.Lock()
-	if i := slices.Index(p.queue, turn); i >= 0 {
+	if i := slices.Index(p.queue, pl.turn); i >= 0 {
 		p.queue = slices.Delete(p.queue, i, i+1)
 		p.mu.Unlock()
-		return context.Cause(ctx)
+		return
 	}
 	p.mu.Unlock()
-	p.Release() // a slot was handed over as ctx ended: give it on
-	return context.Cause(ctx)
+	p.Release() // a slot was handed over as the wait ended: give it on
+}
+
+// Abandon gives the place back without waiting for it: a slot already held is
+// released, and a place in the queue leaves it.
+func (pl *Place) Abandon() {
+	if pl.turn == nil {
+		pl.p.Release()
+		return
+	}
+	pl.giveBack()
 }
 
 // Release gives back a slot Acquire took, to the first waiter when one

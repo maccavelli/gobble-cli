@@ -133,9 +133,7 @@ func (r *compactionUpdates) ended(res compaction.Result, err error, cancelled bo
 // update's _meta whole, so each update carries all of it.
 func (r *compactionUpdates) send(u acp.SessionUpdate, meta acpext.CompactionMeta) {
 	if err := withMeta(u, meta); err != nil {
-		if r.out.err == nil {
-			r.out.err = err
-		}
+		r.out.fail(err)
 		return
 	}
 	r.out.send(u)

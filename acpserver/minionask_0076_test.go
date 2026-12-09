@@ -277,6 +277,8 @@ func TestMinionQuestion_0076(t *testing.T) {
 	t.Run("after_root_closed", questionAfterRootClosed)
 	t.Run("cancel_before_answer", questionCancelBeforeAnswer)
 	t.Run("fallback_depth2", questionFallbackDepth2)
+	t.Run("root_and_minion_one_gate", questionRootAndMinionOneGate)
+	t.Run("root_question_cancelled_at_gate", questionRootCancelledAtGate)
 }
 
 // questionFallbackDepth2 asks for a depth-2 minion: its question names the

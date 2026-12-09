@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"path/filepath"
 	"regexp"
+	"sync"
 	"testing"
 	"time"
 
@@ -30,8 +31,11 @@ import (
 
 // counterIDs makes s1, s2, … so transcripts are deterministic.
 func counterIDs() func() string {
+	var mu sync.Mutex // background minions start from calls that run together (0076-MADR R25)
 	n := 0
 	return func() string {
+		mu.Lock()
+		defer mu.Unlock()
 		n++
 		return fmt.Sprintf("s%d", n)
 	}
