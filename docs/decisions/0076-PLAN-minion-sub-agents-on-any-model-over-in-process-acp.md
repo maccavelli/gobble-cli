@@ -1,6 +1,6 @@
 ---
 status: in-progress
-date: 2026-12-07
+date: 2026-12-10
 associated-madr: "0076-MADR-minion-sub-agents-on-any-model-over-in-process-acp.md"
 ---
 <!-- markdownlint-disable MD013 MD024 MD033 MD036 MD060 -->
@@ -1082,7 +1082,7 @@ is the MADR's; "new" in a test table means the test names a name the phase adds,
 | P5c | what a minion shares: MCP, the parent's document, limits, compaction, retries | P5b | M |
 | P5d | permissions, the ceiling, the root's session grants (R160), fallback questions, fs and terminal | P3, P5c | M |
 | P5e | entries, listings, the roll-up per run (R225) and its reconciliation, `/usage` | P5d | M |
-| P6 | background delivery and the lifecycle (R130, R137, R138, R145's fallback half, R147) *(2026-12-07: P6a, delivery and cancel, 47 rows, L, after 0085's Phase 2; P6b, close, 9 rows, M; MADR Amendment 40)* | P5e | L |
+| P6 | background delivery and the lifecycle (R130, R137, R138, R145's fallback half, R147) *(2026-12-07: P6a, delivery and cancel, 47 rows, L, after 0085's Phase 2; P6b, close, 9 rows, M; MADR Amendment 40)* *(2026-12-10: MADR Amendment 41, accepted 2026-12-10: P6b gains 5 rows, 9 become 14, and 16 if Q220 and Q221 rule option 1, M stays M; record pass 3 moved the stuck and orphaned tool-run rows to gobble-cli's 0087 MADR, and no P6c is proposed; P6b's entry gate is Amendment 41 accepted)* | P5e | L |
 | P7 | parallel batches, pools per level and their waiting cap (R140), depth 2, the tool-call cap and its wait (R141), the budget (R152) | P6 | L |
 | P7b | workspace classes, claims, artifact locks, tree-wide refusals, the minion's environment (R170, R171, R173 to R175, R189 to R192, R194, R195's start text, R199's claims, R269, R271, R279) | P7 | L |
 | P7c | worktrees: placement, snapshot, detached creation, gobble's own git runs, confinement, `git stash`, the sweep (R172, R176 to R181, R188, R193, R199's removal, R259, R260, R262's root, R264, R272's sweep, R276, R285) | P7b | L |
@@ -3844,6 +3844,90 @@ spawn shown as `queued`). MADR Amendment 40 carries the clause and is `accepted`
 
 *(2026-12-07, approved by the owner: "Add clause, accept (Recommended)". P6a and P6b are approved as written above. P6a's entry
 gate: 0085's Phase 2 committed (Q187); P6b starts after P6a is committed.)*
+
+**Amendment (2026-12-09, rewritten 2026-12-10 at record passes 2, 3 and 4): a released run's state and lifecycle (MADR Amendment
+41, accepted 2026-12-10).** *(Pass 2, 2026-12-10: pass 1 of this block added the released cap, R432 to R445, Q201 to Q206; the owner
+withdrew it, "Option 1, with enhancements. We need to account for stuck or orphaned tool runs and ensure they are identified and
+cleaned up.", once its premise was shown wrong: a released run is already cancelled and spends at most its one in-flight model call.
+Those rows, their tests and their plants are withdrawn; this block replaces pass 1's.)* *(Pass 3, 2026-12-10: the owner ruled
+"Split: minions in A41 (Recommended)"; every tool-process row, R450 to R458 and R462 with Q213 to Q218, moved to gobble-cli's 0087
+MADR (tool-process management, being drafted), and the ruling answered Q219 (R463). The proposed P6c is withdrawn: 0087's own PLAN
+builds that work. This block now holds P6b's minion rows only.)* *(Pass 4, 2026-12-10: the owner ruled Q220, "Expiry timer from
+the cancel (Recommended)", and Q221, "Keep tracked, show stopping (Recommended)"; R464 and R465 are decided and built in P6b, and
+this block's "as ruled" clauses are settled to those options.)* Amendment 41 has 20 rows, R446 to R465: seven decided and built
+in P6b (R446, R447, R448, R459, R460, R464, R465; R464's depth-2 case is tested in P7); R449 moved to P14; R461 decided and
+tested in P7; eleven moved or answered (R450 to R458, R462, R463); none open. P6b's Goal, Rows, Files and Steps above stand;
+this adds to them. The execution record is unchanged.
+
+* **Entry gate.** P6a committed (`cb50112`: met); MADR Amendment 41 `accepted`, which needs the owner's check of the delta pass 4
+  made (Q220 and Q221 are ruled); and this amendment approved. The 2026-12-07 approval covers P6b's 9 rows only; P6b does not start on them alone.
+  P6b does not wait for 0087. *(2026-12-10, approved by the owner: "Fix, then accept (Recommended)", whose option read: "A fresh
+  agent applies the mechanical fixes, sets Amendment 41 'accepted' and P6b approved, runs the record checks, and stages the two
+  0076 files for your commit." Amendment 41 is `accepted` and P6b's rows above are approved as written; the entry gate is met
+  once the two files are committed. The owner also ruled, "Yes, close releases them (Recommended)", on R465 and a session
+  close: only an explicit close, or `Agent.Close`, releases a `stopping` foreground run's terminals early (R21).)*
+* **Rows added to P6b.** R446, R447, R448, R459, R460, R464 and R465, all in `acpserver` (R464's depth-2 case, `claimant_held_depth2`,
+  is tested in P7). R449 moves to P14 and R461 is tested in P7 (step 2 adds their pointers). The rows pass 4 amended, R419's wait
+  counted from the cancel, R447's `stopping` for a foreground run, R431's refusal for it, R21's release point, R459, R460 and
+  R461, add no rows of their own: their tests are the rows' above.
+* **Steps added to P6b.**
+  1. First, re-ground Amendment 41's cited lines at the HEAD P6b starts from; a moved anchor is recorded, a changed fact is a
+     deviation. Also re-ground Amendment 40's P6b cites that are stale at `cb50112` (2026-12-10): R137's
+     (`acpserver/agent.go:1906-1913`), R421's (`:1890-1899`) and R417's (`:534-558`, now `:542-566`). Say what each anchor is now;
+     those rows are not rewritten at this step.
+  2. Records, with the acceptance (no code): R33's and R85's dated pointers to Amendment 41's correction ("counted slots held,
+     not turns running"); a pointer to R449 in P14's rows, and to R461 and R464's depth-2 case (with its plant PL464b) in P7's.
+     R340's and R410's pointers were written at record pass 3; the dated pointers on R419, R375, R431 and R21 and the dated note
+     on R421 (2026-12-10, "see Amendment 41") were written with the acceptance, and this step checks they are there.
+  3. R447: a run carries a mark, set by the claimant that wins its claim when that claimant is R419's expiry, R464's timer or a
+     close (R416), or, for a foreground run past R375's bound, by its own goroutine (R465), before `settleRun`, and never by
+     `endRun`, the goroutine's own claim. A run is `stopping` while it is tracked and marked; an
+     unmarked run shows its end's status, and a marked run once untracked shows its end's status: `interrupted` for an expiry, a
+     timer or a close, `cancelled` for R465's foreground run after a cancel. `/usage`,
+     `_gobble/usage` (`acpserver/minionusage.go`, `rolledMinion.write` and the line's state) and the `<minions>` list
+     (`acpserver/minionbg.go`, `minionLines`) read the state through one function; the cost is the roll-up's (R448). For
+     `…/own_end_not_stopping`, an unexported test hook in `runBackground`, deferred between `untrack` and `endRun` so that it runs
+     after the end and before the untrack, and nil outside tests, holds a run that ended by itself in that window.
+  4. R446, R459 and R460's tests on the `holdDeaf` fixture; R448 runs P6a's `real_end_after_expiry_dropped` again.
+  5. R464 (Q220 option 1): a `closeWait` timer started by `context.AfterFunc` on the turn's context when it has background runs
+     outstanding, and the claim of a run's own tracked runs, deepest first (`acpserver/minionbg.go`: `awaitRuns`, which waits on
+     that one deadline, and `expireRun`), with a variant of the `holdTool` fixture deaf to its context; about 40 lines.
+     R465 (Q221 option 1): the foreground goroutine marks the run at R375's bound, as it writes the roll-up and end and gives back
+     the slot, then waits for the turn's release with no bound and untracks (`acpserver/minion.go`, `Start`; `pool.Release` moves
+     from a defer to the bound, `untrack` stays deferred); about 15 lines. A close or a reconcile writes no second end for a
+     tracked run whose end is written (R429, R416).
+* **Tests and plants added to P6b.**
+
+  | Row | Test | Plant |
+  | :--- | :--- | :--- |
+  | R446 | `TestMinionReleased_0076/no_call_after_claim` | PL446 |
+  | R447 | `TestMinionUsageLine_0076/stopping_while_tracked`, `…/own_end_not_stopping`, `TestMinionCompactionKeepsIDs_0076/stopping` | PL447a, PL447b, PL447c |
+  | R448 | `TestMinionLifecycle_0076/real_end_after_expiry_dropped` (P6a's, again); R447's test asserts the `stopping` line's cost | PL419b (P6a's), PL448 |
+  | R459 | `TestMinionReleased_0076/turn_ends_after_claim` | PL459 |
+  | R460 | `TestMinionLifecycle_0076/close_wait_expired_entries`, `…/close_vs_goroutine_one_end` (P6b's), each also on the `holdDeaf` fixture; `…/close_answers_while_held` | PLM4, PL416 (P6b's), PL460 |
+  | R464 | `TestMinionLifecycle_0076/claimant_held` (its depth-2 case, `…/claimant_held_depth2`, in P7) | PL464a (PL464b is P7's: only `claimant_held_depth2` catches it) |
+  | R465 | `TestMinionRollUp_0076/past_closewait_stopping`, `…/past_closewait_close_one_end` | PL465, PL465b |
+
+* **Files added to P6b.** `acpserver/minionusage.go`; `acpserver/minionbg.go` (`minionLines`, `expireRun`'s mark,
+  `runBackground`'s test hook; R464: `awaitRuns`, `expireRun` and the timer); `acpserver/minion.go` (`minionRun`'s mark; R465: `Start`'s
+  goroutine); a new `acpserver/minionreleased_0076_test.go`; `acpserver/minionentries_0076_test.go` (`TestMinionUsageLine_0076`,
+  `TestMinionRollUp_0076`), `acpserver/minionbg3_0076_test.go` (`TestMinionLifecycle_0076`), `acpserver/minionbg5_0076_test.go`
+  (`TestMinionCompactionKeepsIDs_0076`) and `acpserver/minionbg_0076_test.go` (R464: the deaf `holdTool` variant). **Docs.**
+  `docs/guides/terminal-mode.md` (`/usage`'s `stopping` state); `docs/architecture.md` (`acpserver`: a released run's state, where the expiry starts, and a foreground run past its
+  bound). **Records.** This MADR (R33's and R85's pointers), P14's
+  and P7's row lists.
+* **Gates, P6b.** As P6b's (P6a's list, over `./acpserver`): `./acpserver` is the only package these rows touch, R464's timer and
+  claim and R465's goroutine included (re-read at `cb50112`: `acpserver/minionbg.go`, `acpserver/minion.go`, and the tests; no
+  `agent`, `subagent` or `internal/cli` file changes, so g1 and g4 name `./acpserver` only and g5 and g6 have no new exported
+  name). With the new tests, which wait on goroutines, `GOMAXPROCS=2 go test -race -count=50 -run
+  'TestMinionReleased_0076|TestMinionLifecycle_0076|TestMinionUsageLine_0076|TestMinionCompactionKeepsIDs_0076|TestMinionRollUp_0076'
+  ./acpserver`, on the Linux machine through `run-on-host --need linux --race` and on this Mac through `run-heavy`, one after the
+  other, never two heavy runs on one host at once.
+* **Exit, P6b.** No blocker; every P6b row tested, its 9 and the 7 added; every plant caught, each failure naming its row; the race
+  runs clean on both hosts.
+* **Size, P6b.** 9 rows become 16 built (R449 and R461 are built elsewhere; the moved rows are 0087's; R464's depth-2 case is
+  tested in P7). Plants added: PL446, PL447a to c, PL448, PL459, PL460, PL464a, PL465 and PL465b, 10 (PL464b is P7's). M stays M: about 80
+  to 120 more lines of Go (R464 about 40, R465 about 15, the rest R446 to R448, R459 and R460) and 400 to 550 of tests.
 
 ### P7. Parallel batches, pools per level, depth 2, the tool-call cap and the budget (O6, O10; R140, R141, R152)
 

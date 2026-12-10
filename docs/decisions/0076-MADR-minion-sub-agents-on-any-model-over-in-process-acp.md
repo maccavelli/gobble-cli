@@ -663,7 +663,7 @@ production change on a scratch clone, caught only by its row's test (the PLAN ca
 | R18 | O5: the engine | decided | a minion is opened by `session/new` and run by `session/prompt` on an in-process ACP connection the same `Agent` serves; the turn is `Agent.Prompt`'s, unchanged | `TestMinionOverACP_0076` (the internal connection's frames recorded: `initialize`, `session/new` with `_meta.gobble.minion`, `session/prompt`) | PL18: the runner opens the session directly, bypassing the connection |
 | R19 | `_meta.gobble.minion` on a `session/new` from the outer connection | decided | refused -32602; no session made | `TestMinionMetaRefusedOutside_0076` | PL19: accepted from any peer |
 | R20 | MCP | decided | the internal `session/new` names no server; the minion uses its root's live MCP connections; no server starts | `TestMinionSharesMCP_0076` | PL20: servers started for the minion |
-| R21 | client files and terminals | decided *(2026-11-29: a worktree minion uses gobble's own filesystem, R197; Amendment 8)* | the internal client advertises exactly the outer client's `fs` and `terminal` capabilities and forwards each request (spec mode under the minion's id, else the parent's) | `TestMinionForwardsFS_0076` | PL21: capabilities not advertised |
+| R21 | client files and terminals | decided *(2026-11-29: a worktree minion uses gobble's own filesystem, R197; Amendment 8)* *(2026-12-10: a foreground run past R375's bound has its terminals released at its turn's real end, or at a close that comes first, not at the bound; see Amendment 41, R465)* | the internal client advertises exactly the outer client's `fs` and `terminal` capabilities and forwards each request (spec mode under the minion's id, else the parent's) | `TestMinionForwardsFS_0076` | PL21: capabilities not advertised |
 | R22 | the minion's tools | decided *(2026-11-29: the task tools, R232; Amendment 8)* | the parent's prompt tools after `visible(…)`, minus `todo` (0017-MADR D15), `exit_plan_mode`, `request_permissions`, and at depth 2 `minion` and the discovery tool; then `disallowedTools` removed and `tools` kept | `TestMinionTools_0076` | PL22: `todo` offered |
 | R23 | the minion's session | decided | no title call, no personality voice; system prompt: a minion preamble, the definition's body, the environment, the context files unless `omitContext`, the tools; first message the call's prompt | `TestMinionSystemPrompt_0076` | PL23: a title started |
 | R24 | the report | decided *(2026-11-29: the end mapping, R151; workspace attributes, R195; a JSON report, R161 to R163; Amendment 8)* | `<minion_report …>` as "The `minion` tool" says: the minion's last model reply's text, from its `agent_message_chunk` updates after its last `tool_call`, bounded, tail kept; the framing line; status texts; `Result.Title` the description, `Summary` its first line up to 400 bytes, `Locations` the files it changed | `TestMinionResult_0076/completed`, `…/failed`, `…/cancelled`, `…/limited`, `…/cut` | PL24: the framing line dropped |
@@ -2198,7 +2198,7 @@ annotations.
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | R338 | Q82: a marked minion's file loaded or resumed over a minion link | out of scope until P14 | served (R336), and opened as an ordinary session, with no `minionInfo`, so neither R22's tools nor R335's sweep apply to it; P14's resume restores a minion's state (R66, R139). A known gap: no minion runner loads a stored minion before P14 | none: recorded, with its reason | none |
 | R339 | Q83: `session/new` with `forkFrom` naming a minion, live or stored, from the outer client | decided | served: the fork is an ordinary session with the minion's history, no `minionInfo`, absent from `minionIDs`, its header unmarked (R336), so the outer client prompts, lists and loads it | `TestMinionFork_0076` | PL339: the fork's header takes the minion's mark |
-| R340 | Q84: a minion turn that ignores its cancel when its root closes | out of scope: accepted | the root's close answers success after `closeWait` and then the SDK's bounds, about 10 s, with R337's warnings; a known limit of a misbehaving turn | none: `TestMinionLinkClosed_0076/turn_not_released` shows the close ending, which R337 holds | none |
+| R340 | Q84: a minion turn that ignores its cancel when its root closes | out of scope: accepted *(2026-12-10: the owner's ruling of that day takes stuck tool runs into scope; a minion turn held past its cancel is MADR Amendment 41's, proposed: R460 for the close, R464 for its runs; the held tool itself is gobble-cli's 0087 MADR's, being drafted)* | the root's close answers success after `closeWait` and then the SDK's bounds, about 10 s, with R337's warnings; a known limit of a misbehaving turn | none: `TestMinionLinkClosed_0076/turn_not_released` shows the close ending, which R337 holds | none |
 
 Every row is decided or out of scope with its reason; the record is `accepted`.
 
@@ -2563,7 +2563,7 @@ unchanged but for dated annotations.
 | R136 *(2026-12-05, Amendment 38)* | Q145: a session file whose header has `ParentSession` | decided | `Summary.Parent` is the header's `ParentSession` only when the header carries R336's minion mark, so a fork, a minion's fork included (R339), stays listed | `TestMinionHiddenFromList_0076/fork_still_listed`, `TestMinionFork_0076/listed` | PLW13: `Parent` set from `ParentSession` without the mark |
 | R225 *(2026-12-05, Amendment 38)* | Q149: a minion's run ends after an earlier run of it was rolled up | decided | its roll-up holds `sessionTotals` over the minion's entries after the `upTo` of the parent's last roll-up for that session; all of them for a first run, or, when that `upTo` is not in the file, all of them, estimated | `TestMinionRollUp_0076/second_run_delta`, `…/resumed_counted_once` (P14) | PL225: the session totals rolled up again |
 | R374 | Q146: the minion's first entry | decided | `gobble.minion` `{parentSession, parentCall, agent, depth, provider, model, background}` is the first entry of a minion's file, before a `thinking_level_change` or any other | `TestMinionEntries_0076/first_entry_first` | PL374: the entry appended after the session's other start entries |
-| R375 *(2026-12-05, Q162)* | Q147, Q148, Q162: the parent's entries around a run | decided | the spawn entry after the session opens, before the prompt; its failed append closes the minion's session, frees its slot and fails the call with the append's error; at the end, after the minion's turn releases (bounded by `closeWait`), the roll-up read from the minion's live log, then `gobble.minion_end`, both before the call's result; a turn still running at `closeWait` is rolled up as it stands, marked estimated (`"estimated": true`), as R137 rolls up a minion past `closeWait`; a spawn refused before its session opens writes nothing | `TestMinionEntries_0076/order`, `…/spawn_append_fails`, `TestMinionRollUp_0076/cancel_waits_for_turn`, `…/turn_past_closewait` | PL375a: the end before the roll-up; PL375b: the roll-up read before the turn releases; PL375c: a failed spawn append ignored; PL375d: a roll-up past `closeWait` not marked estimated |
+| R375 *(2026-12-05, Q162)* | Q147, Q148, Q162: the parent's entries around a run | decided *(2026-12-10: a foreground run past the bound stays tracked and shows `stopping` until its turn's real end, R465; see Amendment 41)* | the spawn entry after the session opens, before the prompt; its failed append closes the minion's session, frees its slot and fails the call with the append's error; at the end, after the minion's turn releases (bounded by `closeWait`), the roll-up read from the minion's live log, then `gobble.minion_end`, both before the call's result; a turn still running at `closeWait` is rolled up as it stands, marked estimated (`"estimated": true`), as R137 rolls up a minion past `closeWait`; a spawn refused before its session opens writes nothing | `TestMinionEntries_0076/order`, `…/spawn_append_fails`, `TestMinionRollUp_0076/cancel_waits_for_turn`, `…/turn_past_closewait` | PL375a: the end before the roll-up; PL375b: the roll-up read before the turn releases; PL375c: a failed spawn append ignored; PL375d: a roll-up past `closeWait` not marked estimated |
 | R377 | Q150: a minion's cost is unknown | decided | its roll-up's usage holds cost 0, `"estimated": true` and `"costUnknown": true`; unknown when its model is unpriced at the roll-up, or at R131 the spawn entry's model is, or a roll-up in its delta is unknown | `TestMinionRollUp_0076/unknown` | PL377: `costUnknown` not written |
 | R378 | Q151: a depth-1 minion reconciled while its own file has a depth-2 spawn with no end | decided | the root writes only its own file: depth-1 is rolled up as its file stands, marked estimated; depth-2 is counted at depth-1's own next run | `TestMinionRollUp_0076/nested_interrupted_estimated` | PL378: depth-1's roll-up not marked estimated |
 | R379 | Q152: `usage_update.cost` | decided | sent only when the session's model is priced and no `usage` it sums is cost-unknown; otherwise omitted | `TestMinionUsageUpdate_0076/unknown_part_omitted` | PL379: the known sum sent |
@@ -2729,13 +2729,13 @@ R404, R405, R408 and R412 below.
 | R418 | Q180: a turn that would end by `max_tokens`, or by the repeated-call guard's halt, with minions outstanding | decided | `max_tokens` waits as R83; its cut notice, which 0071's P29 sends at the turn's end (`acpserver/agent.go:1149-1152`), moves to the first report's `Queued` event, as 0071's P36 places it before queued messages (`:1140-1147`), so it is sent once, after the reply's text and before the report; a halt holds as R98. This changes 0071-MADR P29 and P36: `0071-MADR-send-each-turn-the-models-output-cap-and-own-the-limit-policy.md` gets a dated pointer note to this row at build time, in P6a's files | `TestMinionLifecycle_0076/max_tokens_waits` (the notice once, before the report's message), `…/halt_holds` | PL418a: `max_tokens` holds; PL418b: the cut notice sent at the end as well; PL418c: a halted turn waits |
 | R147 | `session/cancel` while a response is held | decided *(2026-12-07: when the response goes, R419)* | as R147 says | `TestMinionLifecycle_0076/cancel_while_held` | PLA3: the held outcome sent unchanged after a cancel |
 | R84 | the parent's cancel, its close, an early end | decided *(2026-12-07: the response's timing, R419; the close's order, R421; its close subtest is P6b's)* | as R84 says | `TestMinionLifecycle_0076/cancel_cancels_tree`, `…/error_end_survives`; `…/close_cancels_and_waits` in P6b | PL84a, PL84b; PL84c in P6b |
-| R419 | Q181, review case 6: a cancelled turn's response and its background minions' ends | decided | the cancelled response, R147's included, waits for every background minion of the turn to end, each bounded by `closeWait`; each call completes with its `cancelled` report first; at the expiry R416's claim ends a minion still running `interrupted` and writes its report, roll-up and end; its real end, coming later, is dropped | `TestMinionLifecycle_0076/cancel_waits_bounded`, `…/real_end_after_expiry_dropped` | PL419a: the response sent before the minions' calls complete; PL419b: a real end after the expiry written as a second end |
+| R419 | Q181, review case 6: a cancelled turn's response and its background minions' ends | decided *(2026-12-10: its `closeWait` counts from the turn's cancel, by R464's timer, and a run it claims is marked and shows `stopping` while its turn runs, R447; see Amendment 41)* | the cancelled response, R147's included, waits for every background minion of the turn to end, each bounded by `closeWait`; each call completes with its `cancelled` report first; at the expiry R416's claim ends a minion still running `interrupted` and writes its report, roll-up and end; its real end, coming later, is dropped | `TestMinionLifecycle_0076/cancel_waits_bounded`, `…/real_end_after_expiry_dropped` | PL419a: the response sent before the minions' calls complete; PL419b: a real end after the expiry written as a second end |
 | R402 | the parent's turn cancelled while a minion waits for a slot | decided (a reading of R84 and R268) | it never starts, makes no model call and ends `cancelled`; its report enters as R398's; its spawn entry, written at its id (R415), gets a zero roll-up and an end `cancelled` | `TestMinionLifecycle_0076/cancel_drops_queued` | PL402: a queued minion started after its parent's cancel |
 | R420 | Q182: the root's own permission questions while its minions' questions pass the gate | decided, interim | the root's own questions take the same gate (`acpserver/minionclient.go:27-29`), first come first served; interim, as the owner ruled: this moves to the schema-driven live prompt queue, a gobble record being drafted (expected 0086, "a schema-driven live prompt queue"), which will supersede this row | `TestMinionQuestion_0076/root_and_minion_one_gate` | PL420: the root's question bypasses the gate |
 | R412 | a background run's report, roll-up and end appended while its parent's turn writes its own entries | decided (as built: `liveSession.append` takes one append at a time under `appendMu`, `acpserver/agent.go:840-850`; replay reads messages only, as P5e1's `order` shows) | each entry is whole and a child of the leaf at its append; a reload's history equals the live one, the run's entries between any two of the turn's | `TestMinionDelivery_0076/entries_interleave_replay` (a run ends between the parent's other call and its result; then a reload), which asserts that the file's entries form one chain, each entry's parent the one before it | PL412: the run's append outside `appendMu`, caught by the chain assertion (two entries naming one parent) and under g4's `-race` |
 | R391 | `/usage` while a minion runs *(2026-12-07, Q194: amended; R391's deferral ends)* | decided | `_gobble/usage` (`acpserver/extensions.go:219-226`) and `_gobble/get_session_stats` (`:528`) claim no turn, so they are served while one runs; `/usage`'s minions block then shows a running minion's line, `<agent> <id>  <provider/model>  running  $X so far`, its cost read from its live log up to now, after the finished lines; that cost is not in the block's first line (R392's "the sum of its lines" reads "of its finished lines") nor in the session's cost; `SessionStats.Minions` stays the roll-ups' figures, finished runs only, as Q171 keeps them; `session/prompt` `/usage` stays refused during a turn (G2). *(2026-12-07, record pass 3:)* a spawn not yet opened (R415's spawn with no `gobble.minion_opened`, so no live log) shows `<agent> <id>  <provider/model>  queued`, with no cost; a start that failed after the call returned is finished, not running (R424). *(2026-12-07, record pass 4, the owner: "Key on tracked runs (Recommended)":)* `queued` and `running`, in `/usage` and `_gobble/usage` alike, are decided from the link's tracked runs (R429), not from the file: a tracked run not yet opened is `queued`, an opened one `running`; an unended spawn that no link tracks (a restart before R380 reconciles it) shows `<agent> <id>  <provider/model>  interrupted (unreconciled)`, with no cost | `TestMinionUsageLine_0076/ext_usage_while_running`, `…/ext_usage_queued`, `…/ext_usage_after_restart`, `…/stats_exclude_running`; `…/running` changes to assert the line (a test change this row names) | PL430a: a running minion's line omitted; PL430b: its cost added to `MinionTotals`; PL430c: a queued spawn shown `running` with a cost; PL430d: a dead spawn shown as `queued` |
 | R430 | Q194 | decided | as R391 above | as R391 | as R391 |
-| R431 | Q195, amending R148 for two methods: requests on a minion's session | decided | `session/prompt` from any peer but its minion link (R333, kept), and `_gobble/compact` and `_gobble/set_session_name` from every peer, are refused -32602, "session <id> is a minion: reach it through its parent", and nothing is done; P10b's R59 row is a pointer to this row for these three. *(2026-12-07, Q196:)* `_gobble/fork` and `_gobble/clone` (`acpserver/extensions.go:340`, `:363`) of a minion session are refused -32602, "session <id> is a minion whose run is in progress: fork or clone it after it ends", while its run is tracked (`track`, `acpserver/minion.go:343`; queued or running), and served once it has ended | `TestMinionClientLimits_0076/prompt_refused`, `…/compact_refused`, `…/set_session_name_refused`, `…/fork_refused_while_tracked`, `…/clone_refused_while_tracked`, `…/fork_after_end_allowed` | PL431: `_gobble/compact` served on a minion's session; PL431b: `_gobble/fork` of a tracked minion served |
+| R431 | Q195, amending R148 for two methods: requests on a minion's session | decided *(2026-12-10: fork and clone are refused for a foreground run past R375's bound while its turn runs, R465; see Amendment 41)* | `session/prompt` from any peer but its minion link (R333, kept), and `_gobble/compact` and `_gobble/set_session_name` from every peer, are refused -32602, "session <id> is a minion: reach it through its parent", and nothing is done; P10b's R59 row is a pointer to this row for these three. *(2026-12-07, Q196:)* `_gobble/fork` and `_gobble/clone` (`acpserver/extensions.go:340`, `:363`) of a minion session are refused -32602, "session <id> is a minion whose run is in progress: fork or clone it after it ends", while its run is tracked (`track`, `acpserver/minion.go:343`; queued or running), and served once it has ended | `TestMinionClientLimits_0076/prompt_refused`, `…/compact_refused`, `…/set_session_name_refused`, `…/fork_refused_while_tracked`, `…/clone_refused_while_tracked`, `…/fork_after_end_allowed` | PL431: `_gobble/compact` served on a minion's session; PL431b: `_gobble/fork` of a tracked minion served |
 | R404 | interim, P6a to P11b: the line CLI while a turn only waits on minions | decided (interim; R143 closes it in P11b) | the turn shows as running and no input is read; Ctrl+C cancels it and its tree (R84); no user reaches it until P12 offers the tool (R341) | `internal/cli` `TestLineWaitingTurnInterim_0076` (the line CLI over an in-process Agent whose turn waits on a background minion; an interrupt ends the minion `cancelled`, and no `_gobble/steer` is sent) | PL404: the CLI's interrupt during a waiting turn sends no cancel |
 | R405 | the ACP wire and `acpext` | decided (fact: `acpext/minion.go:22`, `:49-55` at `acpext/v0.7.0`, `go.mod:20`) | P6 adds no `acpext` type or method, so no tag; magic-cli-remote sees no new frame until P12 offers the tool, and its 0195-MADR S3 fires where the PLAN's "Out of scope" says | `TestMinionWireDeclared_0076`: every `_gobble/*` method and `_meta.gobble` member in P6's recorded outer frames is one `acpext` `v0.7.0` declares; g13 `make check-acpext-deps` as its gate | PL405: an undeclared `_meta.gobble` member (`background`) sent on the `minion` call |
 | R407 | 0085-MADR S35 and S42 with R98 and R147: a held turn whose error marks its provider | decided (a reading of 0085's rows); P6a starts after 0085's Phase 2 is committed (Q187) | the mark is set at the error, before the hold; neither the held response nor its cancel clears it | `TestMinionLifecycle_0076/held_error_marks_first` | PL407: the mark set after the hold |
@@ -2747,11 +2747,11 @@ R404, R405, R408 and R412 below.
 | R137 | `session/close` and a minion that has not ended within `closeWait` | decided *(2026-12-07: not built at `e34ef07`; R416, R417, R421)* | as R137 says: its end `interrupted` and its roll-up so far, estimated, before the parent's file closes (between `closeLink` and `closeLiveKeep`, `acpserver/agent.go:1906-1913`) | `TestMinionLifecycle_0076/close_wait_expired_entries` | PLM4: the parent's file closed without them |
 | R416 | Q178: two writers of one run's end | decided | a per-run claim: whichever of the run's goroutine, a close, or a cancel's expiry (R419) claims the run's end first writes its report, roll-up and end; the others write none, the goroutine logging one warning naming the minion. The claim is built in P6a for R419; P6b adds the close as a claimant | `TestMinionLifecycle_0076/close_vs_goroutine_one_end` | PL416: the goroutine writes without the claim |
 | R417 | Q179: R137 for `Agent.Close` | decided | each minion still running at the expiry gets its end and estimated roll-up before its parent's file closes, as R137 for `session/close` (`acpserver/agent.go:534-558`) | `TestMinionLifecycle_0076/agent_close_writes_entries` | PL417: `Agent.Close` closes the logs before the entries |
-| R421 | Q183: the tree's order under `closeWait` | decided | one `closeWait` for the tree, then R137's entries deepest first, so each depth-2 minion's end and roll-up are in its depth-1 parent's file before that parent's roll-up reads it. *(2026-12-07, record pass 3:)* R419's expiry is the close's deadline: `closeSessionOn`'s wait for the root's turn (`acpserver/agent.go:1890-1899`) and `closeLink`'s wait for the minions (`acpserver/minion.go:196-227`) share that one deadline, with no second wait racing an equal one | `TestMinionLifecycle_0076/close_deepest_first` (on depth-2 fixtures, as `fallback_depth2`) | PL421: depth-1's roll-up written before depth-2's entries |
+| R421 | Q183: the tree's order under `closeWait` | decided *(2026-12-10: the close's one shared deadline is now R464's timer, which also starts at the cancel, consistent with R416; see Amendment 41)* | one `closeWait` for the tree, then R137's entries deepest first, so each depth-2 minion's end and roll-up are in its depth-1 parent's file before that parent's roll-up reads it. *(2026-12-07, record pass 3:)* R419's expiry is the close's deadline: `closeSessionOn`'s wait for the root's turn (`acpserver/agent.go:1890-1899`) and `closeLink`'s wait for the minions (`acpserver/minion.go:196-227`) share that one deadline, with no second wait racing an equal one | `TestMinionLifecycle_0076/close_deepest_first` (on depth-2 fixtures, as `fallback_depth2`) | PL421: depth-1's roll-up written before depth-2's entries |
 | R429 | Q193: which runs a close and a reconcile see | decided | the link's tracked runs (`track`, `acpserver/minion.go:343`), queued ones included, not the sessions map: a close ends a queued run too, and a reconcile skips a minion whose run is tracked on any link | `TestMinionLifecycle_0076/close_drops_queued` | PL429: a queued run missing from the close's set, so it starts after the close |
 | R406 | the parent closed, then loaded again in this process while its minion's turn, left past `closeWait` (R365), still runs | decided (a reading of R137 and R380, with R429) | the end R137 wrote makes R380 skip the minion, so no second roll-up; were that append to fail, R380 reconciles from the minion's file as it stands | `TestMinionLifecycle_0076/reload_after_close_no_second_rollup` | PL406: R380 run over an ended minion |
 | R409 | a minion's update or question after its run ended or its root closed | decided (as built, `acpserver/minionclient.go:69-75`; R127) | an update is dropped; a question is answered `cancelled`, unsent | `TestMinionLifecycle_0076/late_update_dropped` (a guard) | PL409: an update applied to an ended run |
-| R410 | a background minion that never ends | out of scope (R79: no wall-clock timeout); stays out of scope (2026-12-07, record pass 3) | the turn waits until a report, a steer, a cancel or a close; the minion's own bounds (its tool calls, `MaxCalls`, the provider's timeouts) end it | none | none |
+| R410 | a background minion that never ends | out of scope (R79: no wall-clock timeout); stays out of scope (2026-12-07, record pass 3) *(2026-12-10: a background minion whose turn a stuck tool holds after a cancel is MADR Amendment 41's, proposed: R447, R459, R460, R464; the stuck tool is gobble-cli's 0087 MADR's, being drafted; a minion that never ends with no cancel stays out of scope)* | the turn waits until a report, a steer, a cancel or a close; the minion's own bounds (its tool calls, `MaxCalls`, the provider's timeouts) end it | none | none |
 | R403 | a test that changes `closeWait` | decided (mechanical) | it registers the restore before the change; `acpserver/minionentries_0076_test.go:749-762` is reordered so | `acpserver`'s `TestMain` fails "[R403] closeWait left at <d>" when `closeWait` differs from its default after `m.Run()` | PL403: a test's `closeWait` restore removed |
 
 ### Cases as put (ruled 2026-12-07, above)
@@ -2907,3 +2907,411 @@ R404 (Q198): the owner first ruled "Test the real Agent (Recommended)", the test
 `export_test.go` of `acpserver` is not visible to another package, so the owner ruled again, "acpserver test, real Agent
 (Recommended)": the assertion moves to `acpserver_test`, which drives the real in-process Agent directly, with no CLI; the CLI's
 own test, on `acptest.ScriptAgent`, stays for what the CLI does. No public API changes.
+
+## Amendment 41 (2026-12-09, rewritten 2026-12-10 at record passes 2, 3 and 4, accepted 2026-12-10): a released run's state and lifecycle; R419's stated cost corrected
+
+**Status: accepted (2026-12-10).** The record's front matter stays `accepted`, as it did while Amendment 40 was proposed; every row
+built in P0 to P6a stands. No case is open: the owner ruled Q220 and Q221 on 2026-12-10 (record pass 4, below), each on its
+recommended option 1. *(2026-12-10, approved by the owner, on the delta confirmation of pass 4 that named seven mechanical fixes:
+"Fix, then accept (Recommended)", whose option read: "A fresh agent applies the mechanical fixes, sets Amendment 41 'accepted'
+and P6b approved, runs the record checks, and stages the two 0076 files for your commit." The fixes: plant PL464b moved to P7,
+P6b's plants 11 to 10; the moved section's status cells prefixed "pass 2:" and its labels no longer "(Recommended)"; the R447 and
+R465 slot cite corrected to the deferred `pool.Release`, `acpserver/minion.go:366`; dated pointers on R419, R375, R431, R21 and
+R421; Amendment 40's stale P6b cites to be re-grounded at P6b's step 1.)* P6b, approved on 2026-12-07 with 9 rows and now with
+this amendment's rows (the PLAN's "Amendment (2026-12-09, rewritten 2026-12-10)" under P6b), may start. Code is cited at `cb50112`, P6a committed, and was re-read there at record passes 3 and 4; acp-go-sdk2 at `v1.38.0`, as
+`go.mod` requires it.
+
+A **released run** is a background minion run whose end a claimant other than its own goroutine wrote while its minion's turn
+still runs: the claim of its expiry (R419; the 2026-12-09 Q197 row), which also gave its pool slot back, or a close's claim (R416,
+P6b). R465 (Q221) rules that a foreground run past R375's bound is shown as one while its turn runs, though no claimant
+wrote its end. A **stuck tool run** is a tool call whose `Run` has not
+returned after its turn was cancelled; how one is found, shown and cleaned up is gobble-cli's 0087 MADR's (tool-process
+management, being drafted; record pass 3 below). This amendment decides what a minion run shows and holds while one keeps its
+turn running.
+
+### Record pass 2 (2026-12-10): what changed, and why
+
+Pass 1 of this amendment (2026-12-09) proposed a cap on released runs, R432 to R445, with Q201 to Q206 open, on the premise that
+each released run's token spend was bounded only by its turn's 100 model calls. Its record review found that premise wrong, and the
+coordinator checked it in the code: `expireRun` (`acpserver/minionbg.go:396-407`) runs only after the parent's turn was cancelled;
+the run's prompt context derives from that turn's (`:257`); and the minion's loop stops at its next check of its context
+(`agent/agent.go:417-421`, `:429-431`, `:448-451`). So a released run spends at most its one in-flight model call. What a stuck
+released run still holds is a goroutine, a session, and possibly a tool call that has not returned. The owner was asked how to go
+on, with three options: "Withdraw the ceiling (Recommended)", "Keep it, bound stuck runs", and "Defer the ceiling to P7". The
+owner's answer, 2026-12-10, quoted exactly: "Option 1, with enhancements. We need to account for stuck or orphaned tool runs and
+ensure they are identified and cleaned up."
+
+* **Withdrawn, their ids not reused:** pass 1's R432 to R445 and Q201 to Q206, with their plants PL432 to PL440; and the record
+  review's proposed Q207, Q208, Q209 and Q211 (cases of the cap's lock order, its count's home, a close's claim at the cap, and a
+  foreground release at the cap). The review's blockers B2, B3 and B4 were about the cap and fall with it; B1 is the premise, now
+  R446.
+* **Carried:** the review's Q210 (a restart or resume of a released minion) is R449, moved to P14 by the ruling; its Q212 (spend
+  after the claim) is R448, decided by R419.
+* **New:** R446 to R463. R446 to R448 are option 1's rows; R450 to R463 are the enhancement: which tool runs can outlive a cancel,
+  how one is identified and seen, how it is cleaned up, and what a crashed gobble leaves (the facts below).
+* **The review's smaller items, as they stand now:** R33's and R85's dated pointers get a PLAN step (P6b's step 2); a run's real
+  end is its `untrack`, deferred so that every return of its goroutine runs it (R447); a later `Cancel` closes the run's question
+  channel (R446); `Agent.Close` as a claimant leaves runs `stopping` with no reader (R447, R460); the gates name every package
+  each phase touches, and the size is recounted (the PLAN).
+
+### Record pass 3 (2026-12-10): the tool-process rows move to 0087; the review's minion cases
+
+The missing-case review of pass 2 found five blockers and nine missing cases, most of them about tool processes in general. The
+owner was asked how to divide the work, with three options: "Split: minions in A41 (Recommended)", "All of it in 0087", and "All
+in A41, no 0087". The owner's answer, 2026-12-10, quoted exactly: "Split: minions in A41 (Recommended)", whose option read: "A41
+pass 3 keeps only minion lifecycle: R446-R449, R459-R461 plus the review's minion cases (stuck claiming turn, foreground past R375,
+stopping vs interrupted). All tool-process rows (Q213-Q218 and the rest of the review) move to 0087, drafted after the report.
+Cost: a small A41 pass 3 (reported as a record failure) and its delta check; 0087 carries the bulk." A third pass of one record is
+a failure of the record; the coordinator reported it to the owner as one.
+
+* **Moved to gobble-cli's 0087 MADR (tool-process management, being drafted), their ids not reused:** R450 to R458 and R462
+  (which tool runs the cover reaches; the local shell's tree; a shell group's member that outlives its leader; a tool whose `Run`
+  has not returned; the client's terminal; the MCP call; the Windows job; how a stuck tool run is identified; Unix orphans of an
+  ended gobble; processes left running on purpose), with Q213 to Q218; pass 2's table of tool runs at a cancel, a close and
+  gobble's end; and the review's tool-process findings: its blockers B1 (the exit set had no row), B2 (Q213's scopes do not
+  compose with Q214 and Q218) and B4, the tool half of B3 (a loop that leaves a stuck call, pass 2's Q215 option 1), its missing
+  cases A (the exit set), B (a process that left the group), C (an MCP server's member at a stop), F (an MCP call blocked writing),
+  G (the start-up scan), H (pid reuse) and I (a client terminal's normal path), and its notes on Q214 to Q218. Each id stays in
+  the rows below, marked moved, so it keeps its meaning; pass 2's text of them is kept, unchanged and deciding nothing, under
+  "Moved to 0087: pass 2's text" at the end of this amendment.
+* **R455 was wrong.** It said "An MCP call is never a stuck tool run". The review (its B4) found that the MCP go-sdk v1.8.0
+  writes a call's request before it waits on the call (`internal/jsonrpc2/conn.go:341`, through `ioConn.Write`,
+  `mcp/transport.go:760-790`), and that write checks its context once, at entry, then blocks in the pipe's write under the
+  connection's write lock. So a stdio server that stops reading its stdin, once the pipe is full, blocks the call past its cancel,
+  and every other write on that connection with it, until the server is stopped. R455's test, a server that holds the request
+  after reading it, could not see this. 0087 takes the case.
+* **R463 (Q219), where the tool-run rows are built,** is answered by the split ruling: they leave for a record pair of their own,
+  which is Q219's option 3 in substance, and 0087's PLAN places them. The PLAN's proposed P6c is withdrawn.
+* **Kept, and fixed by the review:** R446 (`Agent.Cancel`'s lines; its fixture holds a model call, not a tool), R447 (B3:
+  `stopping` keyed on the claimant that wrote the end, the same in the MADR and the PLAN; the option text it quotes now in the
+  Rulings), R448, R449, R459 (a cleanup is 0087's; its test renamed for what the fixture holds), R460 (a plant of its own, PL460,
+  and a test that the close does not wait for the held turn) and R461 (B5: not "unchanged" when the depth-1 turn is itself held).
+* **New, put open and ruled at pass 4:** R464 (Q220, the review's case D with B5: background runs whose claiming turn is itself
+  held keep their slots and show `running`) and R465 (Q221, the review's case E: a foreground run past R375's bound shows a
+  finished `cancelled` while its turn runs).
+* **Pointers:** R340 and R410 carry dated pointers to this amendment, since the 2026-12-10 ruling takes stuck tool runs into
+  scope; the P6b race run's pattern names `TestMinionCompactionKeepsIDs_0076`, whose `stopping` subtest waits on a held goroutine
+  (the PLAN).
+
+### Record pass 4 (2026-12-10): Q220 and Q221 ruled
+
+The owner ruled both open cases, each on its recommended option 1 (the Rulings below quote them). R464 and R465 are decided rows
+now. Dated note, 2026-12-10, of every row the rulings change, each re-read at `cb50112` (`acpserver/minionbg.go`,
+`acpserver/minion.go`, `acpserver/minionclient.go`, `acpserver/minionsession.go`):
+
+* **R419's wait counts from the cancel.** R419 (Amendment 40's row) bounds a background minion's end by `closeWait` after
+  `awaitRuns` starts, which is after the turn's loop returned (`acpserver/minionbg.go:598-612`, from `settleTurn`, `:547-556`).
+  Under R464 the timer starts when the turn's context ends, and `awaitRuns` waits on that same deadline. A turn whose loop returns
+  at once is unchanged in effect, within `closeWait` of its cancel; a turn held by a tool is claimed `closeWait` after its cancel,
+  not never. R419's text is not rewritten.
+* **R461 points to R464.** Its "Not when the depth-1 turn is itself held" clause is R464's rule now: a claim of a depth-1 run also
+  claims its own tracked runs, deepest first, so the depth-2 runs are expired and `stopping` while the depth-1 turn is held.
+* **R447's `stopping` also covers a foreground run past R375's bound** (R465): marked by the run's own goroutine at the bound,
+  not by a claimant that wrote the end, because no one else wrote it; and the claim R464's timer makes marks as R419's expiry
+  does.
+* **R431's fork and clone are refused while such a run is tracked** (R465), as for a background run; `refuseTracked`
+  (`acpserver/minionsession.go:70-75`) reads the tracked runs, so it needs no change, only the run staying tracked.
+* **Terminal release (R21) moves with the untrack** (`acpserver/minionclient.go:114-120`): a foreground run past the bound has
+  its terminals released at its real end, not at the bound; `closeLink` and `closeChildren` still release a closing minion's
+  terminals (`acpserver/minion.go:105`, `:134`), so a close that comes first releases them then. R459's untrack outcome and the
+  Facts' foreground paragraph say the same.
+* **R459 and R460** count R419's `closeWait` from the cancel and allow a run already claimed by R464's timer; the Facts' "only
+  expiry today" paragraph says what changes.
+* **One consequence the option text does not state, put as R465's outcome:** a foreground run kept tracked past its bound already
+  has its end written (`writeRollUp` at `acpserver/minion.go:375`), and R429 has a close and a reconcile read the tracked runs, so
+  they must write no second end for it. This follows from the ruling and from R416's one-end rule; it contradicts no decided row.
+
+### Rulings
+
+| Row | Question | Ruling, quoted | What it decides |
+| :--- | :--- | :--- | :--- |
+| Q200 | released runs have no bound | 2026-12-09: "Add a ceiling in P6b (Recommended)", whose option read: "A dated 0076 amendment: a counter of running-but-released minions with a hard cap, reviewed for missing cases, then built in P6b. Cost: one amendment, one record review and a few more P6b rows. It bounds token spend from runaway minions." *(2026-12-10: withdrawn by the ruling below; its premise, a token spend bounded only by 100 calls, was wrong, R446)* | nothing now |
+| Q200, put again with its premise corrected | withdraw the cap, keep it bounding stuck runs, or defer it to P7 | 2026-12-10: "Option 1, with enhancements. We need to account for stuck or orphaned tool runs and ensure they are identified and cleaned up.", on "Withdraw the ceiling (Recommended)", whose option read: "Amendment 41 pass 2 becomes small: decided rows that a released run is already cancelled and spends at most one in-flight call; /usage shows it as stopping, not interrupted; the restart/resume overlap (Q210) goes to P14, where resume is built. P6b grows by a few rows, not 12. Cost: one small record pass and review. A hung tool in a released minion still runs unbounded until it ends." | R446 to R449; the enhancement, R450 to R463 at pass 2, divided by the next ruling |
+| the split, after pass 2's review | minions here and tool processes in 0087, all in 0087, or all here | 2026-12-10: "Split: minions in A41 (Recommended)", whose option read as the pass-3 note above quotes it | here: R446 to R449, R459 to R461, R464, R465; moved to gobble-cli's 0087 MADR: R450 to R458, R462; R463 answered |
+| Q220 (R464) | runs whose claiming turn is itself stuck | 2026-12-10: "Expiry timer from the cancel (Recommended)", whose option read: "The expiry starts when the turn's context ends (a closeWait timer), not when its loop ends, and a claim also claims the run's tracked descendants, deepest first. Cost: about 40 lines in acpserver, tests in P6b and P7, two plants; R419's wait then counts from the cancel." | R464 decided; amends R419's count, R461, R459, R460 (record pass 4) |
+| Q221 (R465) | a foreground run past R375's bound | 2026-12-10: "Keep tracked, show stopping (Recommended)", whose option read: "It stays tracked until its turn really ends and shows 'stopping', as a released background run does. Cost: about 15 lines in minion.go, one goroutine per such run, a plant; fork/clone refused and terminals released only at its real end." | R465 decided; amends R447, R431's reach, R21's release point, R459 (record pass 4) |
+| R465 and a session close (put 2026-12-10) | does a session close release a `stopping` foreground run's terminals early | 2026-12-10: "Yes, close releases them (Recommended)", whose option read: "Keep the row as recorded: only an explicit close (or Agent.Close) releases the terminals early, per R21; otherwise at the real end." | R465's close clause stands as recorded: a close releases the minion's terminals as it closes the session (`acpserver/minion.go:105`, `:134`, R21); otherwise they are released at the turn's real end |
+
+### The cost of R419's slot ruling, corrected
+
+Amendment 40's "P6a build notes" record the owner's ruling of 2026-12-09, "Free the slot at the claim (Recommended)", on the row
+headed R419, R416 (2026-12-09, Q197): "the claim of the expiry gives the run's pool slot back, once (`minionRun.freeSlot`, …); the
+run stays tracked until its real end, and `_gobble/fork` and `_gobble/clone` of it stay refused until then". The coordinator gave
+that option's cost as "briefly one more running turn". Every expiry does free a slot while its run goes on
+(`acpserver/minionbg.go:400`), and the freed slot admits a new run at once (`subagent/pool.go:126-138`), so the minion turns
+running at once can pass the pool's limit by the runs released. But each released run's turn is already cancelled (R446): it makes
+no model call after the cancel, so its spend after the claim is at most the call it had in flight. What it holds is its goroutine,
+its minion session, its tracking, and the tool call that has not returned: a turn runs its tools one after another and waits for
+each (`agent/agent.go:1153-1212`, `:1262`), so a stuck tool is what keeps a released run going. The 2026-12-09 ruling stands; the
+rows below take up what a released run holds.
+
+Two corrections to the records beside it, unchanged from pass 1:
+
+* **Q197 names two rulings.** "Ratify as dated amendment (Recommended)" (2026-12-08, the build notes' heading paragraph, and the
+  PLAN's "P6a, execution (2026-12-08)") and "Free the slot at the claim (Recommended)" (2026-12-09, the R419 row above and the
+  PLAN's "P6a, pass 2 (2026-12-09)", item 2). Neither is renumbered; this amendment cites the second as "the 2026-12-09 Q197 row".
+* **Foreground runs already release while running, by R375, not R365.** R375's bounded wait (Q162) ends a foreground run's
+  goroutine `closeWait` after its prompt returns: it gives back the slot and stops tracking the run (`acpserver/minion.go:364-377`)
+  while the minion's turn may run on; R365 decides only what a root's close does with such turns' MCP servers. So R33's "at most 4
+  running per root" and R85's "at most 8 at once" have counted slots held, not turns running, since P5e1, and since P6a a
+  background run's slot is freed at the claim as well. They are not rewritten; when this amendment is accepted, each gets a dated
+  pointer here (the PLAN's P6b step 2).
+
+### Facts, at `cb50112` (re-read at record pass 3)
+
+* **The background release.** A run takes its slot at `Place.Wait` and records its release (`acpserver/minionbg.go:303-308`); the
+  claim of an expiry calls `freeSlot` (`:400`), which takes the release out under the run's lock so the goroutine's deferred call
+  does not release twice (`:361-369`). The run stays tracked until its goroutine returns, after `waitTurn(ms, claims, 0)` (`:335`),
+  which waits for the turn with no bound; `untrack` is deferred (`:301`), so every return runs it, and it releases the minion's
+  client terminals (`acpserver/minionclient.go:114-120`, R21).
+* **A run's end, then its untrack.** The goroutine defers `stop`, `untrack` and `endRun` in that order (`acpserver/minionbg.go:300-302`),
+  so they run in reverse: the end first, through the claim (`endRun`, `:384-391`), then `untrack`. A run that ends by itself is
+  therefore tracked, with its end written, for a moment; a run whose end an expiry wrote stays tracked until its turn releases.
+  Both carry `claimed` (`acpserver/minion.go:504`, set by `claim`, `acpserver/minionbg.go:350`), so the claim alone does not tell
+  them apart (R447).
+* **The only expiry today** is `awaitRuns` (`acpserver/minionbg.go:598-612`), called by `settleTurn` for a cancelled response
+  (`:547-549`) and for a cancel during the hold (`:556`), at any depth whose session has an inbox (`backgroundOf`, `:200-207`).
+  `settleTurn` runs only once the turn's loop has returned (`acpserver/agent.go:1136`; its calls, `:1147-1192`), so a cancelled
+  turn that waits on a tool of its own that ignores the cancel never reaches it: its background runs, whose contexts its cancel
+  ended (R408), are neither claimed nor given their slots back, at `cb50112`. The same holds for a released depth-1 run whose own
+  turn is held, and its depth-2 runs (P7). P6b adds the close as a claimant (R416), at the close's one deadline (R421), and, by
+  R464's ruling, a timer on the turn's context that claims them `closeWait` after the cancel.
+* **What the user sees after a claim.** The claim writes the run's report, its estimated roll-up and its end `interrupted`
+  (`settleRun`, `acpserver/minionbg.go:406`, `:412-420`). `/usage` then lists the run as finished `interrupted` (its end entry, read
+  by `rolledMinion.write`, `acpserver/minionusage.go:251-262`; `unfinishedLines`, `:272-307`, skips it), and the compaction's
+  `<minions>` list (R28) shows `interrupted` (`acpserver/minionbg.go:92-127`). Its real end, later, is dropped with one warning
+  (`endRun`, `:384-391`).
+* **A foreground run past R375's bound** writes its roll-up, estimated, and its end with its prompt's status, `cancelled` after a
+  cancel (`run.settle`, `acpserver/minion.go:592-613`), gives back its slot and is untracked while its turn runs
+  (`acpserver/minion.go:364-378`: the goroutine defers `pool.Release` and `untrack`, and returns right after `writeRollUp` and
+  `close(run.done)`), so at `cb50112` neither `/usage` nor R431's refusal (`refuseTracked`, `acpserver/minionsession.go:70-75`)
+  sees it, and its client terminals are released then (R21; `untrack`, `acpserver/minionclient.go:114-120`). R465 changes this:
+  the run stays tracked to its turn's real end.
+* **Close.** `session/close` waits `closeWait` for the session's turn and, past it, logs "the running turn did not release in
+  time; closing its log" (`acpserver/agent.go:1954-1962`); `closeLink` cancels the root's minion turns and waits one `closeWait`
+  (`acpserver/minion.go:93-113`, `:197-227`); R365 keeps a closed root's MCP servers until its left minion turns end (`:244-298`).
+  `Agent.Close` (`acpserver/agent.go:542-566`) closes the servers R365 kept (`:550-552`) and cancels and waits for minion turns
+  only (`endTurns`, `acpserver/minion.go:200-206`, `s.minion != nil`); a root's turn ends with the connection.
+
+### Rows (20)
+
+| Row | Condition | Status | Outcome | Test | Plant |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| R446 | a released run | decided (the owner, 2026-12-10, option 1; R408) | its minion's turn is already cancelled: the run's prompt context is its parent's cancelled turn's (`acpserver/minionbg.go:257`, R408); the SDK sends `session/cancel` when a sent prompt's context ends (acp-go-sdk2 `client_gen.go:1045-1057`); `Agent.Cancel` cancels the turn's context (`acpserver/agent.go:1635-1642`, from `claimTurn`, `:1238-1256`); the loop calls no model after a cancel (`agent/agent.go:417-421` after a reply, `:429-431` after tools, `:448-451` after a wait) and the stream takes that context (`:1077`). So it spends at most the one model call in flight at the cancel. A later `Cancel` changes nothing its turn reads, but closes its question channel (`acpserver/minionbg.go:260-266`, `acpserver/minionclient.go:158-167`), so a question it asked is answered `cancelled` (R127). What keeps it running is whatever holds its turn past the cancel: a tool call that has not returned (gobble-cli's 0087 MADR), or a model call deaf to its context | `TestMinionReleased_0076/no_call_after_claim` (the `holdDeaf` fixture of `expiry_frees_slot`, the minion's model call deaf to its cancel, which holds the turn as a stuck tool does: after the claim the call is let go; the minion's scripted provider gets no request after it, and its turn ends `cancelled`) | PL446: the run's prompt context detached from the turn (`context.WithoutCancel` at `acpserver/minionbg.go:257`), so the minion calls its model again once the held call returns |
+| R447 | the state a released run shows while its turn still runs, and after its real end | decided (the owner, 2026-12-10, option 1, whose text reads "/usage shows it as stopping, not interrupted", the Rulings above; R391 and R430 key states on tracked runs, R429) | a run is `stopping` while both hold: it is tracked, and its end was written by a claimant other than its own goroutine, R419's expiry now, the timer R464 adds, and the close's claim (R416) in P6b. Each such claimant marks the run as it wins the claim, before `settleRun`; `endRun`, the goroutine's own claim, never marks it, so a run that ended by itself shows its end's status from the moment its end is written, though `untrack` runs a moment later (`acpserver/minionbg.go:300-302`). While it is `stopping`, `/usage` and `_gobble/usage` show its finished line with the state `stopping` in place of the end's `interrupted`, its cost the claim's estimated roll-up (R448), and the compaction's `<minions>` list (R28) shows `stopping`. It stays tracked until its minion's turn releases (`waitTurn(ms, claims, 0)`, `:335`; `untrack`, deferred at `:301`, runs on every return of its goroutine), so `stopping` lasts exactly as long as that turn runs; then both show `interrupted`, its end entry's status, since R419 drops the real end. A tool process the turn leaves running, if gobble-cli's 0087 MADR rules that a turn may leave one, is 0087's to show. `SessionStats.Minions` is unchanged (the roll-ups, Q171). Runs claimed by `Agent.Close` (R417) are `stopping` with no reader after it. *(2026-12-10, R465, Q221:)* a foreground run is `stopping` too while its turn runs past R375's bound: its own goroutine marks it at the bound, as it writes the end and gives back the slot (the deferred `pool.Release`, `acpserver/minion.go:366`), and it stays tracked until the turn's real end (R465); once untracked it shows its end's status, which is the prompt's (`cancelled` after a cancel), not `interrupted`. A foreground run whose turn released within the bound is never marked | `TestMinionUsageLine_0076/stopping_while_tracked` (a `holdDeaf` run expired: `stopping` in `/usage` and `_gobble/usage`, its cost the roll-up's; the call let go and the run untracked: `interrupted`), `…/own_end_not_stopping` (a run that completes by itself, read between its end and its `untrack`: `completed`), `TestMinionCompactionKeepsIDs_0076/stopping` (the list, before and after the real end) | PL447a: the state read from the end entry alone (`interrupted` while tracked); PL447b: `stopping` keyed on the claimant's mark alone, not on the tracked runs (it stays after the real end); PL447c: `stopping` keyed on `claimed`, so a run's own end shows `stopping` until its `untrack` |
+| R448 | spend after the claim (the record review's Q212) | decided (R419, Q181: "its real end, coming later, is dropped"; R446) | nothing is rolled up after the claim: the claim's estimated roll-up is the run's figure in `/usage`, the stats and R152's budget (P7); the spend between the claim and the real end, at most R446's one call, is in the minion's own file only | `TestMinionLifecycle_0076/real_end_after_expiry_dropped` (P6a's, run again); R447's test asserts the `stopping` line's cost equals the roll-up's | PL419b (P6a's); PL448: the `stopping` line's cost read from the live log, as R430's `running` line reads it |
+| R449 | a restart or resume of a released minion (R139, R267, R268; the record review's Q210): `Done` closes at the claim (`acpserver/minionbg.go:418-419`), so R267's wait for `Done` no longer waits for the real end; `track` overwrites the run by id (`acpserver/minionclient.go:108-112`), and the old run's `untrack` deletes the new run's entry (`:114-117`), so R429 and R431 lose the new run | moved to P14 (the owner, 2026-12-10, option 1) | P14, where resume is built (`subagent/tool.go:186-193` refuses `resume` today), decides it, with the record review's three options as its starting point: R267 waits for the old run's real end, untracked; a refusal while the old run is tracked; or a row of its own; its files include `acpserver/minionclient.go`. P14's rows get a pointer to this row at acceptance | none here | none here |
+| R450 | which tool runs the identification and cleanup cover | moved (2026-12-10, record pass 3) to gobble-cli's 0087 MADR; was open, Q213 | | | |
+| R451 | a local shell command whose turn is cancelled | moved (2026-12-10, record pass 3) to gobble-cli's 0087 MADR; was decided as built | | | |
+| R452 | a shell tree's member that outlives its leader | moved (2026-12-10, record pass 3) to gobble-cli's 0087 MADR; was open, Q214 | | | |
+| R453 | a tool whose `Run` has not returned after its turn's cancel | moved (2026-12-10, record pass 3) to gobble-cli's 0087 MADR; was open, Q215 | | | |
+| R454 | the client's terminal after a cancel or a timeout | moved (2026-12-10, record pass 3) to gobble-cli's 0087 MADR; was open, Q216 | | | |
+| R455 | an MCP tool call whose turn is cancelled | moved (2026-12-10, record pass 3) to gobble-cli's 0087 MADR; was decided, and found wrong by the review's B4 (the pass-3 note) | | | |
+| R456 | Windows: a shell command's tree, or a stdio MCP server, in a kill-on-close job | moved (2026-12-10, record pass 3) to gobble-cli's 0087 MADR; was decided as built | | | |
+| R457 | how a stuck tool run is identified, and where the user and the root see it | moved (2026-12-10, record pass 3) to gobble-cli's 0087 MADR; was open, Q217 | | | |
+| R458 | Unix orphans of a gobble process that ended without stopping them; pid reuse | moved (2026-12-10, record pass 3) to gobble-cli's 0087 MADR; was open, Q218 | | | |
+| R459 | what held a released run's turn returns after the claim: a tool, by itself or by a cleanup gobble-cli's 0087 MADR decides, or in the tests a deaf model call | decided (R419, R416, R431, R21; the 2026-12-09 Q197 row; R447) | the minion's turn ends `cancelled` (R446); the run's goroutine returns; its end is dropped with R416's one warning; it is untracked: its terminals released (R21), `_gobble/fork` and `_gobble/clone` of it served (R431), its state `interrupted` (R447); its slot, freed at the claim, is not given back twice (`acpserver/minionbg.go:361-369`). A turn that releases before the claim, within `closeWait`, ends the run by R419's ordinary path, its own end `cancelled`. *(2026-12-10, R464:)* `closeWait` counts from the turn's cancel, whichever of `settleTurn`'s wait or R464's timer claims, and a run R464's claim took has its claim marked like R419's expiry (R447) | `TestMinionReleased_0076/turn_ends_after_claim` (the `holdDeaf` call let go after the claim: one end in the parent's file, one warning, the run untracked, fork served) | PL459: `untrack` skipped on the dropped-end path, so the run stays tracked (fork refused, `stopping` kept) |
+| R460 | `session/close` or `Agent.Close` while a minion's turn, or the root's own, is held past its cancel | decided (a reading of R137, R340, R365, R416, R417, R421, R429) | the close answers within its bounds (R340), never waiting for the held turn, and writes R137's entries for the runs it claims, deepest first (R421, P6b), each `stopping` after it while its turn runs (R447); a run already claimed, by R419's expiry, R464's timer or an earlier claim, is not claimed again (R416); a foreground run past R375's bound is tracked with its end written, so the close writes none for it (R465, R429) and releases its terminals as it closes its minion (`acpserver/minion.go:105`, `:134`, R21); the root's MCP servers stay open until a left minion turn ends (R365); the root's own left turn is logged and its log closed (`acpserver/agent.go:1954-1962`); the held tool itself is gobble-cli's 0087 MADR's | P6b's `TestMinionLifecycle_0076/close_wait_expired_entries` and `…/close_vs_goroutine_one_end`, each also run on the `holdDeaf` fixture; `…/close_answers_while_held` (`holdDeaf`: the call is let go only after the close has answered, or at the test's own bound; the test asserts the answer came first, so the order decides, not a deadline) | PLM4, PL416 (P6b's); PL460: the close waits for each tracked run's `untrack`, not its claim, so it answers only once the held call is let go |
+| R461 | a depth-2 minion's runs (P7) | decided (R419 at any depth whose session has an inbox, `acpserver/minionbg.go:200-207`, `:547-556`; these rows at its depth) | as a depth-1 minion's: its claimant is its depth-1 parent's cancelled turn's `settleTurn`, or a close; R446 to R448, R459 and R460 apply at depth 2. When the depth-1 turn is itself held past its cancel its `settleTurn` does not run, but R464's timer claims its depth-2 runs (*2026-12-10: R464 decided; before it this clause said they kept their slots and showed `running`*): a claim of a depth-1 run claims its own tracked runs first, deepest first, so they show `stopping`, with their slots freed, `closeWait` after the cancel | in P7, on its depth-2 fixtures: `TestMinionReleased_0076/depth2_stopping`, and R464's `TestMinionLifecycle_0076/claimant_held_depth2` for the held depth-1 turn | PL461, in P7: the depth-2 run's state read from its end entry alone; PL464b, also P7's (2026-12-10, record check), for the held case |
+| R462 | background commands, process sessions and `monitor`: processes gobble leaves running on purpose | moved (2026-12-10, record pass 3) to gobble-cli's 0087 MADR; was out of scope (0005-MADR X2) | | | |
+| R463 | where the tool-run rows are built | answered (2026-12-10) by the split ruling: a record pair of their own, gobble-cli's 0087; was open, Q219 | | | |
+| R464 | a cancelled turn held past its cancel by a tool of its own, with background runs outstanding: a root's turn, or a released depth-1 run's turn with depth-2 runs (P7) | decided (the owner, 2026-12-10, Q220 option 1; R419, R416, R421, R447) | the expiry starts when the turn's context ends, not when its loop ends: when the context of a turn with background runs outstanding ends, a `closeWait` timer starts (`context.AfterFunc`), and at its end each run of that turn still going is claimed as `awaitRuns` claims it (`acpserver/minionbg.go:598-612`), marked as R447's claimants mark. A claim of a run also claims that run's own tracked runs that have not ended, deepest first (R421's order), so a depth-1 run's depth-2 runs are claimed with it while the depth-1 turn is held. `settleTurn`'s `awaitRuns` waits on that same deadline, never a second one (R421). The claim frees each run's slot, writes its report, roll-up and end `interrupted`, and leaves it tracked and `stopping` until its turn releases (R447, R459). R419's `closeWait` counts from the cancel (the pass-4 note); a turn whose loop returns first reaches the claim by `settleTurn` as built | `TestMinionLifecycle_0076/claimant_held` (P6b: the root's own tool deaf to the cancel, a variant of the `holdTool` fixture; its background run is expired, its slot freed and its `_gobble/usage` line `stopping` while the root's tool is still held, with no `settleTurn`), `…/claimant_held_depth2` (P7: a released depth-1 run's own tool held; its depth-2 run is claimed with it) | PL464a (P6b): the timer started by `settleTurn`, as today; PL464b (P7, 2026-12-10, record check: only `claimant_held_depth2` catches it): a claim that leaves its run's depth-2 runs unclaimed |
+| R465 | a foreground run whose minion's turn runs on past R375's bound | decided (the owner, 2026-12-10, Q221 option 1; R375, R447, R431, R21, R429) | at the bound the goroutine marks the run (R447), writes the roll-up, estimated, and the end with the prompt's status, closes the call's `done` and gives back the slot, as R375 does (the slot by the deferred `pool.Release`, `acpserver/minion.go:366`; the end by `writeRollUp`, `:375-376`), but does not untrack: it waits for the turn's real end (`waitTurn` with no bound), then untracks, which releases its terminals (R21; `acpserver/minionclient.go:114-120`). While it waits the run is tracked and `stopping` in `/usage`, `_gobble/usage` and `<minions>`; `_gobble/fork` and `_gobble/clone` of it are refused (R431); its terminals are not released. A run whose turn released within the bound is as R375 built it. Its end is already written, so a close or a reconcile that reads the tracked runs (R429) writes none (R416); a close releases the minion's terminals as it closes the session (`acpserver/minion.go:105`, `:134`) | `TestMinionRollUp_0076/past_closewait_stopping` (a foreground minion's deaf model call held past the bound: `stopping` in `_gobble/usage` and `<minions>`, fork refused, terminals held; let go: untracked, its end's status `cancelled`, terminals released, fork served), `…/past_closewait_close_one_end` (a close while it is `stopping`: one end in the parent's file) | PL465: the untrack left at the bound; PL465b: a close writes a second end for a tracked run whose end is written |
+
+Not added: compatibility rows, by the owner's standing ruling.
+
+### Cases put, ruled 2026-12-10
+
+Each was put with its evidence (the facts above) and three options, the recommended first, each with its cost; tokens and requests
+are costs. Neither option set needs a model call. The owner ruled each on its option 1 (the Rulings above); the text below is the
+case as put at pass 3, kept for the reasons, and R464 and R465 decide.
+
+* **Q220. Background runs whose claiming turn is itself held (R464). Ruled: option 1.** A turn's background runs are claimed only by its own
+  `settleTurn` (R419) or by a close (R416, P6b). `settleTurn` runs once the turn's loop has returned (`acpserver/agent.go:1136`,
+  `:1147-1192`), and a cancelled turn whose own tool ignores the cancel does not return. Its runs, whose contexts the cancel ended
+  (R408), are then never expired: they keep their slots, show `running` in `_gobble/usage` and `<minions>` (a root's `/usage` is
+  refused while its turn runs, R391), and their calls stay open, until that tool returns or a close claims them. A released
+  depth-1 run whose own turn is held leaves its depth-2 runs the same way (P7).
+  1. *(Recommended)* The expiry starts at the end of the turn's context, not at the loop's: when the context of a turn with
+     background runs outstanding ends, a `closeWait` timer starts (`context.AfterFunc`), and at its end each run of that turn
+     still going is claimed as `awaitRuns` claims it. A claim of a run first claims that run's own tracked runs that have not
+     ended, deepest first (R421's order), so a depth-1 run's depth-2 runs are claimed with it even while the depth-1 turn is held.
+     `settleTurn`'s `awaitRuns` waits on that same deadline, never a second one, as R421 shares one. R419's bound stays
+     `closeWait`, counted from the cancel. Cost: about 40 lines in `acpserver/minionbg.go`; tests
+     `TestMinionLifecycle_0076/claimant_held` (P6b: the root's own tool deaf to the cancel, a variant of the `holdTool` fixture;
+     its background run is expired, its slot freed and its `_gobble/usage` line `stopping` while the root's tool is still held) and
+     `…/claimant_held_depth2` (P7), plants PL464a (the timer started by `settleTurn`, as today) and PL464b (a claim that leaves its
+     run's depth-2 runs unclaimed).
+  2. Leave it to gobble-cli's 0087 MADR: if 0087 rules that a cancelled turn stops waiting for a tool that ignores its cancel
+     (pass 2's Q215 option 1, moved there), the held loop returns and `settleTurn`'s expiry runs as built. Cost: no code here; it
+     holds only under that ruling, once built; claims come `closeWait` after 0087's own bound, about 10 s after the cancel; a
+     model call deaf to its context still holds them.
+  3. As built, stated: such runs show `running` and keep their slots until the held tool returns or a close claims them (R416,
+     R421, P6b). Cost: nothing to build; a state that misleads; slots held without bound, so later background calls wait for a
+     slot or are refused one (R140) with no reason shown.
+* **Q221. A foreground run whose turn runs on past R375's bound (R465). Ruled: option 1.** R375's goroutine waits `closeWait` for the minion's
+  turn after its prompt returns, then writes the roll-up, estimated, and the end with the prompt's status, `cancelled` after a
+  cancel, gives back the slot and untracks the run (`acpserver/minion.go:364-377`, `:592-613`). The turn may run on, held by a
+  tool: `/usage` and `<minions>` show the run finished `cancelled`, R431 serves `_gobble/fork` and `_gobble/clone` of it, and its
+  client terminals are released (R21) while the turn may still use them. R447's `stopping` covers background runs only.
+  1. *(Recommended)* The run stays tracked until its turn releases, and shows `stopping` as R447's released runs do: at R375's
+     bound the goroutine marks the run as R447's claimants do, writes the roll-up and end and gives back the slot as now, then
+     waits for the turn's release and untracks the run. Cost: about 15 lines in `acpserver/minion.go`; one goroutine per such run
+     until its turn ends, as a background run keeps one; R431 refuses fork and clone of it, and its terminals are released, at its
+     turn's end, not at the bound; test `TestMinionRollUp_0076/past_closewait_stopping` (a foreground minion's deaf model call
+     held past the bound: `stopping` in `_gobble/usage` and `<minions>`, fork refused; let go: `cancelled`, untracked), plant
+     PL465 (the untrack left at the bound).
+  2. Shown by 0087 only: the line stays `cancelled`, and 0087's record of stuck tool calls (pass 2's Q217, moved there) names the
+     minion's held call. Cost: nothing here; it depends on 0087's ruling; a turn held by a model call deaf to its context is
+     shown by neither; fork and clone stay served while the turn runs.
+  3. As built, stated. Cost: nothing to build; the run reads as finished while its turn runs, fork and clone of it are served
+     then, and its terminals are released under it.
+
+The classes checked at pass 3 for every kept row: what a released run spends and holds; what the user and the root see (`/usage`,
+`_gobble/usage`, the compaction's list, the log, a report); every claimant (the run's own goroutine, R419's expiry, a close,
+`Agent.Close`) and every end (a cancel, the claim, the real end, a close); a foreground run and a background one; depth 1 and depth
+2; a claimant whose own turn is held; concurrency (a held turn's return against the claim, a run's own end against its parent's
+expiry, a close against both); and other records' rulings (0076's R137, R340, R365, R375, R410, R416 to R421, R429 to R431). The
+classes of tool processes (each kind of tool run, a normal exit, a crash or SIGKILL, each platform, pid reuse) are 0087's.
+
+### Moved to 0087: pass 2's text
+
+Kept as pass 2 wrote it, 2026-12-10, for the drafting of gobble-cli's 0087 MADR; it decides nothing here, and 0087 supersedes it.
+A status below reads as pass 2 set it. R455's last sentence is wrong (the pass-3 note), and the review of pass 2 lists further
+faults in R451 to R458 and Q213 to Q218, which 0087 takes up.
+
+* **No tool pid is recorded.** The only pid gobble writes is a session lock's holder (`internal/filelock/lock.go:22-36`).
+
+**Tool runs at a cancel, a close and gobble's end.** Every session's tools, a minion's included, run in the same loop and the same
+tool code, a minion over the in-process link (O5).
+
+| Tool run | At its turn's cancel | What can outlive the cancel | At a close, `Agent.Close` | When gobble exits or is killed |
+| :--- | :--- | :--- | :--- | :--- |
+| a local shell command (`bash`, `powershell`), its process tree | SIGTERM to the process group (Unix) or the job terminated (Windows); SIGKILL to the group after `killGrace`, 3 s, if the leader has not exited; its pipes closed `waitDelay`, 2 s, later (`tool/builtin/shell.go:21-31`, `:89`, `:107-123`, `:137-148`); the call returns the cancel | Unix: a group member that ignores SIGTERM once its leader exited, since `stop` sends no SIGKILL then (`:141-143`) and `Exited` is SIGTERM only (`internal/proctree/tree_unix.go:32-34`), at a normal end too (0037-MADR, "noted and not taken"); a process that left the group (`setsid`, a daemon); the call itself only while a SIGKILLed leader cannot be reaped (`shell.go:145-146`) | as a cancel: the turn's context ends | Unix: the group survives (`Setpgid` only, `tree_unix.go:14-16`; no parent-death signal); Windows: the kill-on-close job dies with gobble's handle (`internal/proctree/tree_windows.go:20-77`) |
+| the client's terminal (`bash` with `UseClientTerminal`, `shell.go:78-80`, `:211-272`) | `terminal/kill`, `killGrace` for the exit, the output read, `terminal/release`, each on a context with no cancel and no bound (`:212`, `:217`, `:239`, `:254`) | the call, while the client does not answer: the SDK waits for the context or the connection's end (acp-go-sdk2 `connection.go:2676-2694`); the process is the client's | a minion's terminals released at its untrack and its close (R21; `acpserver/minion.go:104-106`, `:142-151`) | the client's |
+| an MCP tool call (`mcpclient/tool.go:108-139`) | returns the cancel at once: the go-sdk retires the call and sends `notifications/cancelled` off the caller's path, within 5 s (`mcp/transport.go:25-30`, `:294-319`) | the server's own work on it; gobble can stop it only by stopping the server | a root's servers stay until its last left minion turn ends (R365); `Agent.Close` closes them; a stop is stdin's close, 500 ms, SIGTERM or the job, 2 s, SIGKILL (`mcpclient/proc.go:84-98`) | Unix: the server's group survives with its stdin at end of file, and most servers exit on it (0002-PLAN's `TestStopLeavesNoOrphan`); Windows: the job dies |
+| a file tool (read, write, edit, grep, find, tree, copy, move, delete) | its context checked between entries (`tool/builtin/grep.go:101`, `find.go:63`, `tree.go:76`, `fileops.go:297`, `:338`); a client's `fs` request ends with its context | the call, while one system call blocks (a FIFO, a hung mount); no process | as a cancel | ends with gobble |
+| the `minion` tool (a depth-1 minion's own minions, P7) | foreground: bounded by `closeWait` (R375); background: R419's claim (`acpserver/minionbg.go:547-556`) | as its own turn's tools | R137, R421 | in-process (O5): ends with gobble |
+| the model call | the stream takes the turn's context (`agent/agent.go:1077`) | at most the one in flight (R446) | | |
+
+| Row | Condition | Status | Outcome | Test | Plant |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| R450 | which tool runs R452 to R458 cover: a released run's, every minion's, or every session's | pass 2: open (Q213) | | | |
+| R451 | a local shell command (`bash`, `powershell`) whose turn is cancelled | pass 2: decided (as built: 0005-PLAN F1b, the owner's decisions 2 and 3, cited at `tool/builtin/shell.go:21-31`) | SIGTERM to its process group, or the job terminated, then SIGKILL to the group after `killGrace` when the leader has not exited, its pipes closed `waitDelay` later (`:89`, `:107-123`, `:137-148`); the call returns the cancel and the loop ends `cancelled` (`agent/agent.go:429-431`) | `TestBashCancel`, `TestBashTermBeforeKill`, `TestBashTimeoutStopsTheTree` (as built, run again) | none new |
+| R452 | a shell tree's member that outlives its leader: it ignores SIGTERM after the leader exited, at a cancel (no SIGKILL then, `tool/builtin/shell.go:141-143`) or at a normal end (`internal/proctree/tree_unix.go:32-34`; 0037-MADR "noted and not taken") | pass 2: open (Q214) | | | |
+| R453 | a tool whose `Run` has not returned after its turn's cancel: a SIGKILLed shell leader not yet reaped (`tool/builtin/shell.go:145-146`), a file tool blocked in one system call (it checks between entries only), a client terminal request (R454) | pass 2: open (Q215) | | | |
+| R454 | the client's terminal after a cancel or a timeout: `terminal/kill`, the output read and `terminal/release` with no cancel and no bound (`tool/builtin/shell.go:212`, `:217`, `:239`, `:254`) | pass 2: open (Q216) | | | |
+| R455 | an MCP tool call whose turn is cancelled | pass 2: decided (as built; R365 for the server) | the call returns the cancel at once (`mcpclient/tool.go:122-127`; the go-sdk retires it and sends `notifications/cancelled` off the caller's path, `mcp/transport.go:294-319`); the server's work on it is the server's, and gobble stops it only with the server: a root's servers stay until its last left minion turn ends (R365, `acpserver/minion.go:253-298`) or `Agent.Close` (`acpserver/agent.go:550-552`). An MCP call is never a stuck tool run | `TestMCPCallCancel_0076` (`mcpclient`: a test server that holds the request; the call returns the cancel's cause while the server still holds it) | PL455: the call made on `context.WithoutCancel(ctx)`, so it waits for the server |
+| R456 | Windows: a shell command's tree, or a stdio MCP server, in a kill-on-close job | pass 2: decided (as built: 0002-PLAN Phase 8, the owner's decision 2, cited at `internal/proctree/tree_windows.go:27-29`) | a cancel or a stop terminates the whole job (`:61-67`); when gobble exits or is killed, its handle closes and the job's processes end (`:20-21`, `:39`); a child the leader starts before `Attach` escapes (the same ruling). So the next start has no orphan to find on Windows but that one | `TestKillReachesGrandchild` (`internal/proctree`, on Windows through g16, as built) | none new |
+| R457 | how a stuck tool run is identified, and where the user and the root see it | pass 2: open (Q217) | | | |
+| R458 | Unix orphans of a gobble process that ended without stopping them, found at the next start; pid reuse | pass 2: open (Q218) | | | |
+| R462 | background commands, process sessions and `monitor`: processes gobble leaves running on purpose | pass 2: out of scope (0005-MADR X2, "with its own MADR first") | X2's; no tool starts one today (`tool/builtin/shell.go:114-115`) | none | none |
+| R463 | where the tool-run rows are built | pass 2: open (Q219) | | | |
+
+Each is put with its evidence (the facts above) and three options, the recommended first, each with its cost; tokens and requests
+are costs. Q214 to Q218 apply in the scope Q213 rules.
+
+* **Q213. The scope (R450).** Every session's tools run in one loop (`agent/agent.go:1262`) and every shell command under
+  `proctree`. A root's stuck tool holds its turn, so its next `session/prompt` is refused "a prompt is already running"
+  (`acpserver/agent.go:1238-1243`) until the tool returns, and its close leaves the tool running (`:1954-1962`).
+  1. *(as put at pass 2: recommended)* Every session's tool runs, a root's included, each run kept under the session that started it, as grok-build
+     keeps a per-session process scope and kills a sub-agent's commands by owner
+     (`crates/codegen/xai-tty-utils/src/process_scope.rs:31-39`, `crates/codegen/xai-grok-shell/src/session/acp_session_impl/cancel.rs:1015-1030`
+     at `2bdd1d6a`). Cost: the work reaches `agent`, `tool/builtin`, `internal/proctree` and `mcpclient`, not only `acpserver`;
+     a root's user sees the new lines and cleanups too; no model calls; the largest of the three (Q219 places it).
+  2. Every minion's tool runs, released or not, and no root's: the minion's `agent.Config` turns it on. Cost: one tool behaves two
+     ways by who calls it; a root's stuck tool stays as today; about two thirds of option 1's work, the same mechanisms gated.
+  3. Released runs only, from the claim on. Cost: the least work; a stuck tool is seen only once R419's expiry has claimed its run,
+     never in a root or a foreground minion; Q215's cleanup then starts at the claim, `closeWait` after the cancel, not at the
+     cancel.
+* **Q214. A shell tree's member that outlives its leader (R452).** 0037-MADR noted, and did not take, that `Exited` sends only
+  SIGTERM; `stop` returns at the leader's exit without SIGKILL to the group (`tool/builtin/shell.go:141-143`).
+  1. *(as put at pass 2: recommended)* At a cancel or a timeout, the group always gets SIGKILL `killGrace` after SIGTERM, whether or not the leader
+     exited first, as codex's cancel does (SIGTERM, a grace, SIGKILL to the group: `codex-rs/core/src/exec.rs:1012-1040` at
+     `88eff82bd7`); a normal end stays SIGTERM only, as goose leaves a successful command's background work alone
+     (`crates/goose/src/agents/platform_extensions/developer/shell_process.rs:25-32` at `c546eaa1c`). Cost: a dated note on
+     0037-MADR's item; `stop` changed; a cancelled command's children get at most 3 s to handle SIGTERM; one test
+     (`TestBashCancelKillsGroupAfterLeader`) and its plant; Unix only, since Windows terminates the job.
+  2. At a normal end as well: a member left after the leader's exit gets SIGTERM, then SIGKILL, as Kilo releases the group after its
+     leader exits (SIGTERM, 100 ms, SIGKILL: `packages/core/src/cross-spawn-spawner.ts:467-482` at `6d09546fb0`). Cost: a call that
+     leaves a slow child waits up to `killGrace` more; a command meant to leave a process running (`nohup server &`) loses it at
+     every end, which is X2's ground (R462); two tests.
+  3. As built; 0037-MADR stands. Cost: nothing to build; a cancelled command's SIGTERM-ignoring child runs on, unseen.
+* **Q215. A tool whose `Run` has not returned after the cancel (R453).**
+  1. *(as put at pass 2: recommended)* The turn stops waiting: `killGrace` plus `waitDelay` (5 s, the shell's own outer bound) after the cancel, the
+     loop gives the call the result "cancelled: <tool> had not stopped and was left running", ends `cancelled`, and keeps the call
+     on the session's stuck list (Q217) until its `Run` returns, logged then. The wait starts at a cancel only, so R79 holds. Codex
+     aborts a cancelled task's join after a short grace (`codex-rs/core/src/tasks/mod.rs:1241-1266` at `88eff82bd7`), and grok-build
+     waits up to 5 s for a killed command, then leaves it to its poll loop
+     (`crates/codegen/xai-grok-tools/src/computer/local/terminal.rs:3016-3045` at `2bdd1d6a`). Cost:
+     `agent.runTool` runs the tool on a goroutine it can leave (`agent/agent.go:1262`); a left write or edit can land after the
+     turn ended, outside the history; 5 s equals `closeWait`, so a minion's own end and its parent's expiry can come together,
+     which R416's claim orders; about 100 lines and a test per kind; no model calls; a root's next prompt is no longer held.
+  2. Kill what can be killed, and stop waiting only there: after SIGKILL the shell waits `waitDelay` for `cmd.Wait`, then returns
+     and leaves the reaping to a goroutine, as codex reaps dropped children on a thread of its own
+     (`codex-rs/utils/pty/src/child_reaper.rs:1-80` at `88eff82bd7`); file tools as built. Cost: `tool/builtin` only, about 30 lines; a file tool blocked in a
+     system call still holds its turn, a root's next prompt and a minion's tracking.
+  3. As built: the turn waits for the tool (R340 bounds a close, R410 the rest). Cost: nothing to build; a stuck tool holds its
+     turn, a root's next prompt and a minion's tracking until it returns.
+* **Q216. The client's terminal (R454).** The process is the client's: gobble can ask, not kill.
+  1. *(as put at pass 2: recommended)* Each request made after a cancel or a timeout (`terminal/kill`, the output read, `terminal/release`) is
+     bounded by `killGrace`: a kill not answered in time gives "the client's terminal did not stop the command", the release is
+     still sent, bounded, and the call returns. Cost: `tool/builtin/shell.go` only, about 20 lines and one test with a client that
+     never answers; the command may run on in the client; no model calls.
+  2. Left to Q215's option 1: the loop leaves the call, and its goroutine waits on the client until the connection ends. Cost: no
+     terminal code; one goroutine per such call until the connection ends; it needs Q215's option 1.
+  3. As built. Cost: a client that never answers `terminal/kill` holds the turn until the connection ends.
+* **Q217. How a stuck tool run is identified and where it is seen (R457).**
+  1. *(as put at pass 2: recommended)* The session keeps each running tool call: its tool, its title as `Describe` gives it (`run <command>`,
+     `<server>/<tool>`), its start, its turn's cancel and, for a local shell command, its process group id, from the loop's
+     `ToolRun` and `ToolEnd` events (`agent/agent.go:1259`, `:1272`). A call still running `killGrace` plus `waitDelay` after its turn's cancel is stuck: one warn line names the session,
+     the tool, the title, its age and the time since the cancel; `/usage` and `_gobble/usage` add `stuck: <tool> "<title>"
+     running <age>, cancelled <since> ago`, under the minion's line for a minion's, after the block for the session's own; R419's
+     expiry warning (`acpserver/minionbg.go:404-405`) and the `<minions>` list name a `stopping` run's stuck call. It also shows a
+     foreground minion's turn left past R375's bound, which no tracked run shows. Codex lists running commands to the user (`/ps`,
+     `codex-rs/tui/src/slash_command.rs:79-81` at `88eff82bd7`), and opencode names each child still running at shutdown, "child
+     <pid> running: <cmd>" (`packages/util/src/cross-spawn-spawner.ts:421-424` at `b79bab9157`). Cost: a record on the live session, a log line,
+     a `/usage` line and the terminal guide's text; about 80 lines and three tests; no model calls; the root's model sees it only
+     in `<minions>`, at a compaction.
+  2. A log line only: 5 s after the cancel, at the claim and at a close. Cost: about 20 lines; nothing in `/usage`; the user reads
+     logs to find it.
+  3. Option 1, and the expired run's `interrupted` report also tells the parent's model, "its <tool> call `<title>` had not
+     stopped". Cost: option 1 and a report text; a few tokens in each such report; the model may run the stuck command again or
+     wait on it.
+* **Q218. Unix orphans of a gobble that ended without stopping them (R458).** Process groups made with `Setpgid` and no
+  parent-death signal (macOS has none) survive gobble's crash or SIGKILL, and can survive an exit that comes inside a stop's `killGrace`; a
+  stdio MCP server sees its stdin end, and most exit then. gobble records no tool pid. By the next start a recorded pid, or process
+  group id, may name another program. Every option keeps a process-wide set of live trees that a normal exit or a shutdown signal
+  stops before gobble ends, as grok-build's scope kills every enrolled group at exit
+  (`crates/codegen/xai-tty-utils/src/process_scope.rs:173` at `2bdd1d6a`) and opencode's exit hook does
+  (`packages/util/src/cross-spawn-spawner.ts:37-47` at `b79bab9157`); they differ on a crash or SIGKILL. That set is about 40 lines, counted in each option's cost.
+  1. *(as put at pass 2: recommended)* Record, and at the next start kill only what is proven gobble's. Each tree started (a shell command's or a stdio
+     MCP server's) gets a random token in its environment, beside the session markers it already has (`tool/builtin/shell.go:40-43`),
+     and is recorded, with its group id, its leader's pid and start time, the tool, its title, the session and gobble's pid, in a
+     per-process file in gobble's state directory (`internal/appdirs`), removed at the tree's end. At start, the records of a gobble
+     pid no longer running are read; each process of a recorded group is signalled only if its environment holds the record's token,
+     checked again before SIGTERM and before SIGKILL `killGrace` later, as Kilo does for its persistent processes
+     (`packages/opencode/src/kilocode/background-process/index.ts:636-784` at `6d09546fb0`); a reused pid has no token and is never
+     signalled; a record whose processes cannot be read is reported only; each kill and each report is a warn line naming the
+     command and its age. Cost: a file write at each command's start and end; environment reads per OS (Linux
+     `/proc/<pid>/environ`; macOS `KERN_PROCARGS2` through `golang.org/x/sys/unix`, already required, for the user's own
+     processes, an assumption the phase probes first); about 250 lines, tests on Linux and macOS; a start-up line the user sees;
+     no model calls.
+  2. Record and report only: as option 1, nothing signalled at the next start; the warn names each owned process's pid, command and
+     age for the user to stop. Cost: about 200 lines; the orphans run on until the user acts.
+  3. Prevent on Linux, report nothing: no record; on Linux each tree's leader is started with a parent-death signal, as codex does
+     with a `getppid` check against the race (`codex-rs/utils/pty/src/process_group.rs:25-41` at `88eff82bd7`); Go's
+     `SysProcAttr.Pdeathsig` makes the same check but fires when the starting thread ends (`syscall/exec_linux.go:92-96`,
+     go.dev/issue/27505), so each start runs on a locked OS thread, as goose starts its servers on one thread
+     (`crates/oi-kit-agent/src/subprocess.rs:84-139` at `c546eaa1c`); it reaches the leader only, not a member that left the
+     group; macOS has no such signal, and `docs/architecture.md` says a crash there can leave processes running. Cost: about 80
+     lines, the locked start Linux only; macOS orphans unseen.
+* **Q219. Where the tool-run rows are built (R463).**
+  1. *(as put at pass 2: recommended)* A new phase, P6c, after P6b, for R450 to R458 as ruled and R455's guard; P6b gains the minion rows only, R446
+     to R448, R459 and R460. Cost: one more phase, with its gates and review; P6b stays M; P6c from S (every option 3) to L (Q213,
+     Q215 and Q218 option 1).
+  2. All in P6b. Cost: P6b grows from M to L or more, across `agent`, `tool/builtin`, `internal/proctree`, `mcpclient` and
+     `acpserver`, with Linux and macOS process-reading code; one gate run for all.
+  3. The minion rows in P6b; the tool-run rows to a new record pair at the next free number, since under Q213's option 1 they are
+     not minions'. Cost: a new MADR and PLAN, their review and approval before any build; 0076 keeps pointers only; the cleanest
+     scope and the slowest.
