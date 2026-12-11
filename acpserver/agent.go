@@ -312,6 +312,14 @@ type Agent struct {
 	// which production keeps out of every turn until P12 (0076-MADR R341,
 	// R142).
 	offerMinions bool
+	// afterRunEnd, set only by tests, runs on a background run's goroutine
+	// after its end was written and before it stops being tracked (0076-MADR
+	// R447).
+	afterRunEnd func(*minionRun)
+	// linkGrace, set only by tests, is how long each step of a minion link's close
+	// waits for its agent, 5 s when zero: a turn held past its cancel makes the
+	// close take two of them.
+	linkGrace time.Duration
 }
 
 // liveSession is one open session: its log, the context rebuilt from it, the
@@ -458,6 +466,9 @@ type liveSession struct {
 	inbox   *subagent.Inbox
 	reports []reportRef
 	out     *updates
+	// expiry is the one closeWait the background runs of the session's running
+	// turn get after its cancel (0076-MADR R419, R464), under the Agent's mu.
+	expiry *turnExpiry
 	// leftTurns, a root's, under the Agent's mu, are its minions' turns that
 	// a close left running before the root's own close: its servers wait
 	// for them too (0076-MADR R365).
@@ -555,7 +566,15 @@ func (a *Agent) Close() error {
 	// link made meanwhile finds its root gone and is not published; the
 	// minions' turns end, then the links' agents close, so no request
 	// reaches a closed session (0076-MADR R331).
-	a.endTurns(slices.Collect(maps.Values(sessions)))
+	// Each run still going gets its end and its roll-up so far before its
+	// parent's file closes, as a session/close gives it (R137, R417), within
+	// one deadline.
+	dl := newDeadline(closeWait)
+	defer dl.stop()
+	for _, l := range links {
+		a.endRuns(l.ctx, l, dl)
+	}
+	a.endTurns(slices.Collect(maps.Values(sessions)), dl)
 	for _, l := range links {
 		errs = append(errs, l.proc.Close())
 	}
@@ -1950,16 +1969,17 @@ func (a *Agent) closeSessionOn(ctx context.Context, pr *peer, p acp.CloseSession
 		return acp.CloseSessionResponse{}, invalidParams(p.SessionId, "unknown session")
 	}
 	// The SDK has cancelled a running prompt; its last entries are written
-	// before the log closes (0016-MADR A1).
+	// before the log closes (0016-MADR A1). The wait here and the link's waits
+	// for the minions below share one deadline (0076-MADR R421).
+	dl := newDeadline(closeWait)
+	defer dl.stop()
 	if idle != nil {
-		t := time.NewTimer(closeWait)
 		select {
 		case <-idle:
-		case <-t.C:
+		case <-dl.c:
 			a.logger.WarnContext(ctx, "session/close: the running turn did not release in time; closing its log",
 				slog.String("session", string(p.SessionId)), slog.Duration("waited", closeWait))
 		}
-		t.Stop()
 	}
 	a.releaseMinionTerminals(ctx, s) // R21
 	// A root's minions and its link close with it, first, so their turns
@@ -1967,7 +1987,7 @@ func (a *Agent) closeSessionOn(ctx context.Context, pr *peer, p acp.CloseSession
 	// (R331, R362). The close has happened whatever the link's agent says,
 	// such as a minion turn past closeWait: its error is a warning, the
 	// minions named by endTurns (R337).
-	left, lerr := a.closeLink(ctx, s)
+	left, lerr := a.closeLinkBy(ctx, s, dl)
 	if lerr != nil {
 		a.logger.WarnContext(ctx, "minion: the root's minion link closed with an error",
 			slog.String("session", string(s.id)), slog.String("error", lerr.Error()))

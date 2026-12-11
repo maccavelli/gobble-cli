@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -163,6 +164,9 @@ func setCloseWait(t *testing.T, d time.Duration) {
 type holdTool struct {
 	entered, release chan struct{}
 	once             sync.Once
+	// deaf makes the tool ignore its context: only release ends it, as a tool
+	// that does not stop at a cancel does (R464).
+	deaf bool
 }
 
 func newHoldTool() *holdTool {
@@ -175,6 +179,10 @@ func (*holdTool) Spec() tool.Spec {
 
 func (h *holdTool) Run(ctx context.Context, _ tool.Call, _ tool.Env) (tool.Result, error) {
 	h.once.Do(func() { close(h.entered) })
+	if h.deaf {
+		<-h.release
+		return tool.TextResult("held"), nil
+	}
 	select {
 	case <-h.release:
 		return tool.TextResult("held"), nil
@@ -350,9 +358,63 @@ func reportsIn(req *llm.Request) []string {
 }
 
 // untracked spins until minion id's run is no longer followed: its goroutine
-// has ended, its defers run.
-func (b *bgFixture) untracked(id string) {
-	spin(func() bool { return b.a.trackedRun(b.root, id) == nil })
+// has ended, its defers run. A run that stays tracked, which only a defect
+// leaves, fails the test after a bound that decides nothing else.
+func (b *bgFixture) untracked(t *testing.T, id string) {
+	t.Helper()
+	end := time.Now().Add(20 * time.Second)
+	spin(func() bool { return b.a.trackedRun(b.root, id) == nil || time.Now().After(end) })
+	if b.a.trackedRun(b.root, id) != nil {
+		t.Fatalf("[R419,R429,R459] minion %s is still tracked after its turn was let go", id)
+	}
+}
+
+// closeRoot closes the root session, as a client does.
+func (b *bgFixture) closeRoot(t *testing.T, row string) {
+	t.Helper()
+	if _, err := b.c.Client.CloseSession(t.Context(), acp.CloseSessionRequest{SessionId: b.root.id}); err != nil {
+		t.Fatalf("[%s] close the root: %v", row, err)
+	}
+}
+
+// startRun starts a background run of the general agent under parent at depth,
+// outside any turn, so that no turn's cancel or expiry reaches it: only a close
+// does. Its report completes no call.
+func (b *bgFixture) startRun(t *testing.T, parent *liveSession, depth int) *minionRun {
+	t.Helper()
+	job := bgJob()
+	job.Depth, job.ParentCall = depth, ""
+	job.Request.Description = "look"
+	run, err := (&minionRunner{a: b.a, parent: parent}).Start(t.Context(), job, nil)
+	if err != nil {
+		t.Fatalf("start a run: %v", err)
+	}
+	return run.(*minionRun)
+}
+
+// deafBound is a deaf call whose release is also made by a bound of the test's
+// own, so that a defect that makes a close wait for it fails the test, naming
+// its row, rather than hanging it: the bound never decides a passing run. It
+// returns the release, and whether the call was let go by the bound.
+func deafBound(t *testing.T, p *probe, n int) (release func(), bounded func() bool) {
+	t.Helper()
+	var hit atomic.Bool
+	rel := p.holdDeaf(n)
+	timer := time.AfterFunc(20*time.Second, func() { hit.Store(true); rel() })
+	t.Cleanup(func() { timer.Stop(); rel() })
+	return func() { timer.Stop(); rel() }, hit.Load
+}
+
+// endsOf are the ends of minion id in the root's file: how many, and the last
+// status.
+func (b *bgFixture) endsOf(id string) (n int, status string) {
+	for _, e := range customs[minionEnd](b.root.log.Entries(), customMinionEnd) {
+		if e.Session == id {
+			n++
+			status = e.Status
+		}
+	}
+	return n, status
 }
 
 // ends are the root's end entries, by minion.

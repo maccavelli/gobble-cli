@@ -3984,6 +3984,8 @@ R94's chain, R140, R141, R152).
 | R140 | `TestMinionPool_0076/queue_cap_refuses` (four running and four waiting at level 1: a ninth spawn refused with the text, nothing started), `…/queue_cap_batch` (a batch of ten: two refused, eight placed) | new | PLB2: no cap on waiting minions (the ninth waits) |
 | R141 | `TestMinionToolCallCap_0076/waits_for_its_minions` (a depth-1 minion at 50 with two depth-2 minions running: no model call until both end), `…/closing_call_holds_reports` (its closing request holds both reports and a steer sent during the wait) | new | PLI1a: the closing call made before its minions end; PLI1b: its minions cancelled at the cap |
 | R152 | `TestMinionBudget_0076/refuses_new`, `…/running_finish`, `…/unpriced_counted` | new | PLA8: the check skipped |
+| R461 *(2026-12-10, MADR Amendment 41; row added by P6b's step 2)* | `TestMinionReleased_0076/depth2_stopping` (a depth-2 run's claimant is its depth-1 parent's cancelled turn's `settleTurn`, or a close: R446 to R448, R459 and R460 at depth 2) | new | PL461: the depth-2 run's state read from its end entry alone |
+| R464's depth-2 case *(2026-12-10, MADR Amendment 41; row added by P6b's step 2)* | `TestMinionLifecycle_0076/claimant_held_depth2` (a released depth-1 run's own tool held past the cancel; its depth-2 run is claimed with it, deepest first, `stopping` with its slot freed, while the depth-1 turn is held; P6b built the claim, `expireRun`'s descent, and `claimant_held`) | new | PL464b: a claim that leaves its run's depth-2 runs unclaimed (only this test catches it) |
 
 **Gates.** g1, g2, g3, g4 (required, and `run-on-host --need linux --race -- go test -race -count=50 -run
 'TestMinion(Pool|ParallelBatch)_0076' ./acpserver ./agent`), g5, g6, g7, g8, g9, g10, g11, g15. **Docs.** `docs/architecture.md:111`
@@ -4998,7 +5000,14 @@ history, with its worktree, claims and task; a loaded parent shows its minions t
 never resumed.
 
 **Files.** `subagent/tool.go` (`resume`), `acpserver/minion.go` (resume, steer, restart), `acpserver/minionspec.go`,
-`acpserver/history.go` (the replay), `acpserver/worktree.go` (a rebuilt worktree), `acpserver/tasks.go` (a restart's task).
+`acpserver/history.go` (the replay), `acpserver/worktree.go` (a rebuilt worktree), `acpserver/tasks.go` (a restart's task),
+`acpserver/minionclient.go` (R449, below).
+
+*(2026-12-10, MADR Amendment 41, row added by P6b's step 2: **R449, a restart or resume of a released minion**, is decided in this
+phase. A released run's `Done` closes at its claim, so R267's wait for `Done` no longer waits for its real end; `track` overwrites a
+run by id (`acpserver/minionclient.go`), and the old run's `untrack` deletes the new run's entry, so R429 and R431 lose the new run.
+The amendment's three options are the starting point: R267 waits for the old run's real end, untracked; a refusal while the old run is
+tracked; or a row of its own. Its test and plant are this phase's to name.)*
 
 **Steps.**
 
@@ -6919,7 +6928,196 @@ is staged.
 * **Gates, on the final tree.** g2 0 (the changed Go files); g3 0 (the Linux machine, 41 packages); g5 0; g6 darwin 0, linux
   (`--race`, the Linux machine) 0, windows 0; g8 0; g9 0; g16 0 (the Windows laptop); `make race` 0; g7 0 (`make check-records markdownlint`; g8 and g9 repeated on the final records, 0). First runs, no reruns.
 
-## History
+### P6b, execution (2026-12-10)
+
+Base: gobble `e1512bf`, level with origin. The build is in the work tree, unstaged and uncommitted; nothing is staged. The tree also holds two
+items that are not this phase's, left as found: the `docs/README.md` row and `docs/decisions/0087-MADR-…`. P6b is the PLAN's 9 rows and the
+Amendment 41 block's seven (R446, R447, R448, R459, R460, R464, R465).
+
+* **Step 1, re-ground at `e1512bf`** (code unchanged since `cb50112`). Every line cited by Amendment 41 held (checked range by range): the
+  background release and its claim (`acpserver/minionbg.go:303-308`, `:361-369`, `:384-391`, `:400`), `awaitRuns` (`:598-612`), `settleTurn`
+  (`:547-556`), `backgroundOf` (`:200-207`), `minionLines` (`:92-127`), the foreground goroutine (`acpserver/minion.go:364-378`, its deferred
+  `pool.Release` at `:366`, `writeRollUp` at `:375`), `closeLink` (`:93-113`), `endTurns` (`:197-227`), `Agent.Close`
+  (`acpserver/agent.go:542-566`), the close's wait for the root's turn (`:1954-1962`), `untrack` (`acpserver/minionclient.go:114-120`),
+  `rolledMinion.write` and `unfinishedLines` (`acpserver/minionusage.go:251-262`, `:272-307`) and `refuseTracked`
+  (`acpserver/minionsession.go:70-75`): no moved anchor, no changed fact. Amendment 40's stale cites, each now: R137's
+  `acpserver/agent.go:1906-1913` is `:1970-1977` (the `closeLink` call to `closeLiveKeep`, in `closeSessionOn`); R421's `:1890-1899` is
+  `:1954-1962` (the wait for the root's turn) and its `acpserver/minion.go:196-227` is `endTurns`, `:197-227`; R417's `:534-558` is
+  `acpserver/agent.go:542-566` (`Agent.Close`, its `endTurns` call at `:558`); R403's `minionentries_0076_test.go:749-762` is `:754-775`
+  (`rollUpPastCloseWait`: the change at `:755-756`, its restore at `:767-774`). Not rewritten.
+* **Step 2, records.** MADR: R33's and R85's dated pointers to Amendment 41's "The cost of R419's slot ruling, corrected". This PLAN: P7's
+  test table gains R461 (`TestMinionReleased_0076/depth2_stopping`, PL461) and R464's depth-2 case (`…/claimant_held_depth2`, PL464b), and P14
+  gains R449's pointer and `acpserver/minionclient.go` in its Files. Checked present, as the amendment says: the dated pointers on R21, R340,
+  R375, R410, R419, R421 and R431.
+* **Rows built.** R137, R416 (the close as a claimant), R417, R421, R429, R406, R409, R410 (out of scope, no test), R403 and R84's
+  `close_cancels_and_waits`; R446, R447, R448, R459, R460, R464 and R465. Code: `acpserver/minionbg.go` (`claimRun`, which `expireRun`
+  and the close share, with its mark; `expireRun`'s descent to a run's own runs; `turnExpiry`, `watchTurn`, `endWatch` and `awaitRuns` on one
+  deadline counted from the turn's cancel by `context.AfterFunc`; `deadline`; `endRuns`; the test hook `afterRunEnd`'s call; `minionLines`),
+  `acpserver/minion.go` (the run's `marked` flag and `mark`; the foreground goroutine, which marks at R375's bound, takes the claim before it
+  writes, gives its slot back there and stays tracked until its turn's real end; `closeLink`, `closeLinkBy` and `endTurns` on the close's one
+  deadline; the run's `parent`, `job`, `ctx` and `session` for a foreground run; `minionLink.ctx`), `acpserver/agent.go` (`closeSessionOn` and
+  `Agent.Close` on `endRuns`; the fields `expiry`, `afterRunEnd` and `linkGrace`, the last two for tests), `acpserver/minionroll.go` (a reconcile
+  skips a minion any link tracks, R429), `acpserver/minionusage.go` (`stateOf`: `stopping` while tracked and marked, one function for `/usage`,
+  `_gobble/usage` and, through `minionLines`, the compaction's list). No file outside the lists: `acpserver/minionclient.go`,
+  `acpserver/minionsession.go` and `agent`, `subagent` and `internal/cli` are unchanged.
+* **Red** (the new tests over the base, a scratch clone of `e1512bf` with only `afterRunEnd` and `linkGrace` stubbed so they compile; the P6a
+  precedent: the tests fail on their assertions). Red, each first line: `…/stopping_while_tracked` `[R447…] _gobble/usage's line is "… interrupted
+  $0.003", want the state stopping`; `TestMinionCompactionKeepsIDs_0076/stopping` `the minions list ["- s2 (general): look [interrupted]"]
+  while the claimed run's turn runs, want s2 stopping`; `…/close_wait_expired_entries/{background,foreground}_deaf` `the parent's file holds 1
+  end(s), the last "failed", want one, interrupted`; `…/close_vs_goroutine_one_end/{background,foreground}_deaf` `the end is "failed", want
+  the close's, interrupted`; `…/agent_close_writes_entries` `the parent's file holds the end "" for the minion, want interrupted before it
+  closed`; `…/close_drops_queued` `the queued minion has 1 end(s), the last "failed", want one, written by the close`; `…/claimant_held`
+  `[R464] the run's end is "cancelled", want interrupted at the expiry`; `TestMinionRollUp_0076/past_closewait_stopping` `[R465,R447]
+  _gobble/usage's line for the foreground run past the bound is "… cancelled …", want stopping`. **Green at the base, each a guard held by its
+  plant** (the behaviour was built by P6a or exists at the base, and these rows decide it as built): `TestMinionReleased_0076/no_call_after_claim`
+  (PL446), `…/turn_ends_after_claim` (PL459), `…/own_end_not_stopping` (PL447c), `…/close_answers_while_held` (PL460, at the base `session/close` with a held
+  turn answers after the link's two graces, 10 s), `…/close_cancels_and_waits` (PL84c), `…/close_deepest_first` (PL421: at the base each run ends
+  by itself when the link closes, the deeper first by accident), `…/reload_after_close_no_second_rollup` (PL406: one roll-up and one end at the
+  base, by the reconciliation alone), `…/late_update_dropped` (PL409, the PLAN's guard), `…/past_closewait_close_one_end` (PL465b: at the base the
+  run is untracked at the bound, so a close finds nothing) and `…/real_end_after_expiry_dropped` (P6a's, run again for R448; PL419b); R403's
+  `TestMain` check is held by PL403 (the PLAN's guard). The first red run's `close_deepest_first` was red, on a form of the test that released the
+  held calls after the close answered; the final form reads the depth-1 file before they are let go.
+* **Plants** (go-shared's `plant.py` at `e4deec5`, `run-heavy` on this Mac, from the working tree): 20 plants, the PLAN's 9 (PL84c, PLM4, PL416,
+  PL417, PL421, PL429, PL406, PL409, PL403), the block's 10 (PL446, PL447a, PL447b, PL447c, PL448, PL459, PL460, PL464a, PL465, PL465b) and PL419b
+  run again. Run 1: 20 run, 13 caught; run 2, after the fixes below: 20 run, 16 caught; then PLM4, PL84c, PL460 and PL446 run alone, each
+  caught: **20 run, 20 caught**, each failure naming its row (PL403, a command plant, by `FAIL [R403] closeWait left at 100ms`). What the runs
+  fixed: a plant's failures must all name its row, so tags were widened to the rows an assertion answers to (`closeRows`, `oneEndRows`,
+  `bothRows`, `stopRows`; `[R419,R416]` on P6a's `real_end_after_expiry_dropped`; R446 added to six P6a assertions in `minionbg3` and
+  `minionbg5` that fail when a run's context is cut from its turn's); PL448 could not differ (an aborted call records no usage), so its test
+  now has the minion spend in a first call and hold a second; PL460 waits for a background run's untrack only (a foreground wait hangs P5c's
+  `TestMinionSharesMCP_0076`); PL84c skips the cancel of background runs only (`TestMinionSharesMCP_0076/root_close`, R362, fails else); PL406
+  adds the spawns of a background minion whose end is interrupted; PL419b leaves the drop's `return` out; PL417 moves `endRuns` after the
+  logs close, caught by a store that refuses appends after a close (`rollStore.afterClose`). **PL446 is the PLAN's form** (the run's prompt context
+  detached from its turn's, `context.WithoutCancel` at `acpserver/minionbg.go:257`); see the deviation below. No product code was changed to
+  make a plant fail or pass.
+* **Deviation (2026-12-10): two test files outside P6b's lists.** The PLAN's PL446 form fails, besides R446's own test, two P6a tests that
+  genuinely catch the same defect (a run whose context is cut from its turn's is not cancelled with it):
+  `TestMinionReportPersisted_0076/cancelled_next_prompt` (`acpserver/minionbg4_0076_test.go`, was `[R398]`) and `TestWaitingTurnInterim_0076`
+  (`acpserver/waitingturn_0076_test.go`, two assertions, was `[R404]`). The plant judge counts a failure tagged for another row as not the
+  row's. Owner's ruling, 2026-12-10: "PLAN's form, tag both (Recommended)". Done: R446 added to those three tags (`[R398,R446]`,
+  `[R404,R446]` twice), tags only, no assertion changed. The six R446 tags in `minionbg3` and `minionbg5` stay: the PLAN's form fails them. The
+  earlier plant scoped to a tiny `closeWait` is removed; no test hook existed only for it.
+* **Branch audit.** Not run as a separate pass. Every branch added is failed by a plant above but three that no test input reaches:
+  `endRuns`'s skip of a foreground run that has no session yet, `claimRun`'s foreground branch for a run with no session (a zero roll-up), and
+  `turnExpiry.stop` after the deadline fired. *(2026-12-10, pass 2: this sentence was wrong. The reconcile's skip of a minion a link tracks,
+  `acpserver/minionroll.go:332` (R429), was reached by no test and failed by no plant; PL429 fails the close's half only. Pass 2 adds
+  `…/reconcile_skips_tracked` and PL429r; see "P6b, pass 2".)*
+* **Repeated race runs** (`GOMAXPROCS=2 go test -race -count=50 -run
+  'TestMinionReleased_0076|TestMinionLifecycle_0076|TestMinionUsageLine_0076|TestMinionCompactionKeepsIDs_0076|TestMinionRollUp_0076' ./acpserver`):
+  the Linux machine (`run-on-host --need linux --race`, not WSL): exit 0; this Mac (`run-heavy`): exit 0, 319 s. A first Linux run exited 1 with
+  go test's default 10-minute timeout: `close_answers_while_held` took 10 s a count (the link's two 5 s graces with a held turn), so 50 counts
+  passed the limit and no test failed; `Agent.linkGrace`, set only by that test, brings it to 0.07 s, and the whole set takes 3.3 s a count.
+* **Gates, on the final tree** (a first lint run failed on the Windows laptop: `contextcheck` on `Agent.Close` and `endRuns`, `sloglint` on a
+  message built with `+`, `unconvert` in a test; fixed, with no suppression: `minionLink.ctx`, a constant message with a `why` attribute).
+
+  | Gate | Where | Exit |
+  | :--- | :--- | :--- |
+  | g1 `go test -count=1 ./acpserver` | this Mac | 0 (129 s, the final tree) |
+  | g2 `make pre-add-check` over the 11 changed Go files | this Mac, `run-heavy` | 0 ("11 file(s) clean") |
+  | g3 `go test -count=1 ./...` | the Windows laptop, placed by `run-on-host --need any` (an earlier tree: the Linux machine) | 0, 41 packages |
+  | g4 `go test -race -count=1 ./acpserver` | the Linux machine, `--need linux --race` | 0 |
+  | g4 `make race` | the Linux machine | 0, 42 packages |
+  | g5 `make check-test-isolation` | this Mac, `run-heavy` | 0 |
+  | g6 `make preflight`, darwin | this Mac, `run-on-host --need darwin` | 0 |
+  | g6 `make preflight`, linux | the Linux machine, `--race` | 0 |
+  | g6 `make preflight`, windows | the Windows laptop | 0 (the first, with the lint findings above, exit 2) |
+  | g7 `make check-records`, `make markdownlint` | this Mac | 0, 0 (the record-profile lint of the changed records was not repeated) |
+  | g8 denyscan `--changed` | this Mac | 0 ("0 hit(s) in 17 file(s)") |
+  | g9 `github-disclosure.py redact`, dry run | this Mac | 0 ("would edit 0 file(s)") |
+  | g13 `make archtest` | this Mac | 0 |
+  | g16 `go test -count=1 ./...` | the Windows laptop | 0, 41 packages |
+
+  g10 (not applicable), g15 (the review, the coordinator's) and g12, g14 (not this phase's) were not run. The gates ran on the tree as it is
+  but for one message-only edit, the `[R137…]` tag on the Agent's-close `t.Logf`, made after the Linux and Windows gates started.
+* **Docs.** `docs/architecture.md` (the `acpserver` row: a run's roll-up past `closeWait` and its `stopping` state; one `closeWait` from the
+  turn's cancel, by a timer on the turn's context; what `session/close` and `Agent.Close` write, in what order) and `docs/guides/terminal-mode.md`
+  (`/usage`: a `stopping` line). Searched: `README.md`, `docs/README.md`, `docs/architecture.md`, `docs/guides/`; no other text says a run
+  is `running` or `interrupted` after a claim.
+* **Readings where the record is silent.** (1) R421's one deadline: a `session/close` makes one `deadline` (closeWait from its start) shared by
+  its wait for the root's turn, the runs' wait and the minions' turns; R464's timer, counted from the root turn's cancel, claims too, so two
+  clocks of the same length run and the claim is idempotent (R416). (2) A foreground run now carries `parent`, `job`, `ctx` and its `session`
+  (set after its spawn entry), so a tracked foreground run reads `running`, not `queued`, in `/usage` between its spawn and its roll-up. (3) A
+  foreground goroutine that loses the claim to a close logs no warning (R416 names one for the goroutine of a background run) *(2026-12-10, pass 2:
+  superseded; it logs the same one warning, naming the minion)*. (4) A close
+  waits, with no bound, for the end of a run whose own goroutine holds the claim: that goroutine is writing it. (5) A run marked and not yet
+  ended shows `stopping` in `/usage`'s unfinished lines. (6) R409's guard tests an update to an ended run and a question after the root
+  closed, not a question after the run alone ended, which the code forwards while the minion's session is live.
+
+#### P6b, pass 2 (2026-12-10)
+
+Base: gobble `0ce5f87` (one owner commit, a report, past `e1512bf`); the build stays uncommitted and unstaged. A short fix list after the
+phase's code review (`code-reviewer`: READY with Minors).
+
+* **Fixes.**
+  1. Docs. `docs/guides/terminal-mode.md` (`/usage`, the `stopping` paragraph): a close deletes the link, so a minion the close ended reads
+     `interrupted`, never `stopping`, and so does one read after a reload in the same process; a foreground run past R375's bound reads
+     `stopping`, then its end's status (`cancelled`), not `interrupted` (R465). `docs/architecture.md` (the `acpserver` row): the one `closeWait`
+     is shared with the root's own turn's wait by `session/close` only; `Agent.Close` shares it across its links (`acpserver/agent.go:572`,
+     `:1974`).
+  2. R416's warning. `acpserver/minion.go:407-412`: the foreground goroutine that loses the claim logs the one warning, `minion: its end
+     came after an earlier claimant wrote it; dropped`, naming the session and the parent, as `endRun` does (`acpserver/minionbg.go:396`). The
+     test, `TestMinionLifecycle_0076/close_vs_goroutine_one_end` (`acpserver/minionbg3_0076_test.go:571-621`), counts the warning naming s2, in
+     both modes: exactly one. Red against the pass-1 code (`p6b2-red416.log`): `…/foreground_deaf` `[R137,R416,R417,R419,R421,R429,R416,R419,R459]
+     0 warning(s) naming minion s2 for the dropped end, want exactly one (fg=true)`; the background leg passed. Green after the build.
+  3. R464's slot. `…/claimant_held` (`acpserver/minionbg3_0076_test.go:868-880`) starts a second minion under `MaxConcurrent: 1` after the claim
+     and fails `[R464] a second minion did not end after the claim: the claimed run still holds its slot` after a 20 s bound that decides no
+     pass.
+  4. R429's reconcile half. New `…/reconcile_skips_tracked` (`acpserver/minionbg3_0076_test.go:887`): a root's prompt reconciles while a queued,
+     tracked minion's spawn is unended and its session unopened; no end and no roll-up of it. PL429r removes the skip
+     (`acpserver/minionroll.go:332`).
+  5. `…/minionentries_0076_test.go:466` (`past_closewait_close_one_end`): the wait for the close to release the run's terminals is bounded at
+     20 s and fails `[R465,R429] the close did not release the run's terminals`.
+* **Plants** (go-shared `plant.py` at `e4deec5`, judged on the Linux machine by hand per the owner's ruling "route plant runs to <linux-host> by hand until 5d
+  lands", under its `run-heavy`, from a rsync of the working tree; the copy removed and confirmed gone; log `p6b2-plants.log`): 5 run, 4
+  caught, 1 not caught. CAUGHT: PL416fg (`[R416] … 0 warning(s) naming minion s2 …`), PL429r (`[R429] the reconcile ended the tracked, queued
+  minion s3: 1 end(s), want none`), PL416, PL464a (`[R464] the run's end is "cancelled", want interrupted at the expiry`). **Not caught:
+  PL464s** (removes `run.freeSlot()` in `claimRun`): the judge finds a failure naming another row, `TestMinionLifecycle_0076/expiry_frees_slot`
+  (`acpserver/minionbg3_0076_test.go:330`, `[R419] the next background call did not start: the expired minion still holds its slot`), the
+  same situation as PL446's. The plant does fail R464's `claimant_held`; the one defect is the same line for R419 and R464. Resolved by the
+  owner's ruling below (the tag), and PL464s rerun alone: CAUGHT.
+* **Gates** (final tree: `gofmt -w` and a `strings.SplitSeq` change made after a first g2 run's findings, then every gate rerun):
+
+  | Gate | Where | Exit |
+  | :--- | :--- | :--- |
+  | g1 `go test -count=1 ./acpserver` | this Mac | 0 (131 s) |
+  | g2 `make pre-add-check` | this Mac, `run-heavy` | 2: govulncheck only (below); with `GO_PRECHECK_SKIP_VULN=1`: 0, "884 file(s) clean" |
+  | race, 50 x `GOMAXPROCS=2`, `TestMinionLifecycle_0076\|TestMinionReleased_0076\|TestMinionRollUp_0076` | the Linux machine, not WSL | 0 |
+  | the same | this Mac, `run-heavy` | 0 (263 s) |
+  | g6 `make preflight`, darwin | this Mac | 2: gofmt, tidy, vet, staticcheck, golangci-lint "0 issues" pass; govulncheck fails |
+  | g6 `make preflight`, linux | the Linux machine | 2: golangci-lint "0 issues"; govulncheck fails |
+  | g6 `make preflight`, windows | the Windows laptop | 2: golangci-lint "0 issues"; govulncheck fails |
+  | g7 `make check-records`, `make markdownlint` | this Mac | 0, 0 (before this entry was added) |
+
+* **Deviation (2026-12-10), gate g2 and g6: govulncheck.** `go tool govulncheck` reports 4 vulnerabilities in the Go standard library
+  (GO-2026-7052, GO-2026-7051, GO-2026-7049, GO-2026-7038, `net/http` and its http2, fixed in go1.27.5) with the toolchain at go1.27.4, on all
+  three GOOS. It is not from this change (the toolchain's, reached from `mcpclient` and `llm/provider`), and pass 1's gates passed before the
+  advisories were published. Every gate but govulncheck is green: with `GO_PRECHECK_SKIP_VULN=1`, g2 exits 0 ("884 file(s) clean"), and
+  each preflight's gofmt, tidy, vet, staticcheck and golangci-lint ("0 issues") pass on darwin, linux and windows. Owner's ruling, 2026-12-10:
+  "Commit P6b, bump separately (Recommended)", whose option read: "Commit P6b with the govulncheck result recorded as a pre-existing,
+  out-of-scope gate failure (every other gate green). The go1.27.5 bump becomes its own gobble record (and likely fleet-wide, since every Go
+  repo on 1.27.4 now fails the same check), scheduled by you." Recorded as a pre-existing, out-of-scope gate failure; no change here.
+* **Deviation (2026-12-10): PL464s fails a second test, `expiry_frees_slot`.** The plant removes `run.freeSlot()` in `claimRun`, which R419's
+  expiry shares with R464's timer, so R419's `TestMinionLifecycle_0076/expiry_frees_slot` fails too, tagged `[R419]`, and the plant judge counts a
+  failure tagged for another row as not the row's (as for PL446). Owner's ruling, 2026-12-10: "Tag both (Recommended)", whose option read: "Tag
+  expiry_frees_slot's assertion [R419,R464]: tags only, no assertion change, as for PL446; rerun PL464s alone on <linux-host>." Done: the tag at
+  `acpserver/minionbg3_0076_test.go:330` is `[R419,R464]`, no assertion changed. PL464s rerun alone on the Linux machine (plant.py `e4deec5`, `run-heavy`,
+  from a rsync of the working tree with `.git`, the directory removed and confirmed gone; log `p6b2-plants2.log`): CAUGHT PL464s [R464]:
+  `[R464] a second minion did not end after the claim: the claimed run still holds its slot`. With it, **5 run, 5 caught**. `go test -count=1
+  ./acpserver` on this Mac after the tag: exit 0 (131 s; `p6b2-g1b.log`).
+* **Delta review fix (2026-12-10): `claimant_held`'s slot wait could pass by the run's own end.** The delta review (FIX REQUIRED on this item
+  alone): `deafBound` releases s2's deaf call itself after 20 s, so under PL464s s2 could end by itself, free its slot through `defer
+  run.freeSlot()`, and let s3 finish inside the wait; the recorded CAUGHT was one run's result. Fixed: `acpserver/minionbg3_0076_test.go:841`
+  keeps `deafBound`'s `bounded`, and after `<-second.Done()` the test fails `[R464] the slot was freed by the run's own end, not the claim` when
+  `bounded()` is true (`hit` is set before the release, so it is deterministic); and `acpserver/minionbg.go` `endRuns`'s comment, which said
+  each run is `stopping` after the close, now says the link is gone, so the line reads `interrupted`. Results: PL464s alone on the Linux machine (plant.py
+  `e4deec5`, the directory removed and confirmed gone; `p6b2-plants3.log`): CAUGHT PL464s [R464] at `:882`, the new line; `go test -count=1
+  ./acpserver` on this Mac: 0; `-race -count=50`, `GOMAXPROCS=2`, `-run 'TestMinionLifecycle_0076/claimant_held'`: the Linux machine 0, this Mac 0;
+  `GO_PRECHECK_SKIP_VULN=1 make pre-add-check`: 0 ("884 file(s) clean"); `make check-records`: 0.
+* **Minor findings of the review** (each fixed above, in its row): (1) `terminal-mode.md` `stopping` after a close; (2) `terminal-mode.md`
+  `interrupted` after, for R465's foreground run; (3) `architecture.md` `Agent.Close` and the shared `closeWait`; (4) R416's foreground warning;
+  (5) R464's slot assertion; (6) R429's reconcile half; (7) the unbounded `spin` at `minionentries_0076_test.go:466`.
+* **Follow-ups, outside the rows; the coordinator records them, not fixed here:** (a) `closeLinkBy` deletes the link before `endRuns` (a depth-2
+  order case, P7); (b) R409's question after a run ends (P14); (c) `closeLink` has only a test caller.
 
 *(2026-11-28: the PLAN before this rewrite, word for word from its first dated note to its end (the file's SHA-256 was `a2ffbca7c5ef5a60`), its headings moved down one level so they sit under this one. Its execution record was "Nothing executed." Where it and the PLAN above disagree, the PLAN above holds.)*
 

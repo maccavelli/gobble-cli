@@ -196,7 +196,13 @@ A session of Pi's version 1 or 2 loads, is migrated in memory, and is never rewr
 context window is used. `/usage` shows the token counts and the cost. Once a minion of the session has
 finished, it adds a block after the cost: the runs and what they cost, a line for each finished minion with
 its model, its last status and its cost (a minion's own minions indented under it, a fork's
-copied minions under `from <original session>:`), and a subtotal for each model. A cost that is
+copied minions under `from <original session>:`), and a subtotal for each model. A minion that was ended
+while its turn is still running, because its parent's turn was cancelled and it did not stop within a few
+seconds, reads `stopping` there, with the cost counted when it was ended, until its turn stops, and then
+its end's status: `interrupted` for a background minion, and for a foreground one that was cancelled, the
+status the end was written with, such as `cancelled`. A minion that the session's close ended reads
+`interrupted`, never `stopping`, since the close leaves nothing to follow its turn; so does one read after
+the session is loaded again in the same process. A cost that is
 unknown reads `cost unknown`, never `$0.000`. A minion that has not ended has a line after the finished
 ones: `running` with its cost so far (not in the block's first line or its subtotals), `queued` while it
 waits for a slot, or `interrupted (unreconciled)` when a restart left it unended and the session has

@@ -106,7 +106,7 @@ func TestWaitingTurnInterim_0076(t *testing.T) {
 	select {
 	case <-minion.ended:
 	default:
-		t.Error("[R404] the response came before the minion's call was cancelled")
+		t.Error("[R404,R446] the response came before the minion's call was cancelled")
 	}
 	ended := ""
 	for _, e := range acpserver.EntriesOf(a, sess.SessionId) {
@@ -115,7 +115,7 @@ func TestWaitingTurnInterim_0076(t *testing.T) {
 		}
 	}
 	if want := `"status":"cancelled"`; ended == "" || !contains(ended, want) {
-		t.Errorf("[R404] the minion's end entry is %q, want it %s", ended, want)
+		t.Errorf("[R404,R446] the minion's end entry is %q, want it %s", ended, want)
 	}
 }
 

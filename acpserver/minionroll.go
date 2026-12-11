@@ -5,6 +5,8 @@ import (
 	"context"
 	"encoding/json/jsontext"
 	"log/slog"
+	"maps"
+	"slices"
 	"time"
 
 	acp "github.com/maccavelli/acp-go-sdk2"
@@ -323,7 +325,11 @@ func (a *Agent) reconcileMinions(ctx context.Context, s *liveSession) {
 		}
 		a.mu.Lock()
 		live := a.sessions[acp.SessionId(sp.Session)] != nil
+		links := slices.Collect(maps.Values(a.links))
 		a.mu.Unlock()
+		// A run any link tracks, queued ones included, is not left unended by a
+		// restart (R429).
+		live = live || slices.ContainsFunc(links, func(l *minionLink) bool { return l.client.runOf(acp.SessionId(sp.Session)) != nil })
 		if live {
 			continue
 		}

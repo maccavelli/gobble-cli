@@ -29,7 +29,15 @@ func TestMain(m *testing.M) {
 		fmt.Fprintf(os.Stderr, "model data: %v\n", err)
 		os.Exit(2)
 	}
-	os.Exit(removeBuildDir(m.Run(), buildDir, os.RemoveAll, fsx.IsTransient, removeWindow, os.Stderr))
+	wait := closeWait
+	code := removeBuildDir(m.Run(), buildDir, os.RemoveAll, fsx.IsTransient, removeWindow, os.Stderr)
+	// A test that changes closeWait restores it, its restore registered before the
+	// change (0076-MADR R403).
+	if closeWait != wait {
+		fmt.Fprintf(os.Stderr, "FAIL [R403] closeWait left at %v, want %v: a test changed it and did not restore it\n", closeWait, wait)
+		code = max(code, 1)
+	}
+	os.Exit(code)
 }
 
 // The walks stop at the test binary's temp roots: TestMain set the ceiling

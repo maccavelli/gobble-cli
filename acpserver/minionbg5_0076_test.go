@@ -73,7 +73,7 @@ func backgroundOutlivesCall(t *testing.T) {
 	b.cancelRoot(t, "R408")
 	answered(t, "R408", done)
 	if !closed(s2.cancelled(1)) {
-		t.Error("[R408] the parent's cancel did not reach the run before the response")
+		t.Error("[R408,R446] the parent's cancel did not reach the run before the response")
 	}
 }
 
@@ -87,7 +87,7 @@ func backgroundEarlyReturnFinishes(t *testing.T) {
 	}
 	_ = l.proc.Close() //nolint:errcheck // the link is closed for the test: its run's session/new fails at once
 	done := b.promptAsync(t, "go")
-	b.untracked("s2")
+	b.untracked(t, "s2")
 	if n := b.root.inbox.Outstanding(); n != 0 {
 		t.Errorf("[R425] Outstanding is %d after the run's goroutine returned early, want 0", n)
 	}
@@ -302,6 +302,28 @@ func TestMinionCompactionKeepsIDs_0076(t *testing.T) {
 	t.Run("ended", compactionKeepsEnded)
 	t.Run("running_and_queued", compactionStates)
 	t.Run("interrupted", compactionInterrupted)
+	t.Run("stopping", compactionStopping)
+}
+
+// A run a claimant ended while its turn still runs is listed stopping, and
+// interrupted, its end's status, once its turn has released (R447, R28).
+func compactionStopping(t *testing.T) {
+	setCloseWait(t, 1)
+	b := newBG(t, "R447", Options{}, llmtest.Text("ok"))
+	s2 := b.minion("s2", llmtest.Text("late"))
+	release := s2.holdDeaf(1)
+	defer release()
+	run := b.startRun(t, b.root, 1)
+	<-s2.reached(1)
+	b.a.expireRun(t.Context(), run)
+	if got := b.a.minionLines(b.root); len(got) != 1 || got[0] != "- s2 (general): look [stopping]" {
+		t.Errorf("["+stopRows+"] the minions list %q while the claimed run's turn runs, want s2 stopping", got)
+	}
+	release()
+	b.untracked(t, "s2")
+	if got := b.a.minionLines(b.root); len(got) != 1 || got[0] != "- s2 (general): look [interrupted]" {
+		t.Errorf("["+stopRows+"] the minions list %q after its turn released, want s2 interrupted", got)
+	}
 }
 
 func compactionKeepsEnded(t *testing.T) {
@@ -540,7 +562,7 @@ func clientLimitsAfterEnd(t *testing.T) {
 	if _, err := prompt(t, b.c, b.root.id, "go"); err != nil {
 		t.Fatal(err)
 	}
-	b.untracked("s2")
+	b.untracked(t, "s2")
 	if _, err := b.c.Client.CallExtension(t.Context(), "_gobble/clone", map[string]any{"sessionId": "s2"}); err != nil {
 		t.Errorf("[R431] _gobble/clone of the minion after its run ended: %v, want served", err)
 	}

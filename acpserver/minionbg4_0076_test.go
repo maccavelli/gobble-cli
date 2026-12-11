@@ -403,7 +403,7 @@ func persistedCancelledNextPrompt(t *testing.T) {
 		t.Fatal(err)
 	}
 	if got := reportsIn(b.request(t, "R398", "s1", 3)); len(got) != 1 || !strings.Contains(got[0], `status="cancelled"`) {
-		t.Errorf("[R398] the next prompt's first request holds the reports %q, want the cancelled one once", got)
+		t.Errorf("[R398,R446] the next prompt's first request holds the reports %q, want the cancelled one once", got)
 	}
 }
 

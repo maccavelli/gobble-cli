@@ -10,7 +10,6 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
-	"time"
 
 	acp "github.com/maccavelli/acp-go-sdk2"
 	"github.com/maccavelli/acp-go-sdk2/agentproc"
@@ -32,6 +31,9 @@ type minionLink struct {
 	peer   *peer                     // the agent side's peer, internal
 	client *minionClient             // the parent's side's client, which follows each run
 	pools  *subagent.Tree            // one pool per level (O10)
+	// ctx is the context of the call that made the link, without its cancel: the
+	// entries of the runs a close ends are written under it (R137).
+	ctx context.Context
 }
 
 // minionTaps are where a test copies the links' frames, each way (K23).
@@ -52,8 +54,8 @@ func (a *Agent) linkFor(ctx context.Context, root *liveSession) (*minionLink, er
 		return l, nil
 	}
 	l = &minionLink{root: root, peer: &peer{internal: true}, client: newMinionClient(a, root),
-		pools: subagent.NewTree(a.limits.MaxConcurrent)}
-	run := &agentproc.InProcess{Serve: func(ctx context.Context, in io.Reader, out io.Writer) error {
+		pools: subagent.NewTree(a.limits.MaxConcurrent), ctx: context.WithoutCancel(ctx)}
+	run := &agentproc.InProcess{Grace: a.linkGrace, Serve: func(ctx context.Context, in io.Reader, out io.Writer) error {
 		return acp.ServeAgent(ctx, &endpoint{a: a, p: l.peer}, in, out, acp.WithLogger(a.logger),
 			acp.WithPromptOverlapPolicy(acp.PromptOverlapConcurrent))
 	}}
@@ -84,13 +86,25 @@ func (a *Agent) linkFor(ctx context.Context, root *liveSession) (*minionLink, er
 }
 
 // closeLink closes root's link, if it has one, and its minion sessions:
-// each minion's running turn cancelled and waited for, then the in-process
+// each run's entries written first (endRuns, R137), each minion's running turn
+// cancelled and waited for, then the in-process
 // agent, so no request reaches a closed session, then each session as
 // session/close closes one (0076-MADR R331). root is out of the sessions
 // map already, so a minion or link still being made is not published after
 // this sweep. It returns the minions' turns that did not release
 // (R337, R365).
 func (a *Agent) closeLink(ctx context.Context, root *liveSession) ([]leftTurn, error) {
+	dl := newDeadline(closeWait)
+	defer dl.stop()
+	return a.closeLinkBy(ctx, root, dl)
+}
+
+// closeLinkBy is closeLink within the close's one deadline dl, which a
+// session/close shares with its wait for the root's own turn (R421). Before the
+// link's agent closes, every run the link still tracks, queued ones included,
+// is cancelled and waited for within dl, and the entries of those that have not
+// ended are written, deepest first (R137, R429).
+func (a *Agent) closeLinkBy(ctx context.Context, root *liveSession, dl *deadline) ([]leftTurn, error) {
 	a.mu.Lock()
 	l := a.links[root.id]
 	delete(a.links, root.id)
@@ -98,7 +112,10 @@ func (a *Agent) closeLink(ctx context.Context, root *liveSession) ([]leftTurn, e
 	earlier := root.leftTurns // left by a minion's close, or its parent's, before this one (R365)
 	root.leftTurns = nil
 	a.mu.Unlock()
-	left := slices.Concat(running(earlier), a.endTurns(minions))
+	if l != nil {
+		a.endRuns(ctx, l, dl)
+	}
+	left := slices.Concat(running(earlier), a.endTurns(minions, dl))
 	var errs []error
 	if l != nil {
 		for _, s := range minions {
@@ -128,7 +145,9 @@ func (a *Agent) closeChildren(ctx context.Context, parent *liveSession) error {
 		}
 	}
 	a.mu.Unlock()
-	a.endTurns(kids)
+	dl := newDeadline(closeWait)
+	defer dl.stop()
+	a.endTurns(kids, dl)
 	var errs []error
 	for _, s := range kids {
 		a.releaseMinionTerminals(ctx, s)
@@ -188,13 +207,13 @@ type leftTurn struct {
 }
 
 // endTurns cancels each minion's running turn and waits for it to release,
-// up to closeWait, as session/close waits. Left to the SDK, a turn running
+// within the close's one deadline dl (0076-MADR R421), as session/close waits. Left to the SDK, a turn running
 // when its link's input ends keeps its context for 5 s before the
 // connection cancels it, and the in-process agent's close then ends with
 // ErrTerminated: the root's close, or the Agent's, would stall and fail
 // (0076-MADR R331). It returns the turns still running, each named in a
 // warning (R337).
-func (a *Agent) endTurns(sessions []*liveSession) []leftTurn {
+func (a *Agent) endTurns(sessions []*liveSession, dl *deadline) []leftTurn {
 	var turns []leftTurn
 	a.mu.Lock()
 	for _, s := range sessions {
@@ -204,13 +223,11 @@ func (a *Agent) endTurns(sessions []*liveSession) []leftTurn {
 		}
 	}
 	a.mu.Unlock()
-	t := time.NewTimer(closeWait)
-	defer t.Stop()
 wait:
 	for _, r := range turns {
 		select {
 		case <-r.idle:
-		case <-t.C:
+		case <-dl.c:
 			break wait
 		}
 	}
@@ -336,7 +353,8 @@ func (r *minionRunner) Start(ctx context.Context, job subagent.Job, progress fun
 	// minion's turn has begun or not, as session/cancel alone would not
 	// before it begins (R24).
 	promptCtx, stopPrompt := context.WithCancel(context.WithoutCancel(ctx))
-	run := &minionRun{id: id, label: job.Spec.Name, progress: progress, done: make(chan struct{}), changing: map[acp.ToolCallId][]string{}}
+	run := &minionRun{id: id, label: job.Spec.Name, progress: progress, done: make(chan struct{}), changing: map[acp.ToolCallId][]string{},
+		ctx: promptCtx, parent: r.parent, job: job}
 	run.cancel = func() {
 		run.mu.Lock()
 		run.cancelled = true
@@ -360,10 +378,20 @@ func (r *minionRunner) Start(ctx context.Context, job subagent.Job, progress fun
 		stopPrompt()
 		return nil, err
 	}
+	run.mu.Lock()
+	run.session = ms // after the spawn entry: a close that finds the session finds the entry (R416)
+	run.mu.Unlock()
 	claims := a.claimsOf(ms) // the turns it had claimed before this run (R388)
 	limit := closeWait       // read here: the goroutine below outlives a test that changes it
 	go func() {
-		defer pool.Release()
+		slot := true
+		giveBack := func() {
+			if slot {
+				slot = false
+				pool.Release()
+			}
+		}
+		defer giveBack()
 		defer l.client.untrack(promptCtx, id)
 		defer stopPrompt()
 		resp, err := l.conn.Prompt(promptCtx, acp.PromptRequest{SessionId: id, Prompt: []acp.ContentBlock{acp.TextBlock(job.Request.Prompt)}})
@@ -371,10 +399,23 @@ func (r *minionRunner) Start(ctx context.Context, job subagent.Job, progress fun
 		// Its roll-up and end, once its turn has released, before the call's
 		// result (R375).
 		released := a.waitTurn(ms, claims, limit)
+		if !released {
+			run.mark() // R465: stopping from the bound until its turn's real end
+		}
 		o := run.Outcome()
-		a.writeRollUp(context.WithoutCancel(promptCtx), r.parent, a.runRollUp(r.parent, ms, job.Spec.Name, !released),
-			string(o.Status), o.ToolCalls)
-		close(run.done)
+		// The one writer of its end (R416): a close that claimed it has written it.
+		if run.claim() {
+			a.writeRollUp(context.WithoutCancel(promptCtx), r.parent, a.runRollUp(r.parent, ms, job.Spec.Name, !released),
+				string(o.Status), o.ToolCalls)
+		} else {
+			a.logger.WarnContext(promptCtx, "minion: its end came after an earlier claimant wrote it; dropped",
+				slog.String("session", string(id)), slog.String("parent", string(r.parent.id)))
+		}
+		giveBack() // at the bound, not at the turn's end
+		run.finish()
+		if !released {
+			a.waitTurn(ms, claims, 0) // tracked, its terminals held, until its turn releases (R465, R21)
+		}
 	}()
 	return run, nil
 }
@@ -494,7 +535,7 @@ type minionRun struct {
 	// the report (R91); and its session, once opened. claimed is set by the
 	// one writer of the run's end (R416).
 	background bool
-	ctx        context.Context // the run's: its parent's turn's, cancelled with it (R408)
+	ctx        context.Context // the run's prompt's: a background run's is its parent's turn's, cancelled with it (R408)
 	parent     *liveSession
 	job        subagent.Job
 	inbox      *subagent.Inbox
@@ -502,6 +543,11 @@ type minionRun struct {
 	out        *updates
 	callID     acp.ToolCallId
 	claimed    atomic.Bool
+	// marked says a claimant other than the run's own goroutine wrote its end
+	// while its turn may still run, or a foreground run's goroutine passed
+	// R375's bound: the run shows `stopping` while it is tracked (R447, R465).
+	// The goroutine's own claim never sets it.
+	marked     atomic.Bool
 	finishOnce sync.Once
 	session    *liveSession // under mu; nil until the minion's session opens
 	// release gives back the run's pool slot, once: the claim of an expiry or
@@ -510,6 +556,9 @@ type minionRun struct {
 }
 
 var _ subagent.Run = (*minionRun)(nil)
+
+// mark makes the run `stopping` while it is tracked (R447).
+func (r *minionRun) mark() { r.marked.Store(true) }
 
 func (r *minionRun) Session() string           { return string(r.id) }
 func (r *minionRun) Done() <-chan struct{}     { return r.done }

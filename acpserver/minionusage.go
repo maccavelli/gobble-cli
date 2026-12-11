@@ -248,17 +248,32 @@ func (m *subtotals) add(provider, model string, p spend) {
 
 // write is the minion's line at indent spaces, then its own minions' two
 // further in, each run's own spend added to its own model's subtotal (R390).
-func (m *rolledMinion) write(b *strings.Builder, indent int, models *subtotals) {
+func (m *rolledMinion) write(b *strings.Builder, indent int, models *subtotals, state func(id, status string) string) {
 	var own spend
 	for _, run := range m.runs {
 		own.merge(run.own)
 		models.add(run.provider, run.model, run.own)
 	}
 	last := m.last()
-	fmt.Fprintf(b, "%s%s %s  %s  %s  %s\n", strings.Repeat(" ", indent), m.agent, m.id, refOf(last.provider, last.model), last.status, own)
+	fmt.Fprintf(b, "%s%s %s  %s  %s  %s\n", strings.Repeat(" ", indent), m.agent, m.id, refOf(last.provider, last.model), state(m.id, last.status), own)
 	for _, k := range m.kids {
-		k.write(b, indent+2, models)
+		k.write(b, indent+2, models, state)
 	}
+}
+
+// statusStopping is the state of a run a claimant ended while its minion's turn
+// still runs, until that turn releases (R447).
+const statusStopping = "stopping"
+
+// stateOf is the state minion id's finished line shows: `stopping` while the
+// root's link tracks its run and a claimant marked it, else the status of its
+// end (R447). One function serves /usage, _gobble/usage and the compaction's
+// minions list.
+func (a *Agent) stateOf(root *liveSession, id, status string) string {
+	if run := a.trackedRun(root, id); run != nil && run.marked.Load() {
+		return statusStopping
+	}
+	return status
 }
 
 // unfinishedLines are the lines of s's own minions that have spawned and not
@@ -301,7 +316,11 @@ func (a *Agent) unfinishedLines(s *liveSession, entries []session.Entry) (lines 
 		t := sessionTotals(seg)
 		var cost spend
 		cost.add(t.cost, !a.modelOf(ms, sp.Provider, sp.Model).Priced || t.costUnknown)
-		lines = append(lines, head+"running  "+cost.String()+" so far\n")
+		state := "running"
+		if run.marked.Load() { // claimed, its end not written yet (R447)
+			state = statusStopping
+		}
+		lines = append(lines, head+state+"  "+cost.String()+" so far\n")
 	}
 	return lines, tracked
 }
@@ -326,13 +345,18 @@ func (a *Agent) minionBlock(ctx context.Context, s *liveSession, entries []sessi
 	for _, m := range direct {
 		a.nest(ctx, s, m)
 	}
+	root := s
+	if s.minion != nil {
+		root = s.minion.root
+	}
+	state := func(id, status string) string { return a.stateOf(root, id, status) }
 	for _, m := range r.own {
-		m.write(&b, 2, models)
+		m.write(&b, 2, models, state)
 	}
 	for _, g := range r.copies {
 		fmt.Fprintf(&b, "  from %s:\n", g.from)
 		for _, m := range g.by {
-			m.write(&b, 4, models)
+			m.write(&b, 4, models, state)
 		}
 	}
 	for _, l := range unfinished {

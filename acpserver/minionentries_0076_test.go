@@ -44,6 +44,9 @@ type rollStore struct {
 	failAppend func(session.Entry) bool
 	failRead   session.ID
 	failClose  bool
+	// afterClose makes a log refuse appends once it is closed, as a file store
+	// does: an entry written after its file closed is lost (R417).
+	afterClose bool
 	parents    map[string]string // a minion's id to the header's ParentSession, read at Create
 	// before, when set, is called with each entry about to be appended, in
 	// the appending goroutine, and may block it (P6a's interleaving test).
@@ -90,11 +93,13 @@ func (s *rollStore) Read(ctx context.Context, id session.ID) (session.Header, []
 
 type rollLog struct {
 	session.Log
-	s *rollStore
+	s      *rollStore
+	closed atomic.Bool
 }
 
 // Close closes the log, and fails when the store's failClose is set.
 func (l *rollLog) Close() error {
+	l.closed.Store(true)
 	err := l.Log.Close()
 	l.s.mu.Lock()
 	fail := l.s.failClose
@@ -111,8 +116,11 @@ func (l *rollLog) Append(ctx context.Context, e session.Entry) error {
 		return err
 	}
 	l.s.mu.Lock()
-	fail, before := l.s.failAppend, l.s.before
+	fail, before, afterClose := l.s.failAppend, l.s.before, l.s.afterClose
 	l.s.mu.Unlock()
+	if afterClose && l.closed.Load() {
+		return errors.New("append to a closed log")
+	}
 	if before != nil {
 		before(e)
 	}
@@ -386,6 +394,92 @@ func (h *heldAfterTool) Stream(ctx context.Context, _ *llm.Request) iter.Seq2[ll
 	}
 }
 
+// sweptOf says minion id's terminals were released on the link: its run ended
+// and untracked, or its session closed (R21).
+func sweptOf(l *minionLink, id string) bool {
+	l.client.mu.Lock()
+	defer l.client.mu.Unlock()
+	return l.client.swept[acp.SessionId(id)]
+}
+
+// pastBound is a foreground run whose minion's turn a deaf model call holds past
+// R375's bound, as its goroutine reaches it after a cancel: the run is ended
+// `cancelled`, its call closed, and it is still tracked. release lets the call
+// go.
+func pastBound(t *testing.T, row string) (b *bgFixture, run *minionRun, release func()) {
+	t.Helper()
+	setCloseWait(t, 1)
+	b = newBG(t, row, Options{ModelInfo: pricedInfo}, llmtest.Text("ok"))
+	s2 := b.minion("s2", usageTurn("late", 1000, 100))
+	release, _ = deafBound(t, s2, 1) // let go by the test's own bound too, never to decide a pass
+	run = spawnMinion(t, row, b.minionFixture, b.root, minionJob("read")).(*minionRun)
+	<-s2.reached(1)
+	run.Cancel()
+	waitRun(t, row, run) // closed at the bound: the end is written and the slot given back
+	return b, run, release
+}
+
+// A foreground run whose minion's turn runs on past R375's bound stays tracked
+// and shows `stopping`: in _gobble/usage and the minions list, fork and clone of
+// it refused, its terminals not released; when its turn releases it is untracked,
+// its end's status, cancelled, shows, its terminals are released and fork and
+// clone are served (R465, R447, R431, R21).
+func rollUpPastCloseWaitStopping(t *testing.T) {
+	b, _, release := pastBound(t, "R465")
+	text, _ := usageExtText(t, b)
+	if l := lineOf(blockOf(text), "s2"); !strings.Contains(l, "  stopping  ") {
+		t.Errorf("[R465,R447] _gobble/usage's line for the foreground run past the bound is %q, want stopping", l)
+	}
+	if got := b.a.minionLines(b.root); len(got) != 1 || !strings.HasSuffix(got[0], "[stopping]") {
+		t.Errorf("[R465,R447] the minions list is %q, want the run stopping", got)
+	}
+	for _, method := range []string{"_gobble/fork", "_gobble/clone"} {
+		_, err := b.c.Client.CallExtension(t.Context(), method, map[string]any{"sessionId": "s2", "entryId": "x"})
+		if code, reason := rpcRefusal(t, "R465", err); code != -32602 || !strings.Contains(reason, "whose run is in progress") {
+			t.Errorf("[R465,R431] %s of the run past the bound: %d %q, want -32602, in progress", method, code, reason)
+		}
+	}
+	if sweptOf(b.link(), "s2") {
+		t.Error("[R465,R21] the run's terminals were released at the bound, while its turn may still use them")
+	}
+	release()
+	b.untracked(t, "s2")
+	text, _ = usageExtText(t, b)
+	if l := lineOf(blockOf(text), "s2"); !strings.Contains(l, "  cancelled  ") {
+		t.Errorf("[R465,R447] _gobble/usage's line after the turn released is %q, want cancelled, the end's status", l)
+	}
+	if !sweptOf(b.link(), "s2") {
+		t.Error("[R465,R21] the run's terminals were not released when its turn released")
+	}
+	if _, err := b.c.Client.CallExtension(t.Context(), "_gobble/clone", map[string]any{"sessionId": "s2"}); err != nil {
+		t.Errorf("[R465,R431] _gobble/clone of the run after its turn released: %v, want it served", err)
+	}
+}
+
+// A close while such a run is `stopping` writes no second end for it: its end is
+// written, and the close releases its terminals as it closes the minion (R465,
+// R429, R416).
+func rollUpPastCloseWaitCloseOneEnd(t *testing.T) {
+	b, _, release := pastBound(t, "R465")
+	l := b.link()
+	closing := b.closing(t, "R465")
+	end := time.Now().Add(20 * time.Second)                                // a bound for a defect to fail at, never for a pass
+	spin(func() bool { return sweptOf(l, "s2") || time.Now().After(end) }) // the close released its terminals, after its entries
+	if !sweptOf(l, "s2") {
+		release()
+		closing()
+		t.Fatal("[R465,R429] the close did not release the run's terminals")
+	}
+	release()
+	closing()
+	if n, status := b.endsOf("s2"); n != 1 || status != "cancelled" {
+		t.Errorf("[R465,R416] the parent's file holds %d end(s), the last %q, want its one, written at the bound", n, status)
+	}
+	if ups := rollUpsOf(b.root.log.Entries(), "s2"); len(ups) != 1 {
+		t.Errorf("[R465,R416] %d roll-up(s), want one", len(ups))
+	}
+}
+
 func TestMinionRollUp_0076(t *testing.T) {
 	t.Run("tree", rollUpTree)
 	t.Run("unknown", rollUpUnknown)
@@ -414,6 +508,8 @@ func TestMinionRollUp_0076(t *testing.T) {
 	t.Run("turn_never_claimed", rollUpNeverClaimed)
 	t.Run("end_counts_runs_calls_when_halted", rollUpHalted)
 	t.Run("reconcile_survives_cancelled_request", rollUpCancelledRequest)
+	t.Run("past_closewait_stopping", rollUpPastCloseWaitStopping)
+	t.Run("past_closewait_close_one_end", rollUpPastCloseWaitCloseOneEnd)
 }
 
 // rollUpForkCopyUnreadable: a fork's copy of its original's spawn entry is
@@ -752,8 +848,7 @@ func rollUpCancelWaits(t *testing.T) {
 // rollUpPastCloseWait: a minion's turn still running at closeWait is rolled
 // up as it stands, marked estimated (R375, Q162); a turn that released is not.
 func rollUpPastCloseWait(t *testing.T) {
-	old := closeWait
-	closeWait = 100 * time.Millisecond
+	setCloseWait(t, 100*time.Millisecond) // its restore is registered before the change (R403)
 	held := &heldAfterTool{entered: make(chan struct{}), cancelled: make(chan struct{}), release: make(chan struct{})}
 	f := minionRoot(t, "R375", Options{ModelInfo: pricedInfo, Store: newRollStore(),
 		Provider: func(_ *provider.ModelData, sid string, _ llm.Retry) (llm.Provider, error) {
@@ -765,7 +860,6 @@ func rollUpPastCloseWait(t *testing.T) {
 	// registered after the fixture's, so it runs first: the held turn ends
 	// before the Agent closes
 	t.Cleanup(func() {
-		closeWait = old
 		select {
 		case <-held.release:
 		default:
@@ -1516,6 +1610,104 @@ func TestMinionUsageLine_0076(t *testing.T) {
 	t.Run("fork_copies_nested", usageForkCopiesNested)
 	t.Run("fork_copies", usageForkCopies)
 	t.Run("fork_copies_only", usageForkCopiesOnly)
+	t.Run("stopping_while_tracked", usageStoppingWhileTracked)
+	t.Run("own_end_not_stopping", usageOwnEndNotStopping)
+}
+
+// stopRows are the rows a stopping run's state and cost answer to: the state (R447), the
+// cost of the claim's roll-up (R448), and its one end, the goroutine's real end writing
+// none (R416, R419).
+const stopRows = "R447,R448,R416,R419"
+
+// stoppingWant is the cost a finished minion's line shows for the roll-up e.
+func stoppingWant(e session.Entry) string {
+	t := sessionTotals([]session.Entry{e})
+	var sp spend
+	sp.add(t.cost, t.costUnknown)
+	return sp.String()
+}
+
+// A run a claimant ended while its turn still runs shows `stopping` in /usage
+// and _gobble/usage, at the roll-up's cost, until its turn releases, and then
+// the end's status, interrupted; the minion's spend after the claim is in its
+// own file only (R447, R448).
+func usageStoppingWhileTracked(t *testing.T) {
+	setCloseWait(t, 1)
+	b := newBG(t, "R447", Options{ModelInfo: pricedInfo}, bgCall("c1"), llmtest.Text("ok"))
+	// The minion spends in its first call, which is in the claim's roll-up, and is held in its second.
+	spent := llmtest.Turn{Events: []llm.Event{llm.ToolCallDone{ID: "r1", Name: "read", Args: `{"path":"x"}`}, llm.Usage{InputTokens: 1000, OutputTokens: 100},
+		llm.Done{StopReason: llm.StopToolUse}}}
+	s2 := b.minion("s2", spent, usageTurn("late", 1000, 100))
+	release := s2.holdDeaf(2)
+	defer release()
+	hold, inHook := make(chan struct{}), make(chan struct{})
+	var once sync.Once
+	b.a.afterRunEnd = func(r *minionRun) { // the run's real end, dropped, before its untrack
+		if r.id == "s2" {
+			close(inHook)
+			<-hold
+		}
+	}
+	defer once.Do(func() { close(hold) })
+	done := b.promptAsync(t, "go")
+	b.waitsFor(t, "R447", done)
+	<-s2.reached(2)
+	b.cancelRoot(t, "R447")
+	answered(t, "R447", done)
+	ups := rollUpsOf(b.root.log.Entries(), "s2")
+	if len(ups) != 1 {
+		t.Fatalf("[R447] %d roll-up(s) after the claim, want one", len(ups))
+	}
+	want := stoppingWant(ups[0])
+	if want == "$0.000" {
+		t.Fatalf("["+stopRows+"] the claim's roll-up costs %s, want the first call's spend in it", want)
+	}
+	check := func(phase, state string) {
+		t.Helper()
+		text, _ := usageExtText(t, b)
+		for name, block := range map[string][]string{"_gobble/usage": blockOf(text), "/usage": usageOf(t, b.minionFixture, b.root)} {
+			l := lineOf(block, "s2")
+			if !strings.Contains(l, "  "+state+"  ") {
+				t.Errorf("["+stopRows+"] %s, %s's line is %q, want the state %s", phase, name, l, state)
+			}
+			if !strings.HasSuffix(l, "  "+want) {
+				t.Errorf("["+stopRows+"] %s, %s's line is %q, want the roll-up's cost %s", phase, name, l, want)
+			}
+		}
+	}
+	check("the claimed run's turn held", "stopping")
+	release() // the held call returns, spending tokens the roll-up does not hold
+	<-inHook  // the goroutine's real end, dropped, and the run still tracked
+	check("the real end dropped, the run tracked", "stopping")
+	once.Do(func() { close(hold) })
+	b.untracked(t, "s2")
+	check("the run untracked", statusInterrupted)
+}
+
+// A run that ends by itself shows its end's status from the moment its end is
+// written, though its untrack comes a moment later (R447).
+func usageOwnEndNotStopping(t *testing.T) {
+	b := newBG(t, "R447", Options{}, llmtest.Text("ok"))
+	b.minion("s2", llmtest.Text("found it"))
+	hold, inHook := make(chan struct{}), make(chan struct{})
+	var once sync.Once
+	b.a.afterRunEnd = func(*minionRun) { once.Do(func() { close(inHook) }); <-hold } // after its end, before its untrack
+	var closeHold sync.Once
+	defer closeHold.Do(func() { close(hold) })
+	b.startRun(t, b.root, 1)
+	<-inHook
+	if b.a.trackedRun(b.root, "s2") == nil {
+		t.Fatal("[R447] the run is untracked in the window between its end and its untrack")
+	}
+	text, _ := usageExtText(t, b)
+	if l := lineOf(blockOf(text), "s2"); !strings.Contains(l, "  completed  ") {
+		t.Errorf("[R447] the run that ended by itself shows %q between its end and its untrack, want completed", l)
+	}
+	if got := b.a.minionLines(b.root); len(got) != 1 || !strings.HasSuffix(got[0], "[completed]") {
+		t.Errorf("[R447] the minions list is %q between the run's end and its untrack, want it completed", got)
+	}
+	closeHold.Do(func() { close(hold) })
+	b.untracked(t, "s2")
 }
 
 // header asserts the block's first line is want (tag).
