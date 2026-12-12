@@ -1,5 +1,5 @@
 ---
-status: in-progress
+status: complete
 date: 2026-12-11
 associated-madr: "0088-MADR-go-1-27-5-for-the-go-security-release.md"
 ---
@@ -217,7 +217,9 @@ and in the publish job's log.
   the one member `gobble`, and, read and never run, showed `go1.27.5`, `go-selfupdate-lib v1.26.4` and
   `vcs.revision=afec3e0be9ce337600f2ef50ed7caa9b3f1e9454` under `go version -m`; `govulncheck -mode=binary` exit 0,
   "No vulnerabilities found." for both. Left: the owner replaces each v0.12.x install by hand once (record 0083 G6; the
-  owner: "No, I'll do it by hand"), then `gobble update --check` from each replaced install exits 0.
+  owner: "No, I'll do it by hand"), then `gobble update --check` from each replaced install exits 0. *(2026-12-11,
+  close:)* the owner replaced the installs by hand and reported, quoted exactly: "gobble checks out fine". Every
+  step of P0 to P3 is met; this PLAN is `complete`.
 * **Deviations.** None. Two reading differences, no action: the source-mode base run named four advisories, not six (above); the commit count is 29.
 * **Review follow-up 2026-12-11.** The status prose (MADR Decision Outcome, this PLAN's Goal, the index PLAN row) now matches the front matter. `check_libs.py`'s self-test gained the case "the vetted clones' toolchain is go.mod's go line" (`clean_env()["GOTOOLCHAIN"] == "go" + go.mod's go version`); seen failing on a scratch copy with `:154` set to `env.update(GOTOOLCHAIN="go1.27.4", ...)`: that case printed FAIL, exit 1; on the tree it prints ok, exit 0.
 * **Reported to the owner, not changed:** `developing.md:54` (WSL `make race`); the empty `golang.org/dl` wrapper at `~/go/bin/go1.27.4`.
