@@ -1,6 +1,6 @@
 module github.com/maccavelli/gobble-cli
 
-go 1.27.4
+go 1.27.5
 
 tool (
 	golang.org/x/exp/cmd/apidiff
@@ -15,7 +15,7 @@ require (
 	github.com/maccavelli/acp-go-sdk2 v1.38.0
 	github.com/maccavelli/go-llmprovider-sdk v1.35.2
 	github.com/maccavelli/go-llmprovider-sdk/authcontract v0.1.0
-	github.com/maccavelli/go-selfupdate-lib v1.26.3
+	github.com/maccavelli/go-selfupdate-lib v1.26.4
 	github.com/maccavelli/go-tui-lib/v2 v2.12.1
 	github.com/maccavelli/gobble-cli/acpext v0.7.0
 	github.com/modelcontextprotocol/go-sdk v1.8.0

@@ -151,7 +151,7 @@ def version_key(v: str) -> tuple[int, int, int]:
 def clean_env(**extra: str) -> dict[str, str]:
     """The environment without credential-shaped variables, with extra set."""
     env = {k: v for k, v in os.environ.items() if not SECRET.search(k)}
-    env.update(GOTOOLCHAIN="go1.27.4", CGO_ENABLED="0", **extra)
+    env.update(GOTOOLCHAIN="go1.27.5", CGO_ENABLED="0", **extra)
     return env
 
 
@@ -585,6 +585,8 @@ def self_test() -> int:
          and newest(nested_tags, sdk.major, sdk.tag_prefix) == "v1.40.0"),
         ("the --lib choices are unique and name the SDK and its contract",
          len(choices) == len(set(choices)) and {"go-llmprovider-sdk", "authcontract"} <= set(choices)),
+        ("the vetted clones' toolchain is go.mod's go line",
+         clean_env()["GOTOOLCHAIN"] == "go" + re.search(r"^go (\S+)$", (REPO / "go.mod").read_text(), re.M)[1]),
         ("the probe file is exact", probe_source(Library("x", (), path="example.com/x/v2", probe=("b", "a"))) == probe_want),
     ]
     cases += advisory_cases()

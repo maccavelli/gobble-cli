@@ -6,7 +6,7 @@ hold the argument, and [README.md](README.md) points at the ones people ask for 
 
 ## What it is
 
-One Go module, `github.com/maccavelli/gobble-cli`, at Go 1.27.4. It builds one binary, `gobble`, a
+One Go module, `github.com/maccavelli/gobble-cli`, at Go 1.27.5. It builds one binary, `gobble`, a
 coding agent, and it is also an embeddable Go SDK. Shipped binaries are pure Go (`CGO_ENABLED=0`).
 
 The binary has these surfaces:
@@ -218,7 +218,7 @@ The direct requirements in `go.mod`:
 | `github.com/maccavelli/gobble-cli/acpext` | `v0.6.0` |
 | `github.com/modelcontextprotocol/go-sdk` | `v1.8.0` |
 | `github.com/maccavelli/go-llmprovider-sdk` | `v1.35.2` |
-| `github.com/maccavelli/go-selfupdate-lib` | `v1.26.3` |
+| `github.com/maccavelli/go-selfupdate-lib` | `v1.26.4` |
 | `github.com/maccavelli/go-tui-lib/v2` | `v2.12.1` |
 | `github.com/google/jsonschema-go` | `v0.4.3` |
 | `go.yaml.in/yaml/v3` | `v3.0.5` |

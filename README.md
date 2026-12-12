@@ -51,7 +51,7 @@ on Linux, `shasum -a 256 -c --ignore-missing SHA256SUMS` on macOS, and in PowerS
 Installed an earlier release under its download's name, such as `gobble-windows-amd64.exe`? Rename it
 to `gobble` (`gobble.exe`).
 
-**From source**, with Go 1.27.4 or later:
+**From source**, with Go 1.27.5 or later:
 
 ```sh
 go install github.com/maccavelli/gobble-cli/cmd/gobble@latest
@@ -486,7 +486,7 @@ error messages written in one style throughout
 
 ## Stack
 
-- **Go.** 1.27.4. The module is `github.com/maccavelli/gobble-cli`.
+- **Go.** 1.27.5. The module is `github.com/maccavelli/gobble-cli`.
 - **Modes:** a native terminal CLI mode, the default, and an enhanced terminal TUI mode, not built
   yet.
 - **CLI:** [Kong](https://github.com/alecthomas/kong) `v1.16.1`.
@@ -502,7 +502,7 @@ error messages written in one style throughout
 - **Settings, skills and templates:** YAML through
   [go.yaml.in/yaml/v3](https://github.com/yaml/go-yaml) `v3.0.5`.
 - **Build identity and self-update:** [go-selfupdate-lib](https://github.com/maccavelli/go-selfupdate-lib)
-  `v1.26.3`. gobble does not reimplement self-update.
+  `v1.26.4`. gobble does not reimplement self-update.
 - **TUI:** [go-tui-lib](https://github.com/maccavelli/go-tui-lib) `/v2` `v2.12.1`. The CLI mode draws
   its permission prompt with its Charm-free `ask`. gobble does not reimplement core TUI; where a
   behaviour is not in the library yet, gobble waits rather than copying it.
