@@ -208,7 +208,16 @@ and in the publish job's log.
   `v1.26.4`'s build workflow) and its five `identity` legs passed; each setup step printed "Successfully set up Go
   version 1.27.5"; `make preflight`'s govulncheck printed "No vulnerabilities found." for both modules on all three
   `validate` runners; `release` was skipped (no tag). Docs run 48917723585 ended `success`. Steps 2 and 3 (the
-  `v0.13.0` tag and the release checks) are the owner's next.
+  `v0.13.0` tag and the release checks) are the owner's next. *(2026-12-11, steps 2 and 3:)* the owner tagged
+  `v0.13.0` (annotated, on `afec3e0`, the PLAN entry above) and pushed it. Release run 48920237244 ended `success`,
+  `release / publish` included (`release / sign` skipped, as before); the release was published 2026-12-12T02:52:12Z
+  with `gobble-darwin-arm64.tar.gz`, `gobble-linux-amd64.tar.gz`, `gobble-linux-arm64.tar.gz`,
+  `gobble-windows-amd64.zip`, `gobble-windows-arm64.zip`, `gobble.spdx.json` and `SHA256SUMS`. The coordinator
+  downloaded the darwin/arm64 and linux/amd64 archives into a fresh directory: each matched its `SHA256SUMS` line, held
+  the one member `gobble`, and, read and never run, showed `go1.27.5`, `go-selfupdate-lib v1.26.4` and
+  `vcs.revision=afec3e0be9ce337600f2ef50ed7caa9b3f1e9454` under `go version -m`; `govulncheck -mode=binary` exit 0,
+  "No vulnerabilities found." for both. Left: the owner replaces each v0.12.x install by hand once (record 0083 G6; the
+  owner: "No, I'll do it by hand"), then `gobble update --check` from each replaced install exits 0.
 * **Deviations.** None. Two reading differences, no action: the source-mode base run named four advisories, not six (above); the commit count is 29.
 * **Review follow-up 2026-12-11.** The status prose (MADR Decision Outcome, this PLAN's Goal, the index PLAN row) now matches the front matter. `check_libs.py`'s self-test gained the case "the vetted clones' toolchain is go.mod's go line" (`clean_env()["GOTOOLCHAIN"] == "go" + go.mod's go version`); seen failing on a scratch copy with `:154` set to `env.update(GOTOOLCHAIN="go1.27.4", ...)`: that case printed FAIL, exit 1; on the tree it prints ok, exit 0.
 * **Reported to the owner, not changed:** `developing.md:54` (WSL `make race`); the empty `golang.org/dl` wrapper at `~/go/bin/go1.27.4`.
