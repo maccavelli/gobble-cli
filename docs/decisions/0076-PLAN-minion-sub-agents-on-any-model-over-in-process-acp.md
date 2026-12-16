@@ -1,6 +1,6 @@
 ---
 status: in-progress
-date: 2026-12-10
+date: 2026-12-16
 associated-madr: "0076-MADR-minion-sub-agents-on-any-model-over-in-process-acp.md"
 ---
 <!-- markdownlint-disable MD013 MD024 MD033 MD036 MD060 -->
@@ -67,6 +67,17 @@ under P0: Q28, P1's acp-go-sdk2 pin now that `v1.38.0` is out, and Q29, R149's e
 P1 pins `v1.38.0`, every K row is re-pinned at its tag, and P10a sends a failed minion's error in the spec's `error` and in
 `_meta.gobble.error`. Each change is a dated entry of "Revision record".)*
 
+*(2026-12-16, records brought to gobble HEAD `3e16518`, no code changed since P6b's `fbf1679`: the execution record gains the
+commit of every phase built (P0 to P6b); the phase table gains 0087's P0 and P1 between P6b and P7 (the owner's ruling, MADR
+Amendment 42, R467); P7 gains its entry conditions, its re-ground, its tests reconciled with what P5d2 and P6a already built, and
+R466 (`closeLinkBy`'s order, the owner's ruling); P10a and P14 carry the items pointed to them. Each is the dated block "Amendment
+(2026-12-16)" under P7 and a dated note where the old text stands; "Revision record" names them.)* *(2026-12-16, review fix:
+P7's amendment gains R469 to R471 (MADR Amendment 42's "Review fix"), entry condition 5 and the records-and-scripts commit before
+P7 that meets it, R466's test hook, g10 as two commands, 0087's R15 as a guard, and the note on 0086's F3, M5 and D17.)*
+*(2026-12-16, delta fix: P7's amendment gains R472 (MADR Amendment 42's "Delta fix": a spawn in flight as its root leaves, refused
+or waited for at its commit point), its step, files, hooks, test and plants, in place of the follow-up R469's step left; the
+"being written" notes on 0087's PLAN and the re-ground script's place are annotated.)*
+
 ## Goal
 
 The main agent can start a minion: a gobble session on any configured provider and model it chooses, or a price class of them, which
@@ -110,8 +121,10 @@ this PLAN leans on is a row of the evidence index, checked by a script.
 | Source | Pinned at | Note |
 | :--- | :--- | :--- |
 | gobble-cli | `31d4624` for the rows of passes 1 and 2; `c62ba0b` for passes 3 and 4 (G144 to G167) | HEAD descends from `12240d6` (E5; pass 3): the owner's records commit `f4ceba8`, 0073's code `c62ba0b` and a docs commit; none touches a package this PLAN changes (E16), so every row pinned at `31d4624` reads their code as it is there. 0074 is now committed as `04a46c8` on top (E29), touching `acpserver` and `agent` (E6), and ships in `v0.12.0` before any phase here builds (E12, E15); each phase re-grounds at its own base. The 0076 REPORT is untracked (G158, G159, G165). *(2026-11-29, P0: all 170 G rows are re-grounded and re-pinned at `c447458`, the tag `v0.12.0` (E15, E34): 47 at moved lines, refreshed, and none gone; the MADR's and the REPORT's rows read their committed text there.)* |
-| acp-go-sdk2 | `v1.37.0` (`7ca34d7`; K28, K29) | The checkout is `4fd5628`, one commit past the tag, which touches only `docs/` (E1, E2). The MADR's "consulted" names `4fd5628` as `v1.37.0`; P0 annotates it. R149's follow-up is its record `0061-MADR-carry-the-idle-error-object-and-close-the-0059-follow-ups.md`, `accepted` (K33), for `v1.38.0` (K34), untracked there (K32). *(2026-11-29, P0: `v1.38.0` is released at `0e11912` (K39, E2), the checkout is at the tag (E1), the 0061 record is committed in it (K32 to K34), and it carries the idle error object (K38). P1's pin stays `v1.37.0` as written until the owner rules Q28.)* *(2026-11-29: ruled, "v1.38.0 now (Recommended)": P1 pins `v1.38.0` (R286); every K row is re-pinned at its tag, and K10 and K11 are superseded there by K38.)* |
-| go-llmprovider-sdk | `v1.35.0` (`89b6242`) | The checkout is `c2dfd89`, docs only past the tag (E3, E4). The MADR consulted `v1.34.0`; the parked 0073 work pins `v1.35.0` (G119), so every phase builds on it. *(2026-11-29, P0: `c447458` pins `v1.35.0` (G119); the checkout is two commits past the tag (E3), and `v1.35.0` is still its latest tag (E4).)* *(2026-11-29, P2: `v1.35.1` is tagged at `2e1c811` (E3, E4); gobble still pins `v1.35.0`, and P2 changes no pin.)* *(2026-11-29, pre-P3 step: gobble's `go.mod:16` now requires `v1.35.1`, whose tag commit is `2e1c8112237143f7fb9ab1e7940c95e15d2840cd`; see "Pre-P3 step" in the execution record. `v1.35.0` (`89b6242`) above is the earlier pin, kept as history.)* |
+| acp-go-sdk2 | `v1.37.0` (`7ca34d7`; K28, K29) | The checkout is `4fd5628`, one commit past the tag, which touches only `docs/` (E1, E2). The MADR's "consulted" names `4fd5628` as `v1.37.0`; P0 annotates it. R149's follow-up is its record `0061-MADR-carry-the-idle-error-object-and-close-the-0059-follow-ups.md`, `accepted` (K33), for `v1.38.0` (K34), untracked there (K32). *(2026-11-29, P0: `v1.38.0` is released at `0e11912` (K39, E2), the checkout is at the tag (E1), the 0061 record is committed in it (K32 to K34), and it carries the idle error object (K38). P1's pin stays `v1.37.0` as written until the owner rules Q28.)* *(2026-11-29: ruled, "v1.38.0 now (Recommended)": P1 pins `v1.38.0` (R286); every K row is re-pinned at its tag, and K10 and K11 are superseded there by K38.)* *(2026-12-16: gobble's `go.mod:15` requires `v1.38.0` at `3e16518`, since P1's `b8f0467`; the `v1.37.0` in this row's first cell is the pin as first written.)* |
+| go-llmprovider-sdk | `v1.35.0` (`89b6242`) | The checkout is `c2dfd89`, docs only past the tag (E3, E4). The MADR consulted `v1.34.0`; the parked 0073 work pins `v1.35.0` (G119), so every phase builds on it. *(2026-11-29, P0: `c447458` pins `v1.35.0` (G119); the checkout is two commits past the tag (E3), and `v1.35.0` is still its latest tag (E4).)* *(2026-11-29, P2: `v1.35.1` is tagged at `2e1c811` (E3, E4); gobble still pins `v1.35.0`, and P2 changes no pin.)* *(2026-11-29, pre-P3 step: gobble's `go.mod:16` now requires `v1.35.1`, whose tag commit is `2e1c8112237143f7fb9ab1e7940c95e15d2840cd`; see "Pre-P3 step" in the execution record. `v1.35.0` (`89b6242`) above is the earlier pin, kept as history.)* *(2026-12-16: `go.mod:16` requires `v1.35.2` at `3e16518`, since 0085's `2d2b801` (`0085-PLAN-adopt-go-llmprovider-sdk-v1-35-2.md`), before P6a's base.)* |
+| Go *(2026-12-16)* | `go 1.27.5` (`go.mod:3`) | Since 0088's `b39cbc9` (`0088-MADR-go-1-27-5-for-the-go-security-release.md`), after P6b; it was `go 1.27.4` through P6b, whose govulncheck deviation it closes (the execution record). |
+| acpext *(2026-12-16)* | `v0.7.0` (`go.mod:20`) | Tagged by the owner at P3 (`dc81a8a`); the root requires it since P5d2's `462560f` (Q116). `docs/architecture.md:218` still says `v0.6.0`: P7's docs step fixes it. |
 | magic-cli-remote | `5ace3995` (E13) | Read for its 0195-MADR S1 to S5. |
 | dotfiles | `2095abf` (E17; pass 2) | Record pair 0035 and `scripts/check-gobble-section.py`, `scripts/markdown_fences.py`, `scripts/test-check-gobble-section.py` are committed there, so P12's need (R123) is met; each of D1 to D16 reads that commit. Its pair 0036, `proposed` and untracked, brings the section to R229 (D17, D18); P12's Needs name the dependency. *(2026-11-29: its Q1 ruled "Draft C: 3,783 bytes, raise the cap": that section's cap is 3,840.)* *(2026-11-29, P0: dotfiles committed its 0036, `accepted`, at `a50536d` (E17, D18); every D row is re-pinned there: `BUDGET` is 3,840 (D4), and the landed section carries R229's Delegating (D20) in 3,817 bytes (E35).)* |
 | ACP v1 and v2 | the pages fetched 2026-11-28 | Each page's SHA-256 prefix is in its evidence rows (W1 to W61, V1 to V8). |
@@ -1066,7 +1079,7 @@ gaps; MADR Amendment 11 records them as rows R283 to R285 (G170).
 ## Implementation Steps
 
 Thirty-one phases (pass 2 split P5a and P10, I12; pass 3 adds P7b to P7g for A9's workspace design and task engine and A15's
-schema; pass 4 splits the engine's two phases into four, P7f to P7i, and P11 into P11a and P11b, I16), ordered by what each needs. Every phase follows "Rules for every phase" and names its gates from "The gate set". A row number
+schema; pass 4 splits the engine's two phases into four, P7f to P7i, and P11 into P11a and P11b, I16), ordered by what each needs. *(2026-12-16: thirty-four since, as P5d, P5e and P6 were each split in two (P5d1 and P5d2, Q136; P5e1 and P5e2; P6a and P6b, Q186). Fifteen are built, P0 to P6b, each with its commit in the execution record; nineteen remain: P7, P7b to P7i, P8, P9, P10a, P10b, P11a, P11b, P12, P13, P14 and P15. gobble-cli's 0087 P0 and P1 run between P6b and P7, MADR R467.)* Every phase follows "Rules for every phase" and names its gates from "The gate set". A row number
 is the MADR's; "new" in a test table means the test names a name the phase adds, so its red is its plant's.
 
 | Phase | What it delivers | Needs | Size |
@@ -1082,8 +1095,9 @@ is the MADR's; "new" in a test table means the test names a name the phase adds,
 | P5c | what a minion shares: MCP, the parent's document, limits, compaction, retries | P5b | M |
 | P5d | permissions, the ceiling, the root's session grants (R160), fallback questions, fs and terminal | P3, P5c | M |
 | P5e | entries, listings, the roll-up per run (R225) and its reconciliation, `/usage` | P5d | M |
-| P6 | background delivery and the lifecycle (R130, R137, R138, R145's fallback half, R147) *(2026-12-07: P6a, delivery and cancel, 47 rows, L, after 0085's Phase 2; P6b, close, 9 rows, M; MADR Amendment 40)* *(2026-12-10: MADR Amendment 41, accepted 2026-12-10: P6b gains 5 rows, 9 become 14, and 16 if Q220 and Q221 rule option 1, M stays M; record pass 3 moved the stuck and orphaned tool-run rows to gobble-cli's 0087 MADR, and no P6c is proposed; P6b's entry gate is Amendment 41 accepted)* | P5e | L |
-| P7 | parallel batches, pools per level and their waiting cap (R140), depth 2, the tool-call cap and its wait (R141), the budget (R152) | P6 | L |
+| P6 | background delivery and the lifecycle (R130, R137, R138, R145's fallback half, R147) *(2026-12-07: P6a, delivery and cancel, 47 rows, L, after 0085's Phase 2; P6b, close, 9 rows, M; MADR Amendment 40)* *(2026-12-10: MADR Amendment 41, accepted 2026-12-10: P6b gains 5 rows, 9 become 14, and 16 if Q220 and Q221 rule option 1, M stays M; record pass 3 moved the stuck and orphaned tool-run rows to gobble-cli's 0087 MADR, and no P6c is proposed; P6b's entry gate is Amendment 41 accepted)* *(2026-12-16: done. P6a committed `cb50112`, P6b `fbf1679`, both on `origin/main` and in `v0.13.0`; Q220 and Q221 were ruled option 1, so P6b built 16 rows)* | P5e | L |
+| 0087 P0, P1 *(2026-12-16, MADR R467)* | gobble-cli's 0087: P0, its probes, and P1, the bounds (its Q4 stop ladder, Q6, Q7, Q8 and what they depend on), as `0087-PLAN-identify-and-clean-up-stuck-and-orphaned-tool-runs-with-a-registry-and-supervisors.md` (being written, 2026-12-16) names them; the owner's ruling, 2026-12-16, "Between P6b and P7 (Recommended)" | P6b; 0087's own MADR and PLAN approved | that PLAN's |
+| P7 | parallel batches, pools per level and their waiting cap (R140), depth 2, the tool-call cap and its wait (R141), the budget (R152) *(2026-12-16: and R466, `closeLinkBy`'s order)* | P6 *(2026-12-16: and 0087's P1 committed, R467; go-shared 0004 P3a committed and g10 runnable, R468; P7's "Amendment (2026-12-16)")* *(2026-12-16, review fix: and go-shared 0004 AP9 applied to 0076 by the records-and-scripts commit before P7, R470)* | L |
 | P7b | workspace classes, claims, artifact locks, tree-wide refusals, the minion's environment (R170, R171, R173 to R175, R189 to R192, R194, R195's start text, R199's claims, R269, R271, R279) | P7 | L |
 | P7c | worktrees: placement, snapshot, detached creation, gobble's own git runs, confinement, `git stash`, the sweep (R172, R176 to R181, R188, R193, R199's removal, R259, R260, R262's root, R264, R272's sweep, R276, R285) | P7b | L |
 | P7d | worktrees: merge back through git's conversion, conflicts, limits on a merge, resume's rebase, cleanup, depth 2, a crash mid-merge, the wait for claimants, a failed write undone (R182 to R187, R197, R198, R235, R257, R258, R274, R277, R283) | P7c | L |
@@ -1221,9 +1235,9 @@ is this PLAN's scratch checker (Verification), with repositories and placeholder
 | :--- | :--- | :--- | :--- |
 | R56 | the whole suite and every golden, byte-identical, `ValidateGolden` passing | not red: a dependency bump changes no behaviour | none, said so |
 | R286 | the same run at `v1.38.0`, R56's version as amended: the suite and every golden byte-identical, `ValidateGolden` passing; `StateUpdateIdle.Error` unused until P10a | not red: a dependency bump changes no behaviour | none, said so |
-| R96 | `python3 scripts/plant.py --self-test`, on a fixture module: a plant whose anchor is missing (`FAIL`), one whose tests all pass (`FAIL`), one its own test catches (`CAUGHT`), one only the wire check catches with a failure naming its row (`CAUGHT`), and one whose failures also name another row (`FAIL`), each reported | new | its own five plants *(2026-11-29: open, pending go-shared's record; R288, MADR Amendment 13)* |
-| (tool) | `python3 scripts/check_claims.py --self-test`: two false rows in a temporary copy, each a `FAIL` line, and exit 1 | new | its own two rows *(2026-11-29: open, pending go-shared's record; R288, MADR Amendment 13)* |
-| R288 *(2026-11-29)* | go-shared's plant tool and claims checker, run from the sibling checkout against this PLAN, as P1's amendment will name once go-shared's record lands; until then R96's and the claims check's rows above are open | new (in go-shared) | go-shared's, in its record |
+| R96 | `python3 scripts/plant.py --self-test`, on a fixture module: a plant whose anchor is missing (`FAIL`), one whose tests all pass (`FAIL`), one its own test catches (`CAUGHT`), one only the wire check catches with a failure naming its row (`CAUGHT`), and one whose failures also name another row (`FAIL`), each reported | new | its own five plants *(2026-11-29: open, pending go-shared's record; R288, MADR Amendment 13)* *(2026-12-16, MADR Amendment 42: closed. go-shared's `0004-MADR-house-the-plant-tool.md` built `scripts/plant.py` with these five cases in its self-test (go-shared `02b9b00`, `9b49120`, `e4deec5`), and the phases' plants have run through it from the sibling checkout since P4a: P4a pass 1 at `02b9b00`, P5a passes 1 to 3 at `9b49120`, and P5a pass 4, P5d2, P5e1, P5e2, P6a and P6b at `e4deec5` (their records). No gobble copy exists, as R288 decides)* |
+| (tool) | `python3 scripts/check_claims.py --self-test`: two false rows in a temporary copy, each a `FAIL` line, and exit 1 | new | its own two rows *(2026-11-29: open, pending go-shared's record; R288, MADR Amendment 13)* *(2026-12-16, MADR Amendment 42: still open. go-shared has no `check_claims.py` at `e4deec5` (`scripts/` holds `check_disclosure.py`, `check_libs.py`, `check_records.py` and `plant.py`), though its `docs/decisions/0004-MADR-house-the-plant-tool.md` Amendment A designed one for both formats (A9). The owner ruled, 2026-12-16, "Build the checker first": that record's Amendment P (proposed 2026-12-16) builds it in its phase P3a, and P7 waits for P3a's commit (R468))* |
+| R288 *(2026-11-29)* | go-shared's plant tool and claims checker, run from the sibling checkout against this PLAN, as P1's amendment will name once go-shared's record lands; until then R96's and the claims check's rows above are open | new (in go-shared) | go-shared's, in its record *(2026-12-16, MADR Amendment 42: the plant half is met, as R96's row says; the claims half is R468's, run first as P7's g10)* |
 
 **Gates.** g2, g3, g4 (`make race`), g5, g6, g7, g8, g9, g13 (`make check-libs`), g15 *(2026-11-29: and g16, the owner's ruling; the task brief added g12's `make probe-conpty`)*. **Docs.** `docs/architecture.md:199` (the pin
 row, G124) — fixed *(2026-11-29, P1: the row is at `:203`, G124, now G172; `README.md:458` named the pin too, now G173; the tools' docs lines wait for go-shared, R288)*; `AGENTS.md` — the two tools; `docs/guides/developing.md` — how to write a plants file. **Exit.** Every gate 0; both
@@ -2511,6 +2525,9 @@ ended turns kept. The latent window is follow-up (k).
 * **State (2026-12-04): P5c is built, its plants judged.** Every plant set was caught by its own row on pass 5's tree, but for
   the three by-design overlaps of R365 (PL331a, PL354, PL362); the audit passed; g1, g2, g4 and g16 passed; the Q114 change
   passed g1 and g2. For the coordinator's gate and commit.
+* **Committed (2026-12-04; recorded 2026-12-16).** P5c is gobble `a797809` (`feat(acpserver): share root MCP servers with minion
+  sub-agents`) on `main`, on top of `b2774cf`: 11 files, 1,256 insertions and 42 deletions (`git show --stat a797809`); pushed,
+  on `origin/main`. P5d1's base names it (`b37ba20` "on top of `a797809`", below).
 
 
 ### P5d. Permissions, the ceiling, fallback questions, files and terminals
@@ -3030,6 +3047,9 @@ plus R21, R47, R48, R86, R127 and R371 to R373. **Gates.** As P5d1's, with g6 an
   (`acpserver/minionshare_0076_test.go`) "1 file(s) clean (gofmt, golangci-lint, govulncheck)". g4 on the Linux machine
   (`--race`, the three packages) 0. **State:** P5d2 is built; its exit criterion is met (no blocker, every decided row tested,
   plants caught or by design as ruled); nothing is staged.
+* **Committed (2026-12-05; recorded 2026-12-16).** P5d2 is gobble `462560f` (`feat(acpserver): route minion questions and I/O
+  through root client`) on `main`, on top of P5d1's `b37ba20`: 16 files, 1,577 insertions and 73 deletions (`git show --stat
+  462560f`); pushed, on `origin/main`. It moved the root's `acpext` require to `v0.7.0` (`go.mod:20`, Q116).
 
 ### P5e. Entries, listings, the roll-up and its reconciliation, `/usage`
 
@@ -3580,6 +3600,10 @@ keeps the WIP (Recommended)") keeps an interrupted builder's uncommitted work, w
 Record checks: `make check-records` 0; `make markdownlint` 0. The final `git status --porcelain --untracked-files=all` is in the scratch
 directory's `porcelain.txt`.
 
+**Committed (2026-12-07; recorded 2026-12-16).** P5e2 is gobble `e34ef07` (`feat(minion): report minion costs in /usage and session
+stats`) on `main`, on top of `ff555c1`: 18 files, 1,406 insertions and 38 deletions (`git show --stat e34ef07`); pushed, on
+`origin/main`. P6's re-ground below reads it as its base.
+
 ### P6. Background delivery and the lifecycle (O7; R25, R27, R28, R83, R84, R91, R98, R118, R124, R130, R137, R138, R144; R145's fallback half, R147)
 
 *(2026-12-07: split into P6a and P6b, below, by Q186; MADR Amendment 40.)*
@@ -3857,7 +3881,8 @@ the cancel (Recommended)", and Q221, "Keep tracked, show stopping (Recommended)"
 this block's "as ruled" clauses are settled to those options.)* Amendment 41 has 20 rows, R446 to R465: seven decided and built
 in P6b (R446, R447, R448, R459, R460, R464, R465; R464's depth-2 case is tested in P7); R449 moved to P14; R461 decided and
 tested in P7; eleven moved or answered (R450 to R458, R462, R463); none open. P6b's Goal, Rows, Files and Steps above stand;
-this adds to them. The execution record is unchanged.
+this adds to them. The execution record is unchanged. *(2026-12-16: true when written; P6b's execution, "P6b, execution
+(2026-12-10)" and "P6b, pass 2", was added to the execution record since, and P6b is committed as `fbf1679`.)*
 
 * **Entry gate.** P6a committed (`cb50112`: met); MADR Amendment 41 `accepted`, which needs the owner's check of the delta pass 4
   made (Q220 and Q221 are ruled); and this amendment approved. The 2026-12-07 approval covers P6b's 9 rows only; P6b does not start on them alone.
@@ -3937,7 +3962,11 @@ R94's chain, R140, R141, R152).
 
 **Files.** `tool/tool.go` (`Concurrent`), `agent/agent.go` (the batch in `runTools`, `MaxToolCalls`, the capped wait), `subagent/pool.go`
 (`Tree` in use, waiters bounded), `acpserver/minion.go` (depth, inheritance, the queue cap and budget checks at each start),
-`acpserver/gate.go` (concurrent askers), `subagent/budget.go`.
+~~`acpserver/gate.go` (concurrent askers)~~, `subagent/budget.go`. *(2026-12-16: `acpserver/gate.go` does not exist. The root's
+gate is `askGate`, `acpserver/minionclient.go:57`, the link client's field at `:30-33`: P5d2 built it (`462560f`) and P6a made it a
+type the root's own questions take too (`cb50112`, R420). `subagent/pool.go`'s `Tree` is in use and its waiters bounded since P4a
+and P6a (`acpserver/minion.go:57`, `:345`; `acpserver/minionbg.go:250`). The Files P7 needs at `3e16518` are in P7's "Amendment
+(2026-12-16)" below.)*
 
 **Steps.**
 
@@ -3951,8 +3980,13 @@ R94's chain, R140, R141, R152).
    (its provider is built with the retry settings, G7, so the retry is inside its turn), so siblings over the cap still wait (M2).
    A start at a level whose running and waiting minions reach 2 × `maxConcurrent` is refused before anything starts, with R140's text;
    in a batch, each call over it gets the error and the others run (R140; what counts is MADR N14; a restart's count is tested in P14).
+   *(2026-12-16: the `Tree`, a level's waiting cap and a single call's refusal are built: `subagent/pool.go:55-68` (`Admit`, R140's
+   text at `:63`), P4a's `Acquire` and P6a's `Admit` at the call (`acpserver/minionbg.go:250`), tested by `TestPoolAdmit_0076` and
+   `TestMinionBackground_0076/limit_refused_at_call` (PL140, PL140b, PLP1). What P7 adds here is the batch: a batch's calls placed
+   in call order, each over the cap refused while the others run.)*
 4. Depth (R32, R87): a depth-1 minion is offered `minion` (`CanNest`) and `minion_models`; a depth-2 minion neither; the runner refuses
-   depth above 2 with R32's text. A depth-2 minion inherits from its parent minion: the live ceiling, its tools less `minion` and
+   depth above 2 with R32's text. A depth-2 minion inherits from its parent minion: ~~the live ceiling~~ *(2026-12-16: its parent
+   minion's mode, fixed at that minion's spawn, as MADR Amendment 36 retired the live ceiling; R87, R94)*, its tools less `minion` and
    `minion_models`, the root's rules and allowlist; O4's "parent" is the depth-1 minion's model.
 5. `agent.Config.MaxToolCalls` counts tool calls of one run, a task run from P7h (R224); `MaxCalls` stays 100, its count restarted
    at each claim for a minion with tasks from P7h (R34, R246, G49, G50). The 51st
@@ -3960,7 +3994,9 @@ R94's chain, R140, R141, R152).
    wake per report, and their reports, together, and any steer that came meanwhile enter its single closing call (R141); one more model
    call with no tools offered; the minion ends `limited` with that reply (R90).
 6. Questions from minions asking at once: in fallback, the root's gate, one at a time, first come first served, the parent's own
-   included (R86).
+   included (R86). *(2026-12-16: built. P5d2 built the gate and R86's test (MADR Amendment 36, Q126, moved it to P5d), and P6a
+   put the root's own questions through it (R420); P7 builds nothing here, and R86's test is a guard. The order is interim:
+   0086's queue order replaces it at 0086's P2, P7's amendment below.)*
 7. The budget (R152): `subagents.budget`, checked at each spawn, `resume` and restart against the root's rolled-up minion cost plus its
    running minions' last reported cost; refused with R152's text, naming how many were unpriced; running minions finish. What it does to
    a running minion's next task is R238's: at a pull, it stops (P7h).
@@ -3974,14 +4010,14 @@ R94's chain, R140, R141, R152).
 | R31 | `TestMinionParallelBatch_0076/one_fails` | new | PL31: the first failure cancels the batch |
 | R32 | `TestMinionDepth_0076` | new | PL32: depth 2 offered `minion` |
 | R34 | `TestMinionToolCallCap_0076/counts_tool_calls` | new | PL34: model calls counted instead |
-| R83 | `TestMinionDelivery_0076/depth1_waits` | new | PL83b: a depth-1 minion's turn does not wait |
+| R83 | `TestMinionDelivery_0076/depth1_waits` | new *(2026-12-16: new in its path only; see P7's amendment)* | PL83b: a depth-1 minion's turn does not wait |
 | R85 | `TestMinionPool_0076/per_level`, `…/never_above_4_per_level`, `…/depth2_no_deadlock` (four depth-1 minions each start one, under a 10 s bound), `…/retry_holds_slot` (two siblings meet a scripted 429, `llmtest.RateLimited`; each retries in its own call holding its slot, and a fifth minion waits) | new | PL85a: one pool of 4 for both levels (the deadlock test hits its bound); PL85b: a level-2 pool per depth-1 minion (a fifth depth-2 minion runs); PLM2: the slot released during a retry wait (the fifth minion runs) |
-| R86 | `TestMinionQuestion_0076/fallback_one_at_a_time` | new | PL86b: fallback questions sent at once |
+| R86 | `TestMinionQuestion_0076/fallback_one_at_a_time` | ~~new~~ *(2026-12-16: a guard; built in P5d2, `462560f`)* | PL86b: fallback questions sent at once |
 | R87 | `TestMinionDepth_0076/inherits_from_parent_minion` | new | PL87: the root's tools and model used |
 | R89 | `TestMinionPool_0076/batch_and_background_share` | new | PL89: a second pool for batches |
 | R90 | `TestMinionToolCallCap_0076/refused_text`, `…/closing_reply`; `TestMinionResult_0076/limited` | new | PL90: the turn ends at 50 with no reply |
-| R94 | `TestMinionCeiling_0076/depth2_chain` | new | PL94c: a depth-2 minion bounded by its parent's definition, not the live chain |
-| R140 | `TestMinionPool_0076/queue_cap_refuses` (four running and four waiting at level 1: a ninth spawn refused with the text, nothing started), `…/queue_cap_batch` (a batch of ten: two refused, eight placed) | new | PLB2: no cap on waiting minions (the ninth waits) |
+| R94 | `TestMinionCeiling_0076/depth2_chain` | new *(2026-12-16: a guard at the base; see P7's amendment)* | ~~PL94c: a depth-2 minion bounded by its parent's definition, not the live chain~~ *(2026-12-16: PL94c as MADR Amendment 36 recast it: a depth-2 minion's mode taken from the root's mode at its spawn, not its parent minion's)* |
+| R140 | `TestMinionPool_0076/queue_cap_refuses` (four running and four waiting at level 1: a ninth spawn refused with the text, nothing started), `…/queue_cap_batch` (a batch of ten: two refused, eight placed) | new *(2026-12-16: `queue_cap_batch` only; `queue_cap_refuses` is built in substance, see P7's amendment)* | PLB2: no cap on waiting minions (the ninth waits) |
 | R141 | `TestMinionToolCallCap_0076/waits_for_its_minions` (a depth-1 minion at 50 with two depth-2 minions running: no model call until both end), `…/closing_call_holds_reports` (its closing request holds both reports and a steer sent during the wait) | new | PLI1a: the closing call made before its minions end; PLI1b: its minions cancelled at the cap |
 | R152 | `TestMinionBudget_0076/refuses_new`, `…/running_finish`, `…/unpriced_counted` | new | PLA8: the check skipped |
 | R461 *(2026-12-10, MADR Amendment 41; row added by P6b's step 2)* | `TestMinionReleased_0076/depth2_stopping` (a depth-2 run's claimant is its depth-1 parent's cancelled turn's `settleTurn`, or a close: R446 to R448, R459 and R460 at depth 2) | new | PL461: the depth-2 run's state read from its end entry alone |
@@ -3990,7 +4026,204 @@ R94's chain, R140, R141, R152).
 **Gates.** g1, g2, g3, g4 (required, and `run-on-host --need linux --race -- go test -race -count=50 -run
 'TestMinion(Pool|ParallelBatch)_0076' ./acpserver ./agent`), g5, g6, g7, g8, g9, g10, g11, g15. **Docs.** `docs/architecture.md:111`
 (`agent`: "tool calls one at a time" becomes batches of concurrent calls, and `MaxToolCalls`; G130) — fixed. **Exit.** The deadlock
-test passes 50 times under `-race`; plants caught. **Size.** L (about 600 lines of Go, 1,000 of tests).
+test passes 50 times under `-race`; plants caught. **Size.** L (about 600 lines of Go, 1,000 of tests). *(2026-12-16: the Gates,
+Docs and Exit as amended are in P7's amendment below: g10 runs, g16 added, the race runs on two hosts; the docs row is
+`docs/architecture.md:124` at `3e16518`, not `:111`.)*
+
+**Amendment (2026-12-16): P7 at HEAD `3e16518`; its entry conditions, re-ground, tests and R466 (MADR Amendment 42).** Written
+after P6b (`fbf1679`); no Go file changed between `fbf1679` and `3e16518` (`git diff --stat fbf1679 3e16518` names
+`.github/workflows/ci.yml`, `.gitignore`, `AGENTS.md`, `README.md`, `acpext/go.mod`, `docs/`, `go.mod`, `go.sum` and
+`scripts/check_libs.py`), so every code line below is read at `3e16518`. P7's Goal and Steps above stand, with the dated notes
+on its Files and steps 3, 4 and 6; this adds to them. Nothing here is built yet.
+
+* **Entry conditions.** All four *(2026-12-16, review fix: five, with 5 below)*, checked and quoted in P7's execution record before step 1:
+  1. P6a and P6b committed: `cb50112` and `fbf1679`, both on `origin/main` (met).
+  2. gobble-cli's 0087 P1 committed, with its P0 before it: the owner's ruling, 2026-12-16, "Between P6b and P7 (Recommended)"
+     (MADR R467). Its phases are `0087-PLAN-identify-and-clean-up-stuck-and-orphaned-tool-runs-with-a-registry-and-supervisors.md`'s
+     ~~(being written, 2026-12-16)~~ *(2026-12-16, delta fix: written the same day, `proposed`, not yet committed)*; 0087's MADR
+     is committed `proposed` at `8aa992e`. The check: `git merge-base --is-ancestor <0087
+     P1's commit> <P7's base>` exits 0, and its plant, the same check with P6b's `fbf1679` as the base, exits 1 (R467); both are
+     run and quoted at P7's entry, since 0087's P1 has no commit yet. *(2026-12-16, review fix: 0087's P0 needs its MADR
+     `accepted` and its PLAN approved (that PLAN's P0, "Needs"), so both are quoted here too, MADR R467's note.)*
+  3. go-shared 0004 P3a committed and g10 runnable: the owner's ruling, 2026-12-16, "Build the checker first" (MADR R468). The
+     checker is go-shared's `scripts/check_claims.py`, designed in go-shared's `docs/decisions/0004-MADR-house-the-plant-tool.md`
+     (A9, rows C1 to C21, since 2026-11-29) and taken up by its Amendment P (proposed 2026-12-16), built in that record's phase P3a;
+     unbuilt at go-shared `e4deec5`. Amendment P's AP7 gives g10's command and its AP9 what this PLAN changes once P3a lands; neither
+     is applied here. P7 runs it from the sibling checkout, as P4a to P6b ran go-shared's `plant.py`.
+  4. P6b's gates green but govulncheck, ruled out of scope then: govulncheck is clean since 0088's `b39cbc9` (Go 1.27.5; the 0088
+     PLAN's P1 and P2 record exit 0), the execution record's closing note on P6b's deviation (met; P7's own g2 and g6 run it again).
+  5. *(2026-12-16, review fix.)* go-shared 0004 AP9 applied to 0076: the owner's ruling, 2026-12-16, "Commit helpers, keep pages
+     (Recommended)" (MADR R470). Met by one records-and-scripts commit on `main`, after go-shared's P3a commit (condition 3) and
+     before P7's base, not by a P7 step 0: g10 runs at step 1 on P7's base, so its inputs must already be in that base, and P7's
+     commit then holds only P7's change. That commit, its steps and checks quoted in P7's execution record:
+     1. AP9's items 1 to 5 and 7 (go-shared's `docs/decisions/0004-MADR-house-the-plant-tool.md`, Amendment P): R288's note; P1's
+        promised amendment, closing P1; g10's command, AP7's, in the gates table; "Re-ground first" as R471; the gate lines; and
+        `AGENTS.md`, `docs/guides/developing.md` and `docs/architecture.md`'s `scripts/` row pointing at go-shared's two scripts.
+     2. AP9's item 6: `fallback_text.py`, `bytes_of.py`, `lines.py` and E21's input text committed under `scripts/evidence/`, each
+        copied from the old scratch directory with its SHA-256 recorded in the commit's execution entry; E14, E21, E22 and E28
+        restated to name them as `<gobble>/scripts/evidence/…`, a dated note on each row; `<scratch>` an empty temporary directory
+        the run makes, so E14's output and E26's hooks path fall outside the tree. `.gitignore:27-28` already holds the Python
+        ignore rules (0007-MADR D4); the commit checks that they cover the new files (`git status --ignored` after a run).
+     3. The 21 fetched pages copied to `~/.local/share/gobble-cli/evidence/0076/fetched/`, in go-shared's C34 layout, each page's
+        SHA-256 checked against its rows' 16 hex digits; never committed (MADR R470: third-party pages, kept out of git history;
+        the digests make a copy checkable; g10 runs on this Mac only). g10's `--fetched` names that directory.
+     4. Checks: `check_records`, markdownlint and the commit's own pre-add checks; R470's test and plant on a scratch clone.
+* **Re-ground, at `3e16518`.** P7's step 1, before code, re-reads each line below and every G row P7 names at P7's base, ~~by g10
+  (R468, an entry condition)~~ *(2026-12-16, review fix: g10 as written reads each row at its pin, `c447458` for all 170 gobble rows,
+  so it cannot re-ground them. Instead, by g10's two commands, MADR R471, the owner's DN5 ruling, 2026-12-16, "--rev for index rows
+  (Recommended)": the pinned check, then the same command with `--rev gobble-cli=HEAD` on a scratch clone at P7's base, which names
+  each moved line with its new line and each gone anchor; each moved row is refreshed to P7's base by a dated note, each row gone at
+  HEAD retired by the retire rule in go-shared's `docs/decisions/0004-MADR-house-the-plant-tool.md` (its DN5 ruling), then both
+  commands run again and exit 0)* and by hand for a line no evidence row holds; a moved line is recorded, a changed fact is a stop. The P7 rows' facts, from P7's own G rows (cited at
+  `c447458`) and MADR Amendment 41's facts (cited at `cb50112`), re-ground by a script that read each cited range at its base and
+  found its first and last lines at HEAD (87 cites: 25 held, 52 moved, 10 gone) *(2026-12-16, delta fix: that script was run twice
+  for this amendment and is kept outside the repository; it is not committed, and P7 does not run it. Of what it read, g10's `--rev
+  gobble-cli=HEAD` command (go-shared's g10b, MADR R471) re-grounds from P7 on only the 17 G rows, the cites that are evidence-index
+  rows. The other 70 are not: Amendments 40 and 41's facts, P6b's text and the follow-ups, cited at five other revisions
+  (`cb50112` 48, `fbf1679` 9, `e34ef07` 7, `e1512bf` 5, `31d4624` 1), and go-shared's checker reads only a table under the index
+  header (go-shared's `docs/decisions/0004-MADR-house-the-plant-tool.md`, its B5, as its retire rule, C39, says). So g10b does not
+  replace the script for those 70. P7 relies on the ones in the table below that are not G rows and on the "Held at `3e16518`" list
+  after it; step 1 re-reads those by hand at P7's base, as "a line no evidence row holds" above, and records each)* *(2026-12-16,
+  coordinator, by the standing rule of the owner's global agent instructions, "a script worth running twice is a script in the
+  repository": the script was run twice, so ~~it is not committed, and P7 does not run it~~ it is committed as
+  `scripts/evidence/reground.py`, with its cite list, in R470's records-and-scripts commit before P7's base; P7's step 1 runs it for
+  the 70 cites g10b does not reach, in place of the hand re-read, and records its output; its own test sees it fail on a planted
+  moved cite)*:
+
+  | Cite | At its base | At `3e16518` |
+  | :--- | :--- | :--- |
+  | G2, `claimTurn`'s refusal | `acpserver/agent.go:1032` (`c447458`) | `:1263` |
+  | G7, G8, `Options.Provider`, `ProviderFor` | `acpserver/agent.go:83`, `:90` | `:85`, `:92` |
+  | G10, `closeWait` | `acpserver/agent.go:45` | `:47` |
+  | G22, `Queue: s.queue` | `acpserver/agent.go:904` | `:1099` |
+  | G25, a prompt's error | `acpserver/agent.go:964` | gone as quoted: `return a.settleTurn(turnCtx, s, out, acp.PromptResponse{}, promptErrorNoted(…))` at `:1166` |
+  | G28, `Agent.Cancel`'s session | `acpserver/agent.go:1413` | `:1657` |
+  | G30, the close's timer | `acpserver/agent.go:1686` (`time.NewTimer(closeWait)`) | gone: `dl := newDeadline(closeWait)` at `:1974` (`session/close`) and `:572` (`Agent.Close`), R421 |
+  | G37, the queue's modes | `acpserver/queue.go:28` | held |
+  | G49, `DefaultMaxCalls` | `agent/agent.go:24` | held |
+  | G50, the `MaxCalls` check | `agent/agent.go:354` | `:395` |
+  | G51, `Steering()` | `agent/agent.go:117` | `:126` |
+  | G52, `followUps()` | `agent/agent.go:396` | `:444` (two matches) |
+  | G53, the `Queued` emit | `agent/agent.go:434` | `:553` |
+  | G54, the serial tool loop | `agent/agent.go:1036` | `:1155`, in `runTools` at `:1153`; each call's `Run` at `:1262` |
+  | G115, the title's wait | `acpserver/title.go:167` | `:168` |
+  | G130 and this phase's Docs | `docs/architecture.md:115` (`c447458`), `:111` (this phase's text) | `:124`, the `agent` row, still "tool calls one at a time" |
+  | R461, `backgroundOf` | `acpserver/minionbg.go:200-207` (`cb50112`) | `:204-211` |
+  | R461, `settleTurn` | `acpserver/minionbg.go:547-556` | `:574-612`; its cancelled path's `awaitRuns` at `:581` |
+  | R464, `awaitRuns` | `acpserver/minionbg.go:598-612` | `:632-643`; `turnExpiry` `:651`, its `fire` `:699-704`, `expireRun` `:407-414`, `claimRun` `:422-439` |
+  | R446, the run's prompt context | `acpserver/minionbg.go:257` | `:261` |
+  | the close's runs | (new in P6b) | `endRuns` `acpserver/minionbg.go:755-775`; `closeLinkBy` `acpserver/minion.go:107-130`, its delete of the link `:110` before its `endRuns` `:116` (R466) |
+  | R465, the foreground goroutine | `acpserver/minion.go:364-378`, `defer pool.Release()` `:366` | `:386-419`; the deferred release is gone, the slot given back at the bound (`giveBack`, `:414`) |
+  | R137's close order | `acpserver/agent.go:1970-1977` (`e1512bf`) | `closeLinkBy` `:1990`, then `closeLiveKeep` `:1997` |
+  | R417, `Agent.Close` | `acpserver/agent.go:542-566` (`cb50112`) | `:553-585`: the links taken out `:556`, `endRuns` per link `:574-576` |
+  | R420, the gate | `acpserver/minionclient.go:27-29` (`e34ef07`) | the field `:30-33`, `askGate` `:57`; the root's questions through it in `askRoot`, `acpserver/minionbg.go:525-538` |
+
+  Held at `3e16518` (each read): `acpserver/minionclient.go:108-112` (`track`), `:114-120` (`untrack`);
+  `acpserver/minionsession.go:70-75` (`refuseTracked`); `agent/agent.go:417-421`, `:429-431`, `:448-451`, `:1077`; `subagent/pool.go:126-138`
+  (`Release`); `subagent/tool.go:132`, `:186-193`. The full output of the script is kept with this amendment's hand-off, outside the
+  repository. *(2026-12-16, delta fix: no gate reads that output; this table and list are what P7's step 1 re-reads, the note above
+  says how.)*
+* **Files, at `3e16518`.** As P7's list above, with `acpserver/gate.go` struck: `tool/tool.go` (`Concurrent`, absent today);
+  `agent/agent.go` (`runTools` `:1153`; `MaxToolCalls`, absent; the capped wait); `subagent/pool.go` (the batch's placement only);
+  `subagent/tool.go` (`minion` reports `Concurrent`); `subagent/budget.go` (new); `acpserver/minion.go` (depth, inheritance, the budget
+  check at each start; `closeLinkBy`, R466); `acpserver/minionbg.go` (`startBackground`'s budget check; R464's depth-2 claim through
+  `expireRun`'s descent, already built; `endRuns`' comment, R466); `acpserver/agent.go` (`Agent.Close`'s order, R466);
+  `acpserver/minionclient.go` only if a concurrent asker needs a change the gate does not already make (none is expected: the gate is
+  built). Tests: `agent`, `subagent`, `acpserver`. *(2026-12-16, review fix: also `acpserver/minion.go`'s `linkFor`, the liveness
+  check on the path that returns a link in the map (R469); and two test hooks, test-only code built in P7, each an unexported
+  `Agent` field nil outside tests and set only by tests, as `afterRunEnd` is (`acpserver/agent.go:315-318`): one in `awaitRuns`
+  (`acpserver/minionbg.go:632-643`), handed the session and the runs `runsOf` gave it, for R466's and R469's tests; one in
+  `closeSessionOn` (`acpserver/agent.go`), run once the root has left the sessions map (`:1955`) and before its turn wait
+  (`:1974-1983`), for R469's `spawn_during_root_wait`.)* *(2026-12-16, delta fix, R472: also the link's reservation count
+  (`minionLink`, `acpserver/minion.go:27-37`), taken and given back under `a.mu`; the reservation in `startBackground` after `linkFor`
+  and before `Admit` (`acpserver/minionbg.go:244-250`) and in `Start` after `Acquire` and before `track`
+  (`acpserver/minion.go:346-365`), given back after `track` or on each failure path; and `endRuns`' wait for it before
+  `tracked()` (`acpserver/minionbg.go:756`). Two more test hooks of the same kind: one in both starts, handed the step (after
+  `linkFor`; after the reservation), and one that `endRuns`' wait calls when it finds a reservation out.)*
+* **Tests, reconciled with what is built.** P7's table above stands but for these rows, which replace its rows for them:
+
+  | Row | Test | Red at the base because | Plant |
+  | :--- | :--- | :--- | :--- |
+  | R83 (its depth-1 case) | `TestMinionDelivery_0076/depth1_waits`: the case P6a's `…/depth1_inbox` already tests (`acpserver/minionbg2_0076_test.go:291`, `cb50112`), here through the `minion` tool step 4 offers a depth-1 minion; `depth1_inbox` reaches it through a test `spawn` tool that calls `minionRunner.Start` at depth 2 (`:124-129`), so the overlap is the assertion and the difference is the path | new in its path: a depth-1 minion is offered no `minion` tool at the base | PL83b, run against both tests |
+  | R86 | `TestMinionQuestion_0076/fallback_one_at_a_time` (`acpserver/minionask_0076_test.go:274`, `462560f`), and the root's own question with them, `…/root_and_minion_one_gate` (`:280`, `cb50112`, R420), run again over a parallel batch's minions | not red: a guard, built in P5d2 and P6a | PL86b (caught by R86 with R127's `queued_never_sent`, by design, Q143); PL420 |
+  | R94 (its depth-2 case) | `TestMinionCeiling_0076/depth2_chain`: a depth-2 minion's mode is its depth-1 parent's, fixed at that parent's spawn; the root's mode changed between the two spawns does not reach it (MADR Amendment 36, R87) | not red: a guard, since a session's mode is set from `info.parent`'s at its spawn (`acpserver/minionsession.go:130-135`, P5d1) *(2026-12-16, review fix: only when the test spawns both minions through `minionRunner.Start`, at depth 1 and at depth 2, as P6a's `depth1_inbox` does through a test `spawn` tool (`acpserver/minionbg2_0076_test.go:124-129`): a depth-1 minion has no `minion` tool until step 4, so a spawn through that tool is new in its path, as R83's is)* | PL94c as recast: a depth-2 minion's mode taken from the root's mode at its spawn, not its parent minion's |
+  | R140 | `TestMinionPool_0076/queue_cap_batch` (a batch of ten at level 1: eight placed in call order, the last two refused with R140's text, the eight run); `queue_cap_refuses` is not written: a single call's refusal at the call, nothing started, is `TestMinionBackground_0076/limit_refused_at_call` (registered `acpserver/minionrun_0076_test.go:190`, body `acpserver/minionbg6_0076_test.go:27-46`, `cb50112`) and `TestPoolAdmit_0076` (P4a, P6a), run again as guards | `queue_cap_batch`: new, no batch at the base | PLB2 (no cap on waiting minions), run against all three; PL140, PL140b, PLP1 again |
+  | R466 (MADR Amendment 42) | `TestMinionLifecycle_0076/close_depth2_ends_before_depth1_rollup`, two legs on one fixture: a depth-1 background run started on the root through `minionRunner.Start` outside a root turn (as P6b's lifecycle tests start runs), which starts a depth-2 background run of its own; each minion's held call returns at its cancel, the depth-2 one let go only once the depth-1 turn waits on it ~~(`WaitingOf`, `acpserver/export_test.go`, as R404's test waits)~~ *(2026-12-16, review fix: seen through the `awaitRuns` hook (Files above): once the hook is handed the depth-1 session's runs with the depth-2 run among them. `WaitingOf` cannot serve: it reads a session either close has taken out of the map, and counts `Wait` and `Drained`, not `awaitRuns` (`acpserver/export_test.go:24-29`, `subagent/inbox.go:111-118`))* or has ended, whichever comes first *(2026-12-16, review fix: "has ended" is seen through `afterRunEnd`, when the hook was handed no depth-2 run, as at the base)*. Leg `session_close` closes the root by `session/close`; leg `agent_close` by `Agent.Close`. Each asserts that the depth-1 parent's file holds the depth-2 run's end and roll-up before the depth-1 run's roll-up is written, and that the depth-1 roll-up holds the depth-2 cost. The order decides, not a deadline | red at the base on its assertion, both legs: the link is out of reach when the depth-1 turn's `settleTurn` asks for its runs (`runsOf`, `acpserver/minionbg.go:542-554`), so the depth-1 run rolls up first | PL466a: `closeLinkBy` deletes the link before `endRuns`, as at `3e16518` (`acpserver/minion.go:110`, `:116`; the `session_close` leg); PL466b: `Agent.Close` takes its links out of reach before its `endRuns`, as at `3e16518` (`acpserver/agent.go:556`, `:574-576`; the `agent_close` leg) |
+  | R466's guard *(2026-12-16, review fix: R469's second test)* | `TestMinionLifecycle_0076/spawn_during_close_refused`: a spawn on the closing root while `endRuns` waits, made through `minionRunner.Start` at a test hook between `endRuns`' cancel and its wait (unexported, nil outside tests, as P6b's `afterRunEnd`): refused, no spawn entry written, nothing tracked once the close returns *(2026-12-16, review fix: legs `session_close` and `agent_close`, on R466's fixture; the hook is the `awaitRuns` one, which runs on the depth-1 turn while `endRuns` waits for that run, so no hook in `endRuns` is needed. It stays: it is the only leg for `Agent.Close`, which has no root wait, and for the window inside `endRuns`, which `spawn_during_root_wait` does not reach)* | not red: a guard of R331's refusal (`acpserver/minion.go:79-81`; `TestMinionBackground_0076`'s `root_closed`, `acpserver/minionbg6_0076_test.go:51-65`), which P7's reorder must keep | PL466c: the closing link still handed out by `linkFor` while `endRuns` runs, so the spawn is tracked after the close's set was taken *(2026-12-16, review fix: with R466 built, the same change as PL469, run as PL469)* |
+  | R469 *(2026-12-16, review fix, MADR R469)* | `TestMinionLifecycle_0076/spawn_during_root_wait`: a depth-1 background run started on the root through `minionRunner.Start` outside a root turn; the root closed by `session/close`; from the `closeSessionOn` hook (Files above), once the root has left the sessions map and before its turn wait, a background spawn and a foreground start through that depth-1 run's `minionRunner.Start`: each refused with R331's error (`acpserver/minion.go:81`), no spawn entry in the depth-1 file, no pool slot taken, nothing tracked once the close returns. With `spawn_during_close_refused` above | red at the base: in `session/close`'s wait the link is still in the map, so `linkFor` returns it (`acpserver/minion.go:51-55`), the spawn entry is written (`acpserver/minionbg.go:254`) and the run tracked (`:276`) | PL469: `linkFor`'s liveness check left on its new-link path only, as at `3e16518` (`acpserver/minion.go:79-81`): caught by `spawn_during_root_wait`, and by `spawn_during_close_refused` once R466 is built |
+  | R472 *(2026-12-16, delta fix, MADR R472)* | `TestMinionLifecycle_0076/spawn_in_flight_at_close`, on R466's fixture, each leg under `session/close` and under `Agent.Close`. `refused_background`, `refused_foreground`: a start through the depth-1 run's `minionRunner.Start` held at the starts' hook after `linkFor`, let go from R466's `awaitRuns` hook (after `endRuns` took its set), which returns only once the start has: R331's error (`acpserver/minion.go:81`), no spawn entry for its id in the depth-1 file, no pool slot held for it, nothing tracked once the close returns. `drained_background`: a background start held at the starts' hook after its reservation, before `writeSpawnAt`, let go from whichever runs first, the hook `endRuns`' wait calls when it finds a reservation out or the `awaitRuns` hook: the run is in the close's set, its end `cancelled` or `interrupted` after its spawn entry in the depth-1 file, nothing tracked once the close returns. The order decides, not a deadline | `refused_`: red at the base, where the background start returns a run whose entry is written (`acpserver/minionbg.go:254`) and which is tracked (`:276`) after `endRuns`' set (`:756`), and the foreground start fails with `readMinion`'s error (`acpserver/minionsession.go:90-99`); `drained_background`: new, the base has no reservation | PL472a: the reservation taken without reading the latch: both `refused_` legs fail; PL472b: `endRuns` takes its set without waiting for reservations: `drained_background` fails |
+  | 0087's R15 (a guard) *(2026-12-16, review fix)* | `TestEveryKindReturnsAfterCancel_0087`, built by gobble-cli's 0087 P1 before P7 (R467; [0087-MADR-identify-and-clean-up-stuck-and-orphaned-tool-runs-with-a-registry-and-supervisors.md](0087-MADR-identify-and-clean-up-stuck-and-orphaned-tool-runs-with-a-registry-and-supervisors.md), its R15): run again after P7's `runTools` change (`agent/agent.go:1153`), so each kind's held `Run` still returns within its bound after a cancel and the loop's `ToolEnd` still follows each `Run`'s return, inside a batch as for a lone call | not red: a guard; the test and its plant stand on the loop P7 rewrites into batches | PL15 (0087's): the loop leaves the call at a deadline of its own, re-applied to the batched loop |
+
+  The rows not listed keep the table above: R30, R31, R32, R34, R85, R87, R89, R90, R141, R152, R461 and R464's depth-2 case are
+  new; their names do not exist at `3e16518`.
+* **R466's step (MADR Amendment 42, the owner's ruling, 2026-12-16, "A decided row in P7 (Recommended)").** In `closeLinkBy` and
+  `Agent.Close`, the closing link stays where `runsOf`, `trackedRun` and `expireRun`'s descent read it until `endRuns` returns, and
+  leaves their reach before the link's agent closes; ~~from the close's start no new run starts on it (R331's refusal, as today)~~
+  *(2026-12-16, review fix: not as today: in `session/close`'s wait for the root's turn (`acpserver/agent.go:1974-1983`) a spawn gets
+  the link and is tracked at `3e16518`; the refusal is R469's step below)*. So a
+  depth-1 run's cancelled turn waits for its own depth-2 runs (`awaitRuns`, `settleTurn`), R464's timer claims them, and R421's
+  order holds for runs that end by themselves inside the close's deadline, not only for those `endRuns` claims (`close_deepest_first`,
+  `acpserver/minionbg3_0076_test.go:952`, holds both calls deaf, so it never saw this). After the close every run it ended reads
+  `interrupted`, as `docs/guides/terminal-mode.md`'s `stopping` paragraph says; `endRuns`' comment (`acpserver/minionbg.go:751-753`,
+  "The link is gone from its map by then") is rewritten to say when it leaves. How the link is kept out of `linkFor`'s reach
+  is the builder's, within these outcomes; a design that needs an exported name is a stop.
+* **R469's step *(2026-12-16, review fix; MADR R469, the owner's ruling, 2026-12-16, "Refuse when root not live
+  (Recommended)")*.** `linkFor` (`acpserver/minion.go:47-86`) refuses a spawn when `a.sessions[root.id] != root` on the path that
+  returns the link in the map (`:51-55`), as its new-link path already does (`:79-81`), with the same error (`:81`). Both starts go
+  through it (`acpserver/minionbg.go:244`, `acpserver/minion.go:341`), before `Admit` and `Acquire`, so a refused spawn takes no
+  slot, writes no entry and is not tracked. Built with R466, since R466's reorder is what keeps the link in reach while the root is
+  gone. ~~A spawn that passed `linkFor` before the root left the map and is tracked after `endRuns` took its set is outside R469 (the
+  same window as at `3e16518`, MADR "Review fix", Cases checked); P7's builder reports what the tests show of it, and changes nothing
+  for it.~~ *(2026-12-16, delta fix: that spawn is inside R469's ruling and is decided as MADR R472; its step follows.)*
+* **R472's step *(2026-12-16, delta fix; MADR R472, under R469's ruling, 2026-12-16, "Refuse when root not live
+  (Recommended)")*.** Each start takes a reservation on its link at its commit point: under `a.mu`, `a.sessions[root.id] == root`
+  is read and, true, one spawn in flight is counted on the link; false, the start is refused with R331's error
+  (`acpserver/minion.go:81`). `startBackground` reserves right after `linkFor` and before `Admit` (`acpserver/minionbg.go:244-250`)
+  and gives the reservation back after `track` (`:276`) or on each failure path before it (`:251-256`); `Start` reserves after
+  `Acquire` and before `track` (`acpserver/minion.go:346-365`), never across `Acquire`, and on refusal gives its slot back.
+  `endRuns` waits, holding no lock, until its link has no reservation out, then takes its set (`acpserver/minionbg.go:756`). No
+  I/O runs under `a.mu`; the count, its wait and their names are the builder's, within MADR R472's outcome, and a design that needs
+  an exported name is a stop. Built with R466 and R469, after them in the same phase; the hooks are those under Files.
+* **0086 and R86 (a note, no change to P7).** R86's fallback and R102's "first come first served" are interim: gobble-cli's
+  `0086-MADR-live-prompt-queue-for-everything-that-asks-the-user.md`, `accepted` 2026-12-08, replaces that order with its queue's
+  order (its D5; its R1) when its P2 lands, which also removes the gate (its D2) and rewrites R420's test and PL420 (its R10). Until
+  0086's P2, P7's guard above holds the gate's order as built. MADR Amendment 42 carries R420's pointer note, 0086's P2 entry gate.
+  *(2026-12-16, review fix: P7's batching re-opens three things in 0086's MADR, each resting on "a turn runs its tool calls one after
+  another", which P7 ends: F3's bound of one open prompt per session, 9 per root at the defaults; M5, two open items from one
+  session, "unreachable today, F3" (`0086-MADR-live-prompt-queue-for-everything-that-asks-the-user.md:344` at `3e16518`); and D17's
+  premise, "F3 makes 9 the default bound, so the cap catches only a defect" (`:222-223` at `3e16518`). The re-check is 0086's own,
+  and any change a later amendment there; P7 changes nothing in 0086 and its builder reports, at P7's end, that the premise has
+  changed.)*
+* **Unplaced follow-ups P7's files touch (report, not fix).** `closeLink` has only a test caller (`acpserver/minion_0076_test.go:788`;
+  `session/close` calls `closeLinkBy`, `acpserver/agent.go:1990`): P7 changes `closeLinkBy` (R466), so its builder reports whether
+  `closeLink` still has a production caller; deleting it is a change no row names, so it goes to the owner then, not done unasked.
+  `minionToolName` (`acpserver/modes.go:211`) duplicates `subagent`'s unexported `toolName` (`subagent/tool.go:20`): sharing one
+  needs an exported name no row names, a stop under "Rules for every phase", so it stays in "Follow-ups and out of scope".
+* **Gates, as amended.** g1 (`./agent ./subagent ./acpserver ./tool`), g2, g3, g4 (required, the phase's packages, then `make
+  race`), g5, g6 (`tool`, `agent` and `subagent` gain exported names: `apidiff`), g7, g8, g9, **g10** (go-shared's `check_claims.py`
+  over this PLAN, from the sibling checkout, at step 1 and at the end; it runs, not "not applicable", R468 *(2026-12-16, review fix:
+  as two commands, the pinned check and `--rev gobble-cli=HEAD`, on a scratch clone at P7's base, with R470's inputs, MADR
+  R471)*), g11 (go-shared's
+  `plant.py`), g15, and **g16** (every phase ends with it, "Rules for every phase"; P7's list omitted it). Every new test that waits
+  on goroutines or timers, the batch's, the pools', the capped wait's and R466's included, runs `GOMAXPROCS=2 go test -race
+  -count=50 -run '<those tests>' ./acpserver ./agent ./subagent` on the Linux machine (`run-on-host --need linux --race`) and on
+  this Mac (`run-heavy`), one after the other, never two heavy runs on one host at once and never on WSL; the line above's `-count=50`
+  run on the Linux machine alone is widened so. Every heavy run, `go test ./...`, `make race`, `make preflight` and the plants
+  included, goes through `run-on-host` or `run-heavy`, after `pick-host`; a run `run-on-host` reports as a fallback to this Mac does
+  not count for another host.
+* **Docs, as amended.** `docs/architecture.md:124` (the `agent` row: "tool calls one at a time" becomes batches of concurrent calls,
+  and `MaxToolCalls`; G130) — fixed; `docs/architecture.md:218` (the pins table says `acpext` `v0.6.0`; `go.mod:20` requires `v0.7.0`
+  since P5d2) — fixed; `docs/README.md`'s two 0076 index rows (the MADR's stops at "Amendments 1 to 13, rows R1 to R288", the PLAN's
+  at P2 pass 1) — checked against the records and fixed if this record pass has not already fixed them; `docs/guides/terminal-mode.md`
+  (the `stopping` paragraph, R466 keeps it true; checked). Returned as `path:line — fixed` or `— open: <reason>`.
+* **Exit, as amended.** No blocker; every row of P7 tested, its guards held by their plants and R466 among them; every plant caught,
+  each failure naming its row; g10 and g16 run; the race runs clean on both hosts; the deadlock test passes 50 times under `-race`.
+  **Size.** L stays L: R466 adds about 20 lines of Go and 250 of tests. *(2026-12-16, review fix: the exit also needs R469's two
+  tests and PL469 caught, 0087's R15 test passing with PL15 caught, and g10 as MADR R468 now says: the pinned command exit 0, the
+  `--rev` command exit 0 after the refresh, every `FAIL` before it placed as moved or gone. R469 and the two test hooks add about 15
+  lines of Go and 120 of tests; L stays L.)* *(2026-12-16, delta fix: and R472's test, its three legs under both closes, with
+  PL472a and PL472b caught; R472 and its two hooks add about 30 lines of Go and 200 of tests, and its test joins the `-race -count=50`
+  runs on both hosts above. L stays L.)*
 
 ### P7b. Workspace classes, claims, artifact locks, refusals and the environment (A9; R170, R171, R173 to R175, R189 to R195, R269, R271, R279)
 
@@ -4679,6 +4912,18 @@ mode and fallback) — fixed; a note for the owner that magic-cli-remote's 0195 
 repository. **Exit.** Every matrix test that names P10a passes with `checkMinionWire`; plants caught. **Size.** M (about 450 lines of Go,
 600 of tests).
 
+*(2026-12-16, carried here, as P6's re-ground (`Rows moved elsewhere` in MADR Amendment 40) and the follow-ups point them; no row
+is decided by this note.)*
+
+* **P5d1's `allowBypass` note.** A minion takes its own `allowBypass` from its settings at spawn (`acpserver/agent.go:755`,
+  `:1700`); when the settings drop it after its parent entered bypass, the minion can report a mode outside the modes it lists
+  (`modeState`, `acpserver/agent.go:823`), over the internal link only today. P10a is the first phase whose client sees a minion's
+  modes, so its re-ground puts the case to the owner with three options before step 4, as P6 put its cases.
+* **Follow-up (j), `no_minion_id_on_wire` over `stepper`** ("Follow-ups and out of scope"): `checkMinionWire` (step 8) runs over
+  every minion test with real minion sessions from P10a on, which is the wire test over a real minion (j) asks for; P10a's re-ground
+  checks that R58's rule is among the rows it fails on (it is, "Rules for every phase") and closes (j) in its execution record, or
+  says why not.
+
 ### P10b. Spec mode: R59's seven refused, per-minion cancel, questions and messages (O12; R21, R48, R59, R60, R86, R127, R145, R148, R153's message, R221's, R240's, R266, R268's cancel, R280's agent half)
 
 **Goal.** On a minion's id the outer client can cancel that minion; R59's seven methods are refused and every other request is served
@@ -5009,6 +5254,25 @@ run by id (`acpserver/minionclient.go`), and the old run's `untrack` deletes the
 The amendment's three options are the starting point: R267 waits for the old run's real end, untracked; a refusal while the old run is
 tracked; or a row of its own. Its test and plant are this phase's to name.)*
 
+*(2026-12-16, carried here: four items pointed to P14 and absent from it until now. None is decided by this note; P14's re-ground
+decides each, a ruling where the records do not, with its test and plant, before code. P14 is the first phase that prompts one
+minion session twice, and every P6 run opens a fresh session (`acpserver/minion.go:366`, `acpserver/minionbg.go:319`).)*
+
+* **`swept` never cleared** (MADR Amendment 40, "Rows moved elsewhere"; P5d2's delta review). `minionClient.swept`
+  (`acpserver/minionclient.go:42-45`) is set when a run's terminals are released (`:435`) and read when the client makes a
+  terminal (`:349`); `track` (`:108-112`) never clears it, so a minion's second run would have each new terminal released at once.
+  The reviewer's fix, `delete(c.swept, run.id)` in `track`, goes with R66's tests. P14's Files gain `acpserver/minionclient.go` for it
+  (already there for R449).
+* **`waitTurn` with an older turn's `idle`** (the same list). `waitTurn` (`acpserver/minionroll.go:289-296`) reads the session's
+  `idle`, and `claimed` only when `idle` is nil, so a second prompt to one minion session could wait on whichever turn is claimed
+  when it reads `idle`. P14's re-ground decides it with R66.
+* **A resumed or restarted minion's mode** (R66, R139; MADR Amendment 36's readings: "which mode it takes is not decided here: P14's
+  re-ground puts it to the owner"). A minion's mode is fixed at its spawn (R94), from its parent's (`acpserver/minionsession.go:130-135`).
+* **R409's question after a run has ended** (P6b's follow-up (b)). R409's guard (`TestMinionLifecycle_0076/late_update_dropped`)
+  tests an update to an ended run and a question after the root closed; a question after the run alone ended, while its minion's
+  session is live, is forwarded by the code and cannot happen while each run opens a fresh session (P6b's reading (6)). It becomes
+  reachable with resume, so P14 decides it with R449.
+
 **Steps.**
 
 1. `resume: <id>` dispatches on the minion's state (MADR N9): queued, the prompt held in its steering queue and read at its first
@@ -5173,10 +5437,10 @@ R124 to R240 are MADR Amendment 8's, R241 to R275 Amendment 9's, R276 to R282 Am
 | R80 | (R152) | the spend budget, in scope by A8 | |
 | R81 | out of scope, in part | forks, external-ACP and A2A runners; worktree isolation is R167, structured output R161 | |
 | R82 | P5b, P6 | `TestMinionFallback_0076` | covered by PL58 |
-| R83 | P6, P7 | `TestMinionDelivery_0076/steer_mid_turn`, `…/turn_waits`, `…/steer_wakes_wait`, `…/depth1_waits` | PL83a, PL83b |
+| R83 | P6, P7 | `TestMinionDelivery_0076/steer_mid_turn`, `…/turn_waits`, `…/steer_wakes_wait`, `…/depth1_waits` *(2026-12-16: and P6a's `…/depth1_inbox`, `cb50112`; `depth1_waits` is new in P7 only in its path, the `minion` tool at depth 1)* | PL83a, PL83b |
 | R84 | P6 | `TestMinionLifecycle_0076/cancel_cancels_tree`, `…/close_cancels_and_waits`, `…/error_end_survives` | PL84a, PL84b, PL84c |
 | R85 | P7 | `TestMinionPool_0076/per_level`, `…/never_above_4_per_level`, `…/depth2_no_deadlock`, `…/retry_holds_slot` | PL85a, PL85b, PLM2 |
-| R86 | P7, P10b | `TestMinionQuestion_0076/fallback_one_at_a_time`, `…/spec_parallel`; `TestMinionSpecMode_0076/requires_action` | PL86b, PL86a, PLW8 |
+| R86 | P7, P10b | `TestMinionQuestion_0076/fallback_one_at_a_time`, `…/spec_parallel`; `TestMinionSpecMode_0076/requires_action` | PL86b, PL86a, PLW8 *(2026-12-16: `fallback_one_at_a_time` built in P5d2, `462560f` (Amendment 36, Q126), a guard in P7; its order is 0086's queue order from 0086's P2, MADR Amendment 42)* |
 | R87 | P7 | `TestMinionDepth_0076/inherits_from_parent_minion` | PL87 |
 | R88 | P2, P5c | `TestTwoPeersKeepTheirCapabilities_0076`, `TestMinionTakesParentDocument_0076`, `TestMinionSharesLimitMarks_0076` | PL88a, PL88b, PL88c |
 | R89 | P7 | `TestMinionPool_0076/batch_and_background_share` | PL89 |
@@ -5184,9 +5448,9 @@ R124 to R240 are MADR Amendment 8's, R241 to R275 Amendment 9's, R276 to R282 Am
 | R91 | P6, P10a | `TestMinionFallback_0076/background_call_open`, `TestMinionSpecMode_0076/call_open` | PL91 |
 | R92 | P8 | `TestMinionModelsTool_0076/name` | PL92 |
 | R93 | P5d | `TestMinionPlanConsent_0076` | PL93 |
-| R94 | P5d, P7 | `TestMinionCeiling_0076/live_tighten`, `…/live_loosen`, `…/never_past_parent`, `…/depth2_chain` | PL94a, PL94b, PL94c |
+| R94 | P5d, P7 | ~~`TestMinionCeiling_0076/live_tighten`, `…/live_loosen`, `…/never_past_parent`~~, `…/depth2_chain` *(2026-12-16: MADR Amendment 36 retired the first three; R94's test is `TestMinionCeiling_0076/fixed_at_spawn` (P5d1), with `…/depth2_chain` in P7)* | ~~PL94a, PL94b~~, PL94c *(2026-12-16: PL94a and PL94b retired by Amendment 36; PL94d is `fixed_at_spawn`'s; PL94c recast, "a depth-2 minion's mode taken from the root's mode at its spawn, not its parent minion's")* |
 | R95 | (R34) | | |
-| R96 | P1 | `python3 scripts/plant.py --self-test` | its self-test's five plants *(2026-11-29: open, pending go-shared's record; R288, MADR Amendment 13)* |
+| R96 | P1 | `python3 scripts/plant.py --self-test` | its self-test's five plants *(2026-11-29: open, pending go-shared's record; R288, MADR Amendment 13)* *(2026-12-16: closed by go-shared's `0004-MADR-house-the-plant-tool.md`, its `plant.py` in use since P4a; MADR Amendment 42)* |
 | R97 | (R98) | | |
 | R98 | P6 | `TestMinionLifecycle_0076/error_end_holds_response`, `…/question_while_held`, `…/cancel_while_held` | PL98a, PL98b, PL98c |
 | R99 | P11a | `TestCLIMinionRouting_0076/registered_first`, `…/not_taken_by_pending`, `…/depth2_chain`; `TestCLIMinionClient_0076/unknown_state_kept` | PL99a, PL99b, PLM1c |
@@ -5230,7 +5494,7 @@ R124 to R240 are MADR Amendment 8's, R241 to R275 Amendment 9's, R276 to R282 Am
 | R137 | P6 | `TestMinionLifecycle_0076/close_wait_expired_entries` | PLM4 |
 | R138 | P6 | `TestMinionDelivery_0076/report_during_compaction` | PLM5 |
 | R139 | P14 | `TestMinionResume_0076/interrupted_restarts` | PLM7, PLM7b, PLM7c |
-| R140 | P7, P14 | `TestMinionPool_0076/queue_cap_refuses`, `…/queue_cap_batch`, `…/queue_cap_counts_restarts` | PLB2 |
+| R140 | P7, P14 | ~~`TestMinionPool_0076/queue_cap_refuses`~~, `…/queue_cap_batch`, `…/queue_cap_counts_restarts` *(2026-12-16: a single call's refusal is `TestPoolAdmit_0076` and `TestMinionBackground_0076/limit_refused_at_call`, P4a and P6a; `queue_cap_refuses` is not written, P7's amendment)* | PLB2 *(2026-12-16: and PL140, PL140b, PLP1, P6a's)* |
 | R141 | P7 | `TestMinionToolCallCap_0076/waits_for_its_minions`, `…/closing_call_holds_reports` | PLI1a, PLI1b |
 | R142 | P12 | `TestMinionOffered_0076/with_coordinator_section` | PLI2 |
 | R143 | P11b | `TestCLIMinionWaitInput_0076/steer_wakes`, `…/list`, `…/cancel_one`, `…/closes_when_model_runs`, `…/draft_kept`; `TestMinionTurnWaiting_0076/notified`, `…/held_response_notified` | PLI7a, PLI7b, PLI7c |
@@ -5378,7 +5642,7 @@ R124 to R240 are MADR Amendment 8's, R241 to R275 Amendment 9's, R276 to R282 Am
 | R285 | P7c | `TestMinionWorktree_0076/drivers_no_worktree` | PL285 |
 | R286 | P1 | the suite and goldens byte-identical at `v1.38.0`; `make check-libs`; `scripts/check_staticcheck_ignored.py` | none, said so |
 | R287 | P10a | `TestMinionSpecMode_0076/error_state_spec_error` | PL287 |
-| R288 | P1 | go-shared's plant tool and claims checker, run from the sibling checkout against this PLAN, by P1's amendment once go-shared's record lands *(2026-11-29: open, pending that record)* | go-shared's, in its record |
+| R288 | P1 | go-shared's plant tool and claims checker, run from the sibling checkout against this PLAN, by P1's amendment once go-shared's record lands *(2026-11-29: open, pending that record)* *(2026-12-16: the plant half met, go-shared 0004; the claims half is R468, g10 from P7)* | go-shared's, in its record |
 | R289 *(2026-11-30)* | P4a | none: a type the build holds | none |
 | R290 | P4a | `TestResolve_0076/unusable` | PL7 |
 | R291 | P4a, P8 | `TestResolve_0076/no_tools_model` | PL9 |
@@ -5414,6 +5678,15 @@ R124 to R240 are MADR Amendment 8's, R241 to R275 Amendment 9's, R276 to R282 Am
 | R321 | P4b | `TestImportRules` (`rule 13 …`), `TestModelMatch_0076` | PL321 |
 | R322 *(2026-12-01, pass 4)* | P4b | `TestUpdateNestedGroupKey_0076` (`multiline_neighbour`, `quoted_neighbour`) | PL322, PL322b |
 | R323 *(2026-12-01, pass 6)* | P4b | `TestUpdateNestedGroupKey_0076` (`quoted_group`) | PL323a, PL323b, PL323c |
+| R461 *(2026-12-16: this map stops at R323 above; the later rows' tests and plants are in their MADR amendments' tables. P7's rows from Amendments 41 and 42 are added here, since P7 is the next phase)* | P7 | `TestMinionReleased_0076/depth2_stopping` | PL461 |
+| R464's depth-2 case | P7 | `TestMinionLifecycle_0076/claimant_held_depth2` | PL464b |
+| R466 *(2026-12-16, MADR Amendment 42)* | P7 | `TestMinionLifecycle_0076/close_depth2_ends_before_depth1_rollup` (`session_close`, `agent_close`), `…/spawn_during_close_refused` *(2026-12-16, review fix: the latter is R469's)* | PL466a, PL466b, PL466c *(2026-12-16, review fix: run as PL469)* |
+| R467 *(2026-12-16, MADR Amendment 42)* | P7's entry | `git merge-base --is-ancestor <0087 P1's commit> <P7's base>`, exit 0 *(2026-12-16, review fix: with 0087's MADR `accepted` and its PLAN approved, quoted)* | the same check with `fbf1679` as the base, exit 1 |
+| R468 *(2026-12-16, MADR Amendment 42)* | P7 | g10: go-shared's `check_claims.py` over this PLAN, exit 0 *(2026-12-16, review fix: its pinned command exit 0 with R470's inputs; its `--rev` command as R471)* | ~~a scratch copy of this PLAN with one evidence row's anchor changed: a `FAIL` line naming that row, exit non-zero~~ *(2026-12-16, review fix: go-shared's C22 plant: G1's Location moved by one line and K38's anchor renamed; exit 1, the unplanted run's `FAIL` lines plus exactly G1 and K38)* |
+| R469 *(2026-12-16, MADR Amendment 42, review fix)* | P7 | `TestMinionLifecycle_0076/spawn_during_root_wait`, `…/spawn_during_close_refused` (`session_close`, `agent_close`) | PL469 |
+| R470 *(2026-12-16, MADR Amendment 42, review fix)* | the commit before P7 (entry condition 5) | g10's pinned command on a scratch clone at P7's base with `<scratch>` a new empty directory and `--fetched` the kept pages: E14, E21, E22, E26, E28 and the 72 `fetched` rows pass, the clone left clean | `scripts/evidence/lines.py` deleted: exactly E22 and E28 fail; one byte of one kept page changed: exactly that page's rows fail |
+| R471 *(2026-12-16, MADR Amendment 42, review fix)* | P7 (step 1 and end) | g10's two commands: the pinned one exit 0; the `--rev gobble-cli=HEAD` one, each `FAIL` placed as moved or gone, then exit 0 after the refresh | a line inserted above a line one refreshed G row cites: the `--rev` command exits 1 naming that row and its new line; the pinned command unchanged |
+| R472 *(2026-12-16, MADR Amendment 42, delta fix)* | P7 | `TestMinionLifecycle_0076/spawn_in_flight_at_close` (`refused_background`, `refused_foreground`, `drained_background`; each under `session/close` and `Agent.Close`) | PL472a, PL472b |
 
 ## Test strategy
 
@@ -5547,8 +5820,12 @@ R124 to R240 are MADR Amendment 8's, R241 to R275 Amendment 9's, R276 to R282 Am
 | *(2026-12-01, P4b pass 6)* (h) `keyLines` reads any line that looks like a key, lines inside a multi-line block value (`\|`) included, and pass 6 widens this to `"x": y` and `x : y`; its doc comment says "last line" where it returns each path's key line. Both predate pass 6 in kind; `keepsEveryLine` and `readsSame` still guard the write | P4b pass 6's review | a row if wanted |
 | *(2026-12-01, P4b pass 4)* (e) archtest's `edges` counts an external test package's imports, so a future `package modelmatch_test` importing `internal/modelmatch` would break rule 13 | P4b pass 4's review | when such a test is wanted |
 | *(2026-12-01, P4b pass 5)* (f) with R322's later-neighbour rule removed, `literal_files`' Sessions case fails tagged R318 as well as R322's own cases, since a refusal carries its case's row (Q60) | P4b pass 5's review | the owner's call whether this overlap stands *(2026-12-01: accepted, "Let it stand, recorded (Recommended)", Q62)* |
-| *(2026-12-03, P5b)* (i) a failed log append at a `ToolEnd` returns from the prompt before `endProgress` (`acpserver/agent.go`, the `w.err` return in the event loop), so a progress update held back can be sent after the prompt's error answer; no crash | P5b's delta check 2 (Q95, MADR Amendment 31) | a later phase: end every call's progress when the turn returns |
-| *(2026-12-03, P5b)* (j) `no_minion_id_on_wire` over `stepper` catches only progress sent under `Progress.Session`, since `stepper` makes no minion session | P5b's delta check 2 (Q95, MADR Amendment 31) | a later phase's wire test over a real minion, apart from R26's wait |
+| *(2026-12-03, P5b)* (i) a failed log append at a `ToolEnd` returns from the prompt before `endProgress` (`acpserver/agent.go`, the `w.err` return in the event loop), so a progress update held back can be sent after the prompt's error answer; no crash | P5b's delta check 2 (Q95, MADR Amendment 31) | a later phase: end every call's progress when the turn returns *(2026-12-16: closed by R401, built in P6a, `cb50112`: `TestMinionFallback_0076/append_failure_ends_progress`, PL401)* |
+| *(2026-12-03, P5b)* (j) `no_minion_id_on_wire` over `stepper` catches only progress sent under `Progress.Session`, since `stepper` makes no minion session | P5b's delta check 2 (Q95, MADR Amendment 31) | a later phase's wire test over a real minion, apart from R26's wait *(2026-12-16: placed in P10a, whose `checkMinionWire` runs over every minion test with real minion sessions; P10a's dated note)* |
+| *(2026-12-10, P6b)* (a) `closeLinkBy` deletes the link (`acpserver/minion.go:110`) before `endRuns` (`:116`), so a depth-1 run's cancelled turn sees none of its depth-2 runs and can roll up before their ends | P6b's review, follow-up (a) | *(2026-12-16:)* R466, MADR Amendment 42, the owner's ruling "A decided row in P7 (Recommended)"; built and tested in P7 |
+| *(2026-12-10, P6b)* (b) R409's question after a run has ended, while its minion's session is live | P6b's review, follow-up (b); P6b's reading (6) | *(2026-12-16:)* P14, with R449; P14's dated note |
+| *(2026-12-10, P6b)* (c) `closeLink` has only a test caller (`acpserver/minion_0076_test.go:788`) | P6b's review, follow-up (c) | *(2026-12-16:)* reported by P7's builder, who changes `closeLinkBy` (R466); removing `closeLink` is a change no row names, so the owner decides it then |
+| *(2026-12-04, P5d1)* `acpserver`'s `minionToolName` (`acpserver/modes.go:211`) duplicates `subagent`'s unexported `toolName` (`subagent/tool.go:20`); R367's test catches a rename | P5d1's review | *(2026-12-16:)* a later record, or a row the owner adds: sharing one name needs an exported name no row names, a stop in any phase ("Rules for every phase") |
 | *(2026-12-04, P5c pass 5)* (k) a minion turn left running by the minion's own `session/close`, or by its parent's `closeChildren`, reaches its root's `leftTurns` only after `closeWait`; a root close inside that window misses it and its MCP servers close under the turn (R365). Latent: only a minion link asks `session/close` of a minion, and no production code does. Fix: register the turn on the root under the same `a.mu` that removes the session from the sessions map | P5c's pass-4 review (Q113, MADR Amendment 35) | P5e's or P6's records, before any production path closes a minion on its own *(2026-12-05: closed by P5d2, D18, R365's note; found in P5e's re-ground)* |
 
 ## Verification
@@ -5786,6 +6063,32 @@ Dated entries for changes to this PLAN after it was first presented, each citing
 * **2026-11-30, P4a: the re-ground's five cases and six readings, ruled by the owner, relayed by the coordinator.** P4a's amendment
   quotes each ruling and its option text; MADR Amendment 14 records them as R289 to R299 (Q31 to Q36). P4a's Files gain `tool/tool.go`;
   P5b and P8 carry dated notes; the row map gains R289 to R299.
+* **2026-12-16, the records brought to HEAD `3e16518` after P6b, for the coordinator's minion critical-path pass; the owner's
+  rulings of 2026-12-16 relayed by the coordinator.** "Between P6b and P7 (Recommended)" (0087's first phases), "A decided row in P7
+  (Recommended)" (`closeLinkBy`'s order) and "Build the checker first" (g10): MADR Amendment 42 records them as R467, R466 and R468.
+  In this PLAN: the dated note at the top; "Base and pins" (acp-go-sdk2, go-llmprovider-sdk, Go and acpext as `go.mod` requires
+  them); the phase count and table (P6 done, 0087's P0 and P1 before P7, P7's Needs); P1's R96, claims-check and R288 rows; P6's
+  "execution record is unchanged" note; P7's Files, steps 3, 4 and 6, test rows, gates and docs annotated, and its "Amendment
+  (2026-12-16)" (entry conditions, the re-ground at `3e16518`, the files, the tests reconciled, R466, the 0086 note, the gates, the
+  docs owed); P10a's and P14's carried items; the row map (R83, R86, R94, R96, R140, R288 annotated; R461, R464's depth-2 case,
+  R466 to R468 added); the follow-ups table ((i) closed; (j), P6b's (a) to (c) and `minionToolName` placed); and the execution
+  record's commit lines for P2, P4b, P5c, P5d2, P5e2, P6a and P6b, its "uncommitted" sentences annotated, and P6b's govulncheck
+  deviation closed by 0088.
+* **2026-12-16, the review fix of the entry above; the owner's second round of rulings of 2026-12-16, relayed by the coordinator.**
+  "Refuse when root not live (Recommended)" (the spawn window), "Commit helpers, keep pages (Recommended)" (g10's inputs) and
+  go-shared's DN5, "--rev for index rows (Recommended)": MADR Amendment 42's "Review fix" records them as R469, R470 and R471, and
+  corrects R466 (its test probe, its spawn clause), R467 (0087's approvals) and R468 (its exit, its plant). In this PLAN: the top
+  note; P7's Needs in the phase table; P7's amendment: entry condition 5 and the records-and-scripts commit before P7, the re-ground
+  by g10's two commands, the Files (R469, the two test hooks), the tests (R94's path, R466's hook, R469's rows, 0087's R15 as a
+  guard), R469's step, the 0086 note (F3, M5, D17), the g10 gate line and the exit; the row map (R466 to R468 annotated, R469 to
+  R471 added).
+* **2026-12-16, the delta fix of the review fix, inside the owner's ruling "Refuse when root not live (Recommended)".** The spawn
+  that passed `linkFor` while its root was live and is tracked after `endRuns` took its set, left by the review fix as a follow-up,
+  is that ruling's case: MADR Amendment 42's "Delta fix" decides it as R472 and annotates R466's and R469's cases, R469's outcome,
+  R467's "being written" and R468's DN4. In this PLAN: the top note; entry condition 2's "being written"; the re-ground note on
+  the script (not committed; g10b covers its 17 G rows, not its other 70 cites, which step 1 re-reads by hand); the Files (the
+  reservation, `endRuns`' wait, two hooks); the R472 test row; R469's step's follow-up struck and R472's step added; the exit; the
+  row map (R472 added).
 
 ## Evidence index
 
@@ -6406,6 +6709,10 @@ not counted. Not one fell back to this Mac.
 | g12 `run-on-host --need windows -- make probe-conpty` (the task brief's) | the Windows laptop | 0: 25 cases `result=pass`, none `fail` |
 | g16 `run-on-host --need windows -- go test -count=1 ./...` (`acpext` untouched) | the Windows laptop | 0: 38 packages ok. Two earlier runs, before the rename and before the package doc, are not counted; the first was stopped |
 
+* **Committed (2026-11-29; recorded 2026-12-16).** P2 is gobble `bee1927` (`feat(acpserver): serve each connection through its own
+  peer`) on `main`, on top of P1's `b8f0467`: 16 files, 500 insertions and 93 deletions (`git show --stat bee1927`); pushed, on
+  `origin/main`.
+
 ### Pre-P3 step (2026-11-29): go-llmprovider-sdk `v1.35.0` to `v1.35.1`
 
 The owner ruled the question P2's record put to them, quoted exactly: **"A small dated step before 0076 P3"**.
@@ -6730,6 +7037,13 @@ All 25 plants ran over the whole package: 25 caught, every failure naming its ro
 
 ### P4b, pass 1 (2026-12-01): stopped at its review
 
+*(2026-12-16: this entry is P4b's last in this execution record; passes 2 to 6 are P4b's dated amendments and deviation in its
+phase section ("pass 2" to "pass 6", 2026-12-01) and MADR Amendments 18 to 23. Git shows how it ended: P4b is one commit,
+`83f4f1f` (`feat(subagent): add minion settings and shared model matching`), on `main` on top of `ed9f596`, 37 files, 2,158
+insertions and 100 deletions (`git show --stat 83f4f1f`); its records in that commit hold Amendment 23, pass 6's
+(`git show 83f4f1f:docs/decisions/0076-MADR-minion-sub-agents-on-any-model-over-in-process-acp.md`). Pushed, on `origin/main`;
+P5a's base below.)*
+
 Base: gobble `ed9f596` on `main`. Nothing is staged. The records step, the re-ground and the two rulings are P4b's dated entries and
 MADR Amendments 17 and 18.
 
@@ -6839,7 +7153,8 @@ The owner's rulings Q81 to Q84 (MADR Amendment 27; the PLAN's P5a deviation "pas
 
 ### P6a, execution (2026-12-08)
 
-Base: gobble `4123aa1`. The build is in the work tree, unstaged and uncommitted; nothing is staged. P6a is the PLAN's 47 rows plus
+Base: gobble `4123aa1`. The build is in the work tree, unstaged and uncommitted; nothing is staged. *(2026-12-16: as it stood
+when written; P6a is committed as `cb50112`, "P6a, pass 2" below.)* P6a is the PLAN's 47 rows plus
 the rows of the MADR's "P6a build notes (2026-12-08)".
 
 * **Rows built.** The 47 rows of P6a's list, and the rows the build notes add or change: R138 (Q197: `agent.Background` has `Take` and
@@ -6927,10 +7242,14 @@ is staged.
   Linux machine (`run-on-host --need linux --race`, not WSL) exit 0, `ok` for all four; this Mac (`run-heavy`) exit 0, `ok` for all four.
 * **Gates, on the final tree.** g2 0 (the changed Go files); g3 0 (the Linux machine, 41 packages); g5 0; g6 darwin 0, linux
   (`--race`, the Linux machine) 0, windows 0; g8 0; g9 0; g16 0 (the Windows laptop); `make race` 0; g7 0 (`make check-records markdownlint`; g8 and g9 repeated on the final records, 0). First runs, no reruns.
+* **Committed (2026-12-09; recorded 2026-12-16).** P6a, with this pass, is gobble `cb50112` (`feat(subagent): run background
+  minions with inbox-delivered reports`) on `main`, on top of `4123aa1`: 47 files, 5,213 insertions and 119 deletions (`git show
+  --stat cb50112`); its records in that commit hold this entry. Pushed, on `origin/main`; P6b's entry gate names it.
 
 ### P6b, execution (2026-12-10)
 
-Base: gobble `e1512bf`, level with origin. The build is in the work tree, unstaged and uncommitted; nothing is staged. The tree also holds two
+Base: gobble `e1512bf`, level with origin. The build is in the work tree, unstaged and uncommitted; nothing is staged. *(2026-12-16: as it
+stood when written; P6b is committed as `fbf1679`, after "P6b, pass 2" below.)* The tree also holds two
 items that are not this phase's, left as found: the `docs/README.md` row and `docs/decisions/0087-MADR-…`. P6b is the PLAN's 9 rows and the
 Amendment 41 block's seven (R446, R447, R448, R459, R460, R464, R465).
 
@@ -7045,7 +7364,8 @@ Amendment 41 block's seven (R446, R447, R448, R459, R460, R464, R465).
 
 #### P6b, pass 2 (2026-12-10)
 
-Base: gobble `0ce5f87` (one owner commit, a report, past `e1512bf`); the build stays uncommitted and unstaged. A short fix list after the
+Base: gobble `0ce5f87` (one owner commit, a report, past `e1512bf`); the build stays uncommitted and unstaged *(2026-12-16: as it stood
+when written; committed as `fbf1679`, the end of this entry)*. A short fix list after the
 phase's code review (`code-reviewer`: READY with Minors).
 
 * **Fixes.**
@@ -7096,6 +7416,10 @@ phase's code review (`code-reviewer`: READY with Minors).
   "Commit P6b, bump separately (Recommended)", whose option read: "Commit P6b with the govulncheck result recorded as a pre-existing,
   out-of-scope gate failure (every other gate green). The go1.27.5 bump becomes its own gobble record (and likely fleet-wide, since every Go
   repo on 1.27.4 now fails the same check), scheduled by you." Recorded as a pre-existing, out-of-scope gate failure; no change here.
+  *(2026-12-16: closed. The bump is gobble-cli's `0088-MADR-go-1-27-5-for-the-go-security-release.md`, built as `b39cbc9` (Go 1.27.5,
+  `go.mod:3`), after `fbf1679`; its PLAN records govulncheck exit 0 on the source of both modules and on the built binary, and the
+  same check seen failing on go1.27.4 (`0088-PLAN-go-1-27-5-for-the-go-security-release.md`, its P1 and P2). P6b's code is unchanged
+  by it; P7's g2 and g6 run govulncheck again.)*
 * **Deviation (2026-12-10): PL464s fails a second test, `expiry_frees_slot`.** The plant removes `run.freeSlot()` in `claimRun`, which R419's
   expiry shares with R464's timer, so R419's `TestMinionLifecycle_0076/expiry_frees_slot` fails too, tagged `[R419]`, and the plant judge counts a
   failure tagged for another row as not the row's (as for PL446). Owner's ruling, 2026-12-10: "Tag both (Recommended)", whose option read: "Tag
@@ -7117,7 +7441,16 @@ phase's code review (`code-reviewer`: READY with Minors).
   `interrupted` after, for R465's foreground run; (3) `architecture.md` `Agent.Close` and the shared `closeWait`; (4) R416's foreground warning;
   (5) R464's slot assertion; (6) R429's reconcile half; (7) the unbounded `spin` at `minionentries_0076_test.go:466`.
 * **Follow-ups, outside the rows; the coordinator records them, not fixed here:** (a) `closeLinkBy` deletes the link before `endRuns` (a depth-2
-  order case, P7); (b) R409's question after a run ends (P14); (c) `closeLink` has only a test caller.
+  order case, P7); (b) R409's question after a run ends (P14); (c) `closeLink` has only a test caller. *(2026-12-16: placed. (a) is
+  R466, MADR Amendment 42, built in P7; (b) is in P14's carried items; (c) is reported by P7's builder for the owner; each is in
+  "Follow-ups and out of scope".)*
+* **Committed (2026-12-10; recorded 2026-12-16).** P6b, with pass 2 and the delta review's fix above, is gobble `fbf1679`
+  (`feat(acpserver): end minion runs on close and within one deadline`) on `main`, on top of `0ce5f87`: 17 files, 1,397 insertions
+  and 74 deletions (`git show --stat fbf1679`). The commit holds the fix (`acpserver/minionbg3_0076_test.go:882`, `[R464] the slot
+  was freed by the run's own end, not the claim`) and this entry as written before the 2026-12-16 notes. The delta review's one FIX REQUIRED item was
+  fixed in the same follow-up and the phase was then committed, with no further review of that fix, as the coordinator's board
+  records. Pushed, on `origin/main`, and shipped in the release `v0.13.0` (`git tag --contains fbf1679`). No Go file changed from
+  `fbf1679` to `3e16518`.
 
 *(2026-11-28: the PLAN before this rewrite, word for word from its first dated note to its end (the file's SHA-256 was `a2ffbca7c5ef5a60`), its headings moved down one level so they sit under this one. Its execution record was "Nothing executed." Where it and the PLAN above disagree, the PLAN above holds.)*
 

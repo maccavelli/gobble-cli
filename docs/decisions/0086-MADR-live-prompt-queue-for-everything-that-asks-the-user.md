@@ -65,16 +65,20 @@ come, first served gate, and move to this design.
   plan mode (`acpserver/modes.go:297-305`), a path grant (`acpserver/grants.go:122-129`), the level-5 personality consent
   (`acpserver/personality.go:117-124`), workspace trust (`acpserver/trust.go:105-109`), and the minions' forwarder (F2). Sign-in is
   the one `elicitation/create` (`acpserver/authsignin.go:83`, `:407`), request-scoped because no session exists yet (0051-MADR U8).
+  *(2026-12-16, Amendment F: at `3e16518` three of the six go through `askRoot`, and `acpPolicy.ask` is at `:165-193`, built at
+  `agent.go:1098`.)*
 * **F2. The minions' gate.** `minionClient.gate` is a channel of capacity 1 (`acpserver/minionclient.go:27-29`, `:46`): one forwarded
   question at a time, waiters served first come, first served (0076-MADR R86's fallback). A question resolves once, by the first of
   the client's answer, the run's cancel, the minion's own request ending, or the root no longer live (`:113-162`); one from a minion
   whose root is gone is answered `cancelled`, unsent (`:125-128`, R409). It goes under the root's id, the root-visible ancestor's
   call id (`:200-204`, `:221-226`, R371), its title prefixed with `[<agent>]` and a space, and `_meta.gobble.minion` set (`:205-215`, R48).
+  *(2026-12-16, Amendment F: the gate is an `*askGate` type, not a bare channel, and the root's own questions now take it, R420.)*
 * **F3. One prompt per session at a time.** *(2026-12-08, Amendment A: plus request-scoped askers, F13, AD14.)* A turn runs its tool calls one after another (`agent/agent.go:1036-1039`), so a session
   has at most one tool call, and so one prompt, waiting at once. A root runs at most `subagents.maxConcurrent` minions per level, 4 by
   default, with as many more waiting, which do not ask (`internal/config/keys.go:151`; `subagent/pool.go:96-103`, one root's pools,
   one per level), and nests at most `subagents.maxDepth`, 2 (`internal/config/keys.go:153`). So one root's tree holds at most
-  1 + 2 × `maxConcurrent` open prompts: **9 at the defaults**.
+  1 + 2 × `maxConcurrent` open prompts: **9 at the defaults**. *(2026-12-16, Amendment F: the premise "a turn runs its tool calls one
+  after another" holds at `3e16518` and changes at 0076 P7, which batches calls.)*
 * **F4. Nothing is persisted, nothing times out.** No session entry type holds an open prompt (`session/session.go:26-59`). A
   forwarded question's lifetime is bounded by contexts only (`acpserver/minionclient.go:129-160`); 0076-MADR R79 rules out
   wall-clock timeouts for minions.
@@ -638,7 +642,8 @@ Relayed by the coordinator; the owner's words are quoted exactly where the coord
 * **F13. A request can ask while a turn runs.** `_gobble/set_personality` switches the voice inside its own request and may ask the
   level-5 consent there (`acpserver/personality.go:273-283`), beside a running turn's prompt. So F3's bound is 9 plus the requests in
   flight that ask, all under D17's cap of 64.
-* **F14. The review's readings at `e34ef07`.** A lost connection ends every turn through `endTurns` (`acpserver/agent.go:548-556`), whose
+* **F14. The review's readings at `e34ef07`.** *(2026-12-16, Amendment F: `Agent.Close` now runs `endRuns` before `endTurns`, within one
+  deadline, and its lines moved.)* A lost connection ends every turn through `endTurns` (`acpserver/agent.go:548-556`), whose
   contexts end the askers', and the SDK's connection context ends at the peer's disconnect (acp-go-sdk2 `v1.38.0` `connection.go:536-540`),
   so D13's withdrawals would write `withdrawn` before C6's "nothing written" can hold (B1). *(2026-12-08, Amendment B, c1: `endTurns`
   cancels only minion turns; the root's turn ends through its request's context; B1 keys on the connection's end.)* Only `RequestPermission` crosses the minion
@@ -1197,3 +1202,71 @@ This is the record's sixth pass, a failure of the record (the PLAN notes it).
 
 Rows after this amendment: 216. Decided 209, six of them superseded and kept for history (S2, S6, N12, N13, Y7, Y12); out of scope 7;
 open 0. The record is `accepted` (2026-12-08).
+
+## Amendment F, 2026-12-16: accuracy at `3e16518`, no decision changed
+
+**Why.** The findings above were read at `e34ef07`. 0076 P6a (`cb50112`) and P6b (`fbf1679`), 0085 Phase 2 (`4123aa1`) and the go1.27.5
+bump (`b39cbc9`) changed the code F1 to F6, F12 and F14 describe. This amendment records what is true at `3e16518` (`main`; no Go file has
+changed since `fbf1679`). The status stays `accepted`; no decision, ruling or row is changed, added or removed; text above is annotated in
+place, and where the two differ, this amendment holds. Every line below was read at `3e16518`.
+
+### Facts changed
+
+* **F1. Three askers go through `askRoot`; two still call the connection.** `acpPolicy.ask` (`acpserver/question.go:174`), leaving plan
+  mode (`acpserver/modes.go:297`) and a path grant (`acpserver/grants.go:122`) call `a.askRoot` (`acpserver/minionbg.go:525-537`), 0076
+  R420's interim: for a root that has a link, it takes the minions' gate before `conn.RequestPermission`. The level-5 consent
+  (`acpserver/personality.go:117`) and workspace trust (`acpserver/trust.go:105`) still call the connection directly. The policy is built
+  at `acpserver/agent.go:1098` and now carries `a` and `s`. D2's "every asker enqueues" is unchanged; `askRoot` is what P2 removes
+  with the gate.
+* **F2. The gate is a type.** `minionClient.gate` is an `*askGate` (`acpserver/minionclient.go:50`, `newAskGate()`; the type and its
+  `acquire` and `release` at `:57-77`): a channel of capacity 1 and a `waiting` count. Its comment is at `:30-32`, not `:27-29`.
+* **F3. Its premise changes at 0076 P7.** "A turn runs its tool calls one after another" holds at `3e16518` (`agent/agent.go:1150-1153`,
+  `runTools`). 0076 P7 batches calls, so several of one session's calls can then ask at once: **F3's bound of one prompt per session
+  and its 9 at the defaults, and M5's "unreachable today", must be re-checked when P7 lands.** The queue assumes nothing per session
+  (M5, D18), so no decision depends on it and none changed. Warning, not a ruling: 0076 P7's batching may change the bound and so the
+  premise of the cap of 64 (D17); re-check both then, and any change is a later amendment.
+* **F14. `Agent.Close`'s order.** `Agent.Close` (`acpserver/agent.go:553-585`) runs `endRuns` over every link (`:574-576`), which writes
+  each run's end and roll-up (0076 R137, R417), and then `endTurns` (`:577`), all within one `newDeadline(closeWait)` (`:572`). C6's
+  "writes nothing" and BD6 are about ask settles only: `Agent.Close` writes minion end entries, and no ask settle.
+  `endTurns(sessions, dl)` (`acpserver/minion.go:216`) still cancels only minion turns (`s.minion != nil`, `:220`), so correction c1 holds.
+
+### Citations moved
+
+Each cited at `3e16518`; the first column is the text above, read at `e34ef07`.
+
+| Cited above | Now | What it is |
+| :--- | :--- | :--- |
+| `acpserver/agent.go:836-850` | `:864-883` | `append` (`:865-870`) now delegates to `appendEntry` (`:872-883`) |
+| `acpserver/agent.go:548-556` | `:553-585` | `Agent.Close`; `endRuns` `:574-576`, `endTurns` `:577` (F14) |
+| `acpserver/agent.go:1188` and `:1186-1190` | `:1258` and `:1256-1260` | `claimTurn`'s `turnCtx` |
+| `acpserver/agent.go:1065` | `:1098` | the policy built per prompt (F1) |
+| `acpserver/minion.go:68-71` | `:71-74` | the internal `initialize`'s `ClientCapabilities{Fs, Terminal}` |
+| `acpserver/minion.go:198-202` | `:218-222` | `endTurns`'s `s.minion != nil` loop |
+| `acpserver/minionroll.go:21-22` | `:24-25` | `gobble.minion`, `gobble.minion_end` |
+| `acpserver/minionroll.go:15-24` | `:18-28` | the minion entries' constants block |
+| `acpserver/minionroll.go:303-332` | `:317-366` | the reconciliation of interrupted minions (P6b grew it) |
+| `acpserver/minionclient.go:27-29` | `:30-32` | the gate's comment |
+| `acpserver/minionclient.go:46` | `:50`, type `:57-77` | the gate's construction (F2) |
+| `acpserver/minionclient.go:113-162` | `:169-216` | `RequestPermission` |
+| `acpserver/minionclient.go:125-128`, `:129-160` | `:181-184`, `:185-216` | R409's `cancelled`; the question's contexts |
+| `acpserver/minionclient.go:200-215`, `:221-226` | `:254-269`, `:275-280` | the root's id and call id; title prefix and `_meta` |
+| `subagent/pool.go:96-103` | `:147-154` | `Tree`, one root's pools |
+| `agent/agent.go:1036-1039` | `:1150-1153` | `runTools` |
+| `acpserver/question.go:163-191`, `:156-189`, `:147-191` | `:165-193`, `:158-191`, `:147-193` | `acpPolicy.ask`, `Decide`, the asker |
+
+Not re-read here and left as written: the lines in `acpext`, `session`, `internal`, acp-go-sdk2 and magic-cli-remote that the Findings
+cite, and the module cache's.
+
+### The `acpext` tag is contended
+
+D21's "`acpext/v0.8.0` unless another record takes that tag first" now has a contender: 0087's Q19 (`/ps`) also needs a next `acpext` minor
+tag, and the latest is still `acpext/v0.7.0`. This record rules nothing on the order and nothing remains to settle: D21's rule decides it, and
+[0087-MADR-identify-and-clean-up-stuck-and-orphaned-tool-runs-with-a-registry-and-supervisors.md](0087-MADR-identify-and-clean-up-stuck-and-orphaned-tool-runs-with-a-registry-and-supervisors.md)
+R72 only applies it. Whichever record tags first takes `v0.8.0`; the other takes the next free minor tag, and P1's exit says so.
+
+### The critical path
+
+No 0086 phase is on the minion critical path. 0076 needs nothing from 0086 until 0086 P2 replaces R420's interim gate, which stands
+until then; 0086 needs 0076 (P6a and P6b done; P10a and P10b, P11a and P11b, P14 not).
+
+Rows: none added, none changed; the count above stands (216, decided 209, out of scope 7, open 0).

@@ -1,6 +1,6 @@
 ---
 status: proposed
-date: 2026-12-08
+date: 2026-12-16
 associated-madr: "0086-MADR-live-prompt-queue-for-everything-that-asks-the-user.md"
 ---
 <!-- markdownlint-disable MD013 MD024 MD033 MD036 MD060 -->
@@ -48,6 +48,9 @@ in batches to a client that offers `_meta.gobble.promptQueue`, with its items de
   (the coordinator carries the MADR's proposed amendment).
 
 ## Base and pins
+
+*(2026-12-16, Amendment F: the base is now `3e16518`; see below. The pins below are the records' as written; at `3e16518` go is 1.27.5 and
+go-tui-lib/v2 is v2.12.1.)*
 
 gobble-cli `e34ef07`, read with other builders' uncommitted 0085 Phase 1 and 0076 P6 record work in the tree; acp-go-sdk2 `v1.38.0`;
 `acpext/v0.7.0`, then the tag P1 asks for; google/jsonschema-go `v0.4.3`; magic-cli-remote `9ef916f4`, read only.
@@ -585,6 +588,44 @@ The MADR's Amendment D records NC1, NC2, the spec-mode pointer and Y15's wording
 | :--- | :--- |
 | P0 | O15 |
 | P4 | Y20; Y21 after 0076 P14 |
+
+## Amendment F, 2026-12-16: base, entry-gate status and files at `3e16518`
+
+*(2026-12-16: an accuracy amendment, no decision changed. The PLAN stays `proposed`; the MADR's Amendment F carries the facts and the
+moved citations. Where this amendment and the steps above differ, this amendment holds.)*
+
+**Base.** `3e16518` (`main`). Since `e34ef07`: 0076 P6a `cb50112`, 0076 P6b `fbf1679`, 0085 Phase 2 `4123aa1`, go1.27.5 `b39cbc9`. No Go
+file has changed since `fbf1679`. P0's first step re-grounds every cited line from this base, not from `e34ef07`.
+
+**Entry-gate status at `3e16518`.**
+
+| Phase | Gate | Status |
+| :--- | :--- | :--- |
+| P0 | none (records) | not run |
+| P1 | P0 | not met |
+| P1 exit | the owner tags `acpext/v0.8.0` (or the next free minor) | not met: the tag is not cut; the latest is `acpext/v0.7.0` |
+| P2 | 0076 P6a committed | met (`cb50112`) |
+| P2 | 0085 Phase 2 committed | met (`4123aa1`) |
+| P2 | P1's tag, `go.mod` moved to it | not met |
+| P2 | R10: a committed 0076 pointer note on R420 naming this record | not met: being written, 2026-12-16 (in the 0076 MADR, by another writer) |
+| P3 to P5 | the phase before | not met |
+| P6 | 0076 P10a and P10b; the owner's spec-mode revisit (DD3) | not met |
+| P7 | 0076 P11a and P11b; go-tui-lib `0032` tagged | not met: the `card` package is on go-tui-lib `main`, untagged; the latest tag is `v2.12.1` |
+| P4's Y21 | 0076 P14 | not met |
+
+**P2's files.** Add `acpserver/minionbg.go`: `askRoot` (`:525-537`) is where the root's own questions take the minions' gate
+(R420's interim), and P2 removes it with the gate. Three askers call it (`question.go:174`, `modes.go:297`, `grants.go:122`); P2 points
+them at the queue. `personality.go:117` and `trust.go:105` call the connection directly, as the Files list already assumes.
+
+**P1 and the `acpext` tag.** 0087's Q19 (`/ps`) also needs a next `acpext` minor tag. This PLAN rules no order: the MADR's D21 rule decides it (whoever tags first takes `v0.8.0`), and
+[0087-MADR-identify-and-clean-up-stuck-and-orphaned-tool-runs-with-a-registry-and-supervisors.md](0087-MADR-identify-and-clean-up-stuck-and-orphaned-tool-runs-with-a-registry-and-supervisors.md)
+R72 only applies it. P1's exit names the tag actually cut and moves P2's `go.mod` to it.
+
+**F3's bound.** If 0076 P7 (batched calls) has landed before P2 builds, F3's bound is re-checked before P2; if it has not, nothing is
+re-checked. The MADR's Amendment F says why.
+
+**The critical path.** No phase of this PLAN is on the minion critical path: 0076 needs nothing from it until P2 replaces R420's interim
+gate.
 
 ## Execution record
 
