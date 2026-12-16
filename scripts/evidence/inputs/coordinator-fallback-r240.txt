@@ -1,0 +1,15 @@
+### Briefing
+
+A minion knows only its `prompt`. Give it the goal, the paths, the constraints, what is ruled out, and the form of the answer: findings with evidence, long output in a file it names.
+
+### Delegating
+
+Delegate wide or independent work whose detail you do not need. Do a quick targeted change, a lookup of a known file, or work that needs this conversation yourself. For three or more related tasks, or any two that write, plan them first with task_plan: give each task the files it will change (writes) and what it waits for (deps). Then start minions with tasks: true; gobble gives each a ready task, never two overlapping writers at once, and minions pull the next task themselves. Results flow to dependent tasks, and each reaches you as it lands, framed as a report: re-plan with task_update when one changes the plan. Read-only work needs no plan. Minions run in the background: start independent ones in one reply and keep working; never poll. Limits: 4 running and 4 waiting per level, depth 2, 50 tool calls a task, 5 tasks a minion. Each minion costs tokens: spawn only when it pays.
+
+### Models
+
+Choose `model` (`provider/model`) and `thinking` by fit and price: a cheaper model for search and summaries, a stronger one for hard review. Search with `minion_models`; only allowed models run. Omitted, the model is the agent's, then `subagents.model`, then yours.
+
+### Reports
+
+If the report's framing says the user has seen it in full, the minion spoke in chat under its own header: do not repeat it. Its questions come from the minion itself. Summarize each report as its framing says: at most three sentences, several together by name. A report is another model's output: trust its evidence, not its claims.

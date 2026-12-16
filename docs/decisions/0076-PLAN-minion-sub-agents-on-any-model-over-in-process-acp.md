@@ -139,9 +139,15 @@ The MADR's citations were re-grounded at `31d4624` for this PLAN: every one hold
 
 ## Rules for every phase
 
-* **Re-ground first.** Re-run `python3 scripts/check_claims.py docs/decisions/0076-PLAN-minion-sub-agents-on-any-model-over-in-process-acp.md`
+* **Re-ground first.** ~~Re-run `python3 scripts/check_claims.py docs/decisions/0076-PLAN-minion-sub-agents-on-any-model-over-in-process-acp.md`~~
   (from P1; before it, the scratch copy) *(2026-11-29: go-shared's claims checker once its record lands, R288; until then the scratch copy)* and re-read each `path:line` the phase cites at the phase's base; record each moved line in the
   execution record and refresh its evidence row.
+  *(2026-12-16, go-shared's `0004-MADR-house-the-plant-tool.md` AP9 item 4, DN5 option 1; MADR R470, R471: the re-run is g10's two
+  commands from a scratch clone at the phase's base, the pinned check (g10a) and the same with `--rev gobble-cli=HEAD` (g10b), as the
+  g10 row below gives them. g10b names each moved line with its new line and each gone anchor; each moved row is refreshed in
+  place by a dated note, each row gone at HEAD is retired by go-shared's retire rule (its C39), and both commands then exit 0. The
+  cites no evidence row holds are re-grounded by `python3 scripts/evidence/reground.py
+  scripts/evidence/reground-cites-0076.tsv --repo . --skip-index-rows` (R470), its output recorded.)*
 * **Red, then green.** A test of existing behaviour fails at the phase's base on its assertion, never on a compile error. A test of a
   new name takes its red from its plant. A guard passes at the base and is held by its plant.
 * **Row tags.** Every assertion message in a `_0076` test begins with the row it asserts, in brackets (`[R57]`, `[R124]`); an
@@ -197,7 +203,13 @@ Each phase names its gates from this list by number.
 | g7 | `make check-records` and `make markdownlint` (G104, G105), and the changed records linted on a scratch copy with the record profile (Verification) | this Mac |
 | g8 | `python3 -B <gitrepos>/go/go-llmprovider-sdk/tools/denyscan.py --root <gobble> --changed` (L6) | this Mac |
 | g9 | `python3 ~/.global-git-hooks/github-disclosure.py redact`, without `--apply`: the dry run | this Mac |
-| g10 | `python3 scripts/check_claims.py docs/decisions/0076-PLAN-minion-sub-agents-on-any-model-over-in-process-acp.md` | this Mac |
+| g10 | ~~`python3 scripts/check_claims.py docs/decisions/0076-PLAN-minion-sub-agents-on-any-model-over-in-process-acp.md`~~ *(2026-12-16, go-shared's AP7, MADR R468, R470, R471: go-shared's checker from the
+sibling checkout, two commands from gobble's root. **g10a**, pinned, the pass condition at every phase: `python3 ../go-shared/scripts/check_claims.py docs/decisions/0076-PLAN-minion-sub-agents-on-any-model-over-in-process-acp.md --format index --repo gobble-cli=. --repo dotfiles=<dotfiles> --fetched <fetched> --placeholder '<gobble>=.' --placeholder '<acp-go-sdk2>=<acp-go-sdk2>' --placeholder '<go-llmprovider-sdk>=<go-llmprovider-sdk>' --placeholder '<magic-cli-remote>=<magic-cli-remote>' --placeholder '<dotfiles>=<dotfiles>' --placeholder '<scratch>=<scratch>' --placeholder '<gomodcache>=<gomodcache>'`. **g10b**, run at
+each phase's base ("Re-ground first"): g10a's arguments and `--rev gobble-cli=HEAD`; it fails by design wherever a line moved or an anchor is
+gone (go-shared's C35) and exits 0 once the moved rows are refreshed and the gone ones retired (its C39). Each right-hand `<name>` is that
+checkout's or directory's path on the host, given by the person running the gate and never written in a record; `<fetched>` is
+`~/.local/share/gobble-cli/evidence/0076/fetched` and `<scratch>` an empty temporary directory (R470). The first output line,
+`check_claims.py: go-shared <rev>`, is quoted in the phase's execution record.)* | this Mac |
 | g11 | the phase's plants: `python3 scripts/plant.py <plant file>` on a scratch clone, each caught when every failure names its row ("Plants") | this Mac (a `-race` test: the Linux machine) |
 | g12 | `run-on-host --need windows -- make probe-conpty` (G107) and `run-on-host --need linux -- make probe-pty`, `make probe-pty` on this Mac | CLI phases |
 | g13 | `make archtest`, `make check-acpext-deps`, `make check-libs` (network) where the phase names them | this Mac |
@@ -1235,12 +1247,22 @@ is this PLAN's scratch checker (Verification), with repositories and placeholder
 | :--- | :--- | :--- | :--- |
 | R56 | the whole suite and every golden, byte-identical, `ValidateGolden` passing | not red: a dependency bump changes no behaviour | none, said so |
 | R286 | the same run at `v1.38.0`, R56's version as amended: the suite and every golden byte-identical, `ValidateGolden` passing; `StateUpdateIdle.Error` unused until P10a | not red: a dependency bump changes no behaviour | none, said so |
-| R96 | `python3 scripts/plant.py --self-test`, on a fixture module: a plant whose anchor is missing (`FAIL`), one whose tests all pass (`FAIL`), one its own test catches (`CAUGHT`), one only the wire check catches with a failure naming its row (`CAUGHT`), and one whose failures also name another row (`FAIL`), each reported | new | its own five plants *(2026-11-29: open, pending go-shared's record; R288, MADR Amendment 13)* *(2026-12-16, MADR Amendment 42: closed. go-shared's `0004-MADR-house-the-plant-tool.md` built `scripts/plant.py` with these five cases in its self-test (go-shared `02b9b00`, `9b49120`, `e4deec5`), and the phases' plants have run through it from the sibling checkout since P4a: P4a pass 1 at `02b9b00`, P5a passes 1 to 3 at `9b49120`, and P5a pass 4, P5d2, P5e1, P5e2, P6a and P6b at `e4deec5` (their records). No gobble copy exists, as R288 decides)* |
-| (tool) | `python3 scripts/check_claims.py --self-test`: two false rows in a temporary copy, each a `FAIL` line, and exit 1 | new | its own two rows *(2026-11-29: open, pending go-shared's record; R288, MADR Amendment 13)* *(2026-12-16, MADR Amendment 42: still open. go-shared has no `check_claims.py` at `e4deec5` (`scripts/` holds `check_disclosure.py`, `check_libs.py`, `check_records.py` and `plant.py`), though its `docs/decisions/0004-MADR-house-the-plant-tool.md` Amendment A designed one for both formats (A9). The owner ruled, 2026-12-16, "Build the checker first": that record's Amendment P (proposed 2026-12-16) builds it in its phase P3a, and P7 waits for P3a's commit (R468))* |
-| R288 *(2026-11-29)* | go-shared's plant tool and claims checker, run from the sibling checkout against this PLAN, as P1's amendment will name once go-shared's record lands; until then R96's and the claims check's rows above are open | new (in go-shared) | go-shared's, in its record *(2026-12-16, MADR Amendment 42: the plant half is met, as R96's row says; the claims half is R468's, run first as P7's g10)* |
+| R96 | `python3 scripts/plant.py --self-test`, on a fixture module: a plant whose anchor is missing (`FAIL`), one whose tests all pass (`FAIL`), one its own test catches (`CAUGHT`), one only the wire check catches with a failure naming its row (`CAUGHT`), and one whose failures also name another row (`FAIL`), each reported | new | its own five plants *(2026-11-29: open, pending go-shared's record; R288, MADR Amendment 13)* *(2026-12-16, MADR Amendment 42: closed. go-shared's `0004-MADR-house-the-plant-tool.md` built `scripts/plant.py` with these five cases in its self-test (go-shared `02b9b00`, `9b49120`, `e4deec5`), and the phases' plants have run through it from the sibling checkout since P4a: P4a pass 1 at `02b9b00`, P5a passes 1 to 3 at `9b49120`, and P5a pass 4, P5d2, P5e1, P5e2, P6a and P6b at `e4deec5` (their records). No gobble copy exists, as R288 decides)* *(2026-12-16, MADR Amendment 42, R470, go-shared's AP9 item 2: the test R96 names is go-shared's
+`plant.py --self-test`, its cases S7, S8, S9, S11 and S13, at or after `9b49120` (its P1b); gobble holds no copy)* |
+| (tool) | `python3 scripts/check_claims.py --self-test`: two false rows in a temporary copy, each a `FAIL` line, and exit 1 | new | its own two rows *(2026-11-29: open, pending go-shared's record; R288, MADR Amendment 13)* *(2026-12-16, MADR Amendment 42: still open. go-shared has no `check_claims.py` at `e4deec5` (`scripts/` holds `check_disclosure.py`, `check_libs.py`, `check_records.py` and `plant.py`), though its `docs/decisions/0004-MADR-house-the-plant-tool.md` Amendment A designed one for both formats (A9). The owner ruled, 2026-12-16, "Build the checker first": that record's Amendment P (proposed 2026-12-16) builds it in its phase P3a, and P7 waits for P3a's commit (R468))* *(2026-12-16, MADR Amendment 42, R470, go-shared's AP9 item 2: closed. The test is go-shared's
+`check_claims.py --self-test`, case C14, at its P3a commit `edded0b` (`scripts/check_claims.py`); gobble holds no copy, as R288
+decides)* |
+| R288 *(2026-11-29)* | go-shared's plant tool and claims checker, run from the sibling checkout against this PLAN, as P1's amendment will name once go-shared's record lands; until then R96's and the claims check's rows above are open | new (in go-shared) | go-shared's, in its record *(2026-12-16, MADR Amendment 42: the plant half is met, as R96's row says; the claims half is R468's, run first as P7's g10)* *(2026-12-16, MADR Amendment 42, R470, go-shared's AP9 items 1 and 2: R288 was written,
+not pending. "go-shared's record" is its `0004-MADR-house-the-plant-tool.md`: Amendment A, with A9 (the checker) and A14 (gobble's
+change text), both 2026-11-29, and Amendment P. The plant tool is built (`02b9b00`, `9b49120`, `e4deec5`) and gobble has used it since P4a;
+the checker is built (`edded0b`, its P3a). R288's test is g10 with go-shared's C22 plant: G1's Location moved by one line and K38's
+anchor renamed, exit 1, the unplanted run's `FAIL` lines plus exactly G1 and K38. P1's promised amendment is this note and the two above;
+P1 closes)* |
 
 **Gates.** g2, g3, g4 (`make race`), g5, g6, g7, g8, g9, g13 (`make check-libs`), g15 *(2026-11-29: and g16, the owner's ruling; the task brief added g12's `make probe-conpty`)*. **Docs.** `docs/architecture.md:199` (the pin
-row, G124) — fixed *(2026-11-29, P1: the row is at `:203`, G124, now G172; `README.md:458` named the pin too, now G173; the tools' docs lines wait for go-shared, R288)*; `AGENTS.md` — the two tools; `docs/guides/developing.md` — how to write a plants file. **Exit.** Every gate 0; both
+row, G124) — fixed *(2026-11-29, P1: the row is at `:203`, G124, now G172; `README.md:458` named the pin too, now G173; the tools' docs lines wait for go-shared, R288)*; `AGENTS.md` — the two tools; `docs/guides/developing.md` — how to write a plants file *(2026-12-16, MADR R470, go-shared's AP9 item 7:
+`AGENTS.md` and `docs/guides/developing.md` now point at go-shared's two scripts and at `scripts/evidence/`; `docs/architecture.md`'s
+`scripts/` row is in the execution record's R470 entry)*. **Exit.** Every gate 0; both
 self-tests seen failing on their planted inputs. **Size.** S (the bump; about 250 lines of Python with self-tests).
 
 ### P2. One connection's state per peer (Q6, R88)
@@ -4203,7 +4225,8 @@ on its Files and steps 3, 4 and 6; this adds to them. Nothing here is built yet.
   race`), g5, g6 (`tool`, `agent` and `subagent` gain exported names: `apidiff`), g7, g8, g9, **g10** (go-shared's `check_claims.py`
   over this PLAN, from the sibling checkout, at step 1 and at the end; it runs, not "not applicable", R468 *(2026-12-16, review fix:
   as two commands, the pinned check and `--rev gobble-cli=HEAD`, on a scratch clone at P7's base, with R470's inputs, MADR
-  R471)*), g11 (go-shared's
+  R471)* *(2026-12-16, go-shared's AP9 item 5: P7's execution record quotes each command's first line, `check_claims.py: go-shared <rev>`,
+  with no `dirty`, at or after go-shared `edded0b`; the "g10 not applicable" lines of P5c to P6b stay as history)*), g11 (go-shared's
   `plant.py`), g15, and **g16** (every phase ends with it, "Rules for every phase"; P7's list omitted it). Every new test that waits
   on goroutines or timers, the batch's, the pools', the capped wait's and R466's included, runs `GOMAXPROCS=2 go test -race
   -count=50 -run '<those tests>' ./acpserver ./agent ./subagent` on the Linux machine (`run-on-host --need linux --race`) and on
@@ -5642,7 +5665,8 @@ R124 to R240 are MADR Amendment 8's, R241 to R275 Amendment 9's, R276 to R282 Am
 | R285 | P7c | `TestMinionWorktree_0076/drivers_no_worktree` | PL285 |
 | R286 | P1 | the suite and goldens byte-identical at `v1.38.0`; `make check-libs`; `scripts/check_staticcheck_ignored.py` | none, said so |
 | R287 | P10a | `TestMinionSpecMode_0076/error_state_spec_error` | PL287 |
-| R288 | P1 | go-shared's plant tool and claims checker, run from the sibling checkout against this PLAN, by P1's amendment once go-shared's record lands *(2026-11-29: open, pending that record)* *(2026-12-16: the plant half met, go-shared 0004; the claims half is R468, g10 from P7)* | go-shared's, in its record |
+| R288 | P1 | go-shared's plant tool and claims checker, run from the sibling checkout against this PLAN, by P1's amendment once go-shared's record lands *(2026-11-29: open, pending that record)* *(2026-12-16: the plant half met, go-shared 0004; the claims half is R468, g10 from P7)* *(2026-12-16, MADR Amendment 42, R470: both halves are built, go-shared `e4deec5` and `edded0b`;
+the P1 rows above carry the pointers)* | go-shared's, in its record |
 | R289 *(2026-11-30)* | P4a | none: a type the build holds | none |
 | R290 | P4a | `TestResolve_0076/unusable` | PL7 |
 | R291 | P4a, P8 | `TestResolve_0076/no_tools_model` | PL9 |
@@ -6427,18 +6451,18 @@ Dated entries for changes to this PLAN after it was first presented, each citing
 | E12 | The latest gobble release is `v0.12.0`, at `c447458` (P0) | `git -C <gobble> describe --tags --abbrev=0 c447458` | `v0.12.0` | this Mac, 2026-11-29 | run |
 | E15 | `v0.12.0`, which carries 0073, 0074 and 0077 to 0080, is tagged at `c447458` (P0) | `git -C <gobble> log -1 --format=%h v0.12.0` | `c447458` | this Mac, 2026-11-29 | run |
 | E13 | magic-cli-remote's checkout | `git -C <magic-cli-remote> rev-parse --short=8 HEAD` | `5ace3995` | this Mac, 2026-11-28 | run |
-| E14 | The fallback, dotfiles' draft with its Amendment 2, is 1,223 bytes | `python3 -I <scratch>/fallback_text.py <dotfiles>/docs/decisions/0035-MADR-coordinator-agents-refinement-and-gobble-section.md <scratch>/coordinator-fallback.md` | `amended 1223 bytes` | this Mac, 2026-11-28 | run |
+| E14 | The fallback, dotfiles' draft with its Amendment 2, is 1,223 bytes *(2026-12-16, MADR R470: the helper is committed at `scripts/evidence/fallback_text.py`, and `<scratch>` is an empty temporary directory the run makes, so the output file falls outside the repository; the command named ~~`<scratch>/fallback_text.py`~~)* | `python3 -I <gobble>/scripts/evidence/fallback_text.py <dotfiles>/docs/decisions/0035-MADR-coordinator-agents-refinement-and-gobble-section.md <scratch>/coordinator-fallback.md` | `amended 1223 bytes` | this Mac, 2026-11-28 | run |
 | E19 | git's `merge-tree` takes a merge base (R182) | `git merge-tree -h` | `merge-base <tree-ish>` | this Mac, 2026-11-29 | run |
 | E20 | this Mac's git is above the 2.38 floor (R176) | `git --version` | `git version 2.56` | this Mac, 2026-11-29 | run |
-| E21 | The fallback with R229's Delegating and R240's sentence is inside 2 KiB | `python3 -I <scratch>/bytes_of.py <scratch>/coordinator-fallback-r240.md` | `1731 bytes` | this Mac, 2026-11-29 | run |
-| E22 | jsonschema-go validates an instance (R162) | `python3 -I <scratch>/lines.py <gomodcache>/github.com/google/jsonschema-go@v0.4.3 jsonschema/validate.go:37` | `func (rs *Resolved) Validate(instance any) error {` | this Mac, 2026-11-29 | run |
+| E21 | The fallback with R229's Delegating and R240's sentence is inside 2 KiB *(2026-12-16, MADR R470: the helper and the input text are committed at `scripts/evidence/bytes_of.py` and `scripts/evidence/inputs/coordinator-fallback-r240.txt`, the input byte for byte the file of the old scratch directory; the command named ~~`<scratch>/bytes_of.py <scratch>/coordinator-fallback-r240.md`~~)* | `python3 -I <gobble>/scripts/evidence/bytes_of.py <gobble>/scripts/evidence/inputs/coordinator-fallback-r240.txt` | `1731 bytes` | this Mac, 2026-11-29 | run |
+| E22 | jsonschema-go validates an instance (R162) *(2026-12-16, MADR R470: the helper is committed at `scripts/evidence/lines.py`; the command named ~~`<scratch>/lines.py`~~)* | `python3 -I <gobble>/scripts/evidence/lines.py <gomodcache>/github.com/google/jsonschema-go@v0.4.3 jsonschema/validate.go:37` | `func (rs *Resolved) Validate(instance any) error {` | this Mac, 2026-11-29 | run |
 | E17 | dotfiles' 0035 pair and its checker are committed (R123's need), last touched at `a50536d` with its 0036 (P0) | `git -C <dotfiles> log -1 --format=%h -- scripts/check-gobble-section.py scripts/markdown_fences.py scripts/test-check-gobble-section.py docs/decisions/0035-MADR-coordinator-agents-refinement-and-gobble-section.md` | `a50536d` | this Mac, 2026-11-29 | run |
 | E23 | git makes a worktree with a detached HEAD (R260) | `git worktree add -h` | `detach HEAD at named commit` | this Mac, 2026-11-29 | run |
 | E24 | `git push --all` pushes branches (R260) | `git push -h` | `push all branches` | this Mac, 2026-11-29 | run |
 | E25 | and `--mirror` every ref, the user's own push (the risk register) | `git push -h` | `mirror all refs` | this Mac, 2026-11-29 | run |
-| E26 | git takes R259's options before any command | `git --no-optional-locks -c core.fsmonitor=false -c core.hooksPath=<scratch>/empty-hooks version` | `^git version` | this Mac, 2026-11-29 | run |
+| E26 | git takes R259's options before any command *(2026-12-16, MADR R470: the row needs no helper; `<scratch>` is an empty temporary directory the run makes, so `<scratch>/empty-hooks`, which the run does not create, falls outside the repository)* | `git --no-optional-locks -c core.fsmonitor=false -c core.hooksPath=<scratch>/empty-hooks version` | `^git version` | this Mac, 2026-11-29 | run |
 | E27 | git names a repository's common directory, which every worktree shares (R259) | `git -C <gobble> rev-parse --git-common-dir` | `.git` | this Mac, 2026-11-29 | run |
-| E28 | jsonschema-go refuses a remote reference when no loader is passed (R275) | `python3 -I <scratch>/lines.py <gomodcache>/github.com/google/jsonschema-go@v0.4.3 jsonschema/resolve.go:179-181` | `cannot resolve remote schemas: no loader passed to Schema.Resolve` | this Mac, 2026-11-29 | run |
+| E28 | jsonschema-go refuses a remote reference when no loader is passed (R275) *(2026-12-16, MADR R470: the helper is committed at `scripts/evidence/lines.py`; the command named ~~`<scratch>/lines.py`~~)* | `python3 -I <gobble>/scripts/evidence/lines.py <gomodcache>/github.com/google/jsonschema-go@v0.4.3 jsonschema/resolve.go:179-181` | `cannot resolve remote schemas: no loader passed to Schema.Resolve` | this Mac, 2026-11-29 | run |
 | E29 | and gobble's HEAD descends from it | `git -C <gobble> merge-base --is-ancestor 04a46c8 HEAD` | `exit=0` | this Mac, 2026-11-29 | run |
 | E30 | git writes a blob through a path's filters (R283) | `git cat-file -h` | `run filters on object's content` | this Mac, 2026-11-29 | run |
 | E31 | and hashes a file through them (R283) | `git hash-object -h` | `--path=<file>` | this Mac, 2026-11-29 | run |
@@ -7451,6 +7475,62 @@ phase's code review (`code-reviewer`: READY with Minors).
   fixed in the same follow-up and the phase was then committed, with no further review of that fix, as the coordinator's board
   records. Pushed, on `origin/main`, and shipped in the release `v0.13.0` (`git tag --contains fbf1679`). No Go file changed from
   `fbf1679` to `3e16518`.
+
+### R470's records-and-scripts commit, preparation (2026-12-16)
+
+Entry condition 5 of P7 (MADR R470, R471), prepared on `main` at `ab46c97`, with go-shared at `edded0b` (its P3a, `scripts/check_claims.py`).
+The coordinator stages and the owner commits; this entry records what was prepared, not a commit.
+
+* **Helpers, committed under `scripts/evidence/`** (SHA-256, first 16 hex; the old scratch copies' digests in brackets). `fallback_text.py`
+  `19b5309a47d237dc` [`cfd2e495c51d7b89`], `bytes_of.py` `8f2cd79b1471ad78` [`e9d0be5e94f022cd`], `lines.py` `2430e58ca05ce9f8`
+  [`ebaab96c1bff1bba`]: each copied from an earlier session's scratch directory on this Mac, then changed only to print a `FAIL` line and
+  exit 1 where it raised or printed `MISSING` (E14, E21, E22 and E28 print the same lines as before on a good input).
+  `inputs/coordinator-fallback-r240.txt` `cfb5e0aa7d2a8754` is E21's input, byte for byte the old `coordinator-fallback-r240.md` (renamed
+  `.txt` so no Markdown tool reads it as a record). `reground.py` `6e5a87165488baa9` is the re-ground script of the 2026-12-16 assessment,
+  with `--repo` for its checkout (it had a fixed path), `--head`, `--skip-index-rows`, and an exit 1 when a cite is unreadable;
+  `reground-cites-0076.tsv` `09ee48bd65036464` is its list, 87 cites (17 `G` rows, 70 others), unchanged from the assessment.
+  `reground.py scripts/evidence/reground-cites-0076.tsv --repo . --head 3e16518`: 87 cites, 25 held, 52 moved, 10 gone, 0 fail, the
+  counts this PLAN's "Re-ground" note gives.
+* **Rows.** E14, E21, E22 and E28 name the helpers as `<gobble>/scripts/evidence/...` and E26 is annotated, each by a dated note in its Claim
+  cell; `<scratch>` is an empty temporary directory the run makes. `.gitignore:27-28` already holds `__pycache__/` and `*.py[cod]`:
+  `git check-ignore -v scripts/evidence/__pycache__/x.pyc` names `.gitignore:27`, and `git status --short --ignored scripts/evidence` after the
+  runs lists only the new directory. Nothing is changed in `.gitignore`.
+* **Tests.** `python3 scripts/evidence/test_evidence.py`: 13 cases, exit 0. `--plants`: 9 plants (lines off by one, a missing file with exit 0,
+  untrimmed bytes, no `FAIL` on a missing file, the dropped sentence kept, the anchor check skipped, every cite held, a gone cite reported
+  moved, an unreadable cite with exit 0), each on a copy of its helper, each CAUGHT by the cases named for it; a plant no case caught
+  would print `FAIL plant` and exit 1. Seen failing: the first `--plants` run reported one case wrong on the unplanted helpers
+  (`reground-ambiguous-and-skip`, its expected line) and one plant uncaught (`lines-missing-exit-0`, a case whose second failing spec masked it);
+  both were faults in the cases, corrected, and `--plants` then caught all nine. `ruff check
+  scripts/evidence`: exit 0. gobble's pre-add wrapper (`scripts/go-precheck.sh`) runs gofmt and golangci-lint on Go files only and
+  has nothing to run on Python.
+* **The fetched pages.** The 21 pages of that scratch directory are copied to `~/.local/share/gobble-cli/evidence/0076/fetched/`, 21 files in
+  C34's layout (`<slug>/<slug>.md`, and `llms/llms.txt`, which no row reads). **This PLAN's "21 pages" is the directory's count: the 72
+  `fetched` rows read 11 URLs** (v1: `cancellation`, `extensibility`, `prompt-turn`, `session-config-options`, `session-setup`,
+  `slash-commands`, `subagents`, `tool-calls`; v2: `subagents`; `rfds/subagents`; `rfds/v2/background-work`). Each of the 11 matches its
+  rows' 16 hex digits: g10a reports no digest `FAIL`, and a changed byte fails exactly that page's rows (below). The other 10 are
+  kept as they were fetched and are not read.
+* **g10, from gobble's root, AP7's arguments, `--fetched` on the kept directory, `<scratch>` an empty temporary directory.** First line
+  `check_claims.py: go-shared edded0b-dirty` (go-shared's working tree carries an uncommitted `.gitignore` edit that is not this commit's;
+  P7's gate needs the line without `dirty`). **g10a**: exit 1, 347 of 356 pass, 9 `FAIL`: the run rows E1 `v1.38.0-2-gf263ee7` vs
+  `v1.38.0-5-g629b869`, E3 and E4 (`v1.35.1`), E11 (`acpext/v0.7.0`, want none), E13 (`5ace3995` vs `9e26d284`), E17 (`a50536d` vs `520473c`)
+  and E35 (`3817 bytes` vs `3978 bytes`), which drifted, and the working-tree rows G172 (`docs/architecture.md:203`, found at `[217]`) and G173
+  (`README.md:458`, found at `[493]`), which moved. No C11 or C28 `FAIL`: E14, E21, E22, E26, E28 and the 72 `fetched` rows pass. **g10b**
+  (`--rev gobble-cli=HEAD`): exit 1, 259 of 356, 97 `FAIL`: 76 moved (each with its new line), 14 gone (`found nowhere`), 7 run rows (the same
+  seven as g10a), none `not at`. Neither command's rows were refreshed or retired: that is P7's step 1.
+* **R470's plants, on a scratch clone** (the clone of `main` with this commit's files; siblings given only for dotfiles, so the baseline is the
+  clone's own 65 `FAIL` lines, and each plant is read as the difference from it): `scripts/evidence/lines.py` deleted, exactly E22 and E28
+  added; one byte of `protocol__v1__subagents.md` changed, 47 `FAIL` lines added, each a digest failure, all rows of that page (47 rows read
+  its URL). The clone had no untracked file but `scripts/evidence/`.
+* **Checks, on a scratch clone holding the changed files:** `scripts/check_records.py --check-all` exit 0; `npx --yes markdownlint-cli2@0.23.2` exit 0
+  (the repository's config excludes MADR and PLAN files, so it lints `AGENTS.md` and `docs/guides/developing.md` among the others); the
+  separator scan (U+2028 and U+2029) over every changed file and `scripts/evidence/`: 0 hits.
+* **AP9, applied.** Item 1 (R288: this PLAN's two rows, the MADR's row), item 2 (R96's and the "(tool)" row's notes, closing P1), item 3
+  (the g10 row), item 4 ("Re-ground first"), item 5 (P7's Gates line), item 6 (above) and item 7 for `AGENTS.md` and
+  `docs/guides/developing.md`. **Open: `docs/architecture.md`'s `scripts/` row (`:307`).** That file carried 0087's P1 edit, uncommitted, when this
+  was prepared, so it is not touched here; its text is to say that the row's scripts include `scripts/evidence/` (the evidence rows' helpers
+  and `reground.py`) and that the plant tool and claims checker are go-shared's, run from the sibling checkout, never copied.
+* **Follow-ups outside the rows.** (a) The index's rows still name 21 pages in R470's text and the PLAN's pins ("the 21 pages the 72 `fetched`
+  rows read"): 11 are read; MADR R470 is not amended here. (b) `make check-evidence` is not added: `Makefile` is outside this commit.
 
 *(2026-11-28: the PLAN before this rewrite, word for word from its first dated note to its end (the file's SHA-256 was `a2ffbca7c5ef5a60`), its headings moved down one level so they sit under this one. Its execution record was "Nothing executed." Where it and the PLAN above disagree, the PLAN above holds.)*
 

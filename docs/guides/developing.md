@@ -322,6 +322,11 @@ renaming it breaks them, and needs a record that says so
 Mutating work follows a MADR and its PLAN in `docs/decisions/`. `AGENTS.md` has the workflow.
 
 - `python3 scripts/check_records.py --next` prints the next free number.
+- A PLAN's evidence rows and plants use go-shared's `scripts/check_claims.py` and `scripts/plant.py`, run from the
+  sibling checkout and never copied here (go-shared's `docs/decisions/0004-MADR-house-the-plant-tool.md`, Amendment P:
+  AP7 gives the two `check_claims.py` commands, g10a and g10b). 0076's `run` rows call the helpers in
+  `scripts/evidence/`; `python3 scripts/evidence/test_evidence.py` tests them and
+  `python3 scripts/evidence/test_evidence.py --plants` plants a fault in each.
 - A follow-up to existing work amends that record with a dated entry; it does not rewrite the
   record's history.
 - [docs/README.md](../README.md) indexes every record by hand. Update it in the same change.

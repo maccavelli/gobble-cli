@@ -119,6 +119,12 @@ docs/reports/NNNN-GATES-short-slug.md
   repository's record by repository and filename; a relative link cannot reach
   it.
 - `docs/README.md` indexes every record by hand. Update it in the same change.
+- A PLAN's evidence rows are checked by go-shared's `scripts/check_claims.py`, and its plants run through go-shared's
+  `scripts/plant.py`, both from the sibling checkout and never copied here
+  (`docs/decisions/0076-MADR-minion-sub-agents-on-any-model-over-in-process-acp.md`, R288; go-shared's
+  `docs/decisions/0004-MADR-house-the-plant-tool.md`, Amendment P). `scripts/evidence/` holds what 0076's evidence rows
+  run (`fallback_text.py`, `bytes_of.py`, `lines.py`, their input) and `reground.py` with its cite list;
+  `python3 scripts/evidence/test_evidence.py` tests them, and `--plants` plants a fault in each (R470).
 
 ## Pre-add checks
 
