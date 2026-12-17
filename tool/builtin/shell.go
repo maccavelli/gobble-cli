@@ -4,11 +4,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"runtime"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/google/jsonschema-go/jsonschema"
@@ -20,14 +22,11 @@ import (
 
 const (
 	// defaultTimeout is a command's timeout when the model gives none
-	// (0005-PLAN F1b, owner's decision 2 of 2026-10-07).
+	// (0005-PLAN F1b, owner's decision 2 of 2026-10-07). A stopped command's
+	// grace between SIGTERM and SIGKILL (owner's decision 3), and how long
+	// its output pipes stay open after, are proctree.KillGrace and
+	// proctree.WaitDelay (0087-MADR, the pass-5 note).
 	defaultTimeout = 2 * time.Minute
-	// killGrace is how long a stopped command has between SIGTERM and
-	// SIGKILL (owner's decision 3).
-	killGrace = 3 * time.Second
-	// waitDelay is how long a stopped command's output pipes stay open, so
-	// a grandchild holding them cannot hold the turn.
-	waitDelay = 2 * time.Second
 )
 
 // shellIn is what bash and powershell take.
@@ -60,8 +59,10 @@ func shellSchema(o Options) tool.Option {
 
 // runShell runs in.Command with sh as a process tree, in the working
 // directory or in.Workdir, with the call's markers in its environment. It
-// stops the tree on cancel and on the timeout: SIGTERM, then SIGKILL after
-// killGrace. A cancel is ctx's error, which the agent reports as such.
+// ends the tree, at its cancel, its timeout or its own exit, through
+// proctree's ladder: SIGTERM, then SIGKILL after proctree.KillGrace if
+// anything is left. A cancel is ctx's error, which the agent reports as
+// such.
 func runShell(ctx context.Context, sh shell, o Options, in shellIn, env tool.Env) (tool.Result, error) {
 	if strings.TrimSpace(in.Command) == "" {
 		return tool.Result{}, fmt.Errorf("%s: the command is empty; send the command to run", sh.name)
@@ -85,41 +86,77 @@ func runShell(ctx context.Context, sh shell, o Options, in shellIn, env tool.Env
 	cmd := exec.Command(program, sh.args(in.Command)...) //nolint:gosec,noctx // G204: the model's command, behind the session's approval; noctx: as above
 	cmd.Dir = dir
 	cmd.Env = childEnv(os.Environ(), env.Environ)
-	cmd.Stdout, cmd.Stderr = out, out
-	cmd.WaitDelay = waitDelay
+	w := &detachable{w: out}
+	cmd.Stdout, cmd.Stderr = w, w
+	cmd.WaitDelay = proctree.WaitDelay
 	proctree.Prepare(cmd)
 	if err := cmd.Start(); err != nil {
 		return tool.Result{}, fmt.Errorf("%s: %w", sh.name, err)
 	}
-	tree, err := proctree.Attach(cmd.Process)
+	tree, err := proctree.Watch(cmd)
 	if err != nil {
 		_ = cmd.Process.Kill() //nolint:errcheck // the call fails with err
 		_ = cmd.Wait()         //nolint:errcheck // as above
 		return tool.Result{}, fmt.Errorf("%s: %w", sh.name, err)
 	}
-	done := make(chan error, 1)
-	go func() { done <- cmd.Wait() }()
 
-	timer := time.NewTimer(timeout)
+	timer := proctree.NewTimer(timeout)
 	defer timer.Stop()
-	var runErr error
 	stopped := false
 	select {
-	case runErr = <-done:
+	case <-tree.Exit():
 	case <-ctx.Done():
-		runErr, stopped = stop(tree, done), true
-	case <-timer.C:
-		runErr, stopped = stop(tree, done), true
+		stopped = true
+	case <-timer.C():
+		stopped = true
 	}
-	// What the command left running ends with it: background commands are
-	// 0005-PLAN X2's.
-	tree.Exited()
+	// One ladder at every end (0087-MADR R7, R26, R27): what the command
+	// left running ends with it; background commands are 0005-PLAN X2's.
+	rep := tree.End(proctree.KillGrace)
 	tree.Release()
+	// The reap may go on off the call, where exec may still copy output
+	// (R84): what comes after the end is dropped.
+	w.detach()
 	out.close()
 	if stopped && ctx.Err() != nil {
 		return tool.Result{}, context.Cause(ctx)
 	}
-	return shellResult(sh.name, out, runErr, stopped, timeout, o.MaxTimeout)
+	r, err := shellResult(sh.name, out, rep.Err, stopped, timeout, o.MaxTimeout)
+	if err == nil && len(rep.Survivors) > 0 {
+		r = withNote(r, rep.String())
+	}
+	return r, err
+}
+
+// detachable is a command's output writer until detach: from then on what
+// is written is dropped, so the result is read while exec may still copy
+// (0087-MADR R84: the reap continues off the call).
+type detachable struct {
+	mu sync.Mutex
+	w  io.Writer
+}
+
+func (d *detachable) Write(p []byte) (int, error) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if d.w == nil {
+		return len(p), nil
+	}
+	return d.w.Write(p)
+}
+
+func (d *detachable) detach() {
+	d.mu.Lock()
+	d.w = nil
+	d.mu.Unlock()
+}
+
+// withNote adds a line to a result's text for what the stop could not do,
+// and makes it an error result.
+func withNote(r tool.Result, note string) tool.Result {
+	n := tool.ErrorResult(r.Text() + "\n[" + note + "]")
+	n.Summary = r.Summary
+	return n
 }
 
 // commandTimeout is the timeout the model asked for, in seconds, or
@@ -130,21 +167,6 @@ func commandTimeout(seconds int, maxTimeout time.Duration) time.Duration {
 		t = time.Duration(seconds) * time.Second
 	}
 	return min(t, maxTimeout)
-}
-
-// stop ends a running tree: SIGTERM, then SIGKILL if it has not exited
-// within killGrace. It returns Wait's error.
-func stop(tree *proctree.Tree, done <-chan error) error {
-	tree.Terminate()
-	grace := time.NewTimer(killGrace)
-	defer grace.Stop()
-	select {
-	case err := <-done:
-		return err
-	case <-grace.C:
-		tree.Kill()
-		return <-done
-	}
 }
 
 // shellResult is what the model reads: the output's tail, a notice naming
@@ -207,24 +229,33 @@ const terminalOutputLimit = 4 << 20
 // runTerminal runs bash in the client's terminal: it creates the terminal,
 // waits for the command to exit, and on cancel or the timeout kills it
 // (terminal/kill); then it reads the output and releases the terminal. The
-// result is a local run's: the same tail, file and status line.
+// result is a local run's: the same tail, file and status line. Every
+// request made after the cancel or the timeout carries its own bound of
+// proctree.KillGrace, so the call returns within three of them whatever the
+// client does (0087-MADR R9); the command may run on in the client.
 func runTerminal(ctx context.Context, term tool.Terminal, sh shell, o Options, program, dir string, in shellIn, env tool.Env, timeout time.Duration) (tool.Result, error) {
 	bg := context.WithoutCancel(ctx)
 	id, err := term.Create(ctx, tool.TerminalRequest{Command: program, Args: sh.args(in.Command), Cwd: dir, Env: env.Environ, OutputByteLimit: terminalOutputLimit})
 	if err != nil {
 		return tool.Result{}, fmt.Errorf("%s: the client's terminal: %w", sh.name, err)
 	}
-	defer term.Release(bg, id) //nolint:errcheck // the call's result stands; the client frees what it can
+	defer func() {
+		rctx, cancel := graceContext(bg, nil)
+		defer cancel()
+		_ = term.Release(rctx, id) //nolint:errcheck // the call's result stands; the client frees what it can
+	}()
 	type exited struct {
 		exit tool.TerminalExit
 		err  error
 	}
+	wctx, wcancel := context.WithCancel(bg)
+	defer wcancel()
 	done := make(chan exited, 1)
 	go func() {
-		e, err := term.WaitForExit(bg, id)
+		e, err := term.WaitForExit(wctx, id)
 		done <- exited{e, err}
 	}()
-	timer := time.NewTimer(timeout)
+	timer := proctree.NewTimer(timeout)
 	defer timer.Stop()
 	var res exited
 	stopped := false
@@ -232,43 +263,94 @@ func runTerminal(ctx context.Context, term tool.Terminal, sh shell, o Options, p
 	case res = <-done:
 	case <-ctx.Done():
 		stopped = true
-	case <-timer.C:
+	case <-timer.C():
 		stopped = true
 	}
+	// After a stop: terminal/kill, the output read and the release, each
+	// bounded from its own start, so three graces in all; the exit is read
+	// from the output, with no wait of its own. On a normal exit the output
+	// read is bounded from a cancel that comes while it waits.
+	var octx context.Context
+	var ocancel context.CancelFunc
 	if stopped {
-		if err := term.Kill(bg, id); err != nil {
-			return tool.Result{}, fmt.Errorf("%s: the client's terminal could not stop the command: %w", sh.name, err)
-		}
-		grace := time.NewTimer(killGrace)
-		defer grace.Stop()
-		select {
-		case res = <-done:
-		case <-grace.C:
+		kctx, kcancel := graceContext(bg, nil)
+		err := term.Kill(kctx, id)
+		kcancel()
+		if err != nil {
+			return tool.Result{}, fmt.Errorf("%s: the client's terminal did not stop the command: %w", sh.name, err)
 		}
 		if ctx.Err() != nil {
 			return tool.Result{}, context.Cause(ctx)
 		}
-	} else if res.err != nil {
-		return tool.Result{}, fmt.Errorf("%s: the client's terminal: %w", sh.name, res.err)
+		select {
+		case res = <-done:
+		default:
+		}
+		octx, ocancel = graceContext(bg, nil)
+	} else {
+		if res.err != nil {
+			return tool.Result{}, fmt.Errorf("%s: the client's terminal: %w", sh.name, res.err)
+		}
+		octx, ocancel = graceContext(bg, ctx.Done())
 	}
-	output, err := term.Output(bg, id)
-	if err != nil {
+	output, err := term.Output(octx, id)
+	ocancel()
+	status, note := 0, ""
+	switch {
+	case err != nil && ctx.Err() != nil:
+		return tool.Result{}, context.Cause(ctx)
+	case err != nil && !stopped:
 		return tool.Result{}, fmt.Errorf("%s: the client's terminal: %w", sh.name, err)
+	case err != nil:
+		note = "[the client's terminal did not return the output]"
+	case res.exit == (tool.TerminalExit{}) && output.Exit != nil:
+		res.exit = *output.Exit
 	}
 	out := &spill{dir: o.OutputDir}
 	_, _ = out.Write([]byte(output.Output)) //nolint:errcheck // spill records its own error
 	out.close()
-	status, note := 0, ""
 	switch {
 	case res.exit.Code != nil:
 		status = *res.exit.Code
 	case res.exit.Signal != "":
-		status, note = 1, "[ended by signal "+res.exit.Signal+"]"
+		status = 1
+		note = strings.TrimSpace("[ended by signal " + res.exit.Signal + "] " + note)
 	}
 	if output.Truncated {
 		note = strings.TrimSpace(note + " (the client's terminal kept only the end of the output)")
 	}
 	return outputResult(out, status, stopped, note, timeout, o.MaxTimeout), nil
+}
+
+// graceContext is parent, cancelled proctree.KillGrace after after is
+// closed, or after now when after is nil (0087-MADR R9). Its cancel stops
+// the timer at once.
+func graceContext(parent context.Context, after <-chan struct{}) (context.Context, context.CancelFunc) {
+	c, cancel := context.WithCancel(parent)
+	bound := func(g proctree.Timer) {
+		defer g.Stop()
+		select {
+		case <-g.C():
+			cancel()
+		case <-c.Done():
+		}
+	}
+	if after == nil {
+		g := proctree.NewTimer(proctree.KillGrace)
+		go bound(g)
+		return c, func() {
+			g.Stop()
+			cancel()
+		}
+	}
+	go func() {
+		select {
+		case <-after:
+			bound(proctree.NewTimer(proctree.KillGrace))
+		case <-c.Done():
+		}
+	}()
+	return c, cancel
 }
 
 func errText(err error) string {

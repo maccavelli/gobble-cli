@@ -72,6 +72,9 @@ type conn struct {
 	err   string
 	cs    *mcp.ClientSession
 	tools []*mcp.Tool
+	// stdio is a stdio server's transport, kept so that a call blocked
+	// writing to it can stop the server (0087-MADR R11).
+	stdio *stdioTransport
 }
 
 func newConn(s Server, o Options) *conn {
@@ -199,7 +202,11 @@ func (c *conn) transport() (mcp.Transport, error) {
 	cmd.Dir = c.dir()
 	cmd.Env = env
 	cmd.Stderr = c.stderr
-	return &stdioTransport{cmd: cmd, grace: c.opts.StopGrace, timeout: c.opts.StopTimeout}, nil
+	st := &stdioTransport{cmd: cmd, grace: c.opts.StopGrace, timeout: c.opts.StopTimeout}
+	c.mu.Lock()
+	c.stdio = st
+	c.mu.Unlock()
+	return st, nil
 }
 
 // dir is a stdio server's working directory: its cwd, resolved against

@@ -8,6 +8,7 @@ import (
 	"os/exec"
 	"runtime"
 	"sync"
+	"time"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
@@ -22,6 +23,11 @@ func Prepare(*exec.Cmd) {}
 type Tree struct {
 	job  windows.Handle
 	once sync.Once
+
+	cmd     *exec.Cmd     // the command Watch was given; nil after Attach
+	exit    chan struct{} // closed once the leader has exited
+	endOnce sync.Once
+	report  Report
 }
 
 // Attach puts a started process in a new kill-on-close Job object. A child
@@ -66,8 +72,48 @@ func (t *Tree) Terminate() {
 // Kill ends the whole tree.
 func (t *Tree) Kill() { t.Terminate() }
 
-// Exited closes the job, which kills what the leader left running.
-func (t *Tree) Exited() { t.Release() }
+// Watch is the tree of a started command: Attach's job, and a wait on the
+// leader's process handle that does not reap it, so End reaps through
+// cmd.Wait after the job is terminated.
+func Watch(cmd *exec.Cmd) (*Tree, error) {
+	h, err := windows.OpenProcess(windows.SYNCHRONIZE, false, uint32(cmd.Process.Pid)) //nolint:gosec // G115: a pid fits in uint32
+	if err != nil {
+		return nil, fmt.Errorf("proctree: open the process: %w", err)
+	}
+	t, err := Attach(cmd.Process)
+	if err != nil {
+		_ = windows.CloseHandle(h) //nolint:errcheck // the watch fails with err
+		return nil, err
+	}
+	t.cmd, t.exit = cmd, make(chan struct{})
+	go func() {
+		_, _ = windows.WaitForSingleObject(h, windows.INFINITE) //nolint:errcheck // a failed wait is read as the exit
+		_ = windows.CloseHandle(h)                              //nolint:errcheck // a wait handle only
+		close(t.exit)
+		emit(Event{Op: "exit", Pid: cmd.Process.Pid}) // once Exit is closed
+	}()
+	return t, nil
+}
+
+// Exit is closed once the leader has exited, before it is reaped.
+func (t *Tree) Exit() <-chan struct{} { return t.exit }
+
+// End terminates the job, which ends what the leader left running too,
+// waits for the leader and reaps it (0087-MADR R4: the job is Windows's
+// ladder, with no grace). A second End returns the first's report.
+func (t *Tree) End(time.Duration) Report {
+	t.endOnce.Do(func() {
+		emit(Event{Op: "job"})
+		t.Terminate()
+		if t.cmd == nil {
+			return
+		}
+		<-t.exit
+		emit(Event{Op: "reap", Pid: t.cmd.Process.Pid})
+		t.report.Err = t.cmd.Wait()
+	})
+	return t.report
+}
 
 // Release closes the job.
 func (t *Tree) Release() {

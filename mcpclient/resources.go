@@ -108,7 +108,8 @@ func (m *Manager) resourceSession(ctx context.Context, server string) (*mcp.Clie
 			break
 		}
 		cctx, cancel := context.WithTimeout(ctx, c.server.Timeout)
-		return cs, cctx, cancel, nil
+		disarm := c.guardCall(cctx) // a blocked request stops the server (0087-MADR R12)
+		return cs, cctx, func() { disarm(); cancel() }, nil
 	}
 	return nil, nil, nil, fmt.Errorf("MCP server %q is not connected, or offers no resources", server)
 }

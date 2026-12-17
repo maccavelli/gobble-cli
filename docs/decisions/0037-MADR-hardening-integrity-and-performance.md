@@ -387,7 +387,11 @@ sibling library provides: AGENTS.md's rule is that gobble waits for the library.
 * **Noted and not taken:**
   * session appends are one write per line with no fsync, which survives a process crash and loses at most the tail on
     power loss *(2026-11-04: now a decision, D39, Q10 (a))*;
-  * `proctree`'s `Exited` sends only SIGTERM to an orphan;
+  * `proctree`'s `Exited` sends only SIGTERM to an orphan; *(2026-12-16, closed by
+    [0087-MADR](0087-MADR-identify-and-clean-up-stuck-and-orphaned-tool-runs-with-a-registry-and-supervisors.md) R7, the owner's
+    Q4 ruling "One ladder at every end (Recommended)", built in its P1: `Exited` is gone; a command's or a stdio server's tree
+    ends at every end, its normal exit included, through one ladder, SIGTERM and SIGCONT to the group, a grace while live members
+    remain, then SIGKILL to the group, before the leader is reaped.)*
   * `toolsearch` recomputes document frequency per search, which is trivial at real tool counts;
   * `go test ./internal/auth` takes about 27 s because a test waits out the lock policy.
 

@@ -104,7 +104,9 @@ func (t *mcpTool) Describe(tool.Call, tool.Env) string {
 
 // Run calls the tool within the server's timeout. The server's errors, and
 // a timeout, are error results the model reads; only a done ctx is an
-// error.
+// error. A call still blocked proctree.KillGrace after its cancel or its
+// timeout, as one writing to a server that stopped reading is, stops a
+// stdio server, so it returns (0087-MADR R11).
 func (t *mcpTool) Run(ctx context.Context, call tool.Call, env tool.Env) (tool.Result, error) {
 	label := t.Describe(call, tool.Env{})
 	args := call.Args
@@ -121,7 +123,9 @@ func (t *mcpTool) Run(ctx context.Context, call tool.Call, env tool.Env) (tool.R
 	timeout := t.conn.server.Timeout
 	cctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
+	disarm := t.conn.guardCall(cctx)
 	res, err := cs.CallTool(cctx, &mcp.CallToolParams{Name: t.tool.Name, Arguments: args})
+	disarm()
 	switch {
 	case ctx.Err() != nil:
 		return tool.Result{}, context.Cause(ctx)

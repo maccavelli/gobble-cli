@@ -1,5 +1,5 @@
 ---
-status: proposed
+status: in-progress
 date: 2026-12-16
 associated-madr: "0087-MADR-identify-and-clean-up-stuck-and-orphaned-tool-runs-with-a-registry-and-supervisors.md"
 ---
@@ -33,7 +33,7 @@ through `/ps`, as the MADR's decided rows say. The bounds minions depend on (R7,
 
 ### In scope
 
-* The ~~66~~ 84 decided rows of the MADR *(record pass 5)*, each by the test and the plant the rows-to-tests map names, in the phase it names.
+* The ~~66~~ ~~84~~ 86 decided rows of the MADR *(record pass 5; 2026-12-16, P1 pass 2's review: R91 and R92 added, built in P2)*, each by the test and the plant the rows-to-tests map names, in the phase it names.
 * The probes the MADR's Confirmation names, pass 4's included, run in P0 outside the repository, their output recorded here.
 * The dated notes the MADR's "Records this changes" assigns to gobble's own records: 0037-MADR (P1), 0005-MADR (P5), 0002-PLAN Phase 8
   and 0031-MADR (P6), 0004-MADR's package map and `docs/architecture.md` (the phases that add packages, and P7).
@@ -177,7 +177,7 @@ command and output. **Size.** S.
 **Goal.** R7, R9, R11 and R15, and what they rest on, with gobble as the ladder runner of every Unix tree (R56): the code the supervisor
 and the unsupervised path reuse later.
 
-**Needs.** P0's exit; R11's Windows order confirmed by P0's probe.
+**Needs.** P0's exit; ~~R11's Windows order confirmed by P0's probe~~ *(2026-12-16: met by the owner's ruling "Unix order on Windows too", which sets R11's order the same on every OS; P0's probe showed the Windows close wakes the write; see "Deviation ruling, 2026-12-16" in the Execution Record)*.
 
 **Files.** `internal/proctree/` (the ladder: SIGTERM and SIGCONT, the group listed with zombies dropped through `/proc` and
 `kern.proc.pgrp`, the grace on an injected clock, SIGKILL, the reap after the last group signal; wait without reaping, `waitid`
@@ -185,9 +185,12 @@ and the unsupervised path reuse later.
 per-member fallback; a recording hook for tests; *record pass 5:* `KillGrace` and `WaitDelay` (Rules), the Linux `EPERM`
 fallback through pidfds and the listing after the SIGKILL (R83), the fail-safe on a failed listing (R82), the wait after the SIGKILL
 and the off-call reap (R84), and the report of what the ladder could not do, returned as a value (R73)), `tool/builtin/shell.go` (`stop` and the normal end through the ladder; `runTerminal`'s
-bounded requests), `mcpclient/proc.go` (the stop: stdin, `StopGrace`, the ladder with `StopTimeout`; Windows: the job first),
+bounded requests), `mcpclient/proc.go` (the stop: stdin, `StopGrace`, the ladder with `StopTimeout`; ~~Windows: the job first~~ *(2026-12-16: the same order on every OS, R11; Windows terminates the job at the ladder's place; the recording seam of R11's order assertion)*),
 `mcpclient/tool.go` and `mcpclient/resources.go` (the `context.AfterFunc` stop), their tests; `docs/decisions/0037-MADR-…` (a dated note
-on its item at `:390`); the docs that describe stopping a command.
+on its item at `:390`); the docs that describe stopping a command. *(2026-12-16, P1 pass 1's deviation, the owner's ruling "Name
+exports, add conn.go (Recommended)": and `mcpclient/conn.go`, about 5 lines keeping each stdio connection's transport, so that the
+`AfterFunc` stop reaches the stopper; `internal/proctree`'s exported names are those the MADR's note of the same date lists. See
+"Deviation ruling, 2026-12-16 (P1 pass 1 stopped before its code)" in the Execution Record.)*
 
 **Steps.**
 
@@ -196,7 +199,7 @@ on its item at `:390`); the docs that describe stopping a command.
 2. The shell: cancel, timeout and normal end through the ladder (R7, R26, R27); R53's and R14's as-built tests run again.
 3. The MCP server's stop through the ladder (R13's gobble half, R7's server case); R4's Windows job tests.
 4. The client terminal's bounds (R9).
-5. The MCP blocked write (R11), its resource variant (R12) and the cancel (R10), per OS.
+5. The MCP blocked write (R11), its resource variant (R12) and the cancel (R10), per OS. *(2026-12-16: R11's order, close then stop, the same on every OS, asserted through the recording seam.)*
 6. R15's per-kind test over the three bounds; no `agent` change.
 7. The 0037-MADR note; the docs rows.
 
@@ -215,14 +218,28 @@ start, R87),
 `tool/tool.go` (the scope interface, with R73's `Log` *(record pass 5)*, and the `tool.Env` field), `mcpclient` (the `Options` field), `acpserver` (each session's handle,
 a server's in its root's; `session/close` and `Agent.Close` run `StopAll`), `internal/cli` (the exit set after `Agent.Close`; *record pass 5:* its wait, R88, and its report, R74),
 `tool/builtin/shell.go` and `mcpclient/proc.go` (register each tree), `internal/archtest` and 0004-MADR's package map (the new
-package's edges), `docs/architecture.md`.
+package's edges), `docs/architecture.md`. *(2026-12-16, P1 pass 2's review: and `internal/proctree/` (`tree_linux.go`,
+`tree_darwin.go`, `tree_windows.go`, `seams.go`'s `Report`), with `tool/builtin/shell.go`, for R91 and R92.)*
 
 **Steps.** The table and handles with their tests (R23, R24, R25); registration from the shell and the server (R1); the close paths
 (R29, R30); the exit set (R31); the stuck state per kind (R64, R2); R28's 0076 tests run again. *(Record pass 5: R73's carrier, with the lines P1's ladder returns (R41, R82,
 R83, R84); R84's `stuck` state; the exit set's latch (R87), its wait (R88) and its report (R74).)*
 
-**Rows.** R1, R2, R23, R24, R25, R28, R29, R30, R31, R64 *(record pass 5: and R73, R74, R84, R87, R88)*. **Gates.** g1, g2, g3, g4, g4r, g6, g7, g8, g9, g10, g11, g13, g15, g16.
+**Rows.** R1, R2, R23, R24, R25, R28, R29, R30, R31, R64 *(record pass 5: and R73, R74, R84, R87, R88)* *(2026-12-16, P1 pass 2's
+review: and R91, the survivor's exit status, and R92, Windows's bounded wait after the job's termination)*. **Gates.** g1, g2, g3, g4, g4r, g6, g7, g8, g9, g10, g11, g13, g15, g16.
 **Exit.** The criterion above. **Size.** M.
+
+**Follow-ups from P1 pass 2's review (2026-12-16), for P2, each with where it stands at P1's end:**
+
+* (a) R84's survivor note in the shell's result has no test: `tool/builtin/shell.go:125-126` (`withNote`); R91's test covers it.
+* (b) R66's test reads only a hook event `warn` for PL66b, P1 having no log: `internal/proctree/ladder_0087_darwin_test.go:48`; P2 points
+  it at R73's log line.
+* (c) A stop whose process survives SIGKILL adds one `WaitDelay` (`internal/proctree/tree_unix.go`, the ladder's wait after SIGKILL),
+  which equals R64's margin exactly; P2 makes that boundary explicit in R64's thresholds and its test.
+* (d) The survivors' note is lost on a cancel (`tool/builtin/shell.go:121`, the cancel returns before it), and `mcpclient` ignores
+  `End`'s report (`mcpclient/proc.go:112`); both are R73's carrier work.
+* (e) `Exit()` returns a nil channel on a tree made by `Attach` (`internal/proctree/tree_unix.go:63`, `tree_windows.go:99`); P1 calls
+  it only on `Watch`'s trees, and P2 makes it a closed or documented case.
 
 ### P3. The supervisor on every Unix, and the unsupervised path
 
@@ -320,7 +337,7 @@ reach); this PLAN `complete` when every acceptance criterion holds.
 
 ## Rows-to-tests map
 
-One line per decided row of the MADR, 84 rows *(record pass 5; pass 4's map held 66, each of which is here with its pass-4 test and plant except where the row's pass-5 text changed it: R2, R8, R27, R54, R64, R70)*; each test is new unless the MADR marks it as built. A row in two phases is tested in
+One line per decided row of the MADR, ~~84~~ 86 rows *(2026-12-16, P1 pass 2's review: R91 and R92 added, P2's)* *(record pass 5; pass 4's map held 66, each of which is here with its pass-4 test and plant except where the row's pass-5 text changed it: R2, R8, R27, R54, R64, R70)*; each test is new unless the MADR marks it as built. A row in two phases is tested in
 both: in P1 or P2 with gobble as the ladder runner, from P3 with the supervisor and the export. From P3 a plant of moved code is acp-go-sdk2's
 record's (R76, Rules), marked so below; gobble's own test of its row stays and runs again against the export. R77 to R79's P3 tests and
 plants are written only for a cut P0's numbers take.
@@ -337,7 +354,7 @@ plants are written only for a cut P0's numbers take.
 | R8 | P3, P4 | P3: `TestSubreaperNeverReapsLeaderEarly_0087`; P4: `TestSweepEndsTokenEscaper_0087`, `TestEndedUnsupervisedEntryFindsEscaper_0087` (record pass 6, 2026-12-16) | P3: R63's PL63; P4: PL8a, PL8b, PL8c, PL8d (record pass 6, 2026-12-16) |
 | R9 | P1 | `TestTerminalBoundedAfterCancel_0087`, `TestTerminalTimeoutBounded_0087` | PL9a, PL9b |
 | R10 | P1 | `TestMCPCallCancel_0087` | PL10 |
-| R11 | P1 | `TestMCPBlockedWriteStopsServer_0087`, `TestMCPBlockedWriteTimeout_0087` | PL11a, PL11b |
+| R11 | P1 | `TestMCPBlockedWriteStopsServer_0087`, `TestMCPBlockedWriteTimeout_0087` (each also asserts, on every OS, that the stop's recording seam read exactly `close-stdin`, then `stop-tree`) | PL11a, PL11b (the tree stopped before the close, every OS), PL11c (the close removed, every OS) *(2026-12-16: the old PL11b, Windows closing before the job, is withdrawn)* |
 | R12 | P1 | `TestMCPCallCancel_0087/resource_read`, R11's test, resource variant | PL10, PL11a |
 | R13 | P1, P3 | P1: `TestMCPStopEndsTree_0087` (run again at P3, R76); P3: `TestMCPServerTreeShape_0087`, `TestSupervisorGraceFromArgs_0087/mcp` | P1: PL13c; P3: PL13a, PL13b |
 | R14 | P1 | `TestReadRegularRefusesFIFO`, `TestReadRefusesFIFO`, `TestGrepSkipsFIFO` (as built) | PL14 |
@@ -405,6 +422,8 @@ plants are written only for a cut P0's numbers take.
 | R82 | P1 | `TestLadderUnlistableGroupFailsSafe_0087` | PL82 (acp-go-sdk2's record from P3, R76) |
 | R83 | P1 | `TestLinuxGroupSignalRefusedFallback_0087`, `/partial_delivery` | PL83a, PL83b (acp-go-sdk2's record from P3, R76) |
 | R84 | P1, P2, P3 | `TestSurvivorOfSIGKILLReported_0087` (P2 adds the `stuck` state; P3 the supervisor's `stuck` line) | PL84a (acp-go-sdk2's record from P3, R76); PL84b (P3) |
+| R91 | P2 | `TestSurvivorStatusReported_0087` (P1 pass 2's review, 2026-12-16) | PL91 |
+| R92 | P2 | `TestWindowsEndBoundedAfterTerminate_0087` (P1 pass 2's review, 2026-12-16) | PL92 |
 | R85 | P3 | `TestSubreaperReapsAdoptedDuringTree_0087` | PL85a, PL85b |
 | R86 | P4 | `TestLedgerEntryBeforeStart_0087` | PL86 |
 | R87 | P2 | `TestExitSetLatchesTable_0087` | PL87 |
@@ -436,3 +455,622 @@ Nothing executed. P0 and P1 are placed between 0076 P6b (committed `fbf1679`) an
 Record pass 6, 2026-12-16 (records only, nothing executed): R8 and R55 amended for the owner's ruling "Keep the ended entry (Recommended)" (an unsupervised Linux tree's entry kept, marked ended, until the next start's sweep has scanned it; test `TestEndedUnsupervisedEntryFindsEscaper_0087`, plants PL8c and PL8d, built in P4); R81's macOS machine id fixed to `IOPlatformUUID` through `gethostuuid(2)` (P0 probes it; plant PL81c). The map still holds 84 lines.
 
 Each pass of a phase is numbered here, `P<n> pass <k>`, with its base, gates and plants (Rules, "Passes"; record pass 5).
+
+### 1. P0, pass 1, 2026-12-16
+
+Base: gobble-cli `ab46c97` (`main`; only records differ from the PLAN's pin `3e16518`: `git diff --name-only 3e16518 ab46c97` lists
+`docs/` files alone, so no source file moved). Builder: one pass, no build; P0 writes no product code, and this entry is the only
+repository file it changed. Every probe program lives outside the repository, in a scratch directory (`<scratch>/0087-p0/`,
+`probes/` for the fact probes, `clone/` for the gobble-sized builds, `logs/` for each run's saved output; none of it committed);
+paths below are `<scratch>/...`. Go 1.27.5 on every host (the MADR's probes ran 1.27.4).
+
+Hosts, from `run-on-host`'s own output (`pick-host` printed one target for `--need linux --no-wsl`, platform `linux/amd64`, no
+distro, so no WSL distro was used): **this macOS machine** (darwin/arm64, 10 CPUs; one-minute load average 2.7 at the first run, 10.4
+before the gobble-sized cost run, which includes this builder's own builds); **the Linux machine** (the native host, linux/amd64, 4
+CPUs, kernel 7.0.0-48-generic); **the Windows laptop** (windows/amd64, 32 CPUs). Remote runs were
+`run-on-host --need linux --no-wsl -- <command>` and `run-on-host --need windows -- <command>`; heavy runs here were
+`run-heavy -- <command>`; one heavy run at a time per host. One read-only `ssh` to the Linux machine, before any probe, read
+`uname -r`, `nproc`, `go version` and `sudo -n true` (exit 0); it ran nothing else.
+
+**What P0 reads, verbatim from this PLAN at `ab46c97`** (P0's steps, rows, gates, exit and size):
+
+> **Needs.** The MADR `accepted`, this PLAN approved, the owner's word. 0076 P6b committed (`fbf1679`: met).
+>
+> **Steps.**
+>
+> 1. Re-ground every `path:line` the MADR cites at P0's base, standard library and `x/sys` lines included, and record the result: the
+>    count held, each moved line with its new number. A line whose meaning changed is a stop.
+> 2. Repeat the MADR's probes on the hosts this PLAN builds on, outside the repository, and record their output here: the supervisor's
+>    private memory (Linux `Private_Clean` plus `Private_Dirty`, macOS `phys_footprint`) and start overhead, minimal and gobble-sized
+>    builds, at P0's base, on the native Linux machine (pass 3 ran on WSL2) and this macOS machine; darwin's `kern.proc.pgrp`; the
+>    absent macOS environment read; a `NOTE_EXIT` attach on a confirmed zombie and on a reaped pid; the zombie-only group signal (Linux
+>    success, macOS `EPERM`); a blocked pipe write woken by a close of its write end (Linux, macOS).
+> 3. Run the probes the MADR names and did not run: a blocked synchronous pipe write on Windows, against a close of the write end and
+>    against a terminated job (R11's order, PL11b); Kong's refusal of an unknown flag on the default command (R59); the `/proc` token
+>    scan's cost ~~per tree end (R8)~~ at a start, for the sweep (R34; record pass 5: R8 runs no scan at a tree's end); a set-user-ID or file-capability leader's cleared `Pdeathsig`, unreadable `environ` and readable
+>    start time (R33, R34), or, where the Linux machine allows no such binary to the user, the reason recorded and the owner told; the
+>    `comm` of a process that executed `/proc/self/exe` (R61); an `open("/dev/tty")` with no controlling terminal (R6); the Linux
+>    machine's kernel version against R8's 5.3 floor. *(Record pass 5:)* the group listing's cost per command end, `/proc` on Linux
+>    and `kern.proc.pgrp` on darwin, for a group of one member and of a few dozen (R67, Q4's "one group listing per end"); on Linux,
+>    a group signal to a group holding a member of another user, where the machine allows the user one (through `sudo`, recorded):
+>    with an own-user member too it succeeds and the other's member lives, with none it fails with `EPERM` (R83); the machine and boot
+>    ids, `/etc/machine-id` and `/proc/sys/kernel/random/boot_id` on Linux, ~~`kern.uuid`~~ and `kern.bootsessionuuid` on macOS (R81). *(record pass 6, 2026-12-16: macOS's machine id is `IOPlatformUUID` read through `gethostuuid(2)` by `syscall.Syscall` on `unix.SYS_GETHOSTUUID` (142; `x/sys` has no wrapper), not `kern.uuid`, which is the kernel build's id; the probe compares that read with `ioreg -rd1 -c IOPlatformExpertDevice` and with `kern.uuid`, which must differ on a machine where they do, and records whether the raw call works under the machine's sandboxing.)*
+> 4. R70's measurements: `GODEBUG=inittrace=1 gobble --version` on both Unix machines, the heaviest initialisers listed by time and
+>    allocation, gobble's own marked; the gobble-sized supervisor probe again with `GOMAXPROCS` 1 and one `debug.FreeOSMemory` after its
+>    dispatch, private memory and start overhead before and after. *(Record pass 5: each cut measured alone, R77 and R78, and the
+>    inittrace sums of gobble's own initialisers, R79; each cut's "taken" or "not taken" recorded by its row's rule, with the
+>    figures.)*
+> 5. A probe result that contradicts a decided row stops the phase (Rules).
+>
+> **Rows.** R56 (the pairing), R70's measurements *(record pass 5: and R77 to R79's)*. **Gates.** g7, g9. **Exit.** The criterion above; every probe recorded with host,
+> command and output. **Size.** S.
+
+#### Verdict
+
+**P0 is STOPPED at step 3, by step 5**: the Windows blocked-write probe contradicts the premise of PL11b (row R11), which says
+"if a close does not wake the blocked write there, the call does not return". On the Windows laptop a close wakes it, three trials
+of three. Details, the three resolutions and the consequence are under "Stop" below. Every other probe agrees with the row resting
+on it; R70's measurements are made and R77 to R79 are decided ("not taken", all three); P1 does not start until the owner rules the stop.
+
+#### Step 1. Re-ground
+
+`<scratch>/0087-p0/cites.py` extracts every `path:line` and `path:a-b` citation, and every bare `` `:N` `` continuation of one
+(it takes the path of the last citation on its line), from the MADR and from this PLAN, resolves each path (the repository, GOROOT
+`src/` of go1.27.5, `golang.org/x/sys@v0.49.0`, and `acp-go-sdk2@v1.38.0`, `go-selfupdate-lib@v1.26.4`,
+`modelcontextprotocol/go-sdk@v1.8.0` from the module cache for the citations that name them), and prints the cited lines beside the
+claim's own words (`<scratch>/0087-p0/cites.txt`, `cites.tsv`); each was read against its claim.
+
+| Count | Result |
+| :--- | :--- |
+| 180 citations: 175 in the MADR, 5 in this PLAN (156 resolved by the script, 24 bare continuations the script could not place and which were placed and read by hand) | **179 held**, 1 moved |
+| Held | Every repository line (`tool/builtin/shell.go:27`, `:30`, `:116`, `:137-148`; `mcpclient/proc.go:13-22`, `:42`; `mcpclient/tool.go:121-127`; `internal/proctree/tree_unix.go:14-16`, `:32-34`, `:42`; `internal/proctree/tree_windows.go:25-50`; `cmd/gobble/main.go:13-21`; `internal/cli/main.go:55-61`, `:516`; `go.mod:3` = `go 1.27.5`; the rest), the standard library's at go1.27.5 (`os/pidfd_linux.go`, `os/exec/exec.go`, `internal/poll/fd_windows.go:565-579`, `syscall/exec_*`, `runtime/signal_*`), `x/sys` v0.49.0 (`PidfdOpen`, `PidfdSendSignal`, `Waitid`, `PIDFD_NONBLOCK`, `SysctlKinfoProcSlice` and `SysctlKinfoProc`, `SysctlRaw`, `Kevent`, `SYS_GETHOSTUUID` = 142, `Gethostuuid` still under "TODO: wrap" in `syscall_bsd.go`), acp-go-sdk2 v1.38.0 (`internal/proctree/tree_unix.go:19-80`, `tree_windows.go:25-136`, `agentproc/agentproc.go:172`, `:177-179`), go-sdk v1.8.0 (`mcp/transport.go:25-30`, `:760-799`; `internal/jsonrpc2/conn.go:341`) and go-selfupdate-lib v1.26.4 (`selfupdate/replace_unix.go:56` is `root.Rename`) |
+| Moved | `0086-MADR-live-prompt-queue-for-everything-that-asks-the-user.md`: the line the MADR cites as `:251` at `3e16518` and `:255` in the tree ("They ship in the next minor tag, `acpext/v0.8.0` unless another record takes that tag first") is `:255` at `ab46c97`; its `:251` is now the `agentCapabilities._meta.gobble.promptQueue` line. The MADR already gives both numbers; the citation needs the dated note that its `:255` is committed |
+| Meaning changed | none: no stop |
+
+The standard-library lines held at go1.27.5; the MADR's own note that `internal/poll/fd_windows.go` differs from go1.27.4's outside
+the lines cited (a change at `:1481-1533`) is unchanged: `:1481` is a `WSASendMsg` line.
+
+#### Step 2. The MADR's probes, repeated
+
+Programs: `<scratch>/0087-p0/probes/` (`p0probe`, a subcommand per probe) and `<scratch>/0087-p0/clone/cmd/p0cost/` (a scratch
+clone of gobble-cli at `ab46c97`, the cost probe; its `gobblesized` build tag links `internal/cli` as the MADR's probe did). Saved
+logs are `<scratch>/0087-p0/logs/<host>-<probe>.log`, `<host>` = `darwin`, `linux` or `windows`.
+
+Probe command lines (from `probes/`, or `clone/`): `run-on-host --need linux --no-wsl -- go run . <sub>`, `run-on-host --need windows -- go run . <sub>`;
+on this machine `go build -o p0probe-darwin .` then `./p0probe-darwin <sub>`. Cost: `run-on-host --need linux --no-wsl -- go run [-tags gobblesized] ./cmd/p0cost -n 40 -label <minimal|gobble-sized>`
+and `run-heavy -- go run [-tags gobblesized] ./cmd/p0cost -n 40 -label <...>`.
+
+**The supervisor's cost** (the MADR's Probes method: the program re-executes itself as the supervisor, holding descriptors 3 and 4,
+writes `boot` first in `main`, starts `sleep 30` in its own group, writes `ready`; private memory read 300 ms after `ready`; 40
+runs after one warm-up per variant; the four variants interleaved run by run so that drift hits each alike; p90 is nearest rank;
+overhead is the median `ready` time less the median `Start` of a direct `sleep 30`, 1.23 / 1.51 ms here, 0.30 / 0.36 ms on the Linux
+machine; "spread" is the baseline's p90 less its median). Private memory: Linux `Private_Clean` plus `Private_Dirty`
+(`smaps_rollup`); macOS `phys_footprint` from `footprint <pid>`'s header, in whole megabytes above 10 MB. Logs:
+`darwin-cost-minimal.log`, `darwin-cost-sized.log`, `linux-cost-minimal.log`, `linux-cost-sized.log`.
+
+| Build | Machine | Variant | Overhead, median (spread) ms | Private, median (spread) KiB | Resident, median KiB | Teardown, median ms |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| minimal (2.2 / 2.1 MB) | macOS | base | 15.88 (4.05) | 3201 (112) | 5056 | 1.16 |
+| minimal | macOS | `GOMAXPROCS` 1 | 17.65 (2.71) | 3353 (88) | 5232 | 1.20 |
+| minimal | macOS | `FreeOSMemory` | 15.77 (4.24) | 3785 (56) | 5664 | 1.20 |
+| minimal | macOS | both | 18.03 (3.23) | 3753 (136) | 5632 | 1.19 |
+| minimal | Linux | base | 2.87 (0.73) | 784 (48) | 2620 | 1.34 |
+| minimal | Linux | `GOMAXPROCS` 1 | 3.15 (0.59) | 912 (24) | 2748 | 1.34 |
+| minimal | Linux | `FreeOSMemory` | 3.43 (0.86) | 1036 (20) | 2880 | 1.35 |
+| minimal | Linux | both | 3.45 (0.85) | 1138 (34) | 2990 | 1.33 |
+| gobble-sized (17.9 / 19.0 MB) | macOS | base | 53.94 (5.32) | 12288 (1024) | 23144 | 1.57 |
+| gobble-sized | macOS | `GOMAXPROCS` 1 | 54.69 (3.51) | 12288 (1024) | 23128 | 1.56 |
+| gobble-sized | macOS | `FreeOSMemory` | 55.35 (3.76) | 13312 (0) | 23776 | 1.59 |
+| gobble-sized | macOS | both | 55.11 (6.22) | 13312 (0) | 23760 | 1.55 |
+| gobble-sized | Linux | base | 46.79 (8.22) | 7398 (914) | 21596 | 2.44 |
+| gobble-sized | Linux | `GOMAXPROCS` 1 | 46.48 (13.96) | 7192 (1104) | 20824 | 2.52 |
+| gobble-sized | Linux | `FreeOSMemory` | 47.28 (7.52) | 6602 (1254) | 20426 | 2.42 |
+| gobble-sized | Linux | both | 48.23 (8.43) | 7182 (790) | 21000 | 2.50 |
+
+Against the MADR's pass 3 (macOS 43.2 ms, 13 MiB; Linux on WSL2 21.5 ms, 8.3 MiB): macOS 53.9 ms and 12 MiB now (the machine was
+loaded); the native 4-CPU Linux machine starts the gobble-sized supervisor in 46.8 ms against WSL2's 21.5 ms (pass 3 foresaw "somewhat
+higher"), with 7.2 MiB private against 8.3. The minimal row on macOS (3.1 MiB, 15.9 ms) matches pass 3 (2.9 MiB, 15.2 ms).
+
+Facts probes (`probes/`; subcommand named; every result agrees with the MADR's Probes section):
+
+| Probe | Machine | Result |
+| :--- | :--- | :--- |
+| `pipewrite`: a goroutine blocked writing 4 MiB to a pipe nobody reads, its write end closed by another | Linux, macOS | write returns `file already closed`, 50 to 92 us (Linux, 5 trials), 73 to 217 us (macOS, 5 trials) after the close |
+| `zombiegroup`, case A: leader exited and held unreaped, no other member | Linux | `kill(-pgid, 0)` and `kill(-pgid, SIGTERM)` succeed (3 of 3); after the reap `ESRCH`; the listing shows 1 member |
+| same | macOS | both fail with `EPERM` (3 of 3); after the reap `ESRCH`; `kern.proc.pgrp` lists the 1 member |
+| `zombiegroup`, case B: zombie leader and one live member | Linux, macOS | `kill(-pgid, 0)` and `SIGTERM` succeed, the member ends (3 of 3 on each); the listing shows 2, one live |
+| `noteexit` (macOS): `kqueue` `EVFILT_PROC`/`NOTE_EXIT` on a child confirmed zombie (`p_stat` 5 and `ps` `Z`) | macOS | at once (0.02 to 0.05 ms), one event, flags `0x4011` (`EV_ERROR`), data 3 (`ESRCH`); the child is still a zombie afterwards (5 of 5) |
+| same, on the reaped pid | macOS | the same event, flags `0x4011`, data 3 (5 of 5) |
+| same, on a live child (`sleep 0.5`) | macOS | fires at its exit, 514 ms, flags `0x8031`, data 0 |
+| `environ` (macOS): a child of the same user started with a token in its environment | macOS | `unix.SysctlRaw("kern.procargs2")` returns 33 bytes, no token, no `PATH=`; the raw `sysctl {CTL_KERN, KERN_PROCARGS2, pid}` with a 1 MiB buffer returns the same 33 bytes, no token; `ps eww -o pid=,pgid=,command=` prints no environment |
+| `listcost`'s listing itself (macOS `kern.proc.pgrp`) | macOS | lists the group: 1, 2 and 36 members in the probes above and below |
+
+**Step 2 stops on none of these.** The macOS and Linux lines match the MADR row for row (R67's zombie-only group, R39's kqueue, R33's
+absent environment read on macOS).
+
+#### Step 3. The probes the MADR names and did not run, and pass 5's
+
+| Probe (row) | Machine | Command | Result and log |
+| :--- | :--- | :--- | :--- |
+| Windows: a synchronous write to a child's stdin pipe blocked (the child never reads), against a close of the write end and against a terminated job (R11, PL11b) | the Windows laptop | `run-on-host --need windows -- go run . winpipe` | **close of stdin: the write returns at once, `write \|1: file already closed`, 3 of 3. Job terminated (`TerminateJobObject`): the write returns in 0.7 to 1.2 ms, `The pipe has been ended.`, 3 of 3. Close first, then the job: the close alone returned the write, 3 of 3, so the job was never needed.** `windows-winpipe.log`; the same pipe-and-close, no child, `windows-pipewrite.log`: returns at once, 5 of 5. **See "Stop".** |
+| Kong's refusal of an unknown flag on the default command (R59) | Linux, macOS | `go run ./cmd/p0cost -mode kong` (builds this clone's `gobble`; a temporary `HOME` and XDG directories, no other environment) | `gobble --p0-supervisor-unknown-flag` and the same with `extra words`: exit 2, stderr `Error: unknown flag --p0-supervisor-unknown-flag` then `Error: run 'gobble --help' for usage`, no stdout, no file written under `HOME`, 48 to 432 ms; both machines. `linux-kong.log`, `darwin-kong.log` |
+| The `/proc` token scan's cost at a start, for the sweep (R34) | Linux | `... go run . tokenscan` | the scan reads every `/proc/<pid>/environ`: 169 processes, 16 readable (the user's own), 153 refused, no token hit; 20 timed scans after one warm-up: median 0.97 ms, p90 1.18 ms. `linux-tokenscan.log` |
+| A set-user-ID or file-capability leader started with `Pdeathsig` SIGKILL from a locked goroutine, its starter SIGKILLed (R33, R34) | Linux | `... go run . suid ping` and `... go run . suid sudo` | two such binaries are available to the user: `ping` (file capability `cap_net_raw=ep`) and `sudo` (set-user-ID root). For each, beside a control `sleep` started the same way: `/proc/<pid>/environ` of the leader is **permission denied** (the control's reads fine); `/proc/<pid>/stat` is readable, with its start time (field 22); after the starter was SIGKILLed the **control ended and the leader was still alive**, so `Pdeathsig` is cleared by both kinds. `linux-suid-ping.log`, `linux-suid-sudo.log` |
+| The `comm` of a process that executed `/proc/self/exe` (R61) | Linux | `... go run . comm` | executing `/proc/self/exe`: `comm` is `exe` (executing the binary's own path: its file name); after `prctl(PR_SET_NAME, "gobble")` the process's `/proc/<pid>/comm`, the `comm` field of `/proc/<pid>/stat` and `ps -o comm=` all read `gobble` (4 of 4; the calling thread was the main thread each time, with and without `runtime.LockOSThread` in `init`; a call from another thread was not exercised). `linux-comm.log` |
+| The same on macOS: a hard link named `gobble` to the binary, executed (R61, PL61c) | macOS | `./p0probe-darwin comm` | `p_comm` is `gobble` for the link and the binary's own name for the original; `ps -o comm=` prints `argv[0]`'s name (set to differ), so only `p_comm` (what `killall` matches) follows the file name. `darwin-comm.log` |
+| An `open("/dev/tty")` with no controlling terminal (R6) | Linux, macOS | `... go run . tty` | a `Setsid` child: `ENXIO` ("no such device or address" on Linux, "device not configured" on macOS). The `Setpgid` control also failed, since the session running the probes has no controlling terminal either, so it shows nothing about PL6; PL6's pty harness (`make probe-pty`) is where it is shown. `linux-tty.log`, `darwin-tty.log` |
+| The Linux machine's kernel against R8's 5.3 floor | Linux | `... go run . kernel` | 7.0.0-48-generic, above 5.3; `unix.PidfdOpen` on the probe's own pid returns a descriptor. `linux-kernel.log` |
+| The group listing's cost per command end, for a group of one member and of 36 (R67, Q4) | Linux | `... go run . listcost` | 169 processes on the machine; `/proc` scan (a directory read and one `stat` read per process): group of 1 median **3996 us**, p90 5095 us; group of 36 median 4583 us, p90 5723 us (380 timed listings each after 20 dropped). `linux-listcost.log` |
+| same | macOS | `./p0probe-darwin listcost` | 904 processes; `kern.proc.pgrp`: group of 1 median **71.3 us**, p90 89.2 us; group of 36 median 50.8 us, p90 99.1 us. `darwin-listcost.log` |
+| A group signal to a group with a member of another user (R83) | Linux | `... go run . sudogroup` | `sudo -n true` exit 0, so it ran (no password): the other user's member (`nobody`, started through `sudo -n -u nobody` and joined to the group with `setpgid`) was in the group. (A) with an own-user member too: `kill(-pgid, 0)` and `SIGTERM` succeed, the own-user member ended and **the other user's member lived**. (B) with the other user's member alone: `kill(-pgid, 0)` and `SIGTERM` both **`EPERM`**, the member lived. `linux-sudogroup.log` |
+| The machine and boot ids, Linux (R81) | Linux | `... go run . ids` | `/etc/machine-id` (32 characters) and `/proc/sys/kernel/random/boot_id` (36) read, each the same on two reads, different from each other. `linux-ids.log` |
+| The machine and boot ids, macOS (R81, pass 6) | macOS | `./p0probe-darwin ids` | `kern.bootsessionuuid` and `kern.uuid` read (36 characters each, different from each other); `gethostuuid(2)` by `syscall.Syscall(unix.SYS_GETHOSTUUID, ...)` (142), a 16-byte buffer and a 5 s `Timespec`: errno 0, and **its result equals `ioreg -rd1 -c IOPlatformExpertDevice`'s `IOPlatformUUID`**; **`kern.uuid` differs from `IOPlatformUUID`**. The raw call works in the command sandbox of the session that ran it (no further sandboxing was probed). `darwin-ids.log` |
+
+#### Step 4. R70's measurements, and R77 to R79's cuts
+
+The gobble-sized figures are the table under step 2 (Probes' method, each cut alone, and both together as "after" for R70's
+before-and-after). Each cut's rule is its row's: **taken only if** it lowers the gobble-sized supervisor's median private memory **or**
+median start overhead, on the Linux machine **or** this macOS machine, **by more than the baseline's spread there** (p90 less median,
+the same 40 runs): baseline spreads, macOS 5.32 ms and 1024 KiB, Linux 8.22 ms and 914 KiB.
+
+| Cut | Machine | Start overhead change | Private memory change | By the rule |
+| :--- | :--- | :--- | :--- | :--- |
+| R77 `GOMAXPROCS` 1 | macOS | +0.75 ms (slower) | 0 KiB | neither lowered |
+| R77 | Linux | -0.31 ms (spread 8.22) | -206 KiB (spread 914) | neither by more than the spread |
+| R78 `debug.FreeOSMemory` once | macOS | +1.41 ms (slower) | +1024 KiB (larger) | neither lowered |
+| R78 | Linux | +0.49 ms (slower) | -796 KiB (spread 914) | not by more than the spread, the nearest of the six; the Linux private-memory spread is 1254 KiB with this cut, so the reading is within noise |
+| both | macOS, Linux | +1.17 ms, +1.44 ms | +1024 KiB, -216 KiB | neither (this is R70's "after") |
+
+**R77: not taken. R78: not taken.** `TestSupervisorGOMAXPROCSOne_0087`, PL77, `TestSupervisorReturnsHeap_0087` and PL78 are not
+written (the rows' own rule). The dated note on rows R77 and R78 in the MADR, "the figures and `not taken`", is owed by the MADR's
+writer; this entry is the record the rows name.
+
+R79: `GODEBUG=inittrace=1 gobble --version` of this clone's build (`go run ./cmd/p0cost -mode inittrace`; `darwin-inittrace.log`,
+`linux-inittrace.log`; the listings summarised by `<scratch>/0087-p0/inittrace_summary.py` into `darwin-inittrace-summary.log` and
+`linux-inittrace-summary.log`):
+
+| | macOS | Linux |
+| :--- | :--- | :--- |
+| Packages initialised | 178 | 182 |
+| All initialisers, sum | 27.80 ms, 2583 KiB | 39.41 ms, 2554 KiB |
+| Heaviest by time | `github.com/mattn/go-runewidth` **24.000 ms** (18.3 KiB); gobble's `acpserver` 1.000 ms (313.2 KiB, 3894 allocs); `go-llmprovider-sdk/internal/redact` 0.320 ms (414.7 KiB) | `go-runewidth` **31.000 ms** (18.3 KiB); `acpserver` 1.500 ms (273.5 KiB); `go-llmprovider-sdk/internal/redact` 0.880 ms (414.7 KiB) |
+| Heaviest by allocation | `go-llmprovider-sdk/internal/redact` 414.7 KiB; `acpserver` 313.2 KiB; `encoding/gob` 194.9 KiB; `go-selfupdate-lib/selfupdate/releasespec` 163.8 KiB | the same four, 414.7, 273.5, 204.2, 163.8 KiB |
+| **gobble's own** initialisers (20 packages listed) | **1.329 ms, 610.0 KiB**, 6171 allocs; `acpserver` 1.000 ms, 313.2 KiB; `llm` 48 us, 89.9 KiB; `internal/cli/complete` 71 us, 47.6 KiB; `internal/config` 48 us, 24.8 KiB; `internal/buildinfo` 27 us, 30.9 KiB; the other fifteen under 30 us and 20 KiB each | **2.262 ms, 570.3 KiB**, 6161 allocs; `acpserver` 1.500 ms, 273.5 KiB; `llm` 150 us, 89.9 KiB; `internal/cli/complete` 150 us, 47.6 KiB; `internal/config` 87 us, 24.8 KiB; `internal/buildinfo` 66 us; the rest smaller |
+| R79's rule: their summed time against the start-overhead spread, or their summed allocation against the private-memory spread | 1.329 ms against 5.32 ms: no. 610.0 KiB against 1024 KiB: no | 2.262 ms against 8.22 ms: no. 570.3 KiB against 914 KiB: no |
+
+**R79: not taken.** No package is made lazy; `TestLazyInit_0087` and PL79 are not written. **Reported, not changed** (R79: another
+module's initialisers): `github.com/mattn/go-runewidth` alone takes 24 ms of macOS's 54-ms gobble-sized start overhead and 31 ms of
+Linux's 47 ms, and it is not in gobble's module; `go-llmprovider-sdk/internal/redact`, `go-selfupdate-lib/selfupdate` (with its
+`releasespec` and `archive`) and `encoding/gob` are the next largest allocators (together about 1.0 MiB of the 2.5 MiB). The owner may
+want a record against the module that imports `go-runewidth`; it is not R70's.
+
+#### Stop (step 5): the Windows probe against PL11b
+
+* **Evidence.** `<scratch>/0087-p0/logs/windows-winpipe.log`, from `run-on-host --need windows -- go run . winpipe` on the Windows
+  laptop (go1.27.5; a child of the probe's own that never reads its stdin, started through `exec.Cmd.StdinPipe` as `mcpclient/proc.go:42`
+  does, assigned to a kill-on-close job; a 4 MiB write blocked before the end, confirmed at 500 ms). Three trials of each end: closing
+  stdin returned the write at once (`file already closed`, 3 of 3); terminating the job returned it in 0.7 to 1.2 ms (`The pipe has
+  been ended.`, 3 of 3); closing stdin first and then terminating the job: the close returned it, 3 of 3. This is the `CancelIoEx`
+  `poll.FD.Close` makes on a pipe (`internal/poll/fd_windows.go:565-579`), which the MADR said it had "not probed".
+* **What it contradicts.** R11 says of Windows: "the job terminated first, so the server's exit breaks the pipe whatever `CancelIoEx`
+  does, then stdin closed (P0 probes the blocked Windows write)", and its plant PL11b is "Windows closes stdin before terminating the
+  job (judged by the P0 probe: if a close does not wake the blocked write there, the call does not return)". The close does wake the
+  write, so with PL11b applied `TestMCPBlockedWriteStopsServer_0087` still returns: **PL11b cannot be caught on Windows**, and P1's
+  exit ("every plant caught") and P1's Need ("R11's Windows order confirmed by P0's probe") cannot be met as written. The ordering
+  R11 builds is safe (the job's termination also wakes the write), but it is not forced, and a plant of it is not observable.
+  This is a pre-existing premise of the record, not a change in the tree.
+* **Resolutions.**
+  1. **Amend R11 and its plant (recommended).** Keep the stop's order, job first then stdin, as decided (no code change, the owner's
+     Q7 option 1 stands), record that the probe shows either end wakes the write on Windows, and withdraw PL11b: the row's plants
+     become PL11a alone, run on Windows too (its `AfterFunc` not armed leaves the call blocked on every OS). Cost: a MADR amendment
+     of R11's row and its plant cell plus a PLAN note; no code, no new test.
+  2. Take the simpler stop on Windows, as Unix: close stdin first, then the job through `proctree`, since the close wakes the write.
+     Cost: a MADR amendment that changes a decided Windows behaviour (the owner's Q7 option 1 text, "the Windows order among" the
+     about 40 lines), about 5 fewer lines in P1, PL11b replaced by a plant that is caught (the stop that closes nothing and
+     terminates nothing).
+  3. Probe further before deciding: the MCP SDK's real write path (a stdio server from `mcpclient`'s fixture that stops reading, on
+     the Windows laptop) and another Windows build, to look for a case where a close does not wake the write. Cost: one more
+     builder pass on one host; if it finds none, it ends in resolution 1 or 2.
+* **If nothing is done.** P1 builds PL11b as written; its plant is not caught on Windows, so P1's exit criterion fails at g11 on the
+  Windows host, or a builder reaches for a workaround (a loosened assertion, a skipped Windows case), which this PLAN's Stops
+  forbid.
+
+#### Gates and files
+
+Run on a scratch clone of `ab46c97` carrying this edit, on this macOS machine (logs `<scratch>/0087-p0/logs/g7-*.log`, `g9-*.log`):
+
+| Gate | Command | Exit |
+| :--- | :--- | :--- |
+| g7 | `python3 scripts/check_records.py --check-all` | 0 |
+| g7 | `make check-records` | 0 |
+| g7 | `make markdownlint` (markdownlint-cli2 0.23.2) | 0, "0 issues in 0 files", 67 files; its config globs exclude every `*MADR*` and `*PLAN*` file, so it did not read this edit |
+| g7, over this edit | `npx markdownlint-cli2@0.23.2` with the same config, on a copy of this PLAN renamed outside those globs, before and after the edit | 1 both times; the same single rule, MD004 (asterisk bullets, this PLAN's own style): 27 findings before, 31 after (this entry's four `*` bullets under "Stop"); no other rule |
+| g9 | `python3 ~/.global-git-hooks/github-disclosure.py redact` (no `--apply`) | 0, "would edit 0 file(s)"; the same run on a scratch copy with a planted `/Users/<name>/...` path: "would edit 1 file(s)", so it sees this file |
+| U+2028 / U+2029 scan | Python over this PLAN | 0 found |
+
+The only repository file this pass changed is this PLAN (`git status --porcelain` lists it alone); the MADR is unchanged; nothing is
+staged. Owed to others, not done here: the MADR's dated notes on R77, R78 and R79 ("not taken", this entry's figures) and on the
+0086-MADR citation (`:255`); the owner's ruling on the Windows stop above.
+
+#### Deviation ruling, 2026-12-16 (P0 pass 1 stopped at step 5)
+
+Records only; no source, test or config file changed; nothing staged. Base: gobble-cli `ab46c97`.
+
+* **The stop.** P0 pass 1 stopped at step 5 ("a probe result that contradicts a decided row stops the phase"): on the Windows
+  laptop a close of stdin wakes a blocked 4 MiB write at once (3 of 3) and terminating the job wakes it in 0.7 to 1.2 ms (3 of 3),
+  so R11's plant PL11b (Windows closes stdin before terminating the job) could not be caught there (Stop, above).
+* **The ruling, the owner, 2026-12-16, on the three resolutions put: "Unix order on Windows too".** (The options: "Amend R11,
+  withdraw PL11b (Recommended)", keeping job-first; "Unix order on Windows too"; "Probe further first".) Close stdin first, then the
+  ladder or the job, on every OS. It changes the behaviour Q7's ruling "Stop the server (Recommended)" set for Windows, and refines
+  that ruling without withdrawing it (the MADR's "Amendment, 2026-12-16 (P0 pass 1's stop)").
+* **Files the change touches.** The MADR: R11's row (status, outcome, test, plant), Q7 option 1, the "Windows pipes" fact, the
+  ruling table. This PLAN: P1's Needs, P1's Files (the `mcpclient/proc.go` stop), P1's step 5, the R11 map line. In P1's code:
+  `mcpclient/proc.go`'s stop (one order, no Windows branch of its own; about 5 lines fewer than the job-first design), a test-only
+  recording seam there, and R11's two tests.
+* **The plant that replaces PL11b, and its assertion.** `TestMCPBlockedWriteStopsServer_0087` and `TestMCPBlockedWriteTimeout_0087`
+  assert, on every OS, that after `killGrace` the seam recorded exactly `close-stdin`, then `stop-tree`, the close having returned
+  before the stop-tree step began. PL11b: the tree stopped before the close, so the seam reads `stop-tree`, `close-stdin` and the
+  assertion fails. PL11c: the close removed, so the seam reads `stop-tree` alone and the assertion fails. Both are caught on every
+  OS, since the assertion reads the sequence and not the wake-up (the stop also breaks the pipe, so the real write returns and the
+  call does not hang). Each is to be seen failing in P1's execution record, per OS, as PL11a is.
+* **P1's Need "R11's Windows order confirmed by P0's probe"** is met by this ruling, not by a probe of the old order: the probe
+  confirmed that the close wakes the write on Windows, which the new order relies on.
+* **R77, R78, R79, the 0086 citation.** Not taken, each with P0's figures, and `go-runewidth`'s initialiser (24 ms macOS, 31 ms
+  Linux) reported, not changed; `:251` is now `:255`: all as dated notes in the MADR's rows R77, R78, R79 and R72. The "Owed to
+  others" above is discharged. Not asserted here: whether P0 is closed, which is the owner's word (`do phase 1` or its like).
+* **Counts.** The map still holds 84 lines; no MADR row is added; the README row for this pair is unchanged.
+
+### 2. P1, pass 1, 2026-12-16
+
+Base: gobble-cli `ab46c97` (`main`). The tree held only this PLAN's and the MADR's uncommitted record edits (P0's entry, the
+deviation ruling, the R11 amendment), kept as found: `git diff --stat ab46c97 -- . ':!docs'` printed nothing. Builder: one pass. No
+source, test, fixture or config file was changed; this entry is the only repository change of the pass.
+
+**What P1 reads, verbatim from this PLAN at `ab46c97`** (its Files, steps, rows, gates and exit):
+
+> **Files.** `internal/proctree/` (the ladder: SIGTERM and SIGCONT, the group listed with zombies dropped through `/proc` and
+> `kern.proc.pgrp`, the grace on an injected clock, SIGKILL, the reap after the last group signal; wait without reaping, `waitid`
+> `WNOWAIT` on Linux and `kqueue` `NOTE_EXIT` on darwin with `ESRCH` read as the exit; the darwin signal mutex; the macOS `EPERM`
+> per-member fallback; a recording hook for tests; *record pass 5:* `KillGrace` and `WaitDelay` (Rules), the Linux `EPERM`
+> fallback through pidfds and the listing after the SIGKILL (R83), the fail-safe on a failed listing (R82), the wait after the SIGKILL
+> and the off-call reap (R84), and the report of what the ladder could not do, returned as a value (R73)), `tool/builtin/shell.go` (`stop` and the normal end through the ladder; `runTerminal`'s
+> bounded requests), `mcpclient/proc.go` (the stop: stdin, `StopGrace`, the ladder with `StopTimeout`; ~~Windows: the job first~~ *(2026-12-16: the same order on every OS, R11; Windows terminates the job at the ladder's place; the recording seam of R11's order assertion)*),
+> `mcpclient/tool.go` and `mcpclient/resources.go` (the `context.AfterFunc` stop), their tests; `docs/decisions/0037-MADR-…` (a dated note
+> on its item at `:390`); the docs that describe stopping a command.
+>
+> **Steps.**
+>
+> 1. The ladder and the waits in `internal/proctree`, with their tests first (R40, R62, R66, R67, R39, R41; record pass 5: R54's `TestLadderGracePerKind_0087`,
+>    R82, R83, R84), on both Unix machines.
+> 2. The shell: cancel, timeout and normal end through the ladder (R7, R26, R27); R53's and R14's as-built tests run again.
+> 3. The MCP server's stop through the ladder (R13's gobble half, R7's server case); R4's Windows job tests.
+> 4. The client terminal's bounds (R9).
+> 5. The MCP blocked write (R11), its resource variant (R12) and the cancel (R10), per OS. *(2026-12-16: R11's order, close then stop, the same on every OS, asserted through the recording seam.)*
+> 6. R15's per-kind test over the three bounds; no `agent` change.
+> 7. The 0037-MADR note; the docs rows.
+>
+> **Rows.** R4, R7, R9, R10, R11, R12, R13 (`TestMCPStopEndsTree_0087`, PL13c), R14, R15, R26 (PL26b), R27, R39, R40, R41, R53, R62, R66,
+> R67 *(record pass 5: and R54 (`TestLadderGracePerKind_0087`, PL54b), R82, R83, R84 (PL84a); R27 with PL26b only;
+> R41's, R82's, R83's and R84's lines wait for P2's carrier, R73)*. **Gates.** g1, g2, g3, g4, g4r, g6, g7, g8, g9, g10 (once go-shared's checker has landed; before it, the re-ground by hand),
+> g11, g13, g15, g16. **Exit.** The criterion above; once P1 is committed, 0076 P7 may start (0076-MADR R467's entry check) *(record pass 5: and 0076 P7 keeps R15's test
+> green, Prerequisites)*. **Size.** M.
+
+#### Verdict
+
+**P1 pass 1 is STOPPED before step 1's code**, on two stops that predate the phase. Both are gaps in the records, not changes in the
+tree. Nothing was built: no row is tested, no plant was run, no race run was made, and no product gate ran. The re-ground was done
+and is recorded below.
+
+1. **An exported name not in the MADR** ("Rules for every phase", Stops). The rule covers `internal/proctree`: the rule "Shared
+   bounds" (above) and the MADR's pass-5 note ("These two names, and R73's `Scope.Log`, are the exported names pass 5 adds") clear
+   `KillGrace` and `WaitDelay` because the MADR names them. P1's Files line puts code in `internal/proctree` that `tool/builtin` and
+   `mcpclient` call: the ladder at every end, the wait without reaping, the report returned as a value, the injected clock and the
+   recording hook. The tests of R7, R9, R13, R26, R27 and R54 in `tool/builtin` and `mcpclient` also drive that clock and hook. In Go,
+   a call from another package needs an exported identifier, and the MADR names none of these.
+2. **A file outside P1's Files line**: `mcpclient/conn.go`. R11 and R12 close the server's stdin from `mcpTool.Run`'s
+   `context.AfterFunc` while `CallTool` is blocked in its write. The stop lives in `stopper`, which `stdioTransport.Connect` makes
+   (`mcpclient/proc.go:57`). `conn.go` builds that transport and does not keep it: `conn.go:198-202` returns it, and `open` holds it
+   in a local (`:129`, `:139`). `tool.go` and `resources.go` reach only the session (`mcpclient/tool.go:117`). The session's `Close`
+   cannot stop a server whose call is blocked. In the go-sdk `v1.8.0`, `internal/jsonrpc2/conn.go:504-509` (`Close` sets `connClosing`
+   and waits), `:119-123` (the underlying closer is closed only when the state is idle) and `:144-146` (idle means no outgoing call)
+   together mean that `Close` would wait on the call whose write it has to wake. So the stop needs `conn.go` to keep each stdio
+   connection's stopper. That is about 5 lines: a field, set when the stdio transport is made and read under `c.mu`.
+
+#### Re-ground (by hand; go-shared's claims checker, g10, has not landed)
+
+At `ab46c97` no source file differs from P0's base (`git diff --stat ab46c97 -- . ':!docs'` is empty), so P0's re-ground of 180
+citations holds for P1 (179 held, 1 moved, a 0086-MADR line already given its dated note). The lines P1's rows cite were read again
+and still say what the rows claim. A line not listed did not move:
+
+| Citation | Holds |
+| :--- | :--- |
+| `tool/builtin/shell.go:27`, `:30` | `killGrace = 3 * time.Second`, `waitDelay = 2 * time.Second` |
+| `tool/builtin/shell.go:116`, `:137-148`, `:141-143` | `tree.Exited()`; `stop`; its early return on the leader's exit |
+| `tool/builtin/shell.go:212`, `:217`, `:223-226`, `:239`, `:254` | `context.WithoutCancel`; the deferred `Release`; `WaitForExit`; `Kill`; `Output` |
+| `mcpclient/proc.go:16-22`, `:42`, `:84-98`, `:94` | `stdinGrace` and `closeTimeout`; `StdinPipe`; `stopper.Close`; `s.tree.Exited()` |
+| `mcpclient/tool.go:121-127`; `mcpclient/resources.go:45`, `:86`; `mcpclient/config.go:20-22` | the call's timeout and `CallTool`; `ListResources`, `ReadResource`; `DefaultTimeout = 60 * time.Second` |
+| `internal/proctree/tree_unix.go:14-16`, `:32-34`, `:42` | `Setpgid`; `Exited` sends SIGTERM; `syscall.Kill(-t.proc.Pid, sig)` |
+| `internal/proctree/tree_windows.go:20-21`, `:27-29`, `:38-40`, `:48`, `:61-67` | kill on close; attach after `Start`; `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`; `OpenProcess` by pid; `TerminateJobObject` |
+| `tool/builtin/builtin.go:66-71`; `0037-MADR-hardening-integrity-and-performance.md:390` | `defaultMaxTimeout = 10 * time.Minute`; "`proctree`'s `Exited` sends only SIGTERM to an orphan" |
+
+#### Resolutions
+
+1. **Amend the records, then run pass 2 (recommended).** This is a records-only change. Add a dated MADR note that names the
+   exported identifiers P1 adds to `internal/proctree`, in the way pass 5's note names `KillGrace` and `WaitDelay`. Add a dated
+   deviation entry here that puts `mcpclient/conn.go` in P1's Files (the field that holds a stdio connection's stopper). The minimum
+   set this builder found: `(*Tree).Exit() <-chan struct{}` (the leader's exit seen without reaping; on Windows, its process handle
+   signalled); `(*Tree).End(grace time.Duration) Report` (the ladder at every end and then the reap; on Windows, the job terminated
+   and then the wait), which replaces `Exited`; `Report` (the wait's error, the members not signalled (R41, R83), the listing's
+   failure (R82) and the survivors of SIGKILL (R84)), with the text the shell gives for it; the test seams `Clock`, `Timer`,
+   `NewTimer`, `SetClock`, `Event` and `SetHook`, test seams of the kind `fsx.SetWalkCeiling` already is; a fake clock for the tests
+   of three packages; and either `Watch(cmd *exec.Cmd)` or an `Attach` that takes `*exec.Cmd`, so that the reap is `cmd.Wait` after
+   the last group signal. `Prepare`, `Attach(*os.Process)`, `Terminate`, `Kill` and `Release` stay as they are, so that
+   `internal/proctree/tree_test.go` needs no change: a change there is a stop under "an existing test … needing a change no row
+   names". Cost: one ruling and one records edit; pass 2 builds the phase as planned, with about 5 lines in `conn.go`.
+2. **Name the identifiers as in 1, and keep `conn.go` out of P1.** `proc.go` keeps a package-level table of live stoppers, keyed by
+   the stderr sink that `conn.go` already gives each stdio command (`cmd.Stderr = c.stderr`, `mcpclient/conn.go:201`), and
+   `tool.go` and `resources.go` find the stopper through `t.conn.stderr`. Cost: the same records edit without the Files change.
+   The price is a hidden coupling through a side key, which a reviewer has to know about, and a table entry to remove at each
+   server end.
+3. **Name the identifiers as in 1, and move R11 and R12 to P2**, whose Files already take `mcpclient` (the `Options` field). Cost: an
+   amendment of R56's P1 list, of P1's and P2's rows and of the map lines for R11 and R12. F5 (an MCP call blocked on a write holds
+   its turn) stays until P2, which comes after 0076 P15. 0076 P7 then starts with R15's MCP case bounded only for a server that
+   reads its stdin.
+
+**If nothing is done**, pass 2 meets the same two stops, or a builder adds exported names the MADR does not have and edits a file
+outside P1's Files, which the PLAN's Stops forbid.
+
+#### Notes for pass 2 (findings, not rulings)
+
+* `plant.py` runs each plant over its whole packages; it refuses a `-run` filter (its self-test case S3b). Under any plant, every
+  other test in those packages must pass or fail with a tag that lists the plant's row. So a test checks the recording hook's order
+  before it blocks on a held pipe; it advances the fake clock once its own observation is made, so that another row's plant cannot
+  hang it; and it tags an assertion with each row it checks (for example `[R7,R40]` for "SIGTERM, SIGCONT and SIGKILL, all before
+  the reap").
+* The reap has to be `cmd.Wait` after the ladder, so that `os/exec`'s pipes are released. Today the stdio server's command has no
+  `WaitDelay`: `conn.go:198-202` builds it, and `proc.go` can set one before `Start`.
+* R15's test can stay inside P1's Files as a test file of `mcpclient`, which may import `agent` and `tool/builtin`. A file under
+  `agent/` would be outside P1's Files. The new MCP fixture modes can also live in `mcpclient`'s own test files, so `mcpclient/mcptest`
+  is not needed: a server that stops reading; a server that stays after stdin ends but not after SIGTERM, with a child that ignores
+  SIGTERM and holds a FIFO. On Windows, where a FIFO is not available, a process handle's wait shows the end.
+
+#### Gates and files
+
+Records only, on this macOS machine:
+
+| Gate | Command | Exit |
+| :--- | :--- | :--- |
+| g7 | `python3 scripts/check_records.py --check-all` | 0 |
+| g7 | `npx markdownlint-cli2@0.23.2`, with the repository's config, on scratch copies of this PLAN renamed outside the config's `*PLAN*` exclusion: before this entry and after it | 1 both times, for one rule only, MD004 (this PLAN's own asterisk bullets): 38 findings before, 41 after, the three new ones being this entry's `*` bullets (the copy before the entry also shows one MD012, made by the scratch cut's added final newline) |
+| g9 | `python3 ~/.global-git-hooks/github-disclosure.py redact` (no `--apply`) | 0, "would edit 0 file(s)" |
+| U+2028 / U+2029 scan | Python over this PLAN | 0 found |
+
+Files: this PLAN alone, unstaged. The MADR is unchanged by this pass.
+
+#### Deviation ruling, 2026-12-16 (P1 pass 1 stopped before its code)
+
+Records only; no source, test or config file changed by this entry; nothing staged. Base: gobble-cli `ab46c97`.
+
+* **The stop.** P1 pass 1 stopped before step 1's code on two gaps in the records (entry "2. P1, pass 1", above): `internal/proctree`
+  needed exported names the MADR did not have, since `tool/builtin` and `mcpclient` call its ladder, clock and hook; and the `AfterFunc`
+  stop of R11 and R12 needed `mcpclient/conn.go`, outside P1's Files, to keep each stdio connection's transport.
+* **The ruling, the owner, 2026-12-16, quoted exactly with its label: "Name exports, add conn.go (Recommended)".** Its text: "A dated
+  MADR note names those `internal/proctree` identifiers (existing `Prepare`, `Attach`, `Terminate`, `Kill`, `Release` unchanged), and a
+  PLAN deviation adds `mcpclient/conn.go` (~5 lines keeping the transport) to P1's files. Then P1 pass 2 builds as planned." The
+  identifiers the question named: `Tree.Exit`, `Tree.End(grace) Report` (replacing `Exited`), the `Report` type, the test seams `Clock`,
+  `Timer`, `NewTimer`, `SetClock`, `Event`, `SetHook`, a fake clock, and `Watch(cmd)` (or an `Attach` taking `*exec.Cmd`).
+* **What changes.** The MADR gains a dated note beside its pass-5 note on `KillGrace` and `WaitDelay`, naming exactly those identifiers
+  with the members of their types (`Watch` is the form chosen; the fake clock is `FakeClock`). P1's Files line gains
+  `mcpclient/conn.go`, annotated in place with this date. No row, test or plant changes; the map still holds 84 lines.
+* **What pass 2 does.** Builds P1 as planned, within the Files line so amended.
+
+### 3. P1, pass 2, 2026-12-16
+
+Base: gobble-cli `ab46c97` (`main`), the record edits of P0 and P1 pass 1 kept. Builder: one pass, under the deviation ruling above.
+Nothing is staged or committed; the coordinator stages and the owner commits. The final tree's change (the diff against `ab46c97`
+outside `docs/`, and its 15 new files) hashes to `6dbc92c39ed715b3` (`<scratch>/0087-p1b/tree_hash.py`); every plant and gate in the
+tables below ran on it.
+
+#### Verdict
+
+**P1 is built; every row is tested, every plant caught on its hosts, and every gate passes.** *(2026-12-16, after the review: the
+words "with each failure naming its row" are qualified under "Plants (g11)": plant.py did not enforce the tags.)* No stop
+was met: no exported name outside the MADR's note of this date (checked with `go doc -all` on darwin, linux and windows), no file
+outside P1's Files with `mcpclient/conn.go`, and no existing test, golden or fixture changed. Within the pass, the first review's
+findings and what the plant runs showed were fixed, and every run was repeated on the final tree.
+
+#### What was built
+
+* **`internal/proctree`.** `seams.go` (new): `KillGrace`, `WaitDelay`, `Clock`, `Timer`, `NewTimer`, `SetClock`, `FakeClock`, `Event`,
+  `SetHook`, `Report`. `tree_unix.go`: `Watch`, `Exit`, `End` and the ladder: SIGTERM and SIGCONT to the group; a wait up to the grace,
+  on the clock set, while the leader or a live member other than a zombie remains, a failed listing counting as live, with one more
+  look when the grace ends; SIGKILL to the group; a `WaitDelay` wait for the leader's exit and for no live member of gobble's user;
+  then the reap, under the lock every signal takes, so none follows it. What survives is reported and reaped off the call; an `EPERM`
+  from a group signal falls back to each member of gobble's user, the rest named; `Exited` is removed. `tree_linux.go` (new): `waitid`
+  with `WNOWAIT`, the `/proc` listing, the pidfd signal after a re-read of group and start time on the handle. `tree_darwin.go` (new):
+  kqueue `NOTE_EXIT` with `ESRCH` read as the exit, `kern.proc.pgrp`, the signal by pid after a re-check by `kern.proc.pid`.
+  `tree_other.go` (new): a Unix gobble does not release keeps the old order (R38). `tree_windows.go`: `Watch` by a process-handle wait,
+  `End` terminating the job, then reaping. `doc.go`.
+* **`tool/builtin/shell.go`.** `killGrace`, `waitDelay` and `stop` removed; a command ends through `End(KillGrace)` at its cancel, its
+  timeout and its own exit (R7, R26, R27); a survivor of SIGKILL is named in the result (R84), and output written after the end is
+  dropped, so a reap that goes on off the call cannot race the result. `runTerminal` (R9): after a stop, `terminal/kill`, the output
+  read and `terminal/release` each carry their own `KillGrace`, and the exit is read from the output with no wait of its own, so the
+  call returns within three graces; a normal exit's output read is bounded from a cancel that comes while it waits; an unanswered kill
+  gives "the client's terminal did not stop the command".
+* **`mcpclient`.** `proc.go`: one stop order on every OS: stdin closed (seam step `close-stdin`), then `StopGrace` or the server's
+  exit, then `End(StopTimeout)` (seam step `stop-tree`; Windows: the job terminated) (R11, R13, R54); a server that exits by itself is
+  stopped at once, so what it left ends and its reap closes the pipes (R7); `guardCall` arms `context.AfterFunc` on a call's context
+  and stops the server `KillGrace` after its cancel or timeout if the call has not returned (R11, R12). `conn.go`: the `stdio` field,
+  set where the transport is made (7 lines). `tool.go` and `resources.go`: the guard around `CallTool` and the resource requests.
+* **Docs.** `docs/architecture.md`: the rows of `tool/builtin`, `mcpclient` and `internal/proctree`. 0037-MADR's item at `:390`:
+  closed by a dated note. `docs/guides/` has no text on how a command or a server is stopped (searched `mcp-servers.md`,
+  `terminal-mode.md`, and the rest by keyword), so no guide changed.
+
+#### Rows and tests
+
+| Row | Tests (`_0087` unless named) | OS |
+| :--- | :--- | :--- |
+| R4 | `TestJobEndsGrandchild`, `TestJobDiesWithGobble` (`internal/proctree`) | Windows |
+| R7 | `TestNormalEndLaddersLeftMember` (`tool/builtin`); `TestMCPServerExitLaddersMembers` (`mcpclient`, `[R7,R13]`) | both Unix |
+| R9 | `TestTerminalBoundedAfterCancel` (`/exit_wait`, `/output_read`), `TestTerminalTimeoutBounded` (and `/kill_answered`) | every OS |
+| R10, R12 | `TestMCPCallCancel` and `/resource_read` (`[R12,R10]`) | every OS |
+| R11, R12 | `TestMCPBlockedWriteStopsServer` (`/tool`, `/resource` `[R12,R11]`), `TestMCPBlockedWriteTimeout`; each reads the seam: exactly `close-stdin`, then `stop-tree` | every OS |
+| R13 | `TestMCPStopEndsTree` | both Unix |
+| R14 | `TestReadRegularRefusesFIFO`, `TestReadRefusesFIFO`, `TestGrepSkipsFIFO` (as built) | both Unix |
+| R15 | `TestEveryKindReturnsAfterCancel` (`/shell`, `/terminal`, `/mcp`), in `mcpclient`, through `agent`'s loop | every OS |
+| R26, R27 | `TestBashTermBeforeKill` (as built), `TestBashCancelEndsTree`, `TestBashTimeoutEndsTree` (`[R27,R26]`) | both Unix |
+| R39 | `TestStopAfterEndIsNoop`, `TestSignalNeverAfterReap` | both Unix |
+| R40 | `TestGroupSignalsBeforeReap` | both Unix |
+| R41 | `TestEPERMPerMemberFallback` | darwin |
+| R53 | `TestCommandTimeout`, `TestDefaultMaxTimeout` (as built), `TestMCPDefaultTimeout` | every OS |
+| R54 | `TestLadderGracePerKind` (`/command`, `/server`) | both Unix |
+| R62 | `TestLadderContinuesStoppedMember` | both Unix |
+| R66 | `TestNoteExitAttach` (`/zombie`, `/live`) | darwin |
+| R67 | `TestLadderSeesZombieOnlyGroupAsEmpty` | both Unix |
+| R82 | `TestLadderUnlistableGroupFailsSafe` (`[R82,R40]` on its order) | both Unix |
+| R83 | `TestLinuxGroupSignalRefusedFallback` (`/refused`, `/partial_delivery`) | Linux |
+| R84 | `TestSurvivorOfSIGKILLReported` | both Unix |
+
+Red first: the guards (R10 and R12's read, R14, R53, `TestBashTermBeforeKill`) ran at the base on a scratch clone of `ab46c97`, with
+the new fixture cut to what compiles there, and passed (`<scratch>/0087-p1b/logs/base-guards.log`). Every other test names `Watch`,
+`End`, the clock or the hook, so it takes its red from its plant, by the Rules; PL7a, PL7b, PL13c and PL26b put back the as-built stop.
+No wall-clock deadline decides a test: the timers run on `FakeClock`, the tests wait on events, the seam and held pipes, and
+`go test`'s timeout is the only bound (the one real timeout, R11's call deadline of 2 s in `TestMCPBlockedWriteTimeout`, is the trigger
+the test waits for, not a bound it asserts).
+
+#### Plants (g11)
+
+go-shared `scripts/plant.py`, sha256 `f7502a9d94e32711…`, unchanged from `e4deec5` to go-shared's `b21160a`; run from this Mac's checkout,
+and, as a copy shipped by `run-on-host --extra`, on the Linux machine (`--no-wsl`; `run-on-host`'s own output names the native host,
+not a WSL distro) and the Windows laptop. Plants files: `<scratch>/0087-p1b/plants/plants-<host>.json`, written by
+`<scratch>/0087-p1b/make_plants.py`.
+
+| Host | Plants | Result |
+| :--- | :--- | :--- |
+| Linux (`Z-plants-linux.log`) | PL7a, PL7b, PL7c, PL9a, PL9b, PL10, PL10-resource, PL11a, PL11a-resource, PL11b, PL11c, PL13c, PL14, PL14-builtin, PL15, PL26b, PL39a, PL40, PL53a, PL53b, PL54b, PL62, PL67, PL82, PL83a, PL83b, PL84a | 27 run, 27 caught |
+| this Mac (`Z-plants-darwin.log`) | PL41, PL66a, PL66b, PL11a, PL11a-resource, PL11b, PL11c, PL39b | 8 run, 8 caught |
+| Windows (`Z-plants-windows.log`) | PL4, PL11a, PL11a-resource, PL11b, PL11c | 5 run, 5 caught |
+
+*(2026-12-16, after the review.)* What "caught" proves here: every plants file sets `"require_tags": false`, so plant.py judged a
+failure the row's when it was tagged with the row or, untagged, in the plant's own test; it did not require the tag. The tags were
+checked by reading the logs. The plants caught by a timeout fail with an untagged `panic: test timed out` that names the running test,
+which is the plant's own: PL4, PL9a, PL9b, PL10, PL10-resource, PL11a, PL11a-resource, PL62, PL84a, and PL11b on Windows. Also
+untagged: PL53a, in its own as-built test `TestCommandTimeout`, and the command plants PL14, PL14-builtin and PL39b, judged by their
+`want` text. Every other plant's failing lines carry its row's tag, below.
+
+Failing lines, one per plant (the logs hold each): PL7a `[R7] the normal end did not ladder the member left (pipe ended false)`;
+PL26b `[R26] the cancel did not end the tree (pipe ended false)`; PL9a, PL9b, PL10, PL10-resource, PL11a, PL11a-resource, PL62, PL84a
+and PL4 `panic: test timed out` in their own test, the plants that hold a call or a ladder; PL11b `[R11] the stop's steps ["stop-tree"
+"close-stdin"]` (Linux, darwin; on Windows a timeout in its own test); PL11c `[R11] the stop's steps ["stop-tree"]`; PL7b and PL7c
+`[R7,R13] the exited server's member was not laddered`; PL13c `[R13] the server's child outlived its stop`; PL54b `[R54] a server's
+SIGKILL at KillGrace, before its StopTimeout of 10s`; PL15 `[R15] shell: the loop's ToolEnd does not follow Run's return:
+["tool-end"]`; PL39a `[R39] a signal after the reap`; PL39b `WARNING: DATA RACE`; PL40 `[R40] the group's SIGKILL is not before the
+reap`; PL41 `[R41]` and PL83a `[R83] the member was not re-read before its signal`; PL53a `commandTimeout(0) = 3m0s, want 2m0s`;
+PL53b `[R53] DefaultTimeout 1m1s, want 60s`; PL14 `--- FAIL: TestReadRegularRefusesFIFO`, PL14-builtin `--- FAIL: TestGrepSkipsFIFO`;
+PL66a `[R66] the zombie's attach was a failure`; PL66b `[R66] a warning for the zombie's attach`; PL67 `[R67] a zombie-only group was
+waited on or killed`; PL82 `[R82,R40] want SIGTERM, SIGCONT, the grace, SIGKILL, the reap`; PL83b `[R83] the other user's member left
+by the SIGKILL is not named`.
+
+How some plants are realised (no row changes):
+
+* PL7b and PL13c are planted in `internal/proctree`, run over `./mcpclient` alone (PL7b: at a normal end `End` sends SIGTERM once and
+  reaps, the old order; PL13c: the grace's wait ends once the leader has exited). Planted in `mcpclient/proc.go`, as pass 1 sketched,
+  they left the server unreaped, and the as-built `TestStopLeavesNoOrphan` and `TestStopStubbornServer`, which wait for its pid, failed
+  untagged.
+* PL14 (over each package) and PL54b are command plants, `go test -run '^…$'`, wanting `FAIL` and `[R54]`: under PL14 the other as-built
+  FIFO tests fail too, untagged; under PL54b the as-built `TestStopGraceOption`, which times the same stop on the real clock, fails
+  too. PL39b is a darwin command plant (`-race -count=20`, want `DATA RACE`), plant.py's race plants being unbuilt (its 0004-PLAN P2b).
+* PL66b, "a warn line written for `ESRCH`": P1 has no log carrier (R73's lines are P2's), so the plant emits a hook event `warn`, which
+  the test reads; production emits none.
+* PL10-resource and PL11a-resource are PL10 and PL11a in `resources.go`, R12's ("PL10, PL11a, run against the resource variant");
+  PL14-builtin is PL14 over `tool/builtin`; PL7c, added with the first review's fix, removes the stop at a server's own exit.
+* Tags naming two rows, each where one assertion checks both: `[R7,R13]`, `[R27,R26]` (R27's plant is PL26b, by the map),
+  `[R12,R10]`, `[R12,R11]`, `[R66,R40]`, `[R82,R40]`.
+
+#### Race and gates
+
+| Gate | Command | Host | Exit |
+| :--- | :--- | :--- | :--- |
+| g1 | `go test -count=1 ./internal/proctree ./mcpclient ./tool/builtin ./internal/fsx` | this Mac | 0 |
+| g2 | `run-heavy -- make pre-add-check FILES="<the 23 changed Go files>"`: "23 file(s) clean (gofmt, golangci-lint, govulncheck)" | this Mac | 0 |
+| g3 | `run-on-host --need any -- go test -count=1 ./...`, 41 packages ok | the Windows laptop, `pick-host`'s choice | 0 |
+| g4 | `run-on-host --need linux --race -- go test -race -count=1` over the three packages; `make race` | the Linux machine | 0; 0 |
+| g4r | `env GOMAXPROCS=2 go test -race -count=50 -run '_0087'` over the three packages: `run-on-host --need linux --race` and `run-heavy` | the Linux machine; this Mac | 0; 0 |
+| g6 | `make preflight`: `run-on-host --need linux --no-wsl`, `run-heavy`, `run-on-host --need windows` | the three hosts | 0, 0, 0 |
+| g7 | `make check-records`, `make markdownlint`, and the changed records on scratch copies | this Mac | see "Records gates" |
+| g8 | go-llmprovider-sdk `tools/denyscan.py --root . --changed` | this Mac | 0, "0 hit(s) in 27 file(s)" |
+| g9 | the disclosure guard's `redact` dry run | this Mac | 0, "would edit 0 file(s)" |
+| g10 | by hand, as the brief kept it (go-shared's `check_claims.py` landed at `edded0b` during this pass): no source file differs from `ab46c97` outside P1's own, so P0's re-ground and pass 1's reading of P1's citations hold | this Mac | held |
+| g11 | the plants above | the three hosts | 40 run, 40 caught |
+| g13 | `make archtest`, `make check-acpext-deps` | this Mac | 0, 0 |
+| g15 | `code-reviewer`, two passes | this Mac | pass 1: fix required, five findings, all fixed; pass 2: pass with notes, its one Minor fixed |
+| g16 | `run-on-host --need windows -- go test -count=1 ./...`, 41 packages ok | the Windows laptop | 0 |
+
+Logs: `<scratch>/0087-p1b/logs/Z-*.log` for the final tree; the other logs there are the in-pass runs that the changes below followed.
+
+#### Within the pass: what the reviews and the runs changed
+
+* First review (fix required): the terminal's timeout path could take four graces (the exit is now read from the output;
+  `/kill_answered` added); a server that exited by itself while a descendant held its stdout kept the connection until its stop (now
+  stopped at its exit; PL7c); every `End` on a Unix gobble does not release waited the whole grace (now the old order); R66's warn check
+  filtered by pid; a spill snapshot shared its file (now a `detachable` writer). Second review: no blocker; the snapshot's Minor went
+  with the snapshot; its notes are below.
+* The plant runs showed tests that a plant of another row could hang or race, each fixed in the test: an `EINTR` from the runtime's
+  preemption on the FIFO helpers' blocking `open` and `read`; two clock drivers advancing one timer (R13 now advances its grace once the
+  server's exit is seen; `untilStopTree` steps past `StopGrace` by the seam); a fake process table carried from one subtest to the next
+  (R83's cases are subtests now); R82's leader now exits first, so only the listing decides; R10's server timeout is set to an hour so
+  only the cancel can end the call; R4's helpers sleep past any test's timeout and run outside the package's directory, so PL4's
+  surviving grandchild fails its test and does not hold the plant's clone.
+* Two production details came from the same runs: `Watch` emits its `exit` event once `Exit` is closed, and the ladder looks at the
+  group once more when its grace ends, so a group that emptied by then is not SIGKILLed (R67).
+
+#### Notes for the owner (not rows; nothing here changes a decided row)
+
+* A blocked MCP call returns only once the whole stop has run: when stdin closes, the go-sdk calls the stopper's `Close` itself, which
+  waits on the stop the `AfterFunc` began, so the call returns `KillGrace`, `StopGrace` and `StopTimeout` (and at most `WaitDelay`)
+  after its cancel. R64's MCP bound (P2) should count it so.
+* On Windows, `End` waits for the leader's exit with no bound after `TerminateJobObject`; R84 is Unix's.
+* A command that leaves a survivor of SIGKILL (R84) reports its leader's status as 0, which `End` could not read, with the survivors'
+  note after it.
+* A stdio server that exits by itself is now stopped at its exit rather than at its session's close (R7's "normal end"); before P1 it
+  was reaped at once and what it left ran until the close.
+
+#### Records gates
+
+On this macOS machine, after this entry was written: `make check-records` 0; `make markdownlint` 0 ("0 issues", its globs leave out
+every `*MADR*` and `*PLAN*` file); `npx markdownlint-cli2@0.23.2` with the repository's config on scratch copies of this PLAN, the
+0087 MADR and 0037-MADR renamed outside those globs: exit 1 for one rule only, MD004 (the records' own asterisk bullets), this PLAN 61
+findings (41 at pass 1; this entry's bullets the rest), `docs/architecture.md` none; U+2028 and U+2029: none in the four files; the
+disclosure guard's `redact` dry run 0, "would edit 0 file(s)"; `denyscan.py --changed` 0, "0 hit(s) in 27 file(s)". Logs:
+`<scratch>/0087-p1b/logs/Z-g7-*.log`, `Z-g8.log`, `Z-g9-redact.log`.
+
+Files changed by P1 (unstaged): `docs/architecture.md`, `docs/decisions/0037-MADR-hardening-integrity-and-performance.md`, the 0087
+MADR and this PLAN, `internal/proctree/` (`doc.go`, `tree_unix.go`, `tree_windows.go`; new: `seams.go`, `tree_linux.go`,
+`tree_darwin.go`, `tree_other.go` and four `_0087` test files), `mcpclient/` (`conn.go`, `proc.go`, `resources.go`, `tool.go`; new:
+five `_0087` test files), `tool/builtin/shell.go` (new: two `_0087` test files).
+
+#### After the review, 2026-12-16
+
+The code review passed with no blocker. The owner's ruling, quoted exactly: **"Fix both, re-run, commit and push (Recommended)"**.
+
+* **The test fix.** `TestMCPServerExitLaddersMembers_0087` took the pid of the first `exit` event recorded, so a late event from an
+  earlier test's tree could hang it, now that `Watch` emits `exit` after `Exit` is closed. It now reads the server's own pid from its
+  connection's transport under the connection's lock (`mcpclient/stop_0087_test.go`, the `cn.stdio.cmd.Process.Pid` lines). No other
+  code changed.
+* **This entry's wording.** "Each failure naming its row" is qualified above, under "Plants (g11)": plant.py ran with
+  `"require_tags": false`, the tags were read from the logs, and the plants caught without a tag are listed by name.
+* **Two new rows, built in P2.** R91 and R92 (the MADR's "Amendment, 2026-12-16 (P1 pass 2's review)"), in P2's Rows and Files and
+  in the map; P2's follow-ups (a) to (e) are under P2.
+* **Run again on the final tree,** whose change now hashes to `40d0b4401f8fe9ee` (`tree_hash.py` against `ab46c97`):
+
+| Run | Host | Exit | Log |
+| :--- | :--- | :--- | :--- |
+| `env GOMAXPROCS=2 go test -race -count=50 -run '_0087' ./mcpclient`, `run-on-host --need linux --race` | the Linux machine (native, not a WSL distro) | 0 | `Y-g4r-linux-mcp.log` |
+| the same, `run-heavy --` | this Mac | 0 | `Y-g4r-darwin-mcp.log` |
+| `mcpclient`'s plants: PL7b, PL7c, PL10, PL10-resource, PL11a, PL11a-resource, PL11b, PL11c, PL13c, PL15, PL53b, PL54b | the Linux machine | 12 run, 12 caught | `Y-plants-linux-mcp.log` |
+| PL11a, PL11a-resource, PL11b, PL11c | this Mac | 4 run, 4 caught | `Y-plants-darwin-mcp.log` |
+| PL11a, PL11a-resource, PL11b, PL11c | the Windows laptop | 4 run, 4 caught | `Y-plants-windows-mcp.log` |
+| g2, `run-heavy -- make pre-add-check FILES=mcpclient/stop_0087_test.go`: "1 file(s) clean" | this Mac | 0 | `Y-g2-preadd.log` |
+| `go vet ./mcpclient` for darwin, linux and windows | this Mac | 0, 0, 0 | `Y-vet-*.log` |
+| g7: `make check-records`; `make markdownlint`; `markdownlint-cli2@0.23.2` on scratch copies of this PLAN, the 0087 MADR and 0037-MADR (MD004 alone, the records' asterisk style); U+2028 and U+2029 none | this Mac | 0; 0; 1, MD004 only | `Y-g7-*.log` |
+| g9: the disclosure guard's `redact` dry run, "would edit 0 file(s)" | this Mac | 0 | |
