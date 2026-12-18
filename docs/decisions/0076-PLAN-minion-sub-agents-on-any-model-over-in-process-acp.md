@@ -1,11 +1,15 @@
 ---
-status: in-progress
+status: superseded by 0089-MADR-minions-as-in-process-tasks-projected-over-acp.md
 date: 2026-12-16
 associated-madr: "0076-MADR-minion-sub-agents-on-any-model-over-in-process-acp.md"
 ---
 <!-- markdownlint-disable MD013 MD024 MD033 MD036 MD060 -->
 
 # Implement minions: sub-agents on any configured model, run as in-process ACP sessions
+
+*(2026-12-17: superseded from P7 on by [0089-PLAN-minions-as-in-process-tasks-projected-over-acp.md](0089-PLAN-minions-as-in-process-tasks-projected-over-acp.md),
+by the owner's ruling "New pair superseding 0076 (Recommended)". P0 to P6b are built (`v0.13.0`); P7 pass 1 is on the branch
+`wip/0076-p7-pass1` at `938fd19`; P7 to P15 are not built here. The text below is unchanged.)*
 
 Associated MADR: [0076-MADR-minion-sub-agents-on-any-model-over-in-process-acp.md](0076-MADR-minion-sub-agents-on-any-model-over-in-process-acp.md)
 

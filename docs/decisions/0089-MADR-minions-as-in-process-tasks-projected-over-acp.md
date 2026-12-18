@@ -1,0 +1,1477 @@
+---
+status: accepted
+date: 2026-12-17
+decision-makers: repository owner
+consulted: "gobble-cli at `5cc4f77` (`main`, clean) and its branch `wip/0076-p7-pass1` at `938fd19` (0076 P7 pass 1), read and probed read-only; acp-go-sdk2 `v1.38.0` (`0e11912`); go-llmprovider-sdk `v1.35.2` (`71742d6`); go-shared `2eef2a7`; the reference sources codex `0e2abb4`, goose `b7ebec5`, opencode `81e0162`, kilocode `7e63841` and pi `7eb1b9f`, read at those commits and never built or run; the web sources in More Information, read 2026-12-17; the 0076 Amendment 43 missing-case review of 2026-12-17; 0086-MADR and 0087-MADR as committed at `5cc4f77`"
+informed: "magic-cli-remote (its 0195-MADR S3 trigger, now at this record's P11); the coordinator (0086 and 0087 follow-ups, More Information)"
+---
+<!-- markdownlint-disable MD013 MD024 MD033 MD036 MD060 -->
+
+# Minions as in-process tasks projected over ACP: one owner per run, one fence per tree, and a log that reconciles
+
+Associated PLAN: [0089-PLAN-minions-as-in-process-tasks-projected-over-acp.md](0089-PLAN-minions-as-in-process-tasks-projected-over-acp.md)
+
+*(2026-12-17, the coordinator, at acceptance: under the owner's ruling MR15, **"Fix these, my check, then accept (Recommended)"**, the coordinator checked each of record pass 5's six items in the text: the claim before `Tree.BeginTurn` with `liveSession.cancelEarly` (the `claimTurn` bullet, the lock order, path rows 3 and 4); `turnReq` cleared at release and ids compared by `requestKey` (path row 5); the drain hook started after `Tree.mu` is released and never on the reader (the `Tree.mu` row, the goroutines bullet); children stopped and joined or abandoned before a run's context ends (path row 15, the `Ending`/panic row); the watcher holding the connection `SetAgentConnection` stored and joined by `Serve` (path rows 8 and 9); and the go-shared status, now settled: Amendment R accepted, go-shared `313ca28`. This MADR is accepted. One placement follow-up from pass 5 stands for the builder: B16's wired depth-2 leg needs depth 2, which P6 builds, so it runs in P6 and P5 runs B16's other legs; that is a placement, not a change of outcome.)*
+
+Supersedes [0076-MADR-minion-sub-agents-on-any-model-over-in-process-acp.md](0076-MADR-minion-sub-agents-on-any-model-over-in-process-acp.md)
+and its PLAN, by the owner's ruling of 2026-12-17, "New pair superseding 0076 (Recommended)". 0076 stays as history: what it built in
+P0 to P6b (`v0.13.0`) is the base this record changes, and every 0076 ruling is either carried here as a row by its 0076 label or
+retired here with its reason.
+
+*(2026-12-17: written `proposed`. Two rows are open, OQ1 and OQ2, each with three options at the end of the state table; every other row
+is decided or out of scope.)*
+
+*(2026-12-17, record pass 2: the owner's eleven rulings on this record's missing-case review are written in as rows MR1 to MR11 (the
+section "The owner's rulings on the missing-case review"), with the rows they change; OQ1 is closed by MR3 (G2) and OQ2 by MR11 (S2).
+The review's four wrong facts are corrected in place (H1 and the provider cooldown; N13, G2 and the 0086 text; the goose evidence under
+"Spawn"; the PLAN's 0086 map), its Files gaps are in the PLAN, its plants that could not fail (PLT4a, PLA14, PLA7) are replaced, and its
+follow-ups are rows (B31, CC4, L23, L24, L25) or named follow-ups. The PLAN's old P4 is split into P4 (the tree and its lookups) and P5
+(closes, cancel, exit and reconcile); every later phase is renumbered one up. One row was left open, RS6 (MR10's sub-choice).)*
+
+*(2026-12-17, record pass 2, follow-up: the owner ruled RS6, "Admit it; queue until the original ends (Recommended)", written in as
+MR12 and RS6; `Next` gains the input `PredecessorEnded`. No row is open. The record stays `proposed` until the coordinator's delta
+check.)*
+
+*(2026-12-17, record pass 3, a record failure: a third pass over this pair is a failure of the record, not of a build. The owner was
+told and ruled, **"Pass 3: apply all six as recommended (Recommended)"**, written in as MR13. The coordinator's delta check after pass 2
+found six fixes, each applied here: (1) T4 and T5 let a context's end decide a cause by scheduling, since the SDK cancels the prompt
+context before it calls `Agent.Cancel`; they now wait on the first of `Agent.Cancel`'s signal, the tree's `Tree.Closing` and
+`inputEnded`, with a held leg and plant PLT4c, PLT5b. (2) PLT4a and PLT5 could not fail through B21's ranking; each `Tree.Stop`'s cause
+is now asserted at the hook `onStop`. (3) `Agent.Close` could not reach a root under `session/close`; a closing-roots set,
+`Agent.closingRoots`, is added (L26), and L5, L22 and the close's steps (3), (4) and (8) name it. (4) A replacement waiting for its
+predecessor has its own state, `AwaitingPredecessor` (RS6). (5) The pool gains a held place that asks no slot (RS7; `subagent/pool.go`
+in P1's and P13's Files). (6) P4's Files gain four files that read minion sessions through `Agent.sessions`. The follow-ups are taken:
+RS6's cost names the parent's turn held at T1; the Confirmation's g4 list names P11 and P13; P3 and P4 agree on how long the old closes
+stay; T1 states the dropped connection. The g10 line passes `--deleted-at 5cc4f77`, from go-shared's proposed Amendment R (its RD6). The
+record stays `proposed` until the coordinator's delta check of these six.)*
+
+*(2026-12-17, record pass 4, a record failure: a fourth pass over this pair is a failure of the record, not of a build. The owner was
+told and ruled, **"One per-run stop signal, then fix all (Recommended)"**, written in as MR14. The delta check after pass 3 found that
+three paths ended a turn's or a wait's context and reached none of pass 3's three signals: a client's `$/cancel_request` naming a
+`session/prompt`, a depth-1 minion waiting on a depth-2 run after its root's cancel, and T6's halt; that `Agent.closingRoots` dropped a
+root whose tree had not drained and could delete another close's entry; and that RS7's leg `held_counts_toward_queue` omitted its
+precondition. Applied: (1) one stop signal per run, `subagent.StopSignal` (B32), which every stop path records its cause on and then
+closes, and which every wait of a run or a turn reads as its only interrupt; the section "The stop signal" lists every path that ends a
+turn's or a wait's context, and the row covering each (T14); pass 3's three signals are retired, their text kept under dated notes in T4,
+T5, "Closes and app exit" and the `Agent.Cancel` bullet; (2) `Agent.closingRoots` keyed by the closing `*liveSession` and kept until the
+root's tree drains (L26); (3) RS7's precondition. The delta check's follow-ups are taken: T5's `session_close_held` leg; RS6's wording of
+a queued node's predecessor; T5 and T6 agree on the halt's order (T6 cancels no wait's context); P4's Files name `trackedRun`'s callers;
+and go-shared's consumer items from its Amendment R, accepted 2026-12-17 *[record pass 5: wrong; it was `proposed` again after its own
+record pass 3, AR15]* (AR13 items 3 and 5 to 7): a names row for the new `Tree`, P0
+pinning go-shared P3d's commit, P0 step 3's plants passing `--repo self=` and naming the PLAN, Files blocks with a path entry for every
+base name, and g10 checked against AR4 and C73. The record stays `proposed` until the coordinator's delta check of these.)*
+
+*(2026-12-17, record pass 5, a record failure and the last record pass: a fifth pass over this pair is a failure of the record, not of a
+build. The owner was told and ruled, **"Fix these, my check, then accept (Recommended)"**, written in as MR15: this pass applies the
+delta check's six fixes after pass 4 and its follow-ups; the coordinator verifies each listed item, then accepts, with no further
+reviewer delta check; a concurrency window finer than these rows is caught by the phases' red-first race tests and recorded as a dated
+deviation (PLAN, "Rules for every phase"). Applied: (1) `claimTurn` calls `Tree.BeginTurn` only after its claim has succeeded under
+`Agent.mu`, so a refused second prompt never touches the running turn's signal and calls no `EndTurn`; a `session/cancel` handled
+between the claim and the signal is carried by `liveSession.cancelEarly` ("The prompt's request id and the turn's signal"; B32; T14;
+the lock order). (2) `liveSession.turnReq` is cleared under `Agent.mu` at the turn's release; an `ObservedCancelReceived` that matches
+no live turn does nothing; ids are compared by gobble's own canonical key, `requestKey` (T14). (3) The drain hook runs on a goroutine of
+its own, started after `Tree.mu` is released, never on the SDK's reader, so no MCP server is closed on the reader (the `Tree` block;
+"Goroutines"; the lock table; L13; L26; W3). (4) On every path a run ends, the panic in `Ending` and B30's `defer` included, its owner
+stops each child with `CauseParentEnded` and joins or abandons it before it cancels its node's context (path 15; the machine's `Ending`
+rows; B16; B30). (5) The watcher gets the connection through `SetAgentConnection`, which only stores it; it reads its `Done`; `Serve`
+joins it before `Agent.Close`; only `Done` always closes before `ServeAgent` returns ("Goroutines"; the `Serve` bullet; T14). (6)
+go-shared's Amendment R is `proposed` again after its own pass 3 (S2, S7, More Information). The follow-ups: path 4 has a test,
+`second_prompt_refused`, and path 13 a plant of its own, PLB16b; a root published after the connection's end is shut down at once
+(T14 `root_opened_after_input_end`); MR1 names `Agent.cancelTurn`; path 9 lists `errUnreadAnswers`. Both records stay `proposed`; the
+coordinator verifies, then accepts.)*
+
+**How evidence is cited.** gobble-cli is cited by path and symbol at `5cc4f77`: `acpserver/minionbg.go` `endRuns` is the function
+`endRuns` in that file, `liveSession.appendMu` a field. A line number appears only beside a symbol, never alone, and is never
+re-grounded. A reference repository is cited as name, commit, path and symbol. A web source is cited by URL and the date read.
+Cites of what `5cc4f77` or the branch holds sit inside history regions, and names this record builds or deletes are listed in "Names
+this record builds or deletes"; S7 defines both markers, which go-shared's checker reads (S2).
+
+## Context and Problem Statement
+
+<!-- symbols: at 5cc4f77 -->
+
+The owner asked for sub-agents, "minions", that run on any configured model and work concurrently beside the main agent. 0076 designed
+them as gobble sessions driven over an in-process ACP connection to the same `Agent` (0076 O5) and built P0 to P6b (`v0.13.0`). The owner
+then asked for the pair to be regrounded and rewritten because of its deviations. This record is that rewrite.
+
+### What is built, and what is reachable
+
+* **Nothing is reachable by a user.** `acpserver/minion.go` `withMinionTool` offers the `minion` tool only when `Agent.offerMinions` is
+  set, and only tests set it (`acpserver/export_test.go` `OfferMinions`, and three `_0076` test fixtures). gobble's CLI has no minion code
+  beyond the settings plumbing (`internal/cli/settings.go` `subagentsOf`). Every finding to date comes from tests and reading, never from a
+  workload.
+* **The engine.** A minion is opened by `session/new` over a per-root link (`acpserver/minion.go` `minionLink`, `linkFor`, an
+  `agentproc.InProcess` serving `acp.ServeAgent` over an internal `peer`), carrying `_meta.gobble.minion`
+  (`acpserver/minionsession.go` `minionNewMeta`, `readMinion`), and published into the one `Agent.sessions` map
+  (`acpserver/agent.go` `newSessionOn`). Its turn runs on the SDK's handler goroutine; `minionClient` (`acpserver/minionclient.go`) is
+  the link's `acp.Client`, forwarding questions, files and terminals to the root's real client.
+* **The close.** `session/close` (`acpserver/agent.go` `closeSessionOn`) and `Agent.Close` call `closeLinkBy`, `endRuns`
+  (`acpserver/minionbg.go`) and `endTurns` (`acpserver/minion.go`) within one `closeWait` deadline (5 s, `acpserver/agent.go`
+  `closeWait`); a run not ended by then is claimed by a CAS (`minionRun.claim`, `claimRun`) and its end written by the claimant.
+* **P7 pass 1** (batches, depth 2, the tool-call cap, the budget, a reservation at each start's commit point) is saved on
+  `wip/0076-p7-pass1` at `938fd19`, with 0076 Amendment 43 (R473 to R483, Q222 open). Its review (2026-12-17) found it NOT READY: five
+  missing cases and four wrong facts.
+
+### Diagnosis: why 0076 deviated
+
+0076 recorded 43 MADR amendments, 20 dated deviations, 18 stopped passes and 8 labelled record failures over 16 started phases: 44 build
+passes against a target of at most two per phase. Its rows grew from R287 to R483 during execution, about 13 new rows per completed phase;
+P6 was planned with about 15 rows and built 63. Five structural causes produce almost all of it.
+
+* **C1. A run's life has no owner and no state machine.** 21 of the 65 execution-time items (32%) and about 53 rows sit in close,
+  teardown, cancel and expiry. A run's state is spread over nine structures under four locks: `Agent.sessions` and `Agent.links`
+  (`Agent.mu`), `minionClient.runs`, the atomics `minionRun.claimed` and `marked` and `finishOnce`, `minionRun.mu`, the level `Pool`, the
+  parent's `Inbox` ticket, the root's `leftTurns`, `Agent.deferred` and the per-turn `turnExpiry`. The end entries have three possible
+  writers, the run's goroutine, an expiry claimant and a close claimant, arbitrated by a CAS (0076 R416). `acpserver/minionbg.go`
+  `endRuns` waits with no bound (`<-r.done`) for a run whose own goroutine holds the claim. Deepest-first order across files is imposed by
+  a sort in `endRuns`, not by structure. The P7 chain R421, R466, R469, R472, R475 to R483 is this cause repeating: each fix opened the
+  next window.
+* **C2. The open crosses an RPC into a shared map.** Root liveness is checked at `linkFor`, `readMinion` and the publish in
+  `newSessionOn`, and `openMinion` reads the new session back from the map after its request: four reads of one map across an RPC, each a
+  window against a concurrent close. Q222, R469, R472 and R475 to R483 are windows of this shape.
+  The link brings the SDK's close ladder (`agentproc.InProcess`: `ErrTerminated`, `ErrKilled`, `ErrAbandoned`) into gobble's close timing
+  (the A43 review's case 5), and a second, internal peer whose sessions every map reader must filter (`takeMinions`, `Agent.minionIDs`,
+  `refuseMinion`).
+* **C3. Background runs borrow the parent turn's context** (0076 R408; `minionRunner.startBackground`'s prompt context). `claimTurn`'s
+  release cancels the turn context at every turn's end (`acpserver/agent.go` `claimTurn`), so turn cancel, turn expiry (`turnExpiry`) and
+  session close are three overlapping teardown triggers for one run, each with its own claimant.
+* **C4. The records pinned facts to lines and judged plants by exclusivity.** 356 evidence rows were `path:line`; the first real run of
+  the claims gate failed 97 of them (76 moved, 14 gone). Plants on shared paths (`endTurns`, `freeSlot`, a run's context) failed several
+  rows' tests, and the rule "every failure names its row" turned each overlap into a stop: class (c), tests and plants, is the leading
+  primary class, 20 of 65 items.
+* **C5. Files lists and rows written before any build feedback.** Ten primary items were "not buildable inside Files" (`tool/tool.go`,
+  `update.go`, `agent.go`, `completion.go`, `export_test.go`, `mcp.go`, `minionsession.go`); re-grounds surfaced 17 to 29 cases at once and
+  split phases; 162 rows for worktrees and the task engine (P7b to P7i) were written with no build; and nothing is reachable until P12.
+
+Two lesser causes: a settings phase whose text-placement algorithm grew case by case (P4b, three record failures), and gates declared
+before their tools existed (g10 from P1, first run at P7).
+
+<!-- symbols: at 938fd19 -->
+
+### Defects known at `5cc4f77` and on the branch
+
+| Id | Defect | Where | Reach |
+| :--- | :--- | :--- | :--- |
+| D1 | Unlocked `liveMCP.waited` and `liveMCP.reported`, written by concurrent `turnTools(parent)` calls once P7 runs a batch's calls on separate goroutines; Go's fatal "concurrent map writes" | `acpserver/mcp.go` `liveMCP`, `mcpTools`, `reportSchemas`; `acpserver/minionsession.go` `minionTools`; branch `agent/agent.go` `runBatch` | dark |
+| D2 | Q222: a foreground start's `done` is never closed on an open failure, so a close's snapshot waits for it until the deadline | `acpserver/minion.go` `minionRunner.Start` | dark |
+| D3 | A reserved background open after its root left ends `failed` "minion: root closed" instead of `cancelled` or `interrupted` (60 of 60 runs) | branch `acpserver/minion.go` `linkFor`, `acpserver/minionbg.go` `runBackground` | dark |
+| D4 | A late open after `endRuns`' deadline writes `gobble.minion_opened` after the claimed `interrupted` end, or a foreground spawn, roll-up and end after the depth-1 roll-up | 0076 Amendment 43 R475, the review's case 1 | design |
+| D5 | When a batch's consumer stops, siblings keep running and `wg.Wait` holds the turn | branch `agent/agent.go` `runBatch` | dark |
+| D6 | The tool-call cap's closing call strips every tool over a history holding tool calls | branch `agent/agent.go` `closeAtCap` | dark |
+| D7 | `endRuns` waits unbounded for a run whose goroutine holds the claim | `acpserver/minionbg.go` `endRuns` | dark |
+| D8 | `Agent.linkMu` is held across `agentproc.Start` and the in-process `initialize` | `acpserver/minion.go` `linkFor` | dark |
+| D9 | Two closers on one link: no failure found, but R481's fixture cannot catch its plant | the review's case 2 | design |
+| D10 | R466, R469, R472 at `5cc4f77`: the link deleted before `endRuns`; `linkFor` returns a closing root's link; a spawn in flight past `linkFor` | `acpserver/minion.go` `closeLinkBy`, `linkFor` | dark |
+
+<!-- symbols: end -->
+
+### The question
+
+Keep the in-process ACP link and finish P7, add a run owner and a fence on top of the link, or run minions as in-process tasks that ACP
+only projects? And, whichever engine: how to bound and own every run's life so that close, cancel, exit and crash have one outcome each.
+
+## Decision Drivers
+
+* The owner's requirement: the main agent chooses any configured model on any provider for a minion (0076 O2).
+* The owner's reason for 0076 O5: "i want subagents to be able to perform turns concurrently aside from the parent agent".
+* The owner's token priority: "fewer model tokens and provider requests wherever possible, never at the cost of speed or features".
+* One owner per run and one outcome per (state, input): the C1 to C3 generator must be removed by structure, not by more rows.
+* ACP's stable sub-sessions (acp-go-sdk2 `v1.38.0`, schema `1.35.0`) for a client that advertises `subagents`, and progress on the
+  parent's call for every other client (0076 O12).
+* gobble's own direction: core packages import no ACP, MCP or provider SDK (`internal/archtest`, rule 1); a session's file is its source
+  of truth; tests drive an in-process `Agent` with scripted providers.
+* Records that hold at HEAD: symbols, not lines (C4); Files lists derived from references, not written from memory (C5); a user-reachable
+  build early, behind an opt-in (C5).
+* Robustness on all three hosts the fleet tests on: this macOS machine, the Linux machine and the Windows laptop.
+
+## Considered Options
+
+* **E1. Keep the link as built and finish 0076 P7 pass 3.** Rule Q222, build R473 to R483 and the review's five cases.
+* **E2. Keep the link; add a run owner, a fence and structured joins on top of it.**
+* **E3. In-process tasks projected over ACP.** A minion is a gobble session run by a direct call to the same turn function the outer
+  `session/prompt` uses, on one goroutine per run, owned by a per-root tree with a fence; the client sees it through ACP's stable
+  sub-sessions or as progress on the parent's call.
+* **E4. A child process per minion** (pi's example extension: `pi --mode json -p --no-session`).
+
+## Decision Outcome
+
+Chosen option: **"E3. In-process tasks projected over ACP"**, because it removes the shared-map RPC open (C2) and the borrowed turn context
+(C3) by construction, lets one goroutine own each run (C1), matches what every working reference does (codex, goose, opencode, kilocode,
+Claude Code all run children in-process), matches ACP's own model (the Agent creates a child and announces it on the parent's
+connection; no spawn request exists), keeps 0076 O5's reason (a goroutine per run runs turns beside the parent) and is a net deletion.
+The owner ruled it on 2026-12-17: "In-process tasks + ACP projection (Recommended)", reversing 0076 O5, "In-process ACP connection (your
+lean)". 0076 itself recorded that concurrent turns do not depend on the engine: "running a minion's turn beside the parent's is what
+background running (O7) and the pool (O10) give; either engine of the report supports it" (0076-MADR, the paragraph after the owner's rulings).
+
+### The owner's rulings of 2026-12-17
+
+Quoted with their labels. Each is a decided row of the state table (K1 to K11).
+
+| Row | Question | Ruling, quoted | What it decides |
+| :--- | :--- | :--- | :--- |
+| K1 | the form of the rewrite | **"New pair superseding 0076 (Recommended)"** | this pair; 0076 `superseded`, kept as history |
+| K2 | the uncommitted P7 pass 1 | **"Save to a branch, clean main (Recommended)"** | P7 pass 1 lives on `wip/0076-p7-pass1` at `938fd19`; `main` stays clean; the PLAN names what each phase may reuse |
+| K3 | D1, the engine | **"In-process tasks + ACP projection (Recommended)"** | E3; reverses 0076 O5. O5's reason, turns beside the parent, is met by a goroutine per run |
+| K4 | D2, workspaces and the task engine (0076 P7b to P7i) | **"Separate later record (Recommended)"** | worktrees, claims, artifact locks, merge-back, the task board and the report `schema` are out of scope here; a follow-up record (More Information) |
+| K5 | D3, when users can reach minions | **"After limits, default off (Recommended)"** | from P6 the tool is offered behind `subagents.enabled`, whose default becomes `false`; P14 flips it to `true` |
+| K6 | D4, a run still going at a close's deadline | **"Abandon; reconcile from the log (Recommended)"** | no claimant writes; the run is marked abandoned; logs it would write to are sealed; the parent's next live prompt reconciles it |
+| K7 | D5, provider pressure | **"Shared cooldown; optional cap (Recommended)"** | a process-wide cooldown per provider on a server-directed wait; `subagents.providerConcurrency`, default 0 (none) |
+| K8 | D6, order with 0086 | **"0086 after the new engine (Recommended)"** | 0086 builds after this PLAN's P5; until then the root's one-at-a-time gate, called directly |
+| K9 | D7, settings keys for unbuilt features | **"Keep, mark 'not built', warn (Recommended)"** | `isolation`, `worktree.*`, `lockWaitMs`, `resources`, `tasks.*` stay parsed; the template says "not built"; a non-default value warns once |
+| K10 | D8, resume, steering, restarts | **"Last feature phase of this pair (Recommended)"** | P13 |
+| K11 | D9, spec mode's place | **"After definitions, before line CLI (Recommended)"** | P11, after P9 (definitions), before P12 (the line CLI) |
+
+### The owner's rulings on the missing-case review, 2026-12-17
+
+This record's own missing-case review (2026-12-17, read-only, at `5cc4f77` with pass 1 of this pair) found nine missing cases, four wrong
+facts and two open questions. The owner ruled on each; the rulings are quoted with their labels and are the decided rows MR1 to MR11 of
+the state table, each pointing at the rows that carry its outcome. MR12 is the owner's later ruling on RS6, the one sub-choice MR10
+left open. MR13 is the owner's ruling on record pass 3, MR14 on record pass 4, and MR15 on record pass 5.
+
+| Row | Question | Ruling, quoted | What it decides |
+| :--- | :--- | :--- | :--- |
+| MR1 | case 1: `session/close` and a connection's end cancel the prompt's context before gobble sees them | **"User cancel only via Agent.Cancel (Recommended)"** | a run takes the user-cancel cause (`CauseTurn`, `CauseUser`) only from `Agent.Cancel` and its body `Agent.cancelTurn`, which `session/cancel`, `_gobble/cancel_minion` and a client's `$/cancel_request` reach (record pass 5: pass 2 wrote "only from `Agent.Cancel`, which `session/cancel` alone reaches"; record pass 4 added `Agent.cancelTurn` and the two other requests); `CauseClose` and `CauseExit` come only from the shutdown path; T4 and T5 rewritten, each with a leg per trigger |
+| MR2 | case 2: the exit budget of gobble's CLI | **"One exit deadline (Recommended)"** | one exit deadline, `exitWait`, shorter than the runner's grace; a close or a cancelled turn skips its own wait once the connection's input has ended (L21, L22) |
+| MR3 | OQ1: a minion's permission request at a client with `subagents` | **"As it stands (Recommended)"** | under the minion's own session id, sent at once after the root's grant check, as 0076 Q4 and 0086 Q3 rule; no ruling changes (G2, N13) |
+| MR4 | case 3: a new prompt while cancelled runs are still stopping | **"Ignore stopping runs (Recommended)"** | the new turn does not wait on `Stopping` nodes; their reports arrive later as background results (T13) |
+| MR5 | case 4: the guard's hand-off | **"Commit the guard first (Recommended)"** | `Guard.Commit`, then the `go` statement; after `Commit`, `Drop` does nothing (A17) |
+| MR6 | case 5: a panic in `Opening` or `Ending` | **"Write only what's missing (Recommended)"** | the owner records which entries it has written; the deferred cleanup writes only the missing ones (B30) |
+| MR7 | case 6: what sets the cooldown | **"The in-provider retry event (Recommended)"** | a server-directed, rate-limited `llm.ProviderRetry` as it happens, and a final `llm.ErrRateLimited`; no change to `llm/provider`; `acpserver` imports no go-llmprovider-sdk package (H1, B24) |
+| MR8 | case 7: spec mode while a minion waits on a question | **"Show requires_action (Recommended)"** | 0076 R86's `requires_action` carried into P11, with a test and a plant (F12) |
+| MR9 | case 8: the symbol check at step 0 | **"History at 5cc4f77, new names later (Recommended)"** | history regions checked at their pinned commit; each new name checked only after the phase that builds it, by a marker the checker reads (S7) |
+| MR10 | case 9: resuming a minion whose abandoned run is still going | **"Evaluate option 3 but include ensuring the original minion is fully stopped and cleaned up"** (the owner's words; option 3 was "Resume under a new id") | a resume of a run still stopping takes a new id carrying the old history, never runs beside the original, and the original is driven to its full stop and cleaned up (RS1 to RS5); how the resume call waits is MR12 (RS6) |
+| MR11 | OQ2: where the evidence tools live | **"In go-shared, a mode of check_claims.py"** (not the recommended option) | the symbol check and the Files scan are modes of go-shared's `scripts/check_claims.py`, under go-shared's `docs/decisions/0004-MADR-house-the-plant-tool.md` (a new amendment there, a follow-up); P0 and P1 wait on it (S2) |
+| MR12 | RS6: what a `resume` does while the original's `done` is open | **"Admit it; queue until the original ends (Recommended)"** | the resume is accepted at once and shows `Queued` until it has a pool slot and the original has fully ended, then starts; `Next` gains one input (RS6); at record pass 3 also one state, `AwaitingPredecessor`, and a held pool place (RS6, RS7) |
+| MR13 | record pass 3: the delta check's six fixes after pass 2 | **"Pass 3: apply all six as recommended (Recommended)"** | T4 and T5 wait on the first of `Agent.Cancel`'s signal, `Tree.Closing` and `inputEnded`, with a held leg each; each `Tree.Stop`'s cause asserted at `onStop`; a closing-roots set (L26); `AwaitingPredecessor` (RS6); the pool's held place (RS7); P4's Files gain four files; *(record pass 4: its three-signal wait is retired by MR14)* |
+| MR14 | record pass 4: the delta check after pass 3 (three paths with no signal; the closing-roots set; RS7's precondition) | **"One per-run stop signal, then fix all (Recommended)"**. Its option text: "Replace the three wait signals with one per-run 'stopped' channel that every stop path closes (Agent.Cancel, Tree.Stop, Shutdown, halt, input end, $/cancel_request), with the cause recorded on the run before it closes, so no new path can miss it. Plus the closing-roots fixes (keep undrained roots; delete only its own entry, never overwrite) and RS7's precondition. Then a delta check of these, then accept." | one `subagent.StopSignal` per run, the root's turn included, recorded then closed by every stop path and read by every wait as its only interrupt (B32, T14; T4, T5, T6, B12, B21 rewritten); `Agent.closingRoots` keyed by `*liveSession`, an undrained root kept until its drain (L26); RS7's precondition stated |
+| MR15 | record pass 5, the last: the delta check after pass 4 (six fixes and its follow-ups) | **"Fix these, my check, then accept (Recommended)"**. Its option text: "One last pass on each: 0089 pass 5 (the 6 items plus follow-ups) and go-shared pass 4 (the 3 plant fixes). I verify each listed item myself, then accept both, with no further reviewer delta check. Anything finer is caught by the phases' red-first race tests (-race -count=50) and recorded as a dated deviation. Gets to building soonest." | the six fixes and the follow-ups (the pass-5 note at the head of this record lists each with its rows); no further record pass: a concurrency window a build finds below this record's stated invariants is caught by that phase's red-first race tests and recorded as a dated deviation, while a window that breaks a stated invariant or a decided row is still a stop (PLAN, "Rules for every phase") |
+
+### 0076's rulings: carried and retired
+
+Carried rulings keep their 0076 label and their 0076 rows; their tests keep 0076's names where built, and take `_0089` where this record
+changes them. Retired rulings stop binding from this record on; their text stays in 0076 as history.
+
+| Row | 0076 ruling, by label | Status here | Where |
+| :--- | :--- | :--- | :--- |
+| N1 | O1, the tool is `minion`; package `subagent`; settings `subagents.*` | carried | built |
+| N2 | O2, O3, O4: any configured model when it fits; a short list and `minion_models`; call, definition, setting, parent | carried; resolution as built (0076 R2 to R13, R289 to R303) | P8 for the rest |
+| N3 | O6, consecutive minion calls run in parallel | carried; built as two-phase starts (A11) | P6 |
+| N4 | O7, background by default | carried | built |
+| N5 | O8, definitions from `.gobble/agents`, `.agents/agents`, `.claude/agents` | carried (0076 R40 to R45) | P9 |
+| N6 | O9, the parent's rules as a ceiling; questions forwarded | carried, with 0076 Amendment 36 (Q121, Q122): the mode is fixed at spawn | built; G rows |
+| N7 | O10, "4 at once depth 2, 50 tool calls per minion, tuned for token conservation." with Q3 "4 per level" and B2 "Cap queued at 2× the running limit (Recommended)" | carried: 4 running and 4 waiting per level, depth 2, 50 tool calls per run; R33, R85, R140 | built (pools); P6 |
+| N8 | O11, roll up into the parent when a minion ends | carried (R68, R225, R374 to R394) | built |
+| N9 | O12, spec child sessions plus fallback | carried | fallback built; spec P11 |
+| N10 | O13, the agent may delegate on its own, held by the limits | carried | P10 |
+| N11 | Q1, "Delivered mid-turn; turn waits for the rest (Recommended)"; I11 "As ruled: wake per report" | carried (R83, R118, R144) | built |
+| N12 | Q2, "Survive the turn, stop on cancel"; Q13 "Hold the error until minions finish"; A3 "Answer 'cancelled', keep the held outcome in metadata (Recommended)" | carried (R84, R98, R147, R418) | built; T rows |
+| N13 | Q4, "In parallel where the client supports it" (0076's Q4 option 2: at once in spec mode, one at a time in fallback; R86, with the waiting minions `requires_action`); Q182 interim: the root's own questions share the gate | carried, and confirmed for spec mode by the owner on 2026-12-17, "As it stands (Recommended)" (MR3): it decides G2 and G8's spec half, as 0086 Q3 ("R86 stands", I16), BD12, M18 and Y18 already record; Q182 holds in fallback until 0086 P2 (K8) | built (fallback); P11 (spec: G2, F12) |
+| N14 | Q5, "From its parent minion (Recommended)" | carried (R87) | P6 |
+| N15 | Q7, "One pool (Recommended)" | carried (R89) | built |
+| N16 | Q8, "Refuse more calls; allow one final reply (Recommended)"; I1 "Wait, then one closing call with their reports" | carried (R90, R141); "no tools offered" read as "no tool may be called": the closing call keeps the tools declared and sends tool choice `none` (H5) | P6 |
+| N17 | Q9, "The minion tool call stays open (Recommended)"; Q10 "minion_models (Recommended)"; Q11 "Not gated (Recommended)" | carried (R91, R92, R93) | built; P8 |
+| N18 | A1, A2, A5, A6, A7, A10: `session_message` both ways; history without state then idle; error in `_meta.gobble.error` and the spec's `error` (R287); an explicit list of forwarded updates; the stop-reason mapping; `resume` steers a running minion | carried (R145, R146, R149, R150, R151, R153) | P11, P13 |
+| N19 | A4, "Refuse the seven named methods"; Q195's R431 | carried: the seven refused, every other request, `_gobble/*` included, served for a minion's id (L8) | P4 |
+| N20 | A8, "Refuse new minions (Recommended)"; A11 price classes; A12 inspection; A13 stable prefixes; A14 "Inherit the session's grants"; A16 the skill section; A17, A18 "Build neither" | carried (R152, R154 to R159, R160, R164; R165, R166 out of scope) | P6, P8, P9, P10 |
+| N21 | the accepted rows R124 to R136, R138, R139 (with R139's "let resume restart interrupted minions"); I7 "Read input while only waiting on minions" (R143); Q14 to Q22 (R99 to R123) | carried; R125 and R126 restated for the new engine (F2, A1) | P3 to P13 |
+| N22 | R288, the plant tool is go-shared's; R467, 0087 P0 and P1 before the next minion phase | carried; R467 met (0087 P1 is in `5cc4f77`'s history) | P0 |
+
+| Row | Retired 0076 ruling or row | Why |
+| :--- | :--- | :--- |
+| X1 | O5, "In-process ACP connection (your lean)"; R18, R19, R324 to R340 (the link, `_meta.gobble.minion` on `session/new`, the link's close) | K3 reverses it |
+| X2 | Q6, "One agent serves both sides (Recommended)", in its part that a second, internal peer serves minions (R88's peer half) | no second side exists; what R88 shares (the parent's models.dev document, limit marks, observations, discovery, provider caches) is true of any session of the one `Agent` and is carried |
+| X3 | I2, "Keep minions hidden until P12 (Recommended)" (R142; 0076's P12) | K5 offers the tool, opt-in, from P6; whenever it is offered after P10, the `<coordinator>` section or its fallback is in the prompt (M3) |
+| X4 | A9 (all four rulings), W "Yes, supersede for gobble's product (Recommended)", A15 "A structured `schema` argument", Q23 to Q27; rows R161 to R163, R167 to R285 | K4 moves them to the follow-up record; R229's task-board wording of the coordinator fallback goes with them, and R121's "One writer per file." stands (M3) |
+| X5 | R137, R416, R417, R419's claim, R464's claim timer, R447's claimant `stopping` | K6: the run's own goroutine is the only writer; a run past a deadline is abandoned, never claimed |
+| X6 | R365, Q111 (`deferMCP`, `leftTurns`) | the tree's drain hook closes a closed root's MCP servers (L13) |
+| X7 | R466, R469, R472 and, on the branch, R473 to R483 and Q222 | K3: their windows do not exist without the link; L4, L11, W1 to W5 and DF2 decide what remains |
+| X8 | R408 (a background run's context is its parent turn's) | runs derive from the root's tree context; only an outer cancel stops them (T4) |
+| X9 | R33's and R85's note that a slot is given back at a claim or at R375's bound | a slot is held until its run's end entries are written (B20) |
+| X10 | R96, R468, R470, R471 (g10, `check_claims.py` over a line-pinned evidence index) | this record keeps no line-pinned evidence index (S1); go-shared's plant tool stays (N22) |
+
+### Architecture
+
+#### Packages and types
+
+* **`subagent`** (core; imports no ACP, MCP or provider SDK) keeps `Spec`, `Request`, `Job`, `Outcome`, `Run`, `Runner`, `Resolve`,
+  `Pool`, `Place`, `Inbox`, the tool and `Report`. The old `subagent.Tree` (`pool.go`, two `Pool` levels) is renamed `Levels` in P1, so
+  the new lifecycle `Tree` below takes the name, and is deleted in P4, when the wired tree holds the pools; `Runner` stays the seam for a later external-ACP or A2A runner (0076
+  R81 keeps them out of scope). `Pool` gains a held place, a queue place that asks no slot until it is made ready (RS7): `Pool.AdmitHeld`
+  takes one, `Place.Ready` makes it eligible, and `Pool.Admit` and `Pool.Release` skip held places when they grant a slot.
+
+```go
+package subagent
+
+// State is where a run is. Only the run's own goroutine moves it (C1).
+type State uint8
+
+const (
+    Admitted State = iota // a slot is held; the run goroutine is starting
+    Queued                // waiting for its level's slot
+    AwaitingPredecessor   // a replacement on a held place: the run it replaces has not ended; no slot is asked (RS6, RS7)
+    Opening               // its session and file are being made
+    Running               // its turn runs
+    Ending                // its children joined, its end being written
+    Ended                 // its end written or refused; done closed
+)
+
+// Cause is why a run was stopped. It is recorded on the run's StopSignal
+// before the signal closes. The highest cause recorded before the run
+// enters Ending decides its status; a cause after that is ignored (B21).
+// CauseUser and CauseTurn, the user's causes, come only from Agent.Cancel
+// and Agent.cancelTurn (session/cancel, _gobble/cancel_minion and a
+// client's $/cancel_request); CauseClose and CauseExit only from Shutdown
+// (MR1, MR14).
+type Cause uint8
+
+const (
+    CauseNone        Cause = iota
+    CauseParentEnded       // cancelled: its parent run is ending
+    CauseHalt              // cancelled: its parent's turn stopped on its own error (T6)
+    CauseUser              // cancelled: session/cancel naming the minion (Agent.Cancel)
+    CauseTurn              // cancelled: session/cancel or $/cancel_request of its root's turn (Agent.Cancel, Agent.cancelTurn)
+    CauseClose             // interrupted: the root's session/close (Shutdown)
+    CauseExit              // interrupted: Agent.Close, or the connection's end (Shutdown; Agent.endConnection)
+)
+
+// Input is what moves a run; Next is the pure transition function. An
+// input a state does not take is an error naming both, never a panic.
+type Input uint8
+
+const (
+    SlotGranted      Input = iota // its level's pool gave it a slot; refused in AwaitingPredecessor
+    PredecessorEnded              // AwaitingPredecessor only: the run it replaces has ended, its done closed (RS6)
+    GoroutineRuns                 // Admitted: its goroutine reached Opening's check
+    Opened                        // its session and file are made
+    OpenFailed
+    Cancelled                     // its StopSignal closed; the cause is on the signal (MR14)
+    TurnReturned
+    Panicked
+    ChildrenJoined                // or the tree's abandon channel closed
+    EndWritten                    // its end entries written or refused
+)
+
+func Next(s State, in Input) (State, error)
+
+// Spend is cost in US dollars, with the count of runs on unpriced models,
+// whose cost is unknown and never counted as zero (0076 R152).
+type Spend struct {
+    Cost     float64
+    Unpriced int
+}
+
+// Admission is what Admit needs: the parent's id ("" for the root), the
+// new run's id and its depth (1 or 2). Predecessor, when set, is the id of
+// the run a replacement waits for (RS6): the node is admitted
+// AwaitingPredecessor on a held place (Pool.AdmitHeld, RS7).
+type Admission struct {
+    Parent, ID  string
+    Depth       int
+    Predecessor string
+}
+
+// StopSignal is one run's stop: a channel closed once and the cause
+// recorded before it closes (MR14, B32). Its fields are guarded by its own
+// mu, a leaf lock: nothing is taken and no I/O is done while it is held,
+// and it may be taken under Tree.mu. A minion's node has one for its run;
+// the root has one per turn, which BeginTurn makes.
+type StopSignal struct {
+    mu      sync.Mutex
+    cause   Cause
+    frozen  bool          // set by the owner at Ending's entry: no later cause is recorded (B21)
+    stopped chan struct{} // closed by the first Close
+}
+
+// Close records c by B21's ranking unless the signal is frozen, then
+// closes the channel if it is open: the first close wins for the channel,
+// the ranking for the cause. It reports whether this call closed it.
+func (s *StopSignal) Close(c Cause) bool
+func (s *StopSignal) Stopped() <-chan struct{}
+func (s *StopSignal) Cause() Cause
+func (s *StopSignal) Freeze()
+
+// Node is one run in a root's tree. Its fields are guarded by Tree.mu,
+// but for stop, whose fields its own lock guards.
+type Node struct {
+    ID, Parent  string // Parent "" is the root session
+    Predecessor string // the run a replacement waits for (RS6); "" for none; kept after the move to Queued
+    Depth       int
+    State       State
+    Stopping   bool // marked: admits no child (Stop, Shutdown)
+    Abandoned  bool // a closer's deadline passed before done
+    Children   []*Node
+    stop       *StopSignal // the run's one stop signal and its cause (MR14); was the field Cause until record pass 4
+    done       chan struct{} // closed once, by the owner or by Guard.Drop
+    cancel     context.CancelCauseFunc
+    place      *Place
+    spent      Spend   // running cost so far, for the budget (H9)
+    written    Written // the entries its owner has written (B30)
+}
+
+// Written is the set of a run's entries its owner has written: opened,
+// roll-up, end, report. The deferred cleanup writes only those missing
+// (MR6).
+type Written uint8
+
+// Tree is one root session's runs: the fence, the pools per level, the
+// index, the budget's spend and the drain hook.
+type Tree struct {
+    mu       sync.Mutex
+    closing  bool
+    root     *Node           // the root session: depth 0, never in Next's machine; its stop is
+                             // the current turn's (BeginTurn), nil between turns
+    ctx      context.Context // the root session's lifetime; cancelled only by the first
+                             // Shutdown, after it has closed every signal (MR14)
+    pools    [2]*Pool        // level 1 and level 2 (0076 R85)
+    nodes    map[string]*Node
+    rolled   Spend           // ended runs' roll-ups, read from the root's file at open
+    budget   float64         // subagents.budget; 0 is off
+    abandon  chan struct{}   // closed when a closer's deadline passes
+    drained  func()          // run once, on a goroutine of its own that Tree starts after it has
+                             // released mu: when the last owner ends once closing, or when the
+                             // first Shutdown finds no node live (L26). Never called under mu
+                             // and never on its starter's goroutine, which may be the SDK's
+                             // reader (record pass 5, MR15)
+    hooks    *Hooks          // nil outside tests: named pause points, and onStop, which
+                             // records each signal Stop and Shutdown close, with its cause (T4, T5, T14)
+}
+// Record pass 4: pass 3's field shut and method Closing are retired; the
+// first Shutdown closes every signal instead (MR14).
+
+// Admit is a spawn's admission under the fence (A rows). On success the
+// caller holds a Guard: Commit hands the node to its run goroutine and is
+// called before the go statement that starts it; Drop releases the place,
+// removes the node and closes its done, and does nothing once Commit has
+// run (A17, MR5).
+func (t *Tree) Admit(a Admission) (*Guard, error)
+func (g *Guard) Commit() *Node
+func (g *Guard) Drop()
+
+// Stop, under Tree.mu, marks a node and its subtree Stopping, closes the
+// node's signal and each descendant's with c (StopSignal.Close: record,
+// then close), and only then cancels the node, whose descendants' contexts
+// derive from its own. Stop of the root's id closes the current turn's
+// signal and every node's, and marks no root (B32, T14).
+func (t *Tree) Stop(id string, c Cause)
+
+// Shutdown, under Tree.mu, sets closing, closes the root's current turn
+// signal and every node's with c, marks every node, then cancels each and
+// the tree's ctx, and returns the snapshot to wait on. A second call
+// records its cause on each signal by B21's ranking and returns the same
+// snapshot.
+func (t *Tree) Shutdown(c Cause) []*Node
+
+// BeginTurn makes the root's signal for a new turn; on a closing tree it
+// returns a signal already closed with the shutdown's cause. EndTurn
+// clears it when it is still the current one. claimTurn calls BeginTurn
+// only after its claim has succeeded under Agent.mu, and EndTurn only
+// from that claim's release, so a refused prompt calls neither (record
+// pass 5, MR15).
+func (t *Tree) BeginTurn() *StopSignal
+func (t *Tree) EndTurn(s *StopSignal)
+
+// Wait waits for the snapshot until the deadline; the nodes not done are
+// marked Abandoned, abandon is closed once (two closers may both reach a
+// deadline, L5), and they are returned.
+func (t *Tree) Wait(nodes []*Node, deadline <-chan struct{}) (abandoned []*Node)
+
+// In pool.go (RS7). AdmitHeld takes a held place: a place in the queue,
+// counted against its n as any waiter (0076 R140), that asks no slot. Admit
+// grants a free slot when no eligible waiter is queued, and Release hands
+// a slot to the first eligible waiter, so neither grants one to a held
+// place. Ready makes the place eligible where it stands in the queue, and
+// grants it a free slot at once when no eligible waiter is ahead of it.
+func (p *Pool) AdmitHeld() (*Place, error)
+func (pl *Place) Ready()
+```
+
+* **`tool`** keeps `Progress` (with `Queued`, `tool/tool.go` `Progress`) and gains one optional interface. The branch's `Concurrent` is not
+  taken.
+
+```go
+// Starter is a tool whose call starts work on the loop goroutine, in call
+// order, and is waited for afterwards; consecutive Starter calls of one
+// reply are waited for together (0076 O6). When the batch's consumer
+// stops (T6), the loop calls each started call's halt, then joins the
+// waits; it cancels no wait's context (record pass 4, MR14). A minion's
+// halt is Tree.Stop(run, CauseHalt) for a foreground run, and nothing for
+// a background one.
+type Starter interface {
+    Start(ctx context.Context, call Call, env Env) (wait func(context.Context) (Result, error), halt func(), err error)
+}
+```
+
+* **`agent`** keeps `Background` (`agent/agent.go` `Background`) and gains `Config.MaxToolCalls` and the closing call (the branch's,
+  changed by H5), and batches of `Starter` calls in `turn.runTools`. Every other tool still runs one after another (0087 R51's premise
+  holds).
+* **`llm`** gains `Request.ToolChoice` (`none` for the closing call), mapped in `llm/provider/provider.go` to go-llmprovider-sdk's
+  `llmprovider.ToolChoiceNone` (`llmprovider/contract.go` `ToolChoice`, `v1.35.2`).
+* **`acpserver`**:
+  * `clientConn`, an interface of exactly the client methods the turn calls: `SessionUpdate`, `RequestPermission`, `ReadTextFile`,
+    `WriteTextFile`, `CreateTerminal`, `TerminalOutput`, `WaitForTerminalExit`, `KillTerminal`, `ReleaseTerminal`, `CreateElicitation`,
+    `CompleteElicitation`, `NotifyExtension` and `Negotiated` (the set `acpserver` calls on a connection at `5cc4f77`, by a search of its
+    non-test files). `*acp.AgentSideConnection` satisfies it; so does `minionConn`. `peer.conn` takes the interface, so `Agent.connOf`
+    serves a minion as it serves a root.
+  * `runTurn(ctx, s, prompt, cc)`: the body of `promptOn` after the session lookup and `claimTurn` (its trust, voice, command and title
+    steps skipped for a minion, as 0076 R366 already skips commands). A minion's run goroutine claims its own session's turn with
+    `claimTurn` before `runTurn` and releases it at its end, so every check of a running turn sees a minion's as it sees a root's (B31).
+  * `Agent.Cancel` and its body `Agent.cancelTurn` are the only source of the user's cancel causes (MR1, MR14). Under `Agent.mu` it finds
+    the session (a root in `Agent.sessions`, a minion through `Agent.sessionFor`) and its root's tree; for a root whose turn is claimed
+    and not yet begun (`liveSession.cancel` set, `liveSession.turnBegun` not, record pass 5) it also sets `liveSession.cancelEarly`; and it
+    releases `Agent.mu`; then, for
+    a root's id, `Tree.Stop(root, CauseTurn)`, which closes the root's current turn signal and every run's of that tree, and for a minion's
+    id, `Tree.Stop(id, CauseUser)`, which closes that run's signal and its subtree's only; then it cancels the turn (`liveSession.cancel`,
+    as at `5cc4f77`). `session/close`, the connection's end and `Agent.Close` reach runs only through `Tree.Shutdown`. Every wait of a run
+    or a turn reads the waiting run's own signal as its only interrupt, and its recorded cause decides what the wait does; a context's
+    end decides nothing (T4, T5, T14; record pass 4). *(Retired at record pass 4: pass 3's `liveSession.userCancel`, a channel
+    `claimTurn` made for each turn and `Agent.Cancel` closed, and the rule that a turn or a foreground wait waited for the first of
+    `userCancel`, `Tree.Closing` and `inputEnded`. The delta check after pass 3 found three paths that reached none of them.)*
+  * **The prompt's request id and the turn's signal** (record pass 5, MR15, rewritten; T14). `claimTurn` works in two sections of
+    `Agent.mu` with `Tree.BeginTurn` between them, since `Tree.mu` and `Agent.mu` are never nested. (a) Under `Agent.mu` it makes the
+    claim as at `5cc4f77` (`acpserver/agent.go` `claimTurn`: refused "a prompt is already running" while `liveSession.cancel` is set).
+    A refused prompt stops there: it has called no `Tree` method and has no release, so the running turn's signal is untouched and no
+    `EndTurn` runs for it. (b) With `Agent.mu` released, a root's claim calls `Tree.BeginTurn`. (c) Under `Agent.mu` again it sets
+    `liveSession.turnBegun`, records the prompt request's id (`acp.RequestIDFromContext`, as `acpserver/authsignin.go` already does) as
+    `liveSession.turnReq`, reads the context's cause, and reads and clears `liveSession.cancelEarly`. When the cause is
+    `context.Canceled` (a `$/cancel_request` the observer saw before the id was recorded, so it matched no live turn) or `cancelEarly`
+    was set (a `session/cancel` whose `Tree.Stop` may have run before `BeginTurn`), `claimTurn` calls `Agent.cancelTurn(CauseTurn)`
+    itself once `Agent.mu` is released; a stop of a signal already closed changes nothing (B32). The release clears `cancel`, `idle`,
+    `turnBegun`, `turnReq` and `cancelEarly` in one section of `Agent.mu`, then calls `Tree.EndTurn` with its own turn's signal.
+    `Serve` passes the connection an observer (`acp.WithObserver`, `Agent.observe`). On an `ObservedCancelReceived` it finds, under
+    `Agent.mu`, the live turn whose `turnReq` has the cancel's id's key, and calls `Agent.cancelTurn(CauseTurn)` for that session once
+    `Agent.mu` is released; a cancel that matches no live turn (one after its prompt's release, one naming another request, one whose id
+    has no key) does nothing. **`requestKey`** is gobble's canonical form of a JSON-RPC id, because the SDK's (acp-go-sdk2 `v1.38.0`
+    `connection.go` `canonicalJSONRPCIDKey`, by which `handleCancelRequest` finds the request it cancels) is unexported, and
+    `RequestIDFromContext` gives the id "as the peer sent it" (`middleware.go`): a JSON string is keyed by its decoded value, so `"a"` and
+    `"a"` are one key; a JSON number by its exact decimal value (sign, significant digits, power of ten), so `7`, `7.0` and `70e-1`
+    are one key; a number never equals a string; `null`, or an id that is not one JSON string or number, has no key. Both the recorded id
+    and the cancel's are keyed before they are compared. *(Record pass 4, kept as written: "`claimTurn` takes the prompt request's id …
+    and records it on the turn (`liveSession.turnReq`) under `Agent.mu`, after `Tree.BeginTurn` has made the turn's signal", with
+    `BeginTurn` called before the claim, so a refused second prompt replaced the running turn's signal and its `EndTurn` cleared it;
+    `turnReq` was never cleared and ids were compared as sent. The delta check after pass 4, items 1 and 2.)*
+  * `Serve` (`acpserver/serve.go`) tells the `Agent` when the connection ends, by any of three acts, each calling `Agent.endConnection`
+    once: its input wrapper at the input's end of file or read error, before the SDK reads that end; and one watcher goroutine at the
+    first of `Serve`'s context's end and the connection's `Done`. `Agent.endConnection` closes `inputEnded` once and calls
+    `Tree.Shutdown(CauseExit)` on the tree of every root in `Agent.sessions` and `Agent.closingRoots`, so every signal is closed before
+    the SDK ends a handler's context or as it does. `inputEnded` is now only the bound of a drain: every drain under way (a close's wait, a
+    cancelled turn's wait for its runs) skips the rest of its deadline (MR2, L22). **Record pass 5 (MR15).** `acp.ServeAgent` builds
+    its connection inside and returns none (acp-go-sdk2 `v1.38.0` `serve.go` `ServeAgent`); the one hand-off is `SetAgentConnection`,
+    which the SDK's constructor calls before reading starts and which "must only store the connection" (`connection.go`
+    `AgentConnAware`). So `Agent.SetAgentConnection` stores it, on the outer peer as at `5cc4f77` (`acpserver/agent.go`
+    `Agent.SetAgentConnection`) and as `Agent.outerConn`, and does nothing else. `Serve` starts the watcher before it calls `ServeAgent`;
+    the watcher waits for the first of `Serve`'s context's end, `Serve`'s own `served` channel (closed once `ServeAgent` returns) and
+    `Serve`'s `bound` channel, which the input wrapper closes at its first `Read`, a call the SDK makes only after the constructor has
+    stored the connection. After `bound` it reads `Agent.outerConn` under `Agent.mu` and waits for the first of the context's end, the
+    connection's `Done` (`AgentSideConnection.Done`) and `served`. On whichever wakes it, it calls `Agent.endConnection` and returns.
+    `Serve` waits for the watcher to return before it calls `Agent.Close`. Of these, only `Done` always closes before `ServeAgent`
+    returns: `ServeAgent` returns after `Done` or after shutting the connection down at its context's end, and `Serve`'s context need
+    never end; `served` bounds the join if the watcher has not woken by then. `Agent.endConnection` closes `inputEnded` and copies the
+    roots of both maps in one section of `Agent.mu`, then shuts each tree. A root that a `session/new` or `session/load` publishes into
+    `Agent.sessions` after that section (a request received before the input's end and handled after it) is shut down at once: the
+    publish, under `Agent.mu`, reads whether `inputEnded` is closed, and when it is, its handler calls `Tree.Shutdown(CauseExit)` on the
+    new root's tree once `Agent.mu` is released, so its turns begin with a closed signal and it admits no run (T14
+    `root_opened_after_input_end`). Before this pass such a root was not shut down until `Agent.Close`.
+  * `minionConn` (from `minionclient.go`): a minion's client view. Fallback: updates fold into the parent call's progress and the report's
+    text; questions go under the root's id titled with the `[agent]` prefix (0076 R48) and carry `_meta.gobble.minion`, through the root's gate; files and
+    terminals under the root's id, terminal ownership swept. Spec (P11): the same traffic under the minion's id after its announcement.
+  * `minionTask` (replaces `minionRunner`, `minionRun`, `minionLink`, `minionClient`'s tracking): implements `subagent.Runner` over the
+    tree; owns the run goroutine.
+  * `liveSession` gains `runs *subagent.Tree` (a root's; its minions point at their root's) and `sealed bool` under `appendMu`. The
+    existing `liveSession.tree` is the entry tree (`session.Tree`) and keeps its name. From P4, minion sessions are not in
+    `Agent.sessions`: the tree owns them, `session/list` never sees them, and a request naming one is found through the roots' trees by
+    one lookup, `Agent.sessionFor`, which replaces the direct `Agent.sessions` reads in `acpserver/agent.go` (`Cancel`,
+    `setConfigOptionOn`), `acpserver/extensions.go` `extSession`, `acpserver/modes.go` `setModeOn`, `acpserver/minionroll.go` `reconcileMinions` and
+    `acpserver/minionusage.go` `minionEntries` (L8, L9). The same lookup guards ids: `newSessionOn` and `open` refuse an id that a
+    root's tree holds, a queued or admitted node's included (L25). P3 keeps them in the map, with `Agent.minionIDs`, so the transport
+    changes alone.
+  * `providerGate` (H1, H2): a process-wide cooldown and optional in-flight cap per provider id. It reads only `llm` types
+    (`llm.ProviderRetry`, `llm.APIError`, `llm.ErrRateLimited`): `internal/archtest/check.go` `checkRule4` refuses any
+    go-llmprovider-sdk import outside `llm/provider` (MR7).
+* **`acpext` `v0.7.0`** is kept with no new tag for the engine (`MinionMeta`, `MinionTotals`, `HeldOutcome`, `MinionError`,
+  `TurnWaiting`, `CancelMinion`).
+
+#### Goroutines
+
+* **One per minion: its run goroutine.** It waits for its slot, opens the minion's session, calls `runTurn` (which ranges over
+  `agent.Run` on the same goroutine), joins its children and writes its end. Its top-level `defer` recovers a panic into `failed`, writes
+  the entries its owner has not yet written, and only those (B30), and closes `done` (B14, DF2). On every path the run ends, its
+  `Ending` and that `defer` alike, the order is: `Tree.Stop(child, CauseParentEnded)` on each live child, then the join of each child's
+  `done` or the tree's `abandon` (B16), then the missing entries (so a child's end in this run's file precedes this run's roll-up, E8),
+  then its node's context cancelled (`Node.cancel`), then `done` closed (record pass 5, MR15; path 15 of "The stop signal").
+* **One waiter per foreground call of a batch**, blocked only on its node's `done` or its call's context, joined before the batch
+  returns. A single foreground call is waited for on the loop goroutine itself.
+* **One per connection, in `Serve`: the connection's watcher** (record pass 4, MR14; record pass 5, MR15). It holds the connection
+  `Agent.SetAgentConnection` stored, reads its `Done`, and on the first of `Serve`'s context's end, `Done` and `Serve`'s `served`
+  channel calls `Agent.endConnection` and returns; `Serve` waits for it before `Agent.Close`, so it never outlives `Serve` (the `Serve`
+  bullet above). *(Record pass 4 said "both always happen", of the context's end and `Done`; only `Done` always closes before
+  `ServeAgent` returns, and `Serve` did not wait for the watcher. The delta check after pass 4, item 5.)*
+* **One per drained tree: the drain hook** (record pass 5, MR15). `Tree` starts it with a `go` statement after it has released
+  `Tree.mu`, when the last owner ends once closing or when the first `Shutdown` finds no node live. It takes `Agent.mu` for L26's
+  compare-and-delete and closes the root's MCP servers through the per-root once-guard (L24); it waits for nothing else and returns. So
+  neither `Tree.mu` nor the caller's goroutine, which for an `endConnection` may be the SDK's reader, is held while MCP servers close.
+  An `Agent.Close` that reaches the same root either closes them itself or, through the once-guard, waits for the drain hook's close to
+  finish; a drain hook that starts after `Agent.Close`'s swap finds no entry of its own and the guard spent, and returns.
+* **None other.** No SDK handler goroutine, no client reader, no question watcher (a permission call blocks the minion's own goroutine
+  on its context), no `time.AfterFunc` expiry, no `deferMCP` waiter, and no `context.AfterFunc` on a turn's context: `Agent.Cancel`
+  stops a cancelled turn's runs on its own goroutine (T4), the input wrapper calls `Agent.endConnection` from the SDK's reader, and the
+  observer calls `Agent.cancelTurn` on the reader, which the SDK allows because neither blocks: each takes only `Agent.mu`, `Tree.mu`
+  and the signals' leaf locks, none held across I/O, and neither runs the drain hook, which a `Shutdown` it calls only starts (record
+  pass 5) (acp-go-sdk2 `v1.38.0` `observer.go` `WithObserver`: "fn must be safe for concurrent use and must not block").
+
+#### Locks and lock order
+
+| Lock | Guards | Held across I/O? |
+| :--- | :--- | :--- |
+| `Tree.mu` | the fence, nodes, states, marks, the root's current turn signal, the budget's spend | never: no append, no client call, no `Agent.mu` inside it; the drain hook is never called under it, only started after it is released (record pass 5, MR15) |
+| `StopSignal.mu` (record pass 4, MR14) | one signal's cause, its frozen mark and its channel's close | never; a leaf: nothing is taken inside it; taken under `Tree.mu` by `Stop` and `Shutdown`, alone by the owner's `Freeze` and by readers |
+| `Pool.mu` | slots and queue | never |
+| `Agent.mu` | `sessions`, `closingRoots` (L26, keyed by `*liveSession` from record pass 4), `closed`, `abandoned` (L14), `liveSession` fields as today and `turnReq` (MR14; pass 3's `userCancel` is retired), `turnBegun` and `cancelEarly`, and `outerConn` (record pass 5, MR15) | never |
+| `liveSession.appendMu` | one append to a session's log; `sealed` | yes, the file write, by design |
+| `updates.mu` | one send on a turn's updates | yes, `conn.SessionUpdate` (as today) |
+| `Inbox.mu`, `providerGate.mu` | tickets and reports; cooldowns and counts | never |
+
+Order: `Tree.mu` before `Pool.mu` and before `StopSignal.mu`; `Tree.mu` and `Agent.mu` are never nested in either order (a lookup copies
+the roots' trees under `Agent.mu`, releases it, then takes each `Tree.mu`; `Agent.cancelTurn`, `Agent.endConnection` and `claimTurn` do
+the same, `claimTurn` calling `Tree.BeginTurn` between its two sections of `Agent.mu`, after the claim has succeeded (record pass 5,
+MR15; pass 4 had it "before it takes `Agent.mu`"); the drain hook takes `Agent.mu` on its own goroutine, never under `Tree.mu`); a session's `updates.mu` before its parent's, never the reverse (a minion's fallback
+progress is sent through its parent's `updates`); `appendMu` is never held while taking `updates.mu`. `Agent.linkMu`, `minionClient.mu`,
+`turnExpiry.mu`, the claim atomics and `askGate`'s pipe hop are gone.
+
+#### The run state machine
+
+| From | Input | To | Effect |
+| :--- | :--- | :--- | :--- |
+| (Phase A) | admitted, slot free | Admitted | node registered; spawn entry; goroutine started |
+| (Phase A) | admitted, slot taken | Queued | node registered; spawn entry; progress `Queued` |
+| (Phase A) | admitted as a replacement whose original's `done` is open (RS6) | AwaitingPredecessor | node registered with its predecessor; spawn entry with `resumedFrom`; a held place (`Pool.AdmitHeld`), which asks no slot (RS7); progress `Queued`, "waiting for <old id> to stop" |
+| AwaitingPredecessor | `PredecessorEnded` (the original's `done` closed) | Queued | `Place.Ready`: the place becomes eligible where it stands; a free slot is granted at once when no eligible waiter is ahead (RS6, RS7) |
+| AwaitingPredecessor | slot granted | refused | an error naming both; the pool never grants a held place a slot (RS7), so this cell holds by structure and by `Next` |
+| AwaitingPredecessor | cancelled | Ending | no session, no file; end by cause; the held place given back (`Place.Abandon`) |
+| Queued | `PredecessorEnded` | refused | an error naming both: a node reaches `Queued` from `AwaitingPredecessor` only once its predecessor has ended, so a second `PredecessorEnded` is a defect. `Node.Predecessor` stays set after the move, as the record of the run it replaces *(record pass 4: pass 3 said "a queued node has no predecessor", which the field contradicts)* |
+| Queued | slot granted (`SlotGranted`) | Opening | |
+| Queued | cancelled | Ending | no session, no file; end by cause |
+| Admitted | goroutine runs | Opening | |
+| Admitted | cancelled | Ending | no session, no file; end by cause (B28) |
+| Opening | opened | Running | spec: announce before any child traffic; background: `gobble.minion_opened` |
+| Opening | open failed | Ending | `failed` with the error |
+| Opening | cancelled | Ending | a half-made file closed; end by cause |
+| Opening | panic | Ending | `failed` "internal error"; stack logged; the deferred cleanup writes only the entries not yet written (B30) |
+| Running | turn returned | Ending | status from the stop reason (`settle`) or the cause |
+| Running | panic | Ending | `failed` "internal error"; stack logged |
+| Ending | children joined or abandon closed | Ending | roll-up, end, report, held call, own log closed; each entry marked in `written` as it lands |
+| Ending | panic | Ended | the deferred cleanup stops each live child with `CauseParentEnded` and joins it or the `abandon` channel (B16), writes only the entries `written` lacks, cancels its node's context, closes `done` (B30; the order from record pass 5, MR15) |
+| Ending | written or refused | Ended | slot released; node removed; its node's context cancelled, after its children's join (record pass 5); `done` closed; drain hook started if last |
+
+"Cancelled" in every row means the run's stop signal closed (MR14); its goroutine sees it at its next check, or through its context,
+which the stop cancels after the close, and reads the cause from the signal. Statuses by cause: `CauseUser`, `CauseTurn`, `CauseHalt`, `CauseParentEnded` give `cancelled`; `CauseClose`, `CauseExit` give `interrupted`. With no
+cause: `end_turn` `completed`; `max_tokens` `completed` with the cut line; the tool-call cap or `MaxCalls` `limited`; a refusal `failed`
+"The model refused to continue."; an error `failed` with gobble's error text (0076 R151).
+
+#### Spawn: two phases and the guard
+
+Phase A runs on the parent's loop goroutine, in call order, inside `minion`'s `Start`:
+
+1. Check the arguments (unknown agent, unbuilt fields) and resolve model and tools (`Resolve`; `minionTools`, which calls
+   `turnTools(parent)`). On the loop goroutine, so the parent's `liveMCP` is touched by one goroutine only (D1).
+2. `Tree.Admit` under `Tree.mu`: refuse if `closing` or the parent node is `Stopping` or past `Running`; refuse depth past
+   `subagents.maxDepth`; refuse at the budget (`rolled` plus running nodes' `spent`); take a pool place (`Pool.Admit`: a slot, a queue
+   place, or 0076 R140's refusal; for a replacement whose original is still stopping, a held place, `Pool.AdmitHeld`, RS7); take the id (`Agent.newID`, UUID v7, 0076 R124); register the node.
+3. Write the parent's `gobble.minion` spawn entry. On failure: `Guard.Drop`, and the call fails with the append's error.
+4. `Guard.Commit`, then `go run(node)` (MR5, A17). Nothing can fail between the two. Background: return the start text at once.
+   Foreground: return a wait on `done` and the call's context.
+
+Nothing after step 2 can leave the tree inconsistent: before `Commit` the guard owns the node and `Drop` undoes all of step 2; from
+`Commit` the run goroutine owns it, and a `Drop` after `Commit` does nothing, so no error or panic path can close `done` or free the place
+under a live goroutine. The spawn entry precedes any minion file, so a marked minion file with no spawn cannot arise (0076's orphan
+case). Evidence: goose `b7ebec5` `crates/goose/src/agents/platform_extensions/summon.rs` `handle_delegate` records the child and returns
+its id before the loop starts it (this record's reading of that function, not goose's words); codex `0e2abb4`
+`codex-rs/core/src/agent/control/spawn_guard.rs` `PendingSpawn` owns teardown until commit; codex commit `875a1a78f0` persists the edge
+before child storage.
+
+#### The fence
+
+Admission and shutdown share `Tree.mu`: `Shutdown` sets `closing` under it before taking the snapshot, and `Admit` reads it under the same
+lock. A start is either admitted before the fence, and so in the snapshot and waited for, or refused after it. A Go mutex gives what
+codex needs a post-token recheck for (codex `0e2abb4` `codex-rs/core/src/agent/control/runtime.rs` `admit_start`: "Closing a TaskTracker
+does not reject new tokens. Recheck…"), and it respects Go's rule that a `WaitGroup.Add` from zero must precede `Wait`
+(<https://golang.org/issue/24010>). Stopping a node marks it `Stopping` under the lock before cancelling it, so a child cannot be admitted
+under a stopped parent; opencode's fixed-point loop (opencode `81e0162` `packages/core/src/session/stop-tree.ts` `stopTree`) exists
+because its stop and spawn are not atomic, and is not needed here.
+
+#### The stop signal (record pass 4, MR14)
+
+**The design.** Every run has one `subagent.StopSignal`: a minion's node one for its run, the root one per turn (`Tree.BeginTurn`,
+called by `claimTurn`; a root lives across turns and a cancel stops one turn). Every stop path records its cause on the signal and then
+closes it, under the signal's own lock and only once: the first close wins for the channel, and B21's ranking decides the recorded cause
+until the run's owner freezes it at `Ending`'s entry. A stop path closes signals before it cancels any context. `Tree.Stop` closes the
+named node's signal and each descendant's, so a parent's stop reaches every run under it, whatever depth. Every wait of a run or a turn
+has an object (a run's `done`, its slot, its predecessor's `done`) and one interrupt, the waiting run's own signal; nothing else, a
+context's end included, interrupts it. A context's end decides nothing.
+
+**What a wait does when its signal closes**, by the recorded cause. A cancel cause (`CauseTurn`, `CauseUser`, `CauseHalt`,
+`CauseParentEnded`): the wait drains, waiting for the `done` of the runs it waits on (each stopped by the same cascade) within
+`closeWait`, ended at once if `inputEnded` closes, then returns the cancelled result (T4, T5). A close cause (`CauseClose`, `CauseExit`):
+it returns at once; `Shutdown` has stopped every run, and the closer waits for them. A drain is not a wait of this kind: it is bounded
+by a deadline and `inputEnded` and reads no context either.
+
+**The waits in this record**, each with its interrupt:
+
+| Wait | Its object | Its interrupt |
+| :--- | :--- | :--- |
+| a turn that would end with runs outstanding (T1, T13) | the reports and ends of its runs that are not `Stopping` | the turn's signal (a root's turn signal; a minion's node's) |
+| a response held behind runs (T3) | the runs' ends | the turn's signal |
+| a foreground wait, alone or in a batch (T5, A11) | the run's `done` | the waiting run's signal (the parent turn's) |
+| a node `Queued` (B1, B2) | a slot | its own signal |
+| a node `AwaitingPredecessor` (RS6) | the original's `done` | its own signal |
+| a node `Admitted` before `Opening` (B28) | none: one check | its own signal, read at the check |
+| a run's `Ending` join (B16) | its children's `done` | the tree's `abandon` (a closer's deadline); it is already ending, so its own signal has no effect |
+| a close's wait (step (3)), a cancelled turn's drain, `Agent.Close`'s wait | the root turn's `idle`, the snapshot's `done`s | a drain: `closeWait` or `exitWait`, and `inputEnded` |
+
+A call the run makes to the client (a permission request, a question, a terminal's wait) or to a provider or a tool is not a wait of
+this kind: it returns on its context, which a stop cancels only after it has closed the signal, and its return decides nothing; the run
+then reads its cause from the signal (B15, B23, B25, G11).
+
+**Every path that ends a turn's or a wait's context also closes the waiting run's signal.** A root turn's context is the prompt
+handler's, which the SDK derives from the request's context and that from the connection's handlers' context (acp-go-sdk2 `v1.38.0`
+`connection.go` `Connection.receiveLine`, where each request's context is made from `handlersCtx`; `agent_gen.go` `AgentSideConnection.handle`, the prompt case). A minion
+run's context derives from its node's, and that from the tree's. A foreground wait's context is its call's, derived from the waiting
+run's turn context. So the paths that end one of them are the SDK's and the tree's, and each is listed here:
+
+| # | Path | What ends the context | What closes the waiting run's signal, with which cause | Row and leg |
+| :--- | :--- | :--- | :--- | :--- |
+| 1 | `session/cancel` of a root | the SDK's `cancelTurns`, cause `acp.ErrPromptCancelled`, under its `AgentSideConnection.mu` | then `Agent.Cancel`: `Tree.Stop(root, CauseTurn)`, the root's turn signal and every run's | T4 `session_cancel`, `session_cancel_held`; T14 `session_cancel` |
+| 2 | `session/cancel` (or `_gobble/cancel_minion`) naming a minion | no root context; the minion's own, by the stop itself | `Agent.Cancel`: `Tree.Stop(id, CauseUser)`, that run's signal and its subtree's only | T14 `minion_cancel`; F7 |
+| 3 | a late cancel: a `session/cancel` received after the prompt and handled before the prompt's turn is stored | `AgentSideConnection.storeTurn`, `acp.ErrPromptCancelled` | `Agent.Cancel` after `claimTurn`: as 1. Before it: no turn signal exists yet; `Agent.Cancel` stops every run the session owns (`CauseTurn`, `Stopping`), the turn admits none (A10), and its T1 wait finds no run that is not `Stopping` (T13), so no wait of the turn has an object. Between `claimTurn`'s claim and its turn signal (record pass 5): `Agent.Cancel` sets `liveSession.cancelEarly`, and `claimTurn`'s second section reads it and calls `Agent.cancelTurn(CauseTurn)`, which closes the new signal | T14 `late_cancel`, `cancel_between_claim_and_begin` |
+| 4 | a newer prompt superseding a turn | `storeTurn`, a cause wrapping `acp.ErrPromptCancelled` | not reachable: `Serve` passes `acp.PromptOverlapConcurrent` (`acpserver/serve.go` `Serve`), so `storeTurn` never supersedes, and `claimTurn` refuses a second prompt before it touches any `Tree` method (record pass 5) | T14 `second_prompt_refused` (record pass 5: pass 4 named "CC1's suite", which no test of it would fail without the option), `refused_prompt_then_cancel` |
+| 5 | a client's `$/cancel_request` naming the `session/prompt` | `Connection.handleCancelRequest`, cause `context.Canceled`; the turn stays stored and no `Agent` method is called | the observer, then `Agent.cancelTurn(CauseTurn)`, as 1, for the live turn whose `turnReq` has the cancel's id's `requestKey`; when it ran before `claimTurn` recorded the request id, it matches nothing and `claimTurn` finds the cause and does it; after the turn's release `turnReq` is cleared, so a late one matches nothing and stops nothing (record pass 5) | T14 `cancel_request`, `cancel_request_before_claim`, `cancel_request_after_turn`, `cancel_request_respelled_id` |
+| 6 | `session/close` of a root | `cancelTurns`, `acp.ErrPromptCancelled` | then `CloseSession`: `closeSessionOn`'s step (2), `Tree.Shutdown(CauseClose)` | T4 and T5 `session_close`, `session_close_held`; T14 `session_close` |
+| 7 | the input's end: end of file or a read error | end of file: handlers keep their contexts up to 5 s, then the SDK cancels them before `Done`; a read error: at once (`Connection.Done`'s doc) | the input wrapper, which sees the end before the SDK reads it: `Agent.endConnection`, `Tree.Shutdown(CauseExit)` on every tree; a root published after that by a `session/new` or `session/load` received before the end is shut down at once by its own handler (record pass 5) | T4 `connection_dropped`; T14 `input_end`, `root_opened_after_input_end` |
+| 8 | `Serve`'s context ends | `ServeAgent` calls `Connection.Shutdown`, which cancels the handlers' context with `acp.ErrShutdown` | the watcher: `Agent.endConnection` | T14 `serve_context_ends`, `serve_joins_watcher` |
+| 9 | the connection closes itself (`Connection.closeWith`: a notification overflow past twice the queue under `OverflowBlock`, the default; `errUnreadAnswers`, past `maxPendingAnswers` answers the peer has not read (`observer.go` `Connection.answerObserved`, record pass 5); or `Close`) | the connection's context, cancelled with its cause; the handlers' derives from it | the watcher, on `Done` of the connection `SetAgentConnection` stored (record pass 5): `Agent.endConnection` | T14 `connection_closed` |
+| 10 | `Agent.Close` | none of the SDK's: `Serve` calls it once `ServeAgent` has returned, after 7, 8 or 9 | `Tree.Shutdown(CauseExit)` on every tree; a turn still running there was reached by 7, 8 or 9 | T4 `agent_close`; T14 `agent_close` |
+| 11 | a parent's stop reaching a depth-2 run (the depth-1 minion waiting on it) | `Tree.Stop` cancels the depth-1 node's context; the depth-2 node's derives from it | `Tree.Stop` closes depth-1's and depth-2's signals first, so depth-1's foreground wait drains and returns the cancelled report | T14 `cascade_depth2`; B32 `cascade_to_children` |
+| 12 | T6's halt (a batch's consumer stops) | no wait's context: the halt stops the batch's foreground runs, whose ends complete the waits | `Tree.Stop(r, CauseHalt)` on each foreground run `r`: its signal and its subtree's. The halting run itself is not stopped (T6) | T6 `consumer_stops`; T14 `halt` |
+| 13 | `Ending`'s stop of its children (B16) | `Tree.Stop(child, CauseParentEnded)` | that stop, as 11 | B16, its `onStop` assertion, with plant PLB16b of its own (record pass 5) |
+| 14 | the tree's context | cancelled only by the first `Shutdown`, after it closed every signal | as 6, 7 to 10 | B32 `shutdown_closes_first` |
+| 15 | a run's own end, on every path: `Ending`, a panic in `Ending`, and B30's top-level `defer` (record pass 5, MR15) | its owner cancels its node's context (`Node.cancel`); its descendants' derive from it | before that cancel the owner has run `Tree.Stop(child, CauseParentEnded)` on each live child, closing each child's signal and its subtree's (as 13), and joined each child's `done` or the tree's `abandon`; its own signal was frozen at `Ending`'s entry and no wait of its own is left | B16; B30 `at_ending_entry_with_live_child` |
+
+No other code ends these contexts: gobble's `claimTurn` cancels the turn's context (`liveSession.cancel`) only through `Agent.Cancel`
+(1, 2) and at the turn's own release, after its waits; a run's owner cancels its node's context only at its own end, after its
+children's stop and join (15; record pass 5: pass 4's sentence left this cancel out); the SDK's request context's own cancel runs after
+the handler returns.
+
+**`$/cancel_request`'s cause is `CauseTurn`.** The evidence: acp-go-sdk2 `v1.38.0` `connection.go` `Connection.handleCancelRequest`
+cancels the named request's context with `context.Canceled`; the prompt case of `agent_gen.go` `AgentSideConnection.handle` then answers
+the prompt with `StopReasonCancelled`, as it does after `session/cancel`; `cancelTurns` and `storeTurn` use `acp.ErrPromptCancelled`, which
+does not wrap `context.Canceled` (`errors.go`), and the connection's own ends use `acp.ErrShutdown`, the read's error,
+`ErrNotificationQueueOverflow` or `errUnreadAnswers` (record pass 5), so during a handler's life only `$/cancel_request` ends a prompt's context with `context.Canceled`; and
+`observer.go` `WithObserver` reports `ObservedCancelReceived` with the request id, on the reader, after the request is cancelled. The
+reasoning: only a client sends it, and it names that prompt, so it is the user's act on that turn, as `session/cancel` is; the SDK answers
+both `cancelled`; a close cause would end the runs `interrupted` while the client is told `cancelled`, and no cause at all is the gap the
+delta check found. So it is `CauseTurn`, through `Agent.cancelTurn`, exactly as `session/cancel`: the root's turn and every run the
+session owns (N12, 0076's Q2 "Survive the turn, stop on cancel"). The one decision taken from a context's cause is this one, and it is taken by `claimTurn`
+only for the case the observer cannot reach, a request whose id it has not recorded yet.
+
+#### Closes and app exit
+
+* **Where each cause comes from (MR1).** The SDK cancels a session's prompt contexts with the same cause, `acp.ErrPromptCancelled`,
+  before it calls `Agent.Cancel` at `session/cancel` and before it calls `CloseSession` at `session/close` (acp-go-sdk2 `v1.38.0`
+  `agent_gen.go` `AgentSideConnection.handle`, `cancelTurns`); at a connection's end gobble's `Serve` calls `Agent.Close` only after
+  `acp.ServeAgent` returns (`acpserver/serve.go` `Serve`). A prompt context's end therefore says nothing about why. So no run takes a
+  cause from a context's end: `Agent.Cancel` records the user's cancel and stops the session's runs (`CauseTurn`, or `CauseUser` for a
+  minion's id); `closeSessionOn` and `Agent.Close` stop them through `Shutdown` (`CauseClose`, `CauseExit`). The SDK cancels the prompt
+  context under its own `AgentSideConnection.mu` and only then, with that lock released, calls `Agent.Cancel` or `CloseSession`, so a turn
+  can see its context end before either has run. Nor does a context's end decide what a turn does (record pass 4, MR14): every wait
+  of the turn, and every foreground wait, reads the waiting run's own stop signal as its only interrupt, and the cause recorded on it
+  decides what the wait does ("The stop signal", above). That section lists every path that ends a turn's or a wait's context and the
+  stop that closes the signal on each; `$/cancel_request` (path 5), the cascade to a depth-2 run (11) and T6's halt (12) are the three
+  the delta check after pass 3 found. *(Retired at record pass 4, kept as written: "Nor does a context's end decide what a turn does
+  (record pass 3): the turn, or a foreground wait, waits for the first of three signals, `userCancel` (closed by `Agent.Cancel`),
+  `Tree.Closing` (closed by the first `Shutdown`) and `inputEnded`, and acts on that one (T4, T5). Every context end is followed by one
+  of them, because `Serve` calls `Agent.Close`, which shuts every tree, once `acp.ServeAgent` returns." That claim was false for paths
+  5, 11 and 12, and `Serve`'s call comes only after `ServeAgent` has waited up to 5 s for the handlers.)*
+* **`session/close` of a root.** (1) Under `Agent.mu`, in one critical section, take the root out of `Agent.sessions` and add it to
+  `Agent.closingRoots` under its own `*liveSession` (L26): a key no other close has, so this step never overwrites an entry.
+  (2) `Tree.Shutdown(CauseClose)`, which closes the root's turn signal and every run's. (3) One deadline (`closeWait`): wait for the root turn's `idle` and the
+  snapshot's `done`. If `inputEnded` closes first, the wait returns and the close stops here: it answers and leaves steps (4) to (8) to
+  `Agent.Close`, which `Serve` calls once `acp.ServeAgent` returns and which reaches the root through `Agent.closingRoots` and runs them
+  within `exitWait` (L22). (4) When the deadline passes, the nodes not done are abandoned by `Tree.Wait`: logged by id, `abandon` closed
+  once, and each one's own log sealed (RS5); with two closers, whichever deadline passes first abandons, and the other finds them
+  abandoned. (5) Seal and close the root's log, once (L5). (6) Close the root's MCP servers now if the tree drained, else in the drain
+  hook, or at `Agent.Close`, once whichever runs first (L13, L24). (7) 0087's scopes stop after the wait, deepest first (0087 R30, its
+  follow-up). (8) Under `Agent.mu`, mark this close's entry done; if the drain hook has already marked it drained, delete it, by its own
+  `*liveSession` and only when the entry found is this close's (compare-and-delete); otherwise leave it, and the drain hook, finding it
+  done, deletes it the same way. Whichever of the two runs second deletes. So an
+  undrained root (abandoned runs) stays in the set until its tree drains, and `Agent.Close` reaches it (L13, L24); a no-op when
+  `Agent.Close` has already taken the set. *(Record pass 4: pass 3's step (8) took the root out whether or not its tree had drained, and
+  keyed the set by id, so a root reloaded after step (5) and closed again could have its entry deleted by the first close's step (8).)*
+* **A minion's own close** happens only in its run's `Ending`: it joins its children (or the `abandon` channel), writes into its parent's
+  file, then runs `closeLive`'s steps with its MCP servers kept (`acpserver/agent.go` `Agent.closeLiveKeep` with keep: its servers are its
+  root's), which ends its discovery and its title and closes its log once sealed, and sweeps its terminals (L16, L23).
+* **`Agent.Close` and the exit deadline (MR2).** Under `Agent.mu`, swap `Agent.sessions` (roots only) and `Agent.closingRoots` (the roots
+  whose `session/close` is under way, gave its runs over at the input's end, or ended with its tree not yet drained, L26) for empty maps
+  and set `closed`;
+  `Shutdown(CauseExit)` on the tree of every root of both; one exit deadline for all, `exitWait`, 1.5 s, shorter than the runner's grace (gobble's CLI
+  runs the agent under `agentproc.InProcess` with `Grace` `closeTimeout / 2`, 2.5 s: `acpclient/conn.go` `Start`, `closeTimeout`), so
+  `Serve` returns inside the runner's first step and the CLI's `Conn.Close` sees no `agentproc.ErrTerminated`, `ErrKilled` or
+  `ErrAbandoned`; runs that end write `interrupted` themselves; abandoned ones are reconciled at the next process's first prompt of their
+  parent; close each root's log and MCP. It returns only log-close errors (the A43 review's case 5). The SDK keeps a handler's context
+  for up to 5 s after its input's end ("the handlers already running keep their contexts", acp-go-sdk2 `v1.38.0` `connection.go`
+  `Connection.Done`), so the input wrapper, not the context, tells the waits under way that the connection has ended (L22), and its
+  `Agent.endConnection` has already shut every tree with `CauseExit` before `Agent.Close` runs (MR14). Print mode
+  bounds its own `session/close` request at 2 s (`internal/cli/print.go` `closeWait`), which the server-side waits no longer outlast once
+  the input ends.
+* **Two closers** (`Agent.Close` during a `session/close`): `Agent.Close` finds the root in `Agent.closingRoots` from the close's step (1)
+  on (L26); both call `Shutdown` (idempotent), both wait on the same `done`s, `Tree.Wait` closes `abandon` once, and a once-guard closes
+  each log once, and each root's MCP servers once (L5, L24).
+
+#### Persistence and reconcile
+
+Entry formats are unchanged (`acpserver/minionroll.go` `minionFirst`, `minionSpawn`, `minionEnd`, `rollMark`; `acpserver/minionbg.go`
+`minionReport`, `minionOpened`), so files `v0.13.0` wrote read unchanged. P13 adds one optional member, `resumedFrom`, to the spawn
+entry (RS2); `jsonx.Unmarshal`'s data policy (encoding/json/v2's defaults with stated UTF-8 and duplicate-name rules, `jsonx/jsonx.go`
+`Options`) does not reject unknown members, so a `v0.13.0` reader still reads such a file. Order comes from the owner: the spawn entry before any minion
+file; the roll-up before the end; a depth-2 end in the depth-1 file before the depth-1 roll-up, because a run ends only after its children
+have ended (codex `0e2abb4` `runtime.rs` `wait_for_children`). The log is the registry: open runs are spawns without an end
+(`acpserver/minionroll.go` `unended`). At the parent's next live prompt (`promptOn` calls `reconcileMinions`), every spawn with no end,
+no live node and no abandoned run in this process is rolled up from its file and ended `interrupted` (or its report's status), depth-2
+spawns in a depth-1 file first; a background one gets an interrupted report (`reportInterrupted`). A load writes nothing (0076 R67,
+R146). No automatic re-run (goose re-derives and re-runs pending delegations, which spends tokens unasked).
+
+Appends after a log closes are refused, not best-effort: at `5cc4f77` `session/jsonl/store.go` `fileLog.Append` after `fileLog.Close`
+reopens the file in `fileLog.write` and appends without the writer lock that `Close` released, and an unwritten log re-runs
+`fileLog.create`, taking the lock again. `liveSession.sealed`, set under `appendMu` before `Close`, is checked first (PR1, E9).
+
+#### The result contract and size caps
+
+`subagent.Report` is unchanged in form: `<minion_report agent session model status tool_calls>`, the last reply's text bounded by
+`builtin.Tail` (2,000 lines and 50 KiB, `tool/builtin/builtin.go` `maxLines`, `maxBytes`) with its tail kept and a cut notice, its own
+tags escaped in any case (0076 R128, R351), the status line, and the framing that says it is another model's output. Every terminal
+status has text: a `completed` run with no reply reads "The minion ended without a reply." (B22; opencode's
+`subagent-completion.ts` constant "Subagent completed without a text response."). A cancelled report says "Cancelled by the user. Do not
+start it again unless asked." Its first sentence follows kilocode commit `17a6a7cd6b`, which found a plain cancelled-by-the-user statement
+enough (without one the parent respawned in 7 of 7 live runs); the second sentence is this record's addition, not kilocode's. A run
+stopped with `CauseHalt` (T6) reports "Stopped because the parent's turn ended with an error." `Result.Summary` is the first line, at
+most 400 bytes; `Locations` the files the minion changed.
+
+#### Permissions and questions
+
+Policy unchanged: `planPolicy` over the root's rules engine (`acpserver/rules.go`), the root's session grants (`acpserver/grants.go`,
+0076 R160), the mode fixed at spawn as the stricter of the parent's and the definition's ceiling (`acpserver/modes.go`, 0076 A36), "always"
+saved on the root with the `[agent]` prefix. Transport: a direct call. In fallback a minion's question takes the root's one-at-a-time
+gate (Q182) by a direct call until 0086 P2 replaces it with the root's queue (K8). In spec mode (G2, MR3) a minion's permission request
+goes under its own session id, sent at once after the root's rules and session grants are checked (0086 BD10's grant check once 0086
+builds it), as 0076 Q4 (R86) and 0086 Q3 ("R86 stands"), BD12, M18 and Y18 rule; while it waits the minion's `subagent_update` says
+`requires_action` (F12). A cancelled run's
+pending permission call returns on its context; at a spec client the SDK sends `$/cancel_request` when the caller's context ends
+(acp-go-sdk2 `v1.38.0` `connection.go`), and a late answer saves no rule and no grant (0076 R127).
+
+#### Limits and budget
+
+Per-level pools of 4 running and 4 waiting (0076 R85, R140); depth 2 (a depth-1 minion is offered `minion` when `subagents.maxDepth` is
+2, the branch's `canNest`); 50 tool calls per run (`Config.MaxToolCalls`): the call past the cap is refused with 0076 R90's text, the
+loop waits for the run's own minions with no model call (R141), then makes one closing call with the tools still declared and tool
+choice `none`, ending `limited`; a failed closing call ends `limited` with the last text (H3). `MaxCalls` 100 stays the backstop. The
+budget (0076 R152) is checked inside `Admit` from in-memory spend, so concurrent admissions from several parents cannot all pass.
+
+#### Provider cooldown
+
+A process-wide `providerGate` keyed by gobble's provider id wraps the provider `acpserver/agent.go` `sessionProvider` builds for a
+session, so a turn's calls (through `acpserver/observation.go` `turnProvider`), automatic compaction (`autoCompaction`'s provider) and
+manual compaction (`acpserver/compact.go`) all pass it; title calls do not. A 429 is retried inside the provider, before the turn sees
+any failure: `llm/provider/provider.go` `New` wraps the SDK provider in `llmprovider.WithStreamRetry` with the session's `llm.Retry`, and
+each retry reaches the stream as an `llm.ProviderRetry` event (`llm/provider/provider.go` `adapter.providerRetry`). So the cooldown is
+set (MR7) from what the gate reads on the stream it wraps: an `llm.ProviderRetry` with `ServerDirected` and `Kind` `rate_limited`, as it
+happens, for its `RetryAfter`; and a final error matching `llm.ErrRateLimited` whose `*llm.APIError` carries `RetryAfter` or `ResetAt`.
+`llm/provider` is unchanged, and `acpserver` names only `llm` types (`internal/archtest/check.go` `checkRule4`). Every other session's
+next turn or compaction call to that provider waits for the cooldown, on its own context, up to its session's `llm.Retry.MaxDelay`; a
+longer server-directed wait is not held. An optional in-flight cap,
+`subagents.providerConcurrency` (0 = none, global-only), bounds minions' concurrent calls per provider; a root's calls are never counted.
+go-llmprovider-sdk has no limiter of its own (its retry is per wrapper, per call), and `llmprovider.Limit` carries no scope narrower than
+the provider, so the key is the provider.
+
+#### ACP projection
+
+* **Fallback** (every client that did not advertise `subagents`, gobble's CLI until P12 and print mode always): no minion id on the wire;
+  the parent's `minion` tool call stays `in_progress` and carries the last five step titles as content, `Queued` while waiting for a slot
+  (0076 R58, R91, R474); questions under the root's id titled `[agent] …` with `_meta.gobble.minion`.
+* **Spec mode** (P11): before any traffic naming the child, `subagent_update` on the parent session announces it (acp-go-sdk2 `v1.38.0`
+  `acp.UpdateSubagent`, `SubagentUpdate`: title, description, `state` running, `capabilities.cancel {}`, `cwd`); then the parent's
+  `minion` call gets `acp.ToolSessionRef(minion)`. The minion's updates ride the same connection under its id (0076 R150's list). At its end
+  `subagent_update` `idle` with the stop reason, and `error` when it failed (R151, R287). While the minion waits on a permission request
+  or a question, its `subagent_update` says `requires_action` (`acp.StateUpdate`'s `requires_action` variant, `types_gen.go`
+  `StateUpdateRequiresAction`), and `running` again once answered (0076 R86; F12). `session/cancel` on a minion id stops it alone
+  (`Agent.Cancel`, `CauseUser`); so does gobble's `_gobble/cancel_minion` (`acpext` `CancelMinion`, for a queued, never-announced
+  minion), whose handler calls `Agent.Cancel` with that id (MR1); the seven methods of 0076 R148 are refused `-32602`; `session/list` omits minions. ACP v2's draft rules are followed where
+  the stable schema is silent: announce before traffic, a parent's close cancels descendants' pending requests before it answers, replay
+  announces ancestors first, a session's cost includes its descendants and an unknown cost is not zero
+  (<https://agentclientprotocol.com/protocol/v2/draft/subagents.md>).
+
+#### UI
+
+Fallback as above, in every client. `/usage` and `_gobble/get_session_stats` nest minions and show `stopping` while a node is `Stopping`
+or `Ending` (0076 R447, read from the tree). The line CLI as a spec client is P12; the TUI stays out of scope (0076 R110).
+
+### What happens to the built code
+
+<!-- symbols: at 5cc4f77 -->
+
+| File | Fate |
+| :--- | :--- |
+| `subagent/spec.go`, `resolve.go`, `inbox.go`, `report.go`, `builtin.go` | kept; `Runner`'s doc comment loses R408; `report.go` gains B22's line |
+| `subagent/pool.go` | kept; queued counts exported for `Queued` progress; held places for RS6 in P1 (`Pool.AdmitHeld`, `Place.Ready`; `Admit` and `Release` skip them, RS7); its two-level `Tree` renamed `Levels` in P1, so the new `Tree` takes the name, and deleted in P4 |
+| `subagent/tree.go`, `subagent/state.go` | new |
+| `subagent/tool.go` | the tool implements `tool.Starter`; `runForeground` becomes the wait |
+| `agent/agent.go`, `tool/tool.go`, `llm/llm.go`, `llm/provider/provider.go` | batches of `Starter` calls, `MaxToolCalls` and the closing call; `Starter`; `Request.ToolChoice` |
+| `acpserver/peer.go` | the outer peer stays; `peer.conn` takes `clientConn`; the internal peer's `endpoint` use and `refuseMinion`'s link branch go |
+| `acpserver/agent.go` | `promptOn` split into the lookup and `runTurn`; `newSessionOn`'s minion branch, `minionIDs`, `links`, `linkMu`, `deferred`, `leftTurns` go; `Cancel`, `Close` and `closeSessionOn` rewritten; `closingRoots` beside `sessions` (L26); `exitWait` beside `closeWait`; from record pass 4, `claimTurn` begins the root's turn signal and records the prompt's request id, and `cancelTurn`, `endConnection` and `observe` are added (MR14); from record pass 5, `claimTurn` begins the turn's signal only after its claim, its release clears `turnReq`, `SetAgentConnection` also stores `outerConn`, a publish after the connection's end shuts the new root's tree, and `turnBegun`, `cancelEarly` and `requestKey` are added (MR15) |
+| `acpserver/serve.go` | `Serve` wraps its input to close `inputEnded` at its end (L22); from record pass 4, the input wrapper and one watcher call `Agent.endConnection`, and `Serve` passes the observer and keeps `acp.PromptOverlapConcurrent` (MR14); from record pass 5, the watcher reads the stored connection's `Done` once the input wrapper's first read closes `bound`, and `Serve` joins it before `Agent.Close` (MR15) |
+| `acpserver/minion.go` | the link, `linkFor`, `closeLink`, `closeLinkBy`, `closeChildren`, `endTurns`, `deferMCP`, `minionRunner` go; `step`, `ended`, `say`, `settle`, `cutReply` move into `minionTask` |
+| `acpserver/minionbg.go` | entry types, `minionLines`, `reportMessage`, `noteReport`, `seedReports`, `backgroundOf`, `writeSpawnAt`, `settleTurn`, `writeReport`, `completeCall` kept; `startBackground`, `runBackground`, `claim`, `claimRun`, `expireRun`, `turnExpiry`, `endRuns`, `awaitRuns` go |
+| `acpserver/minionsession.go` | `readMinion` and the `_meta` path go; `asMinion`, `minionTools`, `minionSections`, `refuseTracked` (read from the tree) stay |
+| `acpserver/minionclient.go` | becomes `minionconn.go`: the forwarding kept, the `acp.Client` glue, tracking and watcher goroutines dropped |
+| `acpserver/minionroll.go`, `minionusage.go` | kept; reconcile recursive; `waitTurn` goes; states read from the tree |
+| `acpserver/*_0076_test.go` | ported: black-box tests over `Agent` with scripted providers keep their assertions; the few that reach link internals (`taps`, `linkFor`, `linkGrace`, `afterRunEnd`, `minionIDs`, `closeLink`) are rewritten against the tree's hooks |
+
+<!-- symbols: end -->
+
+### Names this record builds or deletes
+
+<!-- symbols: names -->
+
+| Symbol | Package | Built in | Deleted in |
+| :--- | :--- | :--- | :--- |
+| `Tree` (the lifecycle tree; the two-level `Tree` of `5cc4f77` is renamed `Levels` in the same phase) | `subagent` | P1 | — |
+| `State`, `Next`, `Cause`, `Input`, `AwaitingPredecessor`, `PredecessorEnded`, `Spend`, `Admission`, `Node`, `Written`, `Tree.Admit`, `Guard`, `Guard.Commit`, `Guard.Drop`, `Tree.Stop`, `Tree.Shutdown`, `Tree.Wait`, `Tree.BeginTurn`, `Tree.EndTurn`, `StopSignal`, `StopSignal.Close`, `StopSignal.Stopped`, `StopSignal.Cause`, `StopSignal.Freeze`, `CheckBudget`, `Pool.AdmitHeld`, `Place.Ready`, `Place.Abandon` | `subagent` | P1 | — |
+| `NewTree`, `Tree.For` (the two-level pools, renamed `Levels` and `NewLevels`) | `subagent` | — | P1 |
+| `TestTree_0076` (the two-level pools' test, in `subagent/pool_test.go`) | `subagent` | — | P4 |
+| `Levels`, `NewLevels` | `subagent` | P1 | P4 |
+| `clientConn`, `runTurn` | `acpserver` | P2 | — |
+| `minionConn`, `minionTask` | `acpserver` | P3 | — |
+| `minionNewMeta`, `readMinion`, `minionClient`, `minionClient.target`, `minionClient.terminalOf`, `peer.internal`, `Agent.linkMu`, `Agent.linkGrace`, `minionMember` | `acpserver` | — | P3 |
+| `liveSession.runs`, `Agent.sessionFor` | `acpserver` | P4 | — |
+| `Agent.minionIDs`, `takeMinions` | `acpserver` | — | P4 |
+| `liveSession.sealed`, `liveSession.turnReq`, `liveSession.turnBegun`, `liveSession.cancelEarly`, `Agent.abandoned`, `Agent.closingRoots`, `Agent.inputEnded`, `Agent.outerConn`, `Agent.cancelTurn`, `Agent.endConnection`, `Agent.observe`, `requestKey`, `exitWait` | `acpserver` | P5 | — |
+| `linkFor`, `minionLink`, `closeLink`, `closeLinkBy`, `closeChildren`, `endTurns`, `deferMCP`, `minionRunner`, `minionRunner.Start`, `minionRunner.startBackground`, `runBackground`, `minionRun.claim`, `claimRun`, `expireRun`, `turnExpiry`, `endRuns`, `awaitRuns`, `waitTurn`, `Agent.deferred`, `liveSession.leftTurns`, `Agent.links`, `askGate` | `acpserver` | — | P5 |
+| `Starter` | `tool` | P6 | — |
+| `Config.MaxToolCalls`, `closeAtCap` | `agent` | P6 | — |
+| `Request.ToolChoice` | `llm` | P6 | — |
+| `canNest`, `maxToolCallsOf` | `acpserver` | P6 | — |
+| `Agent.offerMinions` | `acpserver` | — | P6 |
+| `providerGate` | `acpserver` | P7 | — |
+
+*(Record pass 4, MR14: two names of pass 3 are no longer built and leave the table, `Tree.Closing` (P1) and `liveSession.userCancel`
+(P5); the stop signal's names, `Tree.BeginTurn`, `Tree.EndTurn` and `Place.Abandon` join P1's row, and `liveSession.turnReq`,
+`Agent.cancelTurn`, `Agent.endConnection` and `Agent.observe` P5's. The row for the new `Tree` is go-shared's consumer item (its
+Amendment R, AR13 item 5): without it, a cite of the new type in `subagent/tree.go`, a file missing at `5cc4f77`, would pass at P0
+against the old two-level type.)*
+
+*(Record pass 5, MR15: P5's row gains `liveSession.turnBegun` and `liveSession.cancelEarly` (the claim before the turn's signal),
+`Agent.outerConn` (the connection the watcher reads) and `requestKey` (the canonical id key).)*
+
+A row's names follow S7: a name built in a phase is checked at the working tree once that phase is among the built phases, and skipped
+before; a name deleted in a phase is checked at `5cc4f77` once that phase is built, and at the working tree before; a cited member
+`T.m` follows `T`'s row when it has none of its own. A step 0 that finds a cited name missing from this table and from the working tree
+stops the phase (PLAN, Rules), and the record gains the row.
+
+### State table
+
+Statuses: **decided** (outcome, test, plant), **out of scope** (reason), **open** (an RS or OQ row). Tests take the `_0089` suffix; a carried
+0076 row keeps the test name 0076's table gives it, built at `5cc4f77` or planned there (spec mode, the line CLI, resume and replay are
+planned names until their phase builds them). A plant is one production change on a scratch clone; it passes when its row's test
+fails. Where a row is a cell of the run's machine, its plant changes one transition of `subagent.Next` or one step of the run goroutine.
+Phase "P1, P5" means the core test lands in P1 and the wired test in P5.
+
+#### K. The owner's rulings of 2026-12-17
+
+| Row | Condition | Status | Outcome | Test | Plant | Phase |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| K1 | "New pair superseding 0076 (Recommended)" | decided | this pair; 0076's MADR and PLAN `superseded` with a dated pointer; `docs/README.md` rows | `python3 scripts/check_records.py --check-all` exit 0 | none: a records fact, checked by the records tool | P0 |
+| K2 | "Save to a branch, clean main (Recommended)" | decided | 0076's P7 pass 1 on `wip/0076-p7-pass1` at `938fd19`; nothing of it on `main`; each phase's reuse named in the PLAN | `git merge-base --is-ancestor 938fd19 main` exits 1 at P0 | none: a repository fact | P0 |
+| K3 | "In-process tasks + ACP projection (Recommended)" | decided | no ACP connection, pipe or `agentproc` for a minion; its turn runs on its own goroutine beside the parent's | `TestMinionRunsBesideParent_0089` (a barrier: the parent's next model call and the minion's first are in flight together); `TestNoMinionWire_0089` (the outer recorder sees no `initialize` or `session/new` for a minion; `go list -f '{{.Imports}}' ./acpserver`, the non-test imports, holds no `agentproc`, which at `5cc4f77` only `acpserver/minion.go` imports) | PLK3: the run's turn called after the parent's turn returns | P3 |
+| K4 | "Separate later record (Recommended)" | decided (the refusal); out of scope (the features) | `isolation`, `paths`, `tasks` and `schema` on the call refused "not built yet" as today (`subagent/tool.go` `check`); worktrees, claims, locks, merge-back, the board and report schemas are the follow-up record's | `TestMinionTool_0089/unbuilt_fields_refused` | PLK4: `tasks` accepted | P3 |
+| K5 | "After limits, default off (Recommended)" | decided | P6 deletes `Agent.offerMinions`; `subagents.enabled` defaults to `false` (template, generated defaults); `true` offers `minion`; P14 makes the default `true` | `TestMinionOffered_0089/default_off`, `…/enabled_offers`; at P14 `…/default_on` | PLK5a: offered with the key unset; PLK5b (P14): default left `false` | P6, P14 |
+| K6 | "Abandon; reconcile from the log (Recommended)" | decided | as L3 | as L3 | as L3 | P5 |
+| K7 | "Shared cooldown; optional cap (Recommended)" | decided | as H1, H2 | as H1, H2 | as H1, H2 | P7 |
+| K8 | "0086 after the new engine (Recommended)" | decided | 0086's P2 gate becomes "after 0089 P5"; until then G1's gate by direct call | none: an order, recorded in both PLANs | none | P0 |
+| K9 | "Keep, mark 'not built', warn (Recommended)" | decided | the keys parse; the template's comment for each says "not built"; a value other than its default warns once per process, naming the key | `TestSubagentSettings_0089/unbuilt_key_warns_once`, `…/default_silent` | PLK9: no warning | P6 |
+| K10 | "Last feature phase of this pair (Recommended)" | decided | resume, steering, restarts, replay are P13 | none: an order | none | P13 |
+| K11 | "After definitions, before line CLI (Recommended)" | decided | spec mode is P11 | none: an order | none | P11 |
+
+#### PR. Probes before P1 (read-only, P0)
+
+| Row | Condition | Status | Outcome | Test | Plant | Phase |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| PR1 | `fileLog.Append` after `fileLog.Close` | decided (read at `5cc4f77`; the probe confirms) | it reopens and appends without the writer lock, or re-creates an unwritten log; so E9's seal is required | P0 probe: on a scratch clone, append after close, read the file and the lock (recorded); E9's test in P5 | E9's plant | P0 |
+| PR2 | the closing call's request on each adapter | decided (read at `v1.35.2`; the probe confirms) | the Claude adapter sends `tool_choice: none` with the tools (go-llmprovider-sdk `v1.35.2` `llmprovider/internal/wire/messages/toolchoice.go` `ToolChoice`); chat-completions adapters with `NoToolChoice` (Ollama, Kilo where gated, Hugging Face) send no tools; the Hugging Face adapter's comment records a Groq `tool_use_failed` after a tool turn; no Bedrock adapter exists; so H3's fallback is required | P0 probe: request bodies captured per adapter offline (recorded); H5's test in P6 | H5's plant | P0 |
+| PR3 | the MCP manager shared by a root and its minions | decided (read at `5cc4f77`) | `mcpclient.Manager` guards `owners` and `tools` with its mutex; `liveMCP` is per session and touched only by its session's loop goroutine once Phase A runs there | P0 probe: `gopls references` of `liveMCP`'s writers (recorded); DF1's race test in P6 | DF1's plant | P0 |
+| PR4 | 0086's F3, M5 and D17 under two-phase starts | decided (read; the probe confirms) | a session's own permission decisions stay on its loop goroutine in call order, so F3's one prompt per session holds for its own calls; minions' prompts are their sessions' (spec) or root-tagged through the root's gate (fallback) | P0 probe: 0086's F3, M5, D17 re-read at `5cc4f77` (recorded); the 0086 follow-up names it | none: a reading | P0 |
+| PR5 | the CLI's exit timeline (MR2) | decided (read at `5cc4f77` and acp-go-sdk2 `v1.38.0`; the probe confirms) | `acpclient.Conn.Close` ends the agent's input, then after `Grace` (2.5 s) cancels `Serve`'s context, then kills; at the input's end the SDK lets running handlers keep their contexts for up to 5 s before `Done` closes; so a server-side wait that reads only its context outlasts the runner's first step | P0 probe: on a scratch clone, `gobble -p` with a minion whose tool ignores its context, the times of input end, `Serve`'s return and `Conn.Close`'s error recorded; L21's test in P5 | L21's plant | P0 |
+
+#### S. Records and process
+
+| Row | Condition | Status | Outcome | Test | Plant | Phase |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| S1 | how evidence is cited | decided | by path and symbol; a line only beside a symbol; no line-pinned evidence index | the symbol mode (S2) over both records exits 0 | a cite renamed to a missing symbol on a scratch copy fails the check | P0 |
+| S2 | where the symbol check and the Files scan live (MR11) | decided (the owner, 2026-12-17: "In go-shared, a mode of check_claims.py") | two modes of go-shared's `scripts/check_claims.py`, decided by a new amendment of go-shared's `docs/decisions/0004-MADR-house-the-plant-tool.md` (a follow-up, More Information): a symbol mode, which reads every `` `path` `Symbol` `` cite of the named records and runs `go doc -u ./<dir> <Symbol>` per cite (a `_test.go` cite by a declaration search of that file, which `go doc` does not index), honouring S7's markers; and a Files mode, which prints the sorted files `gopls references` names for each given symbol. P0 and P1 wait for that amendment to be accepted, built and committed in go-shared after `2eef2a7`; P0 records the commit and pins it. Record pass 3: go-shared's draft of that amendment, its Amendment R (proposed), fixes the modes' exact flags and readings, and this record follows them once it is accepted: among them `--deleted-at REV` in place of a fixed `5cc4f77` (its RD6, which this PLAN's g10 line passes as `--deleted-at 5cc4f77`), `go doc -u -c` (RD2) and a `--shared` clone in place of a worktree (RD1). Record pass 4: Amendment R is accepted (2026-12-17) *[record pass 5: wrong. Amendment R was set back to `proposed` by its own record pass 3 (go-shared `docs/decisions/0004-MADR-house-the-plant-tool.md`, AR15) and is expected to be accepted after its record pass 4, the last; this record reads its rows as they stand, and P0 waits for its acceptance and for P3d's commit]* *[Coordinator, 2026-12-17, at acceptance: go-shared's Amendment R was accepted after its record pass 4 and committed and pushed as go-shared `313ca28`; P0 reads that status line and pins P3d's commit when it exists.]*, split into its P3c (the symbol mode) and P3d (the Files mode); P0 pins P3d's commit, the first holding both modes (its C73). Its grammar (AR4) is `--symbols RECORD... [--built P0,P1,...] [--deleted-at REV]`, which g10 matches as C73 writes it, and `--files --symbol PATH:SYMBOL... [--against PLAN --phase PN]`, which step 0's item 3 runs, with gopls v0.23.0 required (C87). A run naming the MADR names the PLAN too, since only the PLAN holds the phase headings the names table's phases must match (C81); a run on a copy outside every work tree passes `--repo self=DIR` (C82); a base name in a Files block covers only a directory that block names (C85) | go-shared's own self-tests for both modes, each seen to fail on its planted input (go-shared's record); at P0, g10 over both records exits 0 | go-shared's plants for the two modes | P0 |
+| S7 | which cites the symbol mode checks, and where (MR9) | decided (the owner, 2026-12-17: "History at 5cc4f77, new names later (Recommended)") | three markers, each an HTML comment alone on its line: `<!-- symbols: at <rev> -->` opens a history region, whose cites are checked at `<rev>` (a detached worktree the checker makes and removes), closed by `<!-- symbols: end -->` or the next region marker; `<!-- symbols: names -->` stands on the line before the names table, whose header is exactly `\| Symbol \| Package \| Built in \| Deleted in \|` and whose Symbol cells may list several names, comma-separated. Outside a region, a cite of a name built in a phase not yet built is skipped and counted, a cite of a name deleted in a built phase is checked at `5cc4f77`, a member `T.m` with no row follows `T`'s, and every other cite is checked at the working tree. A cite whose directory holds no Go package of gobble-cli at the revision checked (another repository's, whose name and version the text gives before it, such as acp-go-sdk2's `types_gen.go`) is listed as `OTHER` and checked by reading, not by the mode; a cite of a missing file in a gobble-cli package is checked by its symbol and fails when the symbol is missing. The built phases are given by `--built P0,P1,…`, which step 0 reads from the PLAN's execution record. Record pass 3: the revision of deleted names is given to the mode as `--deleted-at 5cc4f77` (go-shared's Amendment R, RD6), and the mode's exact flags follow that amendment once it is accepted; its readings RD11 (a `.go` path span then one symbol span, no comma lists) and RD12 (markers alone on a line, outside fences) were checked against both records, and no cite or marker of this pair breaks them, so the markers are unchanged. Record pass 4: go-shared's Amendment R is accepted *[record pass 5: wrong; it is `proposed` again after its own record pass 3 (AR15) and expected to be accepted after its record pass 4; the rules below are read from its rows as they stand]* *[Coordinator, 2026-12-17, at acceptance: go-shared's Amendment R was accepted after its record pass 4 and committed and pushed as go-shared `313ca28`; P0 reads that status line and pins P3d's commit when it exists.]*; its names-table rules (AR6) are met: the header is exact, each Symbol cell lists code spans separated by a comma and one space, no (Package, Symbol) is on two rows, and every phase named is a `### Pn.` heading of the PLAN, which g10 names beside the MADR (C81) | the symbol mode at P0 with `--built P0` and at each later step 0 | on a scratch copy, with `--built P0`: the Defects table's cites of the branch-only `runBatch` moved out of their `938fd19` region fail; `Tree.Admit` taken out of the names table and cited outside a region fails. Record pass 4: the second plant names `CheckBudget` with its file `subagent/budget.go`, since with the new `Tree` row a member `Tree.Admit` with no row of its own follows `Tree`'s and is skipped before P1, not failed; each run passes `--repo self=` and names the PLAN beside the MADR's copy (PLAN P0 step 3; go-shared C81, C82) | P0 and each phase |
+| S3 | how a phase's Files list is derived | decided | from `gopls references` over every symbol the phase changes, at record time and again at the phase's step 0; a file outside the list stops the phase before code | the scan's output against the PLAN's list, recorded at step 0 | a Files list missing one caller fails the comparison on a scratch copy | P0 and each phase |
+| S4 | how a plant is judged | decided | it passes when its own row's test fails; other failing tests are listed, never a stop; plants target one transition of `Next` or one run-goroutine step | the plant runner's output per row | none: a rule | every phase |
+| S5 | goroutine and timer tests | decided | `testing/synctest` (already in use: `acpserver/retrycause_test.go`, `acpserver/coalesce_test.go`) or the tree's named hooks; no sleep decides; `-race -count=50` with `GOMAXPROCS=2` on the Linux machine and this macOS machine | the race gate's exit per host | none: a rule | every phase with goroutine or timer tests (g4), from P1 |
+| S6 | a third build pass of one phase | decided | a record failure: stop and prompt | none: a rule | none | every phase |
+
+#### A. Admission (Phase A, the parent's loop goroutine)
+
+| Row | Condition | Status | Outcome | Test | Plant | Phase |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| A1 | a valid call, a slot free | decided | node `Admitted`; spawn entry; goroutine started; committed; background returns the start text naming the id | `TestAdmit_0089/slot_free`; `TestMinionSpawn_0089/background_start_text` | PLA1: the node registered after the goroutine starts | P1, P3 |
+| A2 | every slot of the level taken, its queue below n | decided | node `Queued`; spawn entry written; progress `Queued` (0076 R474) | `TestAdmit_0089/queued`; `TestMinionQueued_0089/progress_queued` | PLA2: `Queued` not set | P1, P6 |
+| A3 | slots and queue full | decided | 0076 R140's refusal text with the configured numbers; nothing written; no node | `TestAdmit_0089/queue_full_refused`; `TestPoolAdmit_0076/admit_refuses_at_once` (built); `TestMinionPool_0089/queue_full_refused` (wired: no spawn entry, no node) | PLA3: refused after the spawn entry | P1, P3 |
+| A4 | an unknown agent or an unbuilt field | decided | refused before admission, listing the agents (0076 R12), or "not built yet" | `TestMinionTool_0076/unknown_agent`; `TestMinionTool_0089/unbuilt_fields_refused` | PLA4: falls back to `general` | P3 |
+| A5 | depth past `subagents.maxDepth` | decided | refused "Minion depth limit reached. Do the task yourself."; at the limit the tool is not offered (0076 R32) | `TestAdmit_0089/depth_refused`; `TestMinionDepth_0089/offered_below_limit`, `…/withheld_at_limit` | PLA5: depth 3 admitted | P1, P6 |
+| A6 | the budget reached | decided | refused with 0076 R152's text (the branch's `subagent.CheckBudget`), naming unpriced runs | `TestAdmit_0089/budget_refused`; `TestMinionBudget_0089/refuses_new`, `…/running_finish`, `…/unpriced_counted` | PLA6: the check skipped | P1, P6 |
+| A7 | the tree `closing` | decided | refused "The session is closing; no minion can start."; nothing written | `TestAdmit_0089/closing_refused` (`Shutdown`, then `Admit`) | PLA7: `Admit` does not check `closing` (the test is sequential, so moving the read outside `Tree.mu`, pass 1's plant, could not fail it; the race between the two is L4's, held by PLL4) | P1 |
+| A8 | the parent node `Stopping` or past `Running` | decided | refused "This minion is stopping; it cannot start minions." | `TestAdmit_0089/parent_stopping_refused` | PLA8: the parent's mark ignored | P1 |
+| A9 | the spawn-entry append fails | decided | `Guard.Drop`: place released, node removed, `done` closed; the call fails with the append's error | `TestMinionSpawn_0089/spawn_append_fails` (a memory store that fails the append) | PLA9: `Drop` skipped (the pool count stays 1) | P4 (the wired tree; pass 1 had P3, before the tree exists) |
+| A10 | the call's context already ended | decided | refused before admission; nothing written | `TestMinionSpawn_0089/ctx_done_refused` | PLA10: admitted with a dead context | P3 |
+| A11 | several minion calls in one reply | decided (0076 O6) | each `Start` in call order on the loop goroutine (approval, admission, entry); waits together; `ToolEnd` as each ends; results in call order | `TestBatch_0089/starts_in_order`, `…/waits_together` (a barrier), `…/results_in_call_order` | PLA11a: starts on separate goroutines; PLA11b: waits run one after another | P6 |
+| A12 | a sibling's start is refused | decided (0076 R31) | the others proceed; its result is the refusal | `TestBatch_0089/one_refused` | PLA12: the first refusal ends the batch | P6 |
+| A13 | the parent's log sealed | decided | refused as A7 | `TestMinionSpawn_0089/sealed_parent_refused` | PLA13: admitted, then the entry fails | P5 |
+| A14 | spawns admitted at once from several parents (the root's loop and depth-1 loops) | decided | `Tree.mu` serialises admission: never more than n running and n queued per level, ids unique, and at every hook the tree's nodes per level equal the pool's running plus queued | `TestAdmit_0089/concurrent_parents` (race, 50 parents over a full queue; the count invariant asserted at each hook and at the end) | PLA14: the node registered before `Pool.Admit` and left registered when `Pool.Admit` refuses (pass 1's plant, the place taken outside `Tree.mu`, cannot fail the test, because `Pool.mu` alone keeps the pool's counts right; this plant breaks the invariant the test asserts) | P1 |
+| A15 | the id | decided (0076 R124) | chosen at admission, before the slot, by `Agent.newID` | `TestMinionBackground_0076/queued_start_has_id` | as 0076 PLB3 | P3 |
+| A16 | a model missing, unusable or not allowed | decided (0076 R6 to R9, built) | refused before admission with 0076's texts | `TestResolve_0076/unknown`, `…/unusable`, `…/not_allowed`, `…/no_tools_model` | as 0076 PL6 to PL9 | built; run in P3 |
+| A17 | the guard's hand-off (MR5, "Commit the guard first (Recommended)") | decided | `Guard.Commit` runs before the `go` statement; nothing can fail between them; a `Drop` after `Commit` does nothing, so no error or panic path closes `done` or frees the place under a live goroutine | `TestAdmit_0089/drop_after_commit_noop` (core: `done` open, the place held); `TestMinionSpawn_0089/commit_before_go` (wired: an error injected at hook `beforeCommit` drops the node and no run goroutine starts; a panic injected at hook `afterCommit` leaves the run's `done` to its owner, closed once) | PLA17a: `Drop` acts after `Commit` (core); PLA17b: the `go` statement before `Commit`, pass 1's order (wired: the run starts, then `Drop` closes `done` under it; the test sees a started run after a drop, or a double close) | P1, P4 |
+
+#### B. The run's machine (the run goroutine)
+
+| Row | Condition | Status | Outcome | Test | Plant | Phase |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| B1 | `Queued`, slot granted | decided | `Opening` | `TestNext_0089/queued_slot` | PLB1: `Queued` to `Running` | P1 |
+| B2 | `Queued`, cancelled (any cause) | decided | `Ending`, then `Ended` by cause; end entry, a roll-up of nothing; no session, no file | `TestNext_0089/queued_cancel`; `TestMinionQueued_0089/cancelled_never_opens` | PLB2: opens before checking the cause | P1, P5 |
+| B3 | `Opening`, opened | decided | `Running`; background writes `gobble.minion_opened`; spec announces first (F2) | `TestNext_0089/opening_ok`; `TestMinionRun_0089/opened_entry` | PLB3: `gobble.minion_opened` before the session exists | P1, P3 |
+| B4 | `Opening`, open fails (file, provider) | decided | `Ending`: `failed` with the error; report; `done` closed | `TestMinionRun_0089/open_fails` | PLB4: `done` left open on this path | P3 |
+| B5 | `Opening`, cancelled | decided | `Ending` by cause; a half-made file closed and rolled up | `TestMinionRun_0089/cancel_while_opening` (hook `beforeOpen`) | PLB5: the file left open | P5 |
+| B6 | `Running`, `end_turn` | decided | `completed` | `TestMinionResult_0076/completed` | as 0076 | P3 |
+| B7 | `Running`, `max_tokens` | decided | `completed` with "The reply was cut at the model's output limit." (0076 R151) | `TestMinionResult_0076/cut_at_output_limit` | as 0076 | P3 |
+| B8 | `Running`, the tool-call cap | decided | as H5: `limited` | as H5 | as H5 | P6 |
+| B9 | `Running`, `MaxCalls` | decided (0076 R151) | `limited`, `max_turn_requests` | `TestMinionRun_0089/max_calls_limited` | PLB9: `MaxCalls` mapped to `completed` in `settle` | P3 |
+| B10 | `Running`, a refusal | decided | `failed` "The model refused to continue." | `TestMinionResult_0076/refused` | as 0076 | P3 |
+| B11 | `Running`, a provider error after retries | decided | `failed` with gobble's error text | `TestMinionResult_0076/failed` | as 0076 | P3 |
+| B12 | `Running`, its stop signal closed with `CauseUser`, `CauseTurn`, `CauseHalt` or `CauseParentEnded` (record pass 4: the cause is read from the signal, MR14) | decided | the stop cancels the run's context after the close; the turn returns cancelled; the run reads the cause from its signal; `cancelled` | `TestNext_0089/running_cancel`; `TestMinionRun_0089/cancel_cancelled` | PLB12: the status read from the stop reason, not the cause | P1, P5 |
+| B13 | `Running`, cancelled with `CauseClose` or `CauseExit` | decided | `interrupted` | `TestMinionRun_0089/close_interrupted` | PLB13: `cancelled` written | P5 |
+| B14 | a panic in the minion's turn | decided | recovered at the run goroutine's top; `failed` "internal error", stack logged; end written; the process lives (goose `b7ebec5` `subagent_handler.rs`: a join error becomes `Failed`) | `TestMinionRun_0089/panic_recovered` (a panicking fake tool) | PLB14: no `recover` | P3 |
+| B15 | a permission call pending at cancel | decided (0076 R127) | it returns on the run's context; spec: the SDK sends `$/cancel_request`; a late answer saves no rule or grant | `TestMinionQuestion_0076/late_always_after_cancel` | as 0076 PLI4 | P5 |
+| B16 | `Ending` with children still running | decided | `Stop` each with `CauseParentEnded`; wait for their `done` or the tree's `abandon`. Record pass 5 (MR15): on every path the run ends, a panic in `Ending` and B30's `defer` included, and always before its own node's context is cancelled (path 15) | `TestNext_0089/ending_joins`; `TestMinionDepth2_0089/parent_ending_joins_children` (from record pass 5 it also asserts at hook `onStop` that each child's signal is closed with `CauseParentEnded` while the child's context has not ended) | PLB16: the roll-up written before the join; PLB16b (record pass 5, path 13's own): `Ending` cancels each child's node context instead of calling `Tree.Stop` (the `onStop` assertion finds no `CauseParentEnded`) | P1, P5 |
+| B17 | `Ending`, the parent's log sealed | decided | writes refused and logged; reconcile ends it later (E1) | `TestMinionRun_0089/sealed_parent_refused` | PLB17: the append made past the seal | P5 |
+| B18 | `Ending`, the roll-up or end append fails | decided | logged; `done` still closed; the next live prompt reconciles it (`interrupted`, or its report's status) | `TestMinionRun_0089/end_append_fails` | PLB18: `done` not closed on this path | P5 |
+| B19 | `Ending`, the background report append fails | decided | the report is delivered live through the inbox and a warning logged; roll-up and end still written | `TestMinionRun_0089/report_append_fails` | PLB19: the inbox not fed | P5 |
+| B20 | `Ending`, the slot | decided | held until the end entries are written or refused, then released at `Ended` | `TestMinionPool_0089/slot_held_until_end` | PLB20: released at `Ending`'s start | P5 |
+| B21 | a second cancel cause | decided (where the cause lives, record pass 4, MR14) | the cause is recorded on the run's stop signal, under the signal's own lock: the channel closes once, at the first close, and the cause is ranked, so the highest cause recorded before `Ending` decides the status (`CauseExit` over `CauseClose` over `CauseTurn`, `CauseUser` and `CauseHalt`, which rank together, over `CauseParentEnded`; among equals the first recorded stays); the owner freezes the signal at `Ending`'s entry and later causes are ignored. With MR1 the user's causes are recorded only by `Agent.Cancel` and `Agent.cancelTurn`, so a close alone never records `CauseTurn` | `TestNext_0089/cause_precedence` (a table of pairs, each closed on one `StopSignal`: the channel closed at the first, the cause by rank); `TestMinionRun_0089/turn_cancel_then_close_interrupted` | PLB21: first cause wins (the first close decides the cause as well as the channel) | P1, P5 |
+| B22 | `completed` with no reply text | decided | the report's status line reads "The minion ended without a reply." | `TestReport_0089/empty_completed` | PLB22: the line omitted | P3 |
+| B23 | a stuck provider (a stream that stalls) | decided; out of scope for a wall clock (0076 R79) | the run stays `Running`; the user's cancel or a close ends it; past a close's deadline it is abandoned (L3) | `TestMinionRun_0089/stalled_stream_cancelled` (a script that blocks until its context ends) | PLB23: the model call's context detached from the run's | P5 |
+| B24 | a 429 in a minion's call | decided | the provider's own retry, inside the provider before the turn sees a failure (`llm/provider/provider.go` `New` wraps it in `llmprovider.WithStreamRetry`), with the parent's retry settings (0076 R73, R358); each retry reaches the stream as an `llm.ProviderRetry`, which sets H1's cooldown for other sessions as it happens (MR7); after the retries `failed` with gobble's error text | `TestMinionRun_0089/rate_limited_retries` (a scripted provider that emits a server-directed `rate_limited` `llm.ProviderRetry`, then succeeds) | PLB24: the minion's retry settings defaulted | P7 |
+| B25 | a deaf tool process (a shell ignoring SIGTERM) | decided (0087 R7, R26, R27 as built in its P1) | Unix: the ladder's SIGTERM, SIGCONT, grace, SIGKILL ends the tree; Windows: the job is terminated; the call returns; the run ends by cause | `TestMinionCancelEndsToolTree_0089` on this macOS machine, the Linux machine and the Windows laptop | PLB25: the tool's context detached from the run's | P5 |
+| B26 | a deaf in-process tool (a `Run` that never returns, 0087 R15's hung mount) | decided | the run stays `Running`; the turn's cancel wait is bounded (T4); at a close it is abandoned (L3) | `TestMinionClose_0089/deaf_tool_abandoned` (a fake tool that ignores its context) | as L3 | P5 |
+| B27 | a minion's MCP call deaf after its cancel | decided (0087 R11) | after `killGrace` the server is stopped: the root's shared server, so siblings' calls on it fail too; its next use is as after any server exit | `TestMinionMCPStop_0089/shared_server_stopped` | PLB27: the stop skipped for a shared manager | P5 |
+| B28 | a cancel while `Admitted`, before the goroutine reaches `Opening` | decided | the goroutine sees the cause first; `Ending` with no session or file; end by cause | `TestMinionRun_0089/cancel_before_open` (hook `afterAdmit`) | PLB28: opens regardless | P5 |
+| B29 | cancelled after the minion file exists but before `Running` | decided | the file closed and sealed; roll-up of the file; end by cause | `TestMinionRun_0089/cancel_after_file` (hook `afterOpen`) | PLB29: no roll-up | P5 |
+| B30 | a panic in `Opening` or in `Ending` (MR6, "Write only what's missing (Recommended)") | decided | the owner marks each entry in the node's `written` as it lands (opened, roll-up, end, report); the top-level `defer` recovers the panic into `failed` "internal error", logs the stack and writes only the entries `written` lacks, in their order, then closes `done` once; never a second roll-up or end. Record pass 5 (MR15): before it writes, the `defer` runs B16 as `Ending` does, `Tree.Stop(child, CauseParentEnded)` on each live child and the join of each child's `done` or the tree's `abandon`, and only after the writes cancels its node's context and closes `done` (path 15), so a child's end precedes this run's roll-up (E8) and no child's context ends while its signal is open | `TestMinionRun_0089/panic_per_step` (a memory store that panics at one step per leg: after the opened entry, after the roll-up, after the end, after the report; each leg asserts every entry once and `done` closed); from record pass 5 its leg `at_ending_entry_with_live_child` (a depth-1 run with a depth-2 child whose tool blocks until its context ends; a panic injected at hook `atEnding`, new at record pass 5, at `Ending`'s entry after `Freeze` and before the join: `onStop` records `CauseParentEnded` on the child while the depth-1 node's context has not ended; the child ends `cancelled` and its end precedes the depth-1 roll-up in the depth-1 file; the depth-1 run ends `failed` "internal error", each entry once, `done` closed once) | PLB30: the `defer` writes every entry, ignoring `written` (a second roll-up in the roll-up leg); PLB30b (record pass 5): the `defer` writes the missing entries and cancels the node's context without stopping or joining the children, pass 4's B30 (the new leg sees the depth-1 roll-up before the child's end, and no `CauseParentEnded` at `onStop`) | P3 (`Opening`), P5 (`Ending`), P6 (the leg with a live child, which needs depth 2) |
+| B31 | a minion's run and its session's turn claim (the review's follow-up) | decided | the run goroutine calls `claimTurn` on its own session before `runTurn` and releases it at its end, so every check of a running turn (`liveSession.cancel` set: a second prompt, fork and clone refused, `set_session_name`'s rule) sees a minion's turn as it sees a root's | `TestMinionRun_0089/claims_its_turn` (while the minion runs, a request on its id that needs an idle session is refused as for a root; after its end, served) | PLB31: the claim skipped | P3 |
+| B32 | a run's stop signal (record pass 4, MR14, "One per-run stop signal, then fix all (Recommended)") | decided | one `StopSignal` per minion run (its node's) and per root turn (`Tree.BeginTurn`; `claimTurn` calls it only for a root, only after its claim has succeeded under `Agent.mu` (record pass 5, MR15), and a minion's claimed turn, B31, reads its node's signal); `StopSignal.Close` records the cause, then closes the channel, under the signal's own leaf lock; first close wins for the channel, B21's ranking for the cause; `Freeze` at `Ending`'s entry. `Tree.Stop(id, c)` closes the node's signal and each descendant's, then cancels the node; `Tree.Stop` of the root's id closes the current turn's signal and every node's and marks no root; `Shutdown` closes the root's turn signal and every node's, then cancels each node and the tree's context; `BeginTurn` on a closing tree returns a signal already closed with the shutdown's cause, so a turn begun after a close is stopped from its start | `TestStopSignal_0089` (core; legs `first_close_wins` (two closes: one channel close, `Close` true once), `ranked_cause`, `frozen_at_ending`, `cascade_to_children` (a depth-1 node and its depth-2 child: `Stop` of depth-1 closes both, with the cause, before either context ends, asserted at hook `onStop` and by each context's `Err` being nil at that hook), `root_stop_closes_turn` (`Stop` of the root's id: the turn signal and every node's closed; the root not `Stopping`), `shutdown_closes_first` (at hook `onStop` no node's context and not the tree's has ended), `begin_turn_after_shutdown`) | PLB32a: `Stop` cancels the descendants' contexts but closes only the named node's signal (`cascade_to_children` sees depth-2's signal open); PLB32b: `Shutdown` cancels the tree's context before closing the signals (`shutdown_closes_first` sees an ended context at `onStop`); PLB32c: `BeginTurn` on a closing tree returns an open signal (`begin_turn_after_shutdown`) | P1 |
+
+#### T. The parent's turn
+
+| Row | Condition | Status | Outcome | Test | Plant | Phase |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| T1 | the turn would end with runs outstanding | decided (0076 Q1, R83) | it waits with no model call; the wait's interrupt is the turn's stop signal (MR14). A dropped connection with no `session/close` while it waits (record pass 4): the input wrapper's `Agent.endConnection` shuts the root's tree with `CauseExit`, which closes the turn's signal, so the wait returns at once, before the SDK ends the turn's context, and its runs end `interrupted` (T14 `input_end`). *(Retired at record pass 4: pass 3 held the wait until the SDK cancelled the turn's context, at most 5 s after the input's end, so `Serve` returned up to 5 s later.)* Not reachable from gobble's CLI, which sends `session/close` before `Conn.Close` | `TestMinionDelivery_0076/turn_waits` | as 0076 PL83a | P3 |
+| T2 | a report arrives while the turn runs (parent busy) | decided (R83, R138) | taken at the next steering poll; held past the next compaction | `TestMinionDelivery_0076/steer_mid_turn`, `…/report_during_compaction` | as 0076 | P3 |
+| T3 | an error, limit or refusal while runs go on | decided (Q13, R98, R418) | the response held until they end | `TestMinionLifecycle_0076/error_end_holds_response` | as 0076 PL98a | P3 |
+| T4 | the root's turn's context ends while it owns runs (MR1, "User cancel only via Agent.Cancel (Recommended)") | decided (Q2, R147, R419's wait; rewritten by MR1; its wait rule by MR13, record pass 3, and by MR14, record pass 4) | **The rule (record pass 4, MR14).** The SDK cancels the turn's context under its own `AgentSideConnection.mu` before it calls `Agent.Cancel` (or `CloseSession`) with that lock released (acp-go-sdk2 `v1.38.0` `agent_gen.go` `AgentSideConnection.handle`, the cancel and close cases), so the turn can see its context end before `Agent.Cancel` has run. A context's end therefore decides nothing: every wait of the turn reads the root's turn signal (`Tree.BeginTurn`, made by `claimTurn`) as its only interrupt, and acts on the cause recorded there, so the outcome is the same for every scheduling. Every path that ends the turn's context closes that signal, before the context ends or after it, and the section "The stop signal" lists each with its row; this row holds the four triggers' outcomes. By trigger: **`session/cancel`**: `Agent.Cancel`'s `Tree.Stop(root, CauseTurn)` closes the turn's signal and every run's; the turn drains, waiting for the runs' `done` within `closeWait` (ended at once if `inputEnded` closes, L22); their held calls completed `cancelled`; the response `cancelled`, with `_meta.gobble.heldOutcome` when one was held; the runs end `cancelled`. **`session/close`**: `closeSessionOn`'s `Shutdown(CauseClose)` closes the turn's signal with `CauseClose`; no user cancel is recorded, so the turn stops and waits for no run; the runs end `interrupted`. **A dropped connection** (the input ends with runs going): the input wrapper's `Agent.endConnection` shuts the tree with `CauseExit` before the SDK ends the context; the turn stops and waits for no run; `interrupted`. **`Agent.Close`** (app exit with a turn under way): `Shutdown(CauseExit)`; as the dropped connection; `interrupted`. *(Retired at record pass 4, kept as written: "when the turn's context ends, the turn waits for the first of `userCancel` (closed by `Agent.Cancel`), its tree's `Tree.Closing` (closed by the first `Shutdown`) and `inputEnded`, and acts on that signal alone, so the outcome is the same for every scheduling; every context end is followed by one of them (`Serve` calls `Agent.Close` once `ServeAgent` returns)". The delta check after pass 3 found `$/cancel_request` followed by none of them.)* | `TestMinionLifecycle_0089/cancel_by_trigger` with legs `session_cancel`, `session_close`, `connection_dropped`, `agent_close` (each asserts every run's end status and cause, at hooks `beforeTurn`, `afterTurn` and `beforeEnd` of the run, and every `Tree.Stop` and `Shutdown` cause recorded at hook `onStop`: no `CauseTurn` or `CauseUser` unless `Agent.Cancel` ran) and the held legs `session_cancel_held` and `session_close_held` (hook `beforeCancel`, at `Agent.Cancel`'s entry, or `beforeClose`, at `closeSessionOn`'s entry, holds the call after the SDK has cancelled the context; the test waits with `synctest.Wait` until the turn is durably blocked, asserts that no response is sent, no stop is recorded at `onStop` and no run has ended, then releases the hook and asserts the unheld leg's outcome); `…/cancel_bounded`, `…/cancel_while_held` | PLT4a: the turn stops its runs with `CauseTurn` whenever its context ends (pass 1's `AfterFunc` on the request context). Record pass 3 chose to assert each stop's cause at `onStop` over holding `Shutdown` at a hook: the `session_close` leg now fails on the planted `Tree.Stop(CauseTurn)` itself, recorded with no `Agent.Cancel` before it, whatever the run's final status; pass 2 read the status alone, which B21's ranking of the close's `CauseClose` kept `interrupted` unless the run reached `Ending` first, and holding `Shutdown` would still read the plant through that ranking. PLT4b: no bound. PLT4c: the turn decides on its context's end alone, returning at once and waiting for no run while its signal is still open (the `session_cancel_held` leg sees a response sent while `Agent.Cancel` is held) | P5 |
+| T5 | a foreground wait whose call's context ends (MR1) | decided (rewritten by MR1; its wait rule by MR13, record pass 3, and by MR14, record pass 4) | T4's rule (record pass 4, MR14): the wait's object is the run's `done` and its only interrupt is the waiting run's own stop signal (the root's turn signal, or a depth-1 minion's node's when it waits on a depth-2 run); the call's context's end decides nothing. By cause: **a cancel cause** (`session/cancel`, `CauseTurn`; `CauseUser` when the user cancelled the waiting minion; `CauseHalt` when a halt stopped it; `CauseParentEnded`): the stop that closed the waiting run's signal closed the waited run's too (`Tree.Stop`'s cascade, B32); the wait drains, waiting for its `done` within `closeWait` (ended at once if `inputEnded` closes), and returns the cancelled report. **A close cause** (`session/close`, a dropped connection, `Agent.Close`: `CauseClose`, `CauseExit`): the wait returns at once with the call's context error; the run, stopped by `Shutdown`, ends `interrupted`. T6's halt ends no wait's context: it stops the batch's foreground runs, and each wait returns when its run's `done` closes (record pass 4: T5 and T6 now agree; pass 3's T5 had the stop first and T6 the context cancel first). *(Retired at record pass 4, kept as written: "when the call's context ends, the wait waits for the first of the parent session's `userCancel`, its tree's `Tree.Closing` and `inputEnded`". For a depth-1 minion's wait on a depth-2 run after its root's cancel, none of the three closed: the delta check after pass 3, item 1(b).)* | `TestMinionForeground_0089/wait_by_trigger` with legs `session_cancel`, `session_close`, `connection_dropped`, `agent_close` (each asserting every stop's cause at hook `onStop`, as T4) and the held legs `session_cancel_held` (hook `beforeCancel` holds `Agent.Cancel` after the SDK has cancelled the context; the wait must still be blocked at the hold, and after release returns the cancelled report) and `session_close_held` (record pass 4, the delta check's follow-up: hook `beforeClose` holds `closeSessionOn` after the SDK has cancelled the context; while held, the wait is blocked, `onStop` has recorded no stop and the run has not ended; after release the wait returns the call's context error and the run ends `interrupted`); the depth-1 wait on a depth-2 run is T14's `cascade_depth2` | PLT5: the wait stops its run with `CauseTurn` on any context end, caught by the `session_close_held` leg at every scheduling (the planted `Tree.Stop(CauseTurn)` is recorded at `onStop` while `closeSessionOn` is held, the run's node still live), and by the unheld `session_close` leg when the wait runs before the node is removed; PLT5b: the wait returns on its call's context end alone while its signal is open (the `session_cancel_held` leg sees the context error, not the cancelled report; the `session_close_held` leg sees the wait return while the close is held) | P5 |
+| T6 | a batch's consumer stops (a journal append fails) | decided (fixes D5; its cause changed by MR1; its order by MR14, record pass 4) | the consumer stop calls each started call's `halt` (the `Starter` contract), which for a minion is `Tree.Stop(r, CauseHalt)` on each foreground run `r` of the batch: each records `CauseHalt` on `r`'s signal and its subtree's and closes them, and only then cancels `r`'s context. No wait's context is cancelled: each wait returns when its run's `done` closes, with that run's report, and the batch's join returns when the last does, so a run deaf to its cancel holds the batch as T3 already holds the response, until a user's cancel (the waiting run's signal, then `closeWait`) or a close. The halting run itself is not stopped: its turn is ending on its own error, which decides its outcome (T3 for the root; `failed` with the error for a minion), so its own signal stays open and a later cancel or close still reaches it. Foreground runs end `cancelled`, their reports saying "Stopped because the parent's turn ended with an error."; background runs are untouched; the error response is held per T3. *(Retired at record pass 4, kept as written: "the waits' contexts are cancelled; foreground runs of the batch stop with `CauseHalt`", which put the context cancel first while T5 put the stop first.)* | `TestBatch_0089/consumer_stops` (legs `halt_order`: at hook `onStop`, `CauseHalt` recorded on each foreground run and none on a background run or the halting turn, and no wait has returned and no foreground run's context has ended; `minion_halts_its_batch`: a depth-1 minion whose own batch's consumer stops ends `failed` with its error, not `cancelled`, and its foreground depth-2 run ends `cancelled`) | PLT6: the foreground runs not stopped (their waits hold, `halt_order` sees no `CauseHalt`); PLT6b: the halt closes the halting run's own signal with `CauseHalt` (`minion_halts_its_batch` sees the depth-1 minion end `cancelled`) | P6 |
+| T7 | compaction | decided (0076 R28) | the `<minions>` list kept (`minionLines`) | `TestMinionCompactionKeepsIDs_0076` | as 0076 PL28 | P3 |
+| T8 | a fork or clone of a session with a running run | decided (0076 R431) | refused, read from the tree (`refuseTracked`) | `TestMinionFork_0089/refused_while_running` | PLT8: the tree not read | P4 |
+| T9 | a background report while the parent is idle (between turns) | decided (0076 R130) | it stays pending and enters the next prompt once | `TestMinionReportPersisted_0076/delivered_next_prompt` | as 0076 PLI6a | P5 |
+| T10 | a report after the parent closed | decided | only an abandoned run can end then; its writes are refused; reconcile writes `interrupted` and an interrupted report at the parent's next prompt after a reload | `TestMinionClose_0089/report_after_close_reconciled` | PLT10: the report appended to the sealed log | P5 |
+| T11 | a run that ends after its turn's cancel response | decided | it writes its own end into the open parent log; its report enters the next prompt, saying it was cancelled by the user | `TestMinionLifecycle_0089/late_end_after_cancel` | PLT11: its end dropped | P5 |
+| T12 | the user's `session/cancel`, then the root's close | decided | as B21: a run whose `CauseTurn` (from `Agent.Cancel`) is followed by the close's `CauseClose` before it reaches `Ending` ends `interrupted`; one that reached `Ending` on the cancel first ends `cancelled`; a close alone never records `CauseTurn` (MR1), so the status no longer depends on when the SDK cancels the context | `TestMinionRun_0089/turn_cancel_then_close_interrupted`, `…/turn_cancel_ending_then_close_cancelled` | as B21 | P5 |
+| T13 | a new root prompt while runs stopped by the last cancel are still `Stopping` (MR4, "Ignore stopping runs (Recommended)") | decided | the new turn's end-of-turn wait (T1) counts only nodes not `Stopping`; a stopping run's report arrives later as a background result (T2 while the turn runs, T9 between turns), saying it was cancelled by the user | `TestMinionLifecycle_0089/new_prompt_ignores_stopping` (a run whose tool ignores its context, stopped by `session/cancel`; the next prompt's turn ends without waiting on it; its late report enters the prompt after) | PLT13: the wait counts `Stopping` nodes (the second turn stays blocked, which the test sees through `synctest.Wait`) | P5 |
+| T14 | every stop path, and every path that ends a turn's or a wait's context (record pass 4, MR14, "One per-run stop signal, then fix all (Recommended)") | decided | each path closes the waiting run's stop signal, with the cause the section "The stop signal" gives it, and the wait acts on that cause alone: `session/cancel` of a root, `CauseTurn` on the turn and every run; `session/cancel` of a minion, `CauseUser` on that run and its subtree only, the root's turn and siblings untouched; a late cancel, every run stopped and no wait left with an object; a client's `$/cancel_request` naming the prompt, `CauseTurn` as `session/cancel` (the reasoning in that section), whether the observer runs before or after `claimTurn` records the request id; `session/close`, `CauseClose`; the input's end, `Serve`'s context's end and the connection's own close, `CauseExit` through `Agent.endConnection`, before or as the SDK ends the context; `Agent.Close`, `CauseExit`; a root's cancel reaching a depth-1 minion that waits on a depth-2 run, both closed by the cascade, depth-1's wait draining and returning the cancelled report; T6's halt, `CauseHalt` on the foreground runs and their subtrees. Record pass 5 (MR15): a second prompt on a session whose turn runs is refused by `claimTurn`'s claim before any `Tree` method, so the running turn's signal stays the current one and a later `session/cancel` still closes it; a `session/cancel` handled between the claim and the turn's signal reaches it through `liveSession.cancelEarly`; a `$/cancel_request` is matched to a live turn by `requestKey`, so an id the client spells differently from the prompt's still stops it, and one received after the prompt's release, when `turnReq` is cleared, stops nothing; the watcher reads the `Done` of the connection `SetAgentConnection` stored, and `Serve` joins it before `Agent.Close`; a root published after `Agent.endConnection` is shut down with `CauseExit` at once | `TestStopPaths_0089`: a root turn waiting at T1 on a background minion whose tool blocks until its context ends, unless the leg says otherwise; each leg asserts, with `synctest.Wait` and hook `onStop`, which signals closed with which cause, that the waiting turn or wait returned, and the response and run statuses. Legs: `session_cancel`; `minion_cancel`; `late_cancel` (hook `beforeClaim` holds the prompt before `claimTurn` while `session/cancel` is handled); `cancel_request` (the client sends `$/cancel_request` for the prompt's id while the turn waits); `cancel_request_before_claim` (hook `beforeClaim` holds the prompt while the `$/cancel_request` is handled and the observer has run); `session_close`; `agent_close` (an `Agent.Close` with no `Serve`); `input_end` (the turn returns before the SDK ends its context: the fake clock reads less than 5 s after the input's end); `serve_context_ends`; `connection_closed` (the agent side's connection closed locally through `export_test.go`); `cascade_depth2` (a depth-1 foreground minion waiting on a depth-2 foreground run; the root's `session/cancel`); `halt` (a depth-1 foreground minion of a halted batch, itself waiting on a depth-2 run). Record pass 5 (MR15) adds, each in P5 over `Serve` with an in-process pipe: `refused_prompt_then_cancel` (while the turn waits, a second `session/prompt` on the session is refused "a prompt is already running"; then `session/cancel`: `onStop` records `CauseTurn` on the first turn's signal, the turn drains and answers `cancelled`); `second_prompt_refused` (the same refusal, then the test releases the minion's tool: the first turn takes the report and answers `end_turn`, not `cancelled`, and `onStop` records no stop); `cancel_between_claim_and_begin` (hook `afterClaim`, between `claimTurn`'s claim and `Tree.BeginTurn`, holds the prompt while `session/cancel` is handled; after release `onStop` records `CauseTurn` on the signal `BeginTurn` made, and the turn answers `cancelled`); `cancel_request_after_turn` (a turn ends while its background minion runs on; the client then sends `$/cancel_request` naming that prompt's id: `onStop` records no stop and the minion goes on to its own end); `cancel_request_respelled_id` (the prompt is sent with id `7` and the cancel names `7.0`, and a second case `"a"` and `"a"`: the SDK cancels the prompt, and the turn's signal closes with `CauseTurn`); `serve_joins_watcher` (the input ends and `Serve`'s context never does; hook `watcherWoke` holds the watcher after it wakes on `Done`; while it holds, hook `beforeAgentClose`, at `Agent.Close`'s entry, has not fired and `Serve` has not returned; after release both happen, in that order); `root_opened_after_input_end` (hook `beforePublish`, at `newSessionOn`'s publish, holds a `session/new` received before the input's end until `endConnection` has run; after release `onStop` records `CauseExit` on the new root's tree, and a prompt on it received before the end answers with its `minion` call refused as A7) | one plant per leg, each caught on its own leg: PLT14a: `Agent.Cancel` of a root stops the runs but leaves the turn's signal open (`session_cancel`: the turn stays blocked); PLT14b: `Agent.Cancel` of a minion's id stops its whole tree (`minion_cancel`: a sibling stopped); PLT14c: `Agent.Cancel` with no turn claimed returns before stopping the session's runs (`late_cancel`: the turn's T1 wait holds a run that is not `Stopping`); PLT14d: `Serve` passes no observer (`cancel_request`: the turn stays blocked); PLT14e: `claimTurn` does not read its context's cause (`cancel_request_before_claim`: the turn stays blocked); PLT14f: `Shutdown` closes every node's signal but not the root's turn signal (`session_close`: the turn stays blocked); PLT14g: `Agent.Close` calls `Shutdown(CauseClose)` (`agent_close`: `onStop` records `CauseClose`); PLT14h: the input wrapper closes `inputEnded` but does not call `Agent.endConnection` (`input_end`: the turn returns only when the SDK ends its context, 5 s on the fake clock); PLT14i: the watcher reads only the connection's `Done` (`serve_context_ends`: the turn holds until `ServeAgent`'s bound); PLT14j: the watcher reads only `Serve`'s context (`connection_closed`: the turn holds until `Agent.Close`); PLT14k: `Tree.Stop`'s cascade cancels the descendants' contexts without closing their signals (`cascade_depth2`: depth-1's wait stays blocked and depth-1 does not end within `closeWait`); PLT14l: the halt cancels the foreground runs' contexts without closing their signals (`halt`: the halted depth-1 minion's wait on its depth-2 run stays blocked). Record pass 5 (MR15): PLT14m: `claimTurn` calls `Tree.BeginTurn` before its claim, pass 4's order, and the refusal calls `EndTurn` (`refused_prompt_then_cancel`: the first turn's signal stays open and the turn stays blocked after `session/cancel`); PLT14r: `Serve` passes no `acp.WithPromptOverlapPolicy`, so the SDK's default, `PromptOverlapSupersede`, applies (`second_prompt_refused`: the SDK cancels the first prompt's context with `acp.ErrPromptCancelled` and answers it `cancelled`); PLT14n: `claimTurn`'s second section ignores `cancelEarly` (`cancel_between_claim_and_begin`: `onStop` records no close of the new turn's signal); PLT14o: the release leaves `turnReq` set (`cancel_request_after_turn`: `onStop` records `CauseTurn` and the background minion ends `cancelled`); PLT14p: the observer compares the ids' bytes as sent (`cancel_request_respelled_id`: the turn stays blocked); PLT14q: `Serve` calls `Agent.Close` without waiting for the watcher (`serve_joins_watcher`: `beforeAgentClose` fires while `watcherWoke` holds); PLT14s: the publish does not read `inputEnded` (`root_opened_after_input_end`: no `CauseExit` on the new root's tree, and its `minion` call is admitted) | P5, P6 (`cascade_depth2` and `halt`, which need depth 2 and batches) |
+
+#### L. Close and exit
+
+| Row | Condition | Status | Outcome | Test | Plant | Phase |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| L1 | `session/close`, the tree idle | decided | closes as today | `TestMinionClose_0089/idle` | PLL1: the tree left open | P5 |
+| L2 | `session/close`, runs end within the deadline | decided | each writes `interrupted` itself, a depth-2 end before its depth-1 roll-up by structure; log and MCP closed | `TestMinionClose_0089/within_deadline`, `…/depth2_before_depth1_rollup` | PLL2: the root log closed before the wait | P5 |
+| L3 | `session/close`, a run deaf past the deadline (K6) | decided | abandoned: logged by id; `abandon` closed; the root's log sealed, and each abandoned node's own log sealed (RS5), so every log it would write to refuses its writes (K6); MCP per L13; reconciled at the next live prompt | `TestMinionClose_0089/deaf_tool_abandoned` (returns by the deadline; the abandoned run's own file unchanged after the deadline; one end entry per spawn after reconcile) | PLL3a: the wait unbounded; PLL3b: no seal check; PLL3c: the abandoned node's own log left unsealed | P5 |
+| L4 | a `minion` call racing `session/close` (spawn during close) | decided | before the fence: admitted, in the snapshot, waited for; after: refused (A7); no third case | `TestMinionClose_0089/spawn_races_close` (hooks `afterAdmit`, `beforeEntry`; `-race -count=50`) | PLL4: `closing` set after the snapshot | P1, P5 |
+| L5 | `Agent.Close` during a `session/close` (both closes at once) | decided (its mechanism named at record pass 3) | `Agent.Close` reaches the root through `Agent.closingRoots`, which holds it from the close's step (1) (L26), so both call `Shutdown` on its tree (idempotent: the same snapshot); both wait on the same `done`s; `Tree.Wait` closes `abandon` once; each log, and each root's MCP servers, closed once | `TestMinionClose_0089/two_closers` (legs: `Agent.Close` started at each hook of a `session/close`, `beforeClose`, `afterRemove` (after step (1), before `Shutdown`), during the wait and after it; in each, once `Agent.Close` returns, every run of the root has ended or is abandoned, its log is closed once, and `onStop` shows the root reached by `Agent.Close`) | PLL5: the once-guard removed; PLL5b: `Agent.Close` swaps `Agent.sessions` only, not `Agent.closingRoots` (the `afterRemove` leg: `Agent.Close` returns while the root's runs go on and its log is open) | P5 |
+| L6 | `Agent.Close` with many roots (app exit) | decided | every tree shut down at once; one deadline for all, `exitWait` (L21); runs write `interrupted`; abandoned ones reconciled next process | `TestAgentClose_0089/many_roots_one_deadline` | PLL6: one deadline per root in turn | P5 |
+| L7 | a depth-1 run ends with depth-2 children queued | decided | the queued children end `cancelled` without opening (B2) | `TestMinionDepth2_0089/queued_children_cancelled` | PLL7: they open after the parent ended | P6 |
+| L8 | a client request naming a minion id (spec or guessed) | decided (0076 A4, R148, R431) | the seven of R148 refused `-32602` "a minion's session"; `session/cancel` stops it (`Agent.Cancel`, `CauseUser`); every other request, `_gobble/*` included, is served for the minion found through the roots' trees | `TestMinionClientLimits_0089` (a table over every method gobble serves) | PLL8a: `session/prompt` served; PLL8b: `_gobble/steer` refused | P4 |
+| L9 | a client names an unknown or ended minion id | decided | `-32602` "unknown session" | `TestMinionClientLimits_0089/unknown_id` | PLL9: an ended run's node still found | P4 |
+| L10 | the process killed (a crash) | decided | spawns without ends; reconciled at the next live prompt (E1); a load writes nothing (R67) | `TestMinionReconcile_0089/after_crash` (a file written as a killed process leaves it) | PLL10: reconcile at load | P5 |
+| L11 | a close during a spawn (between `Admit` and `Commit`) | decided | the node is in the snapshot; its goroutine, when it starts, sees the cause and ends without opening; if `Drop` runs instead, it closes `done` | `TestMinionClose_0089/close_during_spawn` (hooks `afterAdmit`, `beforeEntry`, `afterEntry`) | PLL11: `Drop` leaves `done` open | P5 |
+| L12 | parent cancel versus close | decided | as B21 and T12 | as B21 | as B21 | P5 |
+| L13 | the root's MCP servers with abandoned runs | decided (replaces 0076 R365) | closed by the tree's drain hook, run by the last owner to end on a goroutine of its own, never under `Tree.mu` and never on the SDK's reader (record pass 5, MR15), or at `Agent.Close`, once (L24); `Agent.Close` reaches such a root because it stays in `Agent.closingRoots` until its tree drains (L26, record pass 4) | `TestMinionClose_0089/mcp_after_drain`, `TestAgentClose_0089/mcp_of_undrained_tree` | PLL13: MCP closed at the deadline under an abandoned run | P5 |
+| L14 | a closed root loaded again in this process while an abandoned run of it still runs | decided | reconcile skips a spawn whose run is in `Agent.abandoned`; its end is reconciled at the first prompt after it ends; it never writes into the new session's log | `TestMinionReconcile_0089/abandoned_still_running` | PLL14: reconcile writes while it runs | P5 |
+| L15 | `Agent.Close`'s result with an abandoned run | decided (the A43 review's case 5) | only log-close errors; no ladder error | `TestAgentClose_0089/abandoned_returns_nil` | PLL15: an abandoned run reported as an error | P5 |
+| L16 | a minion's own close (its `Ending`) | decided | its log sealed and closed after its writes into its parent's, through `closeLive`'s steps as L23 says; its terminals released (0076 R21, R465) | `TestMinionRun_0089/own_log_sealed`, `TestMinionForwardsFS_0076` | PLL16: its log left open | P5 |
+| L17 | tool process trees at a close, Unix and Windows | decided for the ladder (0087 P1); out of scope for scopes (0087 P2) | a run's tool calls end through the ladder by OS (B25); 0087's `StopAll` per scope, deepest first, after the tree's wait, is 0087's (its follow-up) | as B25 | as B25 | P5 |
+| L18 | the root's turn at close | decided | the SDK cancels it; the close waits for its `idle` within the same deadline (0076 R421's one deadline); the turn itself stops no run (T4's `session_close` leg) | `TestMinionClose_0089/root_turn_and_runs_one_deadline` | PLL18: two deadlines | P5 |
+| L19 | a close while a spec client's announcement or update is being sent | decided | the run's sends fail or are dropped once the peer is gone; the run goes on and ends by cause | `TestMinionClose_0089/send_after_peer_gone` | PLL19: a send failure ends the run `failed` | P11 |
+| L20 | an abandoned run's update or question after its root closed (0076 R409) | decided | an update is dropped; a question is answered `cancelled` without being sent (its context has ended) | `TestMinionClose_0089/abandoned_run_sends_dropped` | PLL20: the question sent to the client | P5 |
+| L21 | the exit deadline (MR2, "One exit deadline (Recommended)") | decided | `Agent.Close` waits for every tree within one exit deadline, `exitWait` (1.5 s), shorter than the runner's grace (`acpclient/conn.go` `Start` gives `agentproc.InProcess` a `Grace` of `closeTimeout / 2`, 2.5 s), so with a deaf run `Serve` returns inside the runner's first step and gobble's CLI's `Conn.Close` returns nil, never `agentproc.ErrTerminated`, `ErrKilled` or `ErrAbandoned`; print mode's own bound on `session/close` (`internal/cli/print.go` `closeWait`, 2 s) stays, and the close's server-side wait ends when the input does (L22) | `TestCLIExit_0089/deaf_minion_closes_clean` (gobble's CLI agent started through `acpclient.Start` with a minion whose tool ignores its context: `Conn.Close` returns nil within `closeTimeout`; synctest); `…/print_mode_close` (the same through print mode's close path) | PLL21: `Agent.Close` waits `closeWait` (5 s), the review's case 2 (`Conn.Close` returns an error wrapping `agentproc.ErrKilled` or `ErrAbandoned`) | P5 |
+| L22 | a `session/close` or a cancelled turn's wait under way when the connection's input ends (MR2) | decided (its mechanism named at record pass 3; the stop added at record pass 4) | `Serve` wraps its input; at its end of file or read error `Agent.endConnection` closes `inputEnded` once, and each such wait returns at once; it also shuts every root's tree with `CauseExit` (MR14), which closes every signal, so a run not yet in `Ending` takes `CauseExit` by B21's ranking. A `session/close` whose wait ends so stops after its step (3): it abandons nothing and closes nothing, and its root stays in `Agent.closingRoots` (L26); `Serve` calls `Agent.Close` once `ServeAgent` returns, which takes the root from that set, waits for its snapshot within `exitWait`, abandons the runs still going, then seals and closes the root's log and MCP servers. A cancelled turn's wait returns; its runs, already stopped with `CauseTurn`, are reached by `Agent.Close` through their root in `Agent.sessions`. Nothing else changes at the input's end. *(Record pass 4: beside the drains, the input's end now also stops every run, through `Agent.endConnection` (MR14; T14 `input_end`); pass 3's "Nothing else changes" is kept as written.)* | `TestMinionClose_0089/close_wait_skipped_at_input_end` (the input closed while the close's wait holds two runs, one deaf and one whose tool the test releases inside `exitWait`: the handler returns before `exitWait` begins; then `Agent.Close` returns nil within `exitWait`, the released run wrote its own `interrupted` end, the deaf one is abandoned, and the root's log is sealed and closed once), `TestMinionLifecycle_0089/cancel_wait_skipped_at_input_end` (the same for a cancelled turn's wait) | PLL22: the waits read only their contexts (the handler holds its 5 s; the CLI test of L21 fails too, listed); PLL22b: the close abandons its nodes at once when its wait ends at the input's end, pass 2's step (4) (the released run is abandoned and writes no end) | P5 |
+| L23 | the steps of a minion's own close (the review's follow-up) | decided | at its `Ending`, after its writes into its parent's file, the run calls `Agent.closeLiveKeep` with keep: its discovery and its title end, its MCP servers stay (they are its root's), its sealed log closes, as a root's close does through `closeLive` | `TestMinionRun_0089/own_close_ends_discovery_and_title` (the minion's discovery watcher and title job ended; the root's MCP server still answers) | PLL23: `closeLive` without keep (the root's MCP server stopped by a minion's end) | P5 |
+| L24 | a root's MCP servers closed by both the drain hook and `Agent.Close` (the review's follow-up) | decided | one once-guard per root closes its MCP servers once, whichever runs first, as L5's guard closes each log once | `TestAgentClose_0089/mcp_closed_once` (a counting manager; the drain hook and `Agent.Close` both reached) | PLL24: the MCP once-guard removed (two closes counted) | P5 |
+| L25 | a client request or a new session naming a queued or admitted minion's id, which has a node but no session yet (the review's follow-up) | decided | the lookup finds the node: the seven of R148 refused as L8; `session/cancel` stops it (`CauseUser`, B2); every other request `-32602` "the minion has not started"; `newSessionOn` and `open` (load) refuse an id any root's tree holds, so no session can take a minion's id once minions leave `Agent.sessions` | `TestMinionClientLimits_0089/queued_id` (legs: a method of R148, `session/cancel`, `_gobble/get_session_stats`, `session/load` of the id) | PLL25: `Agent.sessionFor` skips nodes without a session (the load leg opens the minion's id) | P4 |
+| L26 | the roots whose `session/close` is under way, which step (1) takes out of `Agent.sessions` (the delta check's item 3, record pass 3; its key and its removal rewritten at record pass 4, MR14) | decided | `Agent.closingRoots`, a map from the closing root's `*liveSession` to its close's entry (two marks, `done` and `drained`), guarded by `Agent.mu`. **Added** by `closeSessionOn`'s step (1), in the same critical section that takes the root out of `Agent.sessions`, so no moment exists at which a closing root is in neither. The key is the session, not its id: a root reloaded once step (5) has released its file's lock (`session/jsonl/store.go` `Store.Open`) is a new `*liveSession`, so a second close of it adds a second entry and never overwrites the first. **Removed** by whichever runs second of the close's step (8), which marks `done`, and the tree's drain hook, which marks `drained` (started by the last owner to end, or by the first `Shutdown` when no node is live; record pass 5, MR15: on a goroutine of its own, after `Tree.mu` is released, so it takes `Agent.mu` under no `Tree.mu` and closes no MCP server on the goroutine that started it, which for `Agent.endConnection` may be the SDK's reader); each deletes only its own entry, by its own key and only when the entry found is its own (compare-and-delete). So a root whose tree has not drained (abandoned runs) stays in the set until it drains, and `Agent.Close` reaches it, closing its MCP servers "at `Agent.Close`" as L13 and L24 say. Never removed by a close whose wait ended at the input's end (L22), which runs no step (8). **Taken whole** by `Agent.Close`, which swaps it with `Agent.sessions` for empty maps under `Agent.mu` and shuts down every root of both; a step (8) or drain hook after the swap finds no entry of its own and does nothing. `Agent.sessionFor` and the id guard of L25 do not read it: a closing root takes no requests. *(Retired at record pass 4: pass 3's map from root id to `liveSession`, removed by step (8) alone.)* | `TestAgentClose_0089/closing_roots` (legs: `during_close`, `Agent.Close` while a `session/close` holds at hook `afterRemove`: `onStop` records `CauseExit` for the root's runs, and `Agent.Close` returns with each ended or abandoned; `after_close`, a completed `session/close` with a drained tree leaves the set empty; `given_over`, the input ended during the close's wait: the root stays in the set until `Agent.Close` takes it; `undrained_stays`, a run deaf past the close's deadline is abandoned: after the close returns the root is still in the set, and `Agent.Close` closes its MCP servers once (a counting manager); `drained_later`, the abandoned run is released after the close: its drain hook takes the root out and closes its MCP servers, and a later `Agent.Close` does not close them again; `reload_then_close`, a first close held at hook `afterSeal` (after step (5)), the root loaded again and closed by a second close held at `afterRemove`, then the first released: after the first close's step (8) the set still holds the second close's entry, and an `Agent.Close` then reaches the reloaded root; `drain_off_reader` (record pass 5, MR15: a root with no live run whose `session/close` holds at hook `afterRemove`, after step (1) and before its `Shutdown`; the input then ends, so the input wrapper's `Agent.endConnection`, on the SDK's reader, makes the tree's first `Shutdown`, which finds no node live and starts the drain hook; hook `onDrain` holds the hook: `endConnection` returns and the reader reads on to the input's end while it holds; once released, the drain hook marks the close's entry drained and the root's MCP servers are closed once, counted by a counting manager)) | PLL26a: the root added to `Agent.closingRoots` after `Shutdown`, outside step (1)'s critical section (the `during_close` leg: `Agent.Close` misses the root); PLL26b: step (8) skipped (the `after_close` leg finds the root still in the set); PLL26c: step (8) deletes its entry whether or not the tree has drained, pass 3's rule (the `undrained_stays` leg: `Agent.Close` closes no MCP server of the root); PLL26d: the set keyed by id and step (1) assigning (the `reload_then_close` leg: the first close's step (8) deletes the second close's entry, and `Agent.Close` misses the reloaded root); PLL26e (record pass 5): the drain hook called inline by its starter, pass 4's wording (the `drain_off_reader` leg: `Agent.endConnection` does not return while `onDrain` holds, so the reader stops) | P5 |
+
+#### E. Persistence and reconcile
+
+| Row | Condition | Status | Outcome | Test | Plant | Phase |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| E1 | a spawn without an end, no live node, no abandoned run, its file present | decided (0076 R131, R380) | at the next live prompt: rolled up from its file, ended `interrupted` (or its report's status) | `TestMinionRollUp_0076/interrupted_reconciled` | as 0076 PLI6b | P5 |
+| E2 | a spawn without an end and no file (queued when killed) | decided | a roll-up of nothing; `interrupted` | `TestMinionReconcile_0089/no_file` | PLE2: skipped | P5 |
+| E3 | a depth-1 file with an unended depth-2 spawn | decided | the depth-2 reconciled into the depth-1 file first, then the depth-1 | `TestMinionReconcile_0089/recursive` | PLE3: depth-1 first | P5 |
+| E4 | undelivered reports at load | decided (0076 R130) | seeded into the inbox (`seedReports`) | `TestMinionReportPersisted_0076/delivered_once` | as 0076 | P5 |
+| E5 | a file `v0.13.0` wrote | decided | read unchanged; formats kept | `TestMinionEntries_0089/v0_13_0_file` (a golden file) | PLE5: an entry type renamed | P5 |
+| E6 | `/usage` while runs go | decided (0076 R70, R447) | minions nested; `stopping` while `Stopping` or `Ending` | `TestMinionUsageLine_0089/stopping_from_tree` (a run held in `Ending` at hook `beforeEnd`) | PLE6: state from the file only | P4 |
+| E7 | entry order: the spawn entry before any minion file | decided (fixes 0076's orphan file) | Phase A writes the spawn before Phase B opens | `TestMinionRun_0089/open_fails` asserts the spawn and a `failed` end | PLE7: the spawn written after the open | P3 |
+| E8 | a depth-2 end before its depth-1 roll-up | decided | by structure (B16) | `TestMinionClose_0089/depth2_before_depth1_rollup` | as B16 | P5 |
+| E9 | an append to a closed log | decided (PR1) | refused by `liveSession.sealed` before `fileLog.Append` | `TestSealedLog_0089/append_after_close_refused` | PLE9: the seal check removed (the probe's unlocked write reappears) | P5 |
+| E10 | the roll-up of a reconciled or late run | decided (0076 R380) | estimated from its file; unknown cost marked, never zero | `TestMinionRollUp_0076/unknown` | as 0076 | P5 |
+
+#### F. Projection to the client
+
+| Row | Condition | Status | Outcome | Test | Plant | Phase |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| F1 | a client without `subagents` | decided (0076 R58, R91) | the parent's call open with the last five step titles; `Queued`; `[agent]` questions; no minion id on the wire | `TestMinionFallback_0076`, `…/background_call_open` | as 0076 PL58, PL91 | P3 |
+| F2 | spec, a spawn | decided (0076 R57, R125 restated) | `subagent_update` before any traffic naming the child, then `ToolSessionRef` on the parent's call; by construction, no frames held | `TestMinionSpecMode_0089/announce_first` (the first frame naming the child is its announcement) | PLF2: the first update sent before the announcement | P11 |
+| F3 | spec, the child's updates after the parent's response | decided | sent: the child's traffic is its own session's | `TestMinionSpecMode_0089/after_parent_response` | PLF3: dropped once the parent's `out` is sealed | P11 |
+| F4 | spec, an end | decided (R151, R287, R149) | `idle` with the stop reason; `error` and `_meta.gobble.error` when it failed | `TestMinionSpecMode_0076/stop_reasons`, `…/error_state` | as 0076 PLA7, PLA5 | P11 |
+| F5 | spec, `session/load` of a parent | decided (A2, R146) | ancestors announced first; each child's history replayed; finished ones `idle`; recorded requests never resent; nothing written | `TestMinionReplay_0076`, `…/child_history_replayed` | as 0076 PL67, PLA2b | P13 |
+| F6 | the announcement's send fails | decided | the run goes on; logged | `TestMinionSpecMode_0089/announce_send_fails` | PLF6: the run fails | P11 |
+| F7 | spec, `session/cancel` on a minion | decided (0076 R60; MR1) | `Agent.Cancel` finds it through `Agent.sessionFor` and stops it alone (`CauseUser`), `idle` `cancelled`; parent and siblings run on; `_gobble/cancel_minion` for a queued, never-announced minion calls `Agent.Cancel` with its id | `TestMinionCancelOne_0076`; `TestMinionSpecMode_0089/cancel_minion_extension` | as 0076 PL60; PLF7: the extension's handler cancels the node's context directly, bypassing `Agent.Cancel` (the test asserts the node's recorded cause, `CauseUser`, and the report's "Cancelled by the user.") | P11 |
+| F8 | spec, `session/list` | decided (0076 R65) | minions omitted | `TestMinionHiddenFromList_0076` | as 0076 PL65 | P4 |
+| F9 | gobble's CLI without `subagents` (print mode; every mode before P12) | decided (0076 R62) | fallback | `TestCLIMinionFallback_0089` | PLF9: print mode advertises | P12 |
+| F10 | gobble's CLI with `subagents` (P12, line mode) | decided (0076 R62, R99 to R102) | spec mode; minions drawn as indented blocks | 0076's `TestCLIMinionBlock_0076` family | as 0076 PL62 | P12 |
+| F11 | spec, which updates are forwarded | decided (0076 A6, R150) | 0076 R150's list; commands dropped; config single-valued | `TestMinionSpecMode_0076/forwarded_kinds` | as 0076 PLA6a to PLA6d | P11 |
+| F12 | spec, a minion waiting on a permission request or a question (MR8, "Show requires_action (Recommended)") | decided (0076 R86, carried) | `subagent_update` on the parent session with `state` `requires_action` (acp-go-sdk2 `v1.38.0` `types_gen.go` `StateUpdateRequiresAction`) when the request is sent, and `running` again when it is answered or cancelled; a request answered by the root's grants without asking sends neither | `TestMinionSpecMode_0089/requires_action_while_asking` (the update order: `running`, `requires_action`, the request under the minion's id, the answer, `running`; and a granted leg with no `requires_action`) | PLF12: no state update while asking (the minion stays `running`) | P11 |
+
+#### G. Questions and permissions
+
+| Row | Condition | Status | Outcome | Test | Plant | Phase |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| G1 | a minion's permission request, fallback | decided (0076 R48, R86, Q182) | under the root's id, titled with the `[agent]` prefix, `_meta.gobble.minion`, through the root's gate by direct call; 0086's queue from its P2 | `TestMinionQuestion_0076/fallback`, `…/fallback_one_at_a_time` | as 0076 PL48, PL86b | P3 |
+| G2 | a minion's permission request at a spec client (MR3, "As it stands (Recommended)") | decided (0076 Q4 option 2 and R86; 0086 Q3 "R86 stands" (I16), BD12, M18, Y18; closes OQ1) | the root's rules and session grants are checked first (G10; 0086 BD10's grant check, which 0086 builds); a request they answer is not sent; one beyond them is sent at once under the minion's own session id, each in parallel with other minions' (no root gate), with `_meta.gobble.prompt` once 0086 offers it; the minion shows `requires_action` while it waits (F12); "always" saved on the root (G3) | `TestMinionQuestion_0076/spec_parallel` (0076's R86 test); `TestMinionQuestion_0089/spec_grant_checked_first` | as 0076 PL86a (spec mode serialised); PLG2: sent before the grant check (a granted request reaches the client) | P11 |
+| G3 | an "always" answer | decided (0076 R47) | saved on the root with the `[agent]` prefix | `TestMinionSharedRules_0076` | as 0076 PL47 | P3 |
+| G4 | a deny | decided | the minion's tool call fails and the minion decides; siblings are never halted (Claude Code issue 2148) | `TestMinionQuestion_0089/deny_fails_call_only` | PLG4: a deny cancels the run | P3 |
+| G5 | a minion's `ask_user` (0086) | decided by 0086 BD11 | through the root's queue, priority clamped; after 0086 P5 | 0086's tests | 0086's plants | 0086 |
+| G6 | permission in each mode | decided (0076 R46, R51, A36) | the minion's mode is the stricter of the parent's at spawn and the definition's; plan read-only; bypass only when the parent was in bypass; fixed for its life | `TestMinionCeiling_0076` (a table over parent mode × definition mode) | as 0076 PL46 | P3 |
+| G7 | print mode, or a client with no permission handler | decided (0076 R49) | refused, as today | `TestMinionQuestion_0076/print` | as 0076 PL49 | P3 |
+| G8 | several minions ask at once | decided (0076 Q4, R86; spec confirmed by MR3) | fallback: one at a time, first come first served; spec: at once, each under its minion's id (G2) | `TestMinionQuestion_0076/fallback_one_at_a_time`; spec: `TestMinionQuestion_0076/spec_parallel` | as 0076 PL86b; spec as 0076 PL86a | P3 (fallback), P11 (spec) |
+| G9 | a minion's question while the parent's response is held | decided (0076 Q13) | forwarded | `TestMinionLifecycle_0076/question_while_held` | as 0076 PL98c | P3 |
+| G10 | the root's session grants | decided (0076 A14, R160) | read live at each decision; turn grants not inherited; never past the ceiling | `TestMinionGrants_0076/session_inherited`, `…/turn_not_inherited`, `…/never_past_ceiling` | as 0076 PLA14a, PLA14b | P3 |
+| G11 | a question pending when the root closes or the app exits | decided | the run's context ends; the call returns; no rule saved; the run ends `interrupted` | `TestMinionClose_0089/question_pending_at_close` | PLG11: the question outlives the close | P5 |
+
+#### H. Limits and provider pressure
+
+| Row | Condition | Status | Outcome | Test | Plant | Phase |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| H1 | a server-directed rate limit on provider p, in any session (K7; MR7, "The in-provider retry event (Recommended)") | decided | the gate wrapping p's stream sets p's cooldown from an `llm.ProviderRetry` with `ServerDirected` and `Kind` `rate_limited` as it passes (its `RetryAfter`), and from a final error matching `llm.ErrRateLimited` whose `*llm.APIError` carries `RetryAfter` or `ResetAt`; every other session's next turn or compaction call to p waits until it passes, on its own context; title calls are not held; `llm/provider` is unchanged and `acpserver` names only `llm` types (`internal/archtest/check.go` `checkRule4`) | `TestProviderGate_0089/cooldown_from_retry_event` (synctest: session A's stream emits the retry event mid-call; session B's next call waits for it, before A's call ends); `…/cooldown_from_final_error`; `make archtest` | PLH1a: the cooldown kept per session; PLH1b: the retry event ignored, so only a final error sets it (the first leg's call B goes at once) | P7 |
+| H2 | `subagents.providerConcurrency` (K7) | decided | 0 is none (default); n caps minions' concurrent calls per provider; roots never counted; global-only | `TestProviderGate_0089/cap_minions_only`, `TestSubagentSettings_0089/provider_concurrency_global_only` | PLH2: a root's call counted | P7 |
+| H3 | the closing call fails | decided (PR2) | `limited`, with the last text and the status line | `TestToolCallCap_0089/closing_call_fails` | PLH3: `failed` | P6 |
+| H4 | settings keys for unbuilt features | decided by K9 | as K9 | as K9 | as K9 | P6 |
+| H5 | the call past `MaxToolCalls` (50) | decided (0076 Q8, I1, R90, R141) | refused with R90's text; the run waits for its own minions without a model call; one closing call with the tools declared and tool choice `none`; `limited` | `TestToolCallCap_0089/refused_text`, `…/waits_for_its_minions`, `…/closing_call_tools_declared` (request capture per adapter) | PLH5: the tools stripped from the closing call | P6 |
+| H6 | `MaxCalls` (100) | decided | the backstop; `limited` | as B9 | as B9 | P3 |
+| H7 | a cooldown longer than the session's `llm.Retry.MaxDelay` | decided | not held; the call goes and fails as today | `TestProviderGate_0089/long_wait_not_held` | PLH7: held for hours | P7 |
+| H8 | the cooldown's key | decided | gobble's provider id; `llmprovider.Limit` states no narrower scope | `TestProviderGate_0089/keyed_by_provider` | PLH8: keyed by session | P7 |
+| H9 | the budget under concurrent admissions | decided | spend counted under `Tree.mu` from `rolled` and running nodes' `spent`; unpriced runs counted apart (R152) | `TestAdmit_0089/budget_concurrent` | PLH9: spend read outside the lock | P1 |
+| H10 | depth past the limit | decided | as A5 | as A5 | as A5 | P6 |
+| H11 | cap overflow | decided | as A3 | as A3 | as A3 | P3 |
+| H12 | a queued run's progress | decided (0076 R474) | `Queued` on the parent's call until its slot | as A2 | as A2 | P6 |
+
+#### W. The 0076 Amendment 43 review's five cases, for the new engine
+
+| Row | Condition | Status | Outcome | Test | Plant | Phase |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| W1 | case 1: an open finishing after the close's wait | decided | the node is abandoned; its `gobble.minion_opened`, roll-up and end are refused by the seal; no claimant writes; reconcile writes one end | `TestMinionClose_0089/open_after_deadline` (hook `beforeOpen` held past the deadline) | PLW1: the opened entry appended past the seal | P5 |
+| W2 | case 2: two closers' order | decided | as L5, with legs before and after `Agent.Close`'s swap, ordered by hooks | `TestMinionClose_0089/two_closers` | as L5 | P5 |
+| W3 | case 3: a plant not caught as written | decided | plants target one transition of `Next` or one run step (S4); every close leg pauses at a named hook. Record pass 5 (MR15): the drain hook is one more hook, `onDrain`, at its entry; it runs on a goroutine of its own that `Tree` starts after releasing `Tree.mu` | the hook table's legs; from record pass 5 `TestTree_0089/hooks_table`'s leg `drain_off_lock` (the drain hook held at `onDrain`: `Tree.mu` is free, read by a `TryLock` through the test's accessor, and the `Shutdown`, or the last owner's end, that started it has returned) | each leg's own plant; PLW3a (record pass 5): `Shutdown` calls the drain hook inline under `Tree.mu`, pass 4's "run … by the first `Shutdown` itself" (the leg's `Shutdown` does not return while `onDrain` holds, and `TryLock` fails) | P1, P5 |
+| W4 | case 4: the `liveMCP` race test that could not fail | decided | the MCP failure is made visible after the root's `turnTools` and before the batch; the race test asserts no notice before the batch | as DF1 | as DF1 | P6 |
+| W5 | case 5: `Agent.Close` returning `ErrKilled` or `ErrAbandoned` | decided | gone for a minion: no `agentproc`; and for gobble's CLI, whose own runner runs the whole agent, by the exit deadline (L21) | as L15 and L21 | as L15 and L21 | P5 |
+
+#### DF. The defects of `5cc4f77` and the branch
+
+| Row | Condition | Status | Outcome | Test | Plant | Phase |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| DF1 | D1, concurrent `turnTools(parent)` | decided | Phase A runs on the loop goroutine, so one goroutine writes a session's `liveMCP` | `TestBatch_0089/mcp_state_changes_mid_batch` (`-race -count=50`) | PLDF1: Phase A's resolve on a goroutine per call | P6 |
+| DF2 | D2, Q222 | decided | the owner closes `done` in its top-level `defer` on every path | `TestMinionRun_0089/open_fails` asserts a close returns at once | as B4 | P3 |
+| DF3 | D3, a reserved open ending `failed` | decided | a run admitted before the fence and cancelled while queued or opening ends by its cause (`interrupted` at a close), never `failed` | `TestMinionClose_0089/queued_at_close_interrupted` | PLDF3: the open's error taken over the cause | P5 |
+| DF4 | D4 | decided | as W1 | as W1 | as W1 | P5 |
+| DF5 | D5 | decided | as T6 | as T6 | as T6 | P6 |
+| DF6 | D6 | decided | as H5 and H3 | as H5 | as H5 | P6 |
+| DF7 | D7 | decided | one deadline; abandon (L3) | as L3 | as L3 | P5 |
+| DF8 | D8 | decided | gone: no link | `TestNoMinionWire_0089` | as K3 | P3 |
+| DF9 | D9 | decided | as L5 | as L5 | as L5 | P5 |
+| DF10 | D10 | decided | the fence (L4) and children before roll-ups (E8) | as L4, E8 | as L4, E8 | P5 |
+
+#### CC. The turn over `clientConn` (a pure refactor)
+
+| Row | Condition | Status | Outcome | Test | Plant | Phase |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| CC1 | the outer turn | decided | byte-identical behaviour; the whole existing suite and goldens pass unchanged | the suite on the three hosts | PLCC1: `runTurn` drops `settleVoice` (caught by the voice tests) | P2 |
+| CC2 | the interface | decided | `*acp.AgentSideConnection` satisfies `clientConn` (a compile-time assertion); its method set is exactly the 13 the turn calls | `var _ clientConn = (*acp.AgentSideConnection)(nil)`; `TestClientConnMethods_0089` | PLCC2: a method missing | P2 |
+| CC3 | `runTurn` with a non-outer connection | decided | every send goes through the given `clientConn` | `TestRunTurn_0089/sends_through_given_conn` (a recording fake) | PLCC3: `runTurn` reads `Agent.connOf` for one send | P2 |
+| CC4 | no connection, once `peer.conn` is an interface (the review's follow-up) | decided | `bind` and `Agent.connOf` store and return an untyped nil `clientConn` when there is no connection, never a typed nil pointer, so each `conn == nil` and `conn != nil` check (`acpserver/notice.go`, `personality.go`, `authsignin.go`, `grants.go`, `modes.go`, `agent.go`, `minionclient.go`) keeps its meaning | `TestClientConn_0089/no_conn_is_nil` (a session on an unbound peer: each checking path takes its no-connection branch, a notice dropped, a permission refused as today) | PLCC4: `connOf` returns `clientConn((*acp.AgentSideConnection)(nil))` | P2 |
+
+#### M. Later feature phases, carried from 0076
+
+| Row | Condition | Status | Outcome | Test | Plant | Phase |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| M1 | models: the short list, `minion_models`, price classes (0076 O2, O3, Q10, A11; R8, R14 to R16, R92, R132, R154 to R157, R273) | decided (carried) | as those rows | their 0076 tests, `_0089` where changed | their 0076 plants | P8 |
+| M2 | definitions and `/agents` (0076 O8, A12; R40 to R45, R133, R134, R158's dry run); a malformed definition skipped with a diagnostic (R42); `isolation` and `paths` keys warned "not built" (K4, K9) | decided (carried) | as those rows | their 0076 tests; `TestLoadDefinitions_0089/isolation_warned_not_built` | their 0076 plants; PLM2: `isolation` read as a placement | P9 |
+| M3 | offering: the coordinator section and fallback, the description's guidance, the CLI's coded heuristics (0076 R103, R104, R107, R111 to R115, R119 to R122, R164; R121's "One writer per file." with its limits sentence "Limits: 4 running and 4 waiting per level, depth 2, 50 tool calls a minion.") | decided (carried; R229 retired, X4) | whenever `minion` is offered from P10 on, the `<coordinator>` section or its fallback is in the system prompt | `TestMinionOffered_0089/with_coordinator_section`; 0076's `TestCoordinatorSection_0076` and `TestCoordinatorFallback_0076` families | PLM3: offered with no section | P10 |
+| M4 | spec mode (0076 O12, A1, A5 to A7; R57, R59, R60, R86, R106, R116, R125, R145, R149 to R151, R287) | decided (carried) | F2 to F7, F11, F12, G2; per-minion cancel | their 0076 tests, `_0089` where changed | their 0076 plants | P11 |
+| M5 | the line CLI as a spec client (0076 R62, R99 to R102, R105, R108, R109, R116, R129, R143, R158's reprint, R263, R268's listing) | decided (carried); `/tasks` out of scope (K4) | as those rows | their 0076 tests | their 0076 plants | P12 |
+| M6 | resume, steering, restarts, replay (0076 R66, R67, R133, R139, R146, R153, R225, R267, R268; R226 and R227 without their worktree and task halves, which are K4's) | decided (carried) | as those rows; the resume of an ended minion admits a new node under the same id (A rows apply); the resume of a run still stopping is RS1 to RS6's; ownership checked on the file's `ParentSession` (codex commit `01192c6e19`; goose `summon.rs` resume) | their 0076 tests | their 0076 plants | P13 |
+| M7 | acceptance | decided | a live run on two providers; docs; `subagents.enabled` defaults to `true` (K5) | `TestLiveMinion_0089` (keys read from the environment by name, never printed) | as K5's PLK5b | P14 |
+| M8 | every built 0076 behaviour not retired above | decided | unchanged, held by its `_0076` test, ported in P3 to P5 and run before and after each | the `_0076` suite | their 0076 plants where a phase re-runs them | P3, P4, P5 |
+
+#### MR. The owner's rulings on the missing-case review (2026-12-17)
+
+| Row | Condition | Status | Outcome | Test | Plant | Phase |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| MR1 | case 1: `session/close` and a connection's end cancel the prompt's context first | decided: **"User cancel only via Agent.Cancel (Recommended)"** | a run takes `CauseTurn` or `CauseUser` only from `Agent.Cancel` and its body `Agent.cancelTurn` (`session/cancel`, `_gobble/cancel_minion` through `Agent.Cancel`, and a client's `$/cancel_request` through the observer or `claimTurn`; record pass 5 names `Agent.cancelTurn` here); `CauseClose` and `CauseExit` only from `Shutdown`; T6's stop takes `CauseHalt`; as T4, T5, T6, T12, F7, L18; a context's end alone decides nothing (MR13), and every wait reads the waiting run's own stop signal (MR14, T14) | as T4 and T5, a leg per trigger: `session/cancel`, `session/close`, a dropped connection, `Agent.Close`, and the held legs | as PLT4a, PLT4b, PLT4c, PLT5, PLT5b | P5 |
+| MR2 | case 2: the exit budget of gobble's CLI | decided: **"One exit deadline (Recommended)"** | as L21 and L22: `exitWait`, 1.5 s, below the runner's 2.5 s grace; the waits under way end at the input's end | as L21, L22 | as PLL21, PLL22 | P5 |
+| MR3 | OQ1: a minion's permission request at a client with `subagents` | decided: **"As it stands (Recommended)"** | as G2 and G8: under the minion's own id, at once, after the root's grant check, as 0076 Q4 (R86) and 0086 Q3, BD12, M18, Y18 rule; no ruling changes; N13 corrected | as G2 | as G2 | P11 |
+| MR4 | case 3: a new prompt while cancelled runs are still stopping | decided: **"Ignore stopping runs (Recommended)"** | as T13 | as T13 | as PLT13 | P5 |
+| MR5 | case 4: the guard's hand-off | decided: **"Commit the guard first (Recommended)"** | as A17 | as A17 | as PLA17a, PLA17b | P1, P4 |
+| MR6 | case 5: a panic in `Opening` or `Ending` | decided: **"Write only what's missing (Recommended)"** | as B30 | as B30 | as PLB30 | P3, P5 |
+| MR7 | case 6: what sets the cooldown | decided: **"The in-provider retry event (Recommended)"** | as H1 and B24; `llm/provider` unchanged; `checkRule4` holds | as H1, B24, and `make archtest` | as PLH1a, PLH1b | P7 |
+| MR8 | case 7: spec mode while a minion waits on a question | decided: **"Show requires_action (Recommended)"** | as F12 (0076 R86 carried) | as F12 | as PLF12 | P11 |
+| MR9 | case 8: the symbol check at step 0 | decided: **"History at 5cc4f77, new names later (Recommended)"** | as S7, with the history regions and the names table in this record | as S7 | as S7's plant | P0 |
+| MR10 | case 9: `resume` of a minion whose abandoned run is still going | decided: **"Evaluate option 3 but include ensuring the original minion is fully stopped and cleaned up"** (the owner's words); its one sub-choice is RS6, ruled by MR12 | as RS1 to RS5 | as RS1 to RS5 | as PLRS1 to PLRS4, PLL3c | P5 (RS5's seal), P13 |
+| MR11 | OQ2: where the evidence tools live | decided: **"In go-shared, a mode of check_claims.py"** | as S2; P0 and P1 wait on go-shared's amendment | as S2 | as S2 | P0 |
+| MR12 | RS6: what a `resume` does while the original's `done` is open | decided: **"Admit it; queue until the original ends (Recommended)"** | as RS6: admitted at once, shown `Queued` until a slot and the original's full end, then it starts; `Next` gains `PredecessorEnded`, and at record pass 3 the state `AwaitingPredecessor` and the pool's held place (RS7) | as RS6, with the `original_never_ends` leg | as PLRS6a, PLRS6b | P1, P13 |
+| MR13 | record pass 3: the delta check's six fixes after pass 2 | decided: **"Pass 3: apply all six as recommended (Recommended)"** | (1) T4 and T5 wait on the first of `userCancel`, `Tree.Closing` and `inputEnded`, with held legs (retired at record pass 4 by MR14; the held legs stay); (2) every stop's cause asserted at `onStop`, so PLT4a and PLT5 fail on their own rows' tests; (3) L26's closing-roots set, named by L5, L22 and the close's steps (3), (4) and (8); (4) RS6's `AwaitingPredecessor`; (5) RS7's held place in `subagent/pool.go`; (6) P4's Files gain `acpserver/minionconn.go` and three `_0076` test files | as T4, T5, L5, L22, L26, RS6, RS7; P4's Files checked by step 0's Files mode | as PLT4a, PLT4c, PLT5, PLT5b, PLL5b, PLL22b, PLL26a, PLL26b, PLRS6a, PLRS6b, PLRS7a, PLRS7b | P1, P4, P5, P13 |
+| MR14 | record pass 4: the delta check's fixes after pass 3 | decided: **"One per-run stop signal, then fix all (Recommended)"** | (1) one `StopSignal` per run, the root's turn included, recorded then closed by every stop path, read by every wait as its only interrupt; every path that ends a turn's or a wait's context listed with its row ("The stop signal"); `$/cancel_request` takes `CauseTurn`; (2) `Agent.closingRoots` keyed by `*liveSession`, an entry removed by whichever of step (8) and the drain hook runs second, compare-and-delete; (3) RS7's precondition; the follow-ups (T5's `session_close_held`, RS6's wording, T5 and T6 on the halt's order, P4's `trackedRun` callers, go-shared's consumer items) | as B32, T14, T4, T5, T6, B21, L26, RS7 | as PLB32a to PLB32c, PLT14a to PLT14l, PLT6b, PLL26c, PLL26d | P1, P5, P6 |
+| MR15 | record pass 5, the last: the delta check's six fixes after pass 4 and its follow-ups | decided: **"Fix these, my check, then accept (Recommended)"** | (1) `claimTurn` begins the turn's signal only after its claim, and `liveSession.cancelEarly` carries a cancel handled between them; (2) `turnReq` cleared at release, a cancel matching no live turn ignored, ids compared by `requestKey`; (3) the drain hook on a goroutine of its own, after `Tree.mu` is released, never on the reader; (4) on every path a run ends, its children stopped and joined or abandoned before its node's context is cancelled (path 15); (5) the watcher holds the connection `SetAgentConnection` stored and reads its `Done`, and `Serve` joins it before `Agent.Close`; (6) go-shared's Amendment R `proposed` again (S2, S7); the follow-ups: path 4's test, path 13's plant, a root published after the connection's end shut down at once, MR1 naming `Agent.cancelTurn`, path 9's `errUnreadAnswers`. No further record pass: a concurrency window a build finds below this record's stated invariants is caught by that phase's red-first race tests and recorded as a dated deviation; one that breaks a stated invariant or a decided row is a stop (PLAN, "Rules for every phase") | as B16, B30, B32, T14, L13, L26, W3, S2, S7; P0 step 1 reads Amendment R's status before it pins | as PLB16b, PLB30b, PLT14m to PLT14s, PLL26e, PLW3a | P0, P1, P5, P6 |
+
+#### RS. Resuming a run that is still stopping (MR10)
+
+The owner asked for option 3, "Resume under a new id", to be evaluated with the original driven to a full stop and cleaned up. The
+evidence: the original's file is held by its writer lock until its own log closes (`session/jsonl/store.go` `Store.Open` takes it with
+`filelock.TryLock` and refuses a held one; `Store.Read` reads without it; `fileLog.Close` releases it); its tool trees end through 0087's
+ladder at source when its context ends (0087 R7, R15, R26, R27, built in 0087 P1: `internal/proctree`), and a deaf MCP call's server is
+stopped (0087 R11); 0087's per-scope registry and `StopAll` (0087 R23, R30) are 0087 P2's, after this PLAN's P14; Go cannot stop a
+goroutine from outside, so a deaf in-process `Run` keeps its run alive until the process exits. No reference runs a replacement beside a
+child that is still stopping: codex `0e2abb4` `codex-rs/core/src/agent/control/legacy.rs` `shutdown_live_thread` (used by `close_agent`)
+waits `wait_until_terminated` before it releases the agent's registration, and `codex-rs/core/src/agent/control/resume.rs` `resume_agent`
+returns the live thread when one is loaded, so codex never holds two runs of one id; opencode `81e0162`
+`packages/core/src/session/run-coordinator.ts` `run` waits a stopping execution out, then runs fresh ("A stopping execution refuses
+joiners … Wait it out, then run fresh"); `packages/core/src/session/stop-tree.ts` `stopTree` marks before it cancels. That settles RS1 to
+RS5; how the resume call waits (RS6) is a preference the evidence does not settle, which the owner ruled (MR12).
+
+| Row | Condition | Status | Outcome | Test | Plant | Phase |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| RS1 | `resume: <id>` of a minion whose run is still stopping: a live tree's `Stopping` node with `done` open (T11, T13), or an abandoned run of a closed root still going in this process (`Agent.abandoned`, L14) | decided | the id's file is never re-opened (its lock is the original's); the replacement never runs beside the original: it opens only after the original's `done` has closed | `TestMinionResume_0089/still_stopping_never_alongside` (an abandoned original whose tool ignores its context: while its `done` is open the replacement makes no model call and no file; once the tool is released and the original ends, the replacement opens) | PLRS1: the replacement opened at once (a model call while the original runs) | P13 |
+| RS2 | the replacement's identity | decided (option 3, evaluated) | a new id (`Agent.newID`); a new spawn entry in the asking parent's log carrying `resumedFrom: <old id>` (an optional member: E5 holds); a new file seeded with the old file's entries, read without the lock (`Store.Read`) after the original's end; ownership checked on the old file's `ParentSession` (M6). The old spawn keeps exactly one end (RS4), so no spawn ever has two runs and reconcile's pairing of spawns and ends stays one to one | `TestMinionResume_0089/new_id_carries_history` (the new file begins with the old file's entries; the parent's log holds the old spawn and its one end, then the new spawn with `resumedFrom` and its end); `TestMinionEntries_0089/resumed_from_read_by_v0_13_0_shape` (the spawn entry decoded into the `v0.13.0` struct, copied into the test) | PLRS2: the replacement reuses the old id (a second spawn of one id; the test's one-end-per-spawn count fails) | P13 |
+| RS3 | driving the original to its full stop | decided | nothing new: the close's `CauseClose` or the user's `CauseTurn` already cancelled its context, which runs each of its tool trees' ladder (Unix: SIGTERM and SIGCONT, `KillGrace`, SIGKILL, the reap; Windows: the job terminated), stops a deaf MCP call's server after `killGrace` (B27) and returns a pending permission call (B15); the resume adds no second cancel and no timer. A deaf in-process `Run` (B26) keeps the original alive until the process exits; L10's reconcile then ends it in the next process. Once 0087 P2 builds the registry, `StopAll` over the run's scope also stops anything left in it (0087's follow-up) | `TestMinionResume_0089/original_tool_tree_stopped` (the original's shell tool ignores SIGTERM: its process tree is gone before the replacement opens), on this macOS machine, the Linux machine and the Windows laptop | PLRS3: the original's tool context detached from its run's (its tree survives the cancel) | P13 |
+| RS4 | the original's cleanup when it ends | decided | its own `Ending`, as any run's: its log sealed and closed through `Agent.closeLiveKeep` (L23), which releases the writer lock; its terminals released (L16); `done` closed once; it leaves `Agent.abandoned`; its end written into its parent's log if that log is open (a live tree's `Stopping` node, T11), else reconciled at the parent's next live prompt (L14), `interrupted`, with an interrupted report for a background run; its slot released when its tree is live | `TestMinionResume_0089/original_cleaned_up` (after the original ends: `Store.Open` of the old id succeeds, the id is out of `Agent.abandoned`, the old spawn has one end after the next prompt, its terminals are released) | PLRS4: the original's log left open at its end (the old id's lock still held) | P13 |
+| RS5 | the original's own log at abandonment | decided (K6) | sealed with the root's when the closer abandons it (L3), so no write of the original lands after the deadline and the history the replacement carries is the file as it stood then | L3's `TestMinionClose_0089/deaf_tool_abandoned` (the abandoned run's own file unchanged after the deadline); RS2's test, abandoned leg | PLL3c | P5, P13 |
+| RS6 | what the `resume` call does while the original's `done` is open (MR12) | decided (the owner, 2026-12-17: **"Admit it; queue until the original ends (Recommended)"**) | the resume is admitted at once (A rows; a new id, RS2's spawn entry with `resumedFrom`; `Admission.Predecessor` set) into its own state, `AwaitingPredecessor` (record pass 3), on a held place that asks no slot (RS7), and shows `Queued`, "waiting for <old id> to stop"; when the original's `done` closes, its run goroutine feeds `Next(AwaitingPredecessor, PredecessorEnded)`, which makes it `Queued`, and `Place.Ready` makes its place eligible; with a pool slot it opens (`SlotGranted`, `Opening`). `Next(AwaitingPredecessor, SlotGranted)` is refused, and so is `Next(Queued, PredecessorEnded)`. A background call returns its start text at once, a foreground one waits as any foreground minion. If the original never ends (a tool that ignores its context), the replacement stays `AwaitingPredecessor` until the user's cancel (`CauseTurn`) or a close or app exit (`CauseClose`, `CauseExit`), which ends it as B2 does (`Next(AwaitingPredecessor, Cancelled)`, `Ending`), with no session and no file and its held place given back, while the original is abandoned (L3) and reconciled in the next process (L10). While it waits it is not `Stopping`, so a parent turn that would end waits for it at T1 (T13 drops only `Stopping` nodes): a background resume behind a deaf original holds that turn too, until the user's cancel or the app's exit | `TestNext_0089/awaiting_predecessor` (core: `AwaitingPredecessor` + `PredecessorEnded` is `Queued`; + `SlotGranted` refused with an error naming both; + `Cancelled` is `Ending`; `Queued` + `PredecessorEnded` refused); `TestMinionResume_0089/queued_until_original_ends` (legs: `original_ends` — the replacement is `AwaitingPredecessor`, shown `Queued` with its message, and opens only after the original's `done` and a slot; `original_never_ends` — a tool held until app exit: the replacement stays `AwaitingPredecessor`, makes no model call and no file, and `Agent.Close` ends both within `exitWait`, the replacement `interrupted` with one end entry, the original abandoned, `Agent.Close` returning nil) | PLRS6a: `Next(AwaitingPredecessor, SlotGranted)` returns `Opening` (the core leg's refusal fails); PLRS6b: the replacement's goroutine feeds `PredecessorEnded` without waiting for the original's `done` (the `original_never_ends` leg sees a model call while the original runs) | P1 (core), P13 |
+| RS7 | the pool place of a node in `AwaitingPredecessor` (the delta check's item 5, record pass 3) | decided | `subagent/pool.go` gains held places: `Pool.AdmitHeld` takes a queue place that asks no slot, counted against the queue's n as any waiter (0076 R140's refusal when every slot is taken and n wait, held or not; record pass 4: the precondition stated); `Pool.Admit` grants a free slot when no eligible waiter is queued, so a held place never keeps a later spawn from a free slot; `Pool.Release` hands its slot to the first eligible waiter in queue order, passing over held places, and frees it when none is eligible; `Place.Ready` makes a held place eligible where it stands and grants it a free slot at once when no eligible waiter is ahead of it; `Place.Abandon` gives a held place back. `Tree.Admit` with `Admission.Predecessor` set takes a held place; every other admission takes `Pool.Admit`'s. A14's count holds with held places counted as queued | `TestPool_0089/held_place` (core; legs: `admit_skips_held`, a held place queued and a slot free: `Admit` gets the slot; `release_skips_held`, a held place then an eligible waiter: `Release` hands the slot to the waiter; `ready_takes_free_slot`; `held_counts_toward_queue`, with every slot of the level taken, n held places fill the queue and the next `Admit` is refused with R140's text (record pass 4: the precondition stated; with a slot free, `Admit` takes it, as `admit_skips_held` asserts, so the leg holds only when every slot is taken); `abandon_held`); `TestAdmit_0089/with_predecessor` (core: the node `AwaitingPredecessor` on a held place, a free slot left free); wired: `TestMinionResume_0089/queued_until_original_ends`, `original_never_ends` leg (a fresh spawn admitted while the replacement waits takes the free slot and runs) | PLRS7a: `Release` hands its slot to the first queued place, held or not, as at `5cc4f77` (the `release_skips_held` leg sees the held place granted); PLRS7b: `Tree.Admit` with a predecessor takes `Pool.Admit`'s place (the `with_predecessor` leg sees the free slot taken) | P1 (core), P13 |
+
+#### OS. Out of scope
+
+| Row | Condition | Status | Reason |
+| :--- | :--- | :--- | :--- |
+| OS1 | worktrees, write claims, artifact locks, merge-back, the task board, `task_*` tools, report schemas | out of scope | K4: the follow-up record |
+| OS2 | a wall-clock timeout per minion | out of scope | 0076 R79: no reference harness has one; the caps and cancel bound a run (B23) |
+| OS3 | hooks, images in a minion's prompt, forks, external-ACP and A2A runners | out of scope | 0076 R77, R78, R81; `subagent.Runner` stays the seam |
+| OS4 | the TUI | out of scope | 0076 R110 |
+| OS5 | a cost estimate before a spawn; automatic escalation to a stronger model | out of scope | 0076 A17, A18 (R165, R166) |
+| OS6 | 0087's per-scope `StopAll` at a close, and `/ps` listing minions | out of scope | 0087's own record (its R30 and R48 follow-ups) |
+| OS7 | a shared prompt-cache key across sibling minions | out of scope | 0076 A13 (R159): a follow-up record with a live probe; stable prefixes are kept (N20) |
+
+### Open rows
+
+None. The rows open at record pass 1 and pass 2 were closed by the owner's rulings of 2026-12-17; their questions stay here as history.
+
+**RS6, closed by MR12, "Admit it; queue until the original ends (Recommended)".** What the `resume` call does while the original's
+`done` is open. RS1 decides that the replacement never runs beside the original; the original may take seconds (a tool tree's ladder,
+`KillGrace` 3 s) or never end (a deaf in-process `Run`). The evidence did not settle how the caller waits: codex's `close_agent` and
+opencode's `run` both block their caller with no bound, but gobble's caller is a model's tool call, and the owner's token priority weighs
+against a retry loop. The options were:
+
+1. **(Recommended, ruled) Admit the replacement now; it waits in `Queued`.** The call is admitted as any spawn (A rows, a new id, the
+   spawn entry with `resumedFrom`); it shows `Queued` with "waiting for <old id> to stop" until the original has fully ended and it has a
+   pool slot, then starts. Cost: one more input to `subagent.Next` (`PredecessorEnded`) and one hook; a replacement behind a deaf
+   in-process tool holds a queue place until the user cancels it or the app exits. *(Record pass 3: the cost is larger than stated
+   here. The replacement needs its own state, `AwaitingPredecessor`, and a held pool place (RS6, RS7); and a parent turn that would end
+   waits for it at T1, since it is not `Stopping`, so behind a deaf original that turn is held too, until the user's cancel or the app's
+   exit.)*
+2. **Refuse at once.** The call fails with "Minion <id> is still stopping; resume it after it ends." Cost: the model must call again
+   later, one model call per retry, and may start a fresh minion for the same task beside the original, which RS1 exists to prevent.
+3. **Wait in Phase A, then refuse.** `Start` waits on the parent's loop goroutine for the original's `done`, up to `closeWait` (5 s),
+   then admits the replacement or refuses as option 2. Cost: up to 5 s per such call during which the parent's other starts wait.
+
+**OQ1 and OQ2, closed by MR3 and MR11.** OQ1 (G2), a minion's permission request at a client that advertised `subagents`, is
+closed by MR3, "As it stands (Recommended)". Pass 1 described it wrongly: 0086 Q3 ("R86 stands", I16), BD12, M18 and Y18 already send
+such a request at once under the minion's own id after the root's grant check, and 0076 Q4, "In parallel where the client supports it"
+(R86), carried as N13, already decided it; DD3 ("Revisit with spec mode later") is answered by keeping them. OQ2 (S2), where the symbol
+check and the Files scan live, is closed by MR11, "In go-shared, a mode of check_claims.py", the option pass 1 did not recommend: P0 and
+P1 wait for go-shared's amendment, its build and its commit, the dependency pass 1 named as that option's cost.
+
+### Consequences
+
+* Good, because a run has one owner and one state machine: an interleaving is a cell of a table, not a new amendment (C1).
+* Good, because the open is a function call under one fence: no liveness check is duplicated and no SDK close ladder is in the close
+  (C2).
+* Good, because runs derive from the root's tree, not the turn: only an outer cancel stops them (C3).
+* Good, because every close has one deadline and returns by it; a deaf run is abandoned, not waited for, and the log reconciles it (D7).
+* Good, because a user can reach minions, opt-in, from P6, so workloads find what tests do not (C5).
+* Good, because the change is a net deletion: the link, the internal peer, the claims, the expiry, the reservation and `deferMCP` go.
+* Neutral, because the fallback and every built behaviour stay, held by the ported `_0076` tests.
+* Good, because a cause is recorded by the one act that means it (MR1): `Agent.Cancel` for the user, `Shutdown` for a close or an exit,
+  so a close's status no longer depends on when the SDK cancels a context.
+* Good, because gobble's CLI exits inside its runner's grace with a deaf minion (MR2), so no exit reports a killed or abandoned agent.
+* Good, because every wait has one interrupt, its run's own stop signal, and every stop path closes it before any context ends (MR14):
+  a new stop path is a new caller of `Tree.Stop` or `Shutdown`, not a new signal every wait must learn to read.
+* Bad, because the stop signal adds one goroutine per connection (`Serve`'s watcher), one observer on the SDK's reader, and one decision
+  taken from a context's cause (`claimTurn`'s check for a `$/cancel_request` that came before the request id was recorded); and record
+  pass 5 adds a goroutine per drained tree (the drain hook), a second `Agent.mu` section in `claimTurn` with the `cancelEarly` mark, and
+  gobble's own copy of the SDK's unexported id canonicalisation (`requestKey`), which must follow the SDK's if that ever changes.
+* Bad, because P2 refactors the turn over an interface across 15 `acpserver` files, and P3 to P5 port about 20 test files.
+* Bad, because no worktree isolation exists until the follow-up record: parallel writers rely on the description's guidance (every
+  reference does the same; Anthropic and Cognition advise against parallel coding writers).
+* Bad, because an abandoned run's end is in its parent's file only after the parent's next live prompt.
+* Bad, because P0 and P1 wait for go-shared's amendment, its build and its commit (MR11), a cross-repository dependency of the kind that
+  left 0076's g10 without a checker for seven phases.
+* Bad, because a resume of a run that never stops (a deaf in-process tool) cannot run until the process exits, and holds a queue place
+  meanwhile (RS1, RS3, RS6, RS7); a parent turn that would end waits for it at T1, so that turn is held too, until the user's cancel or
+  the app's exit.
+
+### Confirmation
+
+The PLAN's tests, one set per decided row, each row's plant caught by that row's test; the `_0076` suite ported and passing before and
+after P3, P4 and P5; `-race -count=50` with `GOMAXPROCS=2` on the Linux machine and this macOS machine for P1, P3 to P7, P11 and P13 (every phase whose gates
+name g4); the whole suite on
+the Windows laptop at each phase's end; `python3 scripts/check_records.py --check-all`; markdownlint with the repository's configuration;
+go-shared's `check_claims.py` symbol mode (S2, S7) over both records at each step 0.
+
+## Pros and Cons of the Options
+
+### E1. Keep the link as built and finish P7 pass 3
+
+* Good, because P7 pass 1 exists and P0 to P6b are built on the link.
+* Bad, because Q222, R475 to R483 and the review's five cases are open, and the chain's history (R421, R466, R469, R472, R475) is that
+  each fix opens the next window.
+* Bad, because the three writers, the four liveness checks and the SDK's close ladder stay.
+
+### E2. Keep the link; add an owner, a fence and structured joins
+
+* Good, because the owner and the fence remove C1.
+* Bad, because C2 stays: the open still crosses an RPC into a shared map, and every map reader still filters minions.
+* Bad, because notifications are handled sequentially per connection (acp-go-sdk2 `v1.38.0` `connection.go`
+  `Connection.processNotifications`), so one root's minions share one handler queue, and a panic in `Serve` is not recovered
+  (`agentproc/inprocess.go`).
+
+### E3. In-process tasks projected over ACP
+
+* Good, because it is what codex (a tokio task per child thread in one `ThreadManager`), goose (a tokio task per child,
+  `subagent_handler.rs`), opencode and kilocode (an Effect fiber per session) and Claude Code do.
+* Good, because ACP's model is exactly this: the Agent creates a child and announces it with `subagent_update`; child events ride the
+  parent's connection; there is no spawn request and no `parentSessionId` on `session/new` (acp-go-sdk2 `v1.38.0` `types_gen.go`
+  `SubagentUpdate`; <https://agentclientprotocol.com/protocol/v2/draft/subagents.md>).
+* Good, because it keeps one code path for a session (the turn function) and the `Runner` seam for an external runner later.
+* Bad, because the turn's connection becomes an interface and tests that reached link internals are rewritten.
+
+### E4. A child process per minion
+
+* Good, because a crash of a child cannot take the parent down.
+* Bad, because pi's extension, the only reference with this shape, leaks children on the parent's exit and has no shared limits; every
+  question, file and terminal would need a bridge; per-minion start-up costs a process and a provider client; Windows and Unix process
+  trees would be the minion's own (0087's ladder would apply to minions themselves).
+
+## More Information
+
+### Sources
+
+* gobble-cli `5cc4f77`; branch `wip/0076-p7-pass1` `938fd19`; 0076, 0086 and 0087 records at `5cc4f77`; the 0076 Amendment 43 missing-case
+  review of 2026-12-17 (findings restated as W1 to W5).
+* acp-go-sdk2 `v1.38.0` (`0e11912`): `types_gen.go` `SubagentCapabilities`, `SubagentUpdate`, `StateUpdateRequiresAction`; `helpers.go`
+  `ToolSessionRef`, `UpdateSubagent`; `connection.go` `WithMaxConcurrentRequests`, `Connection.processNotifications`, `Connection.Done`
+  (handlers keep their contexts up to 5 s after the input's end); `agent_gen.go` `AgentSideConnection.handle` and `cancelTurns` (the
+  prompt contexts cancelled before `Cancel` and before `CloseSession`); `serve.go` `ServeAgent`; `agentproc/inprocess.go` (`Grace`, the
+  close's steps); its `docs/decisions/0059-MADR-promote-stable-subagents-and-plan-operations.md`. Read at record pass 4 for the stop
+  signal's paths: `connection.go` `Connection.handleCancelRequest` (`context.Canceled`), `Connection.receiveLine` (each request's
+  context from `handlersCtx`), `Connection.Shutdown` (`acp.ErrShutdown`), `Connection.closeWith`, `Connection.Done` and
+  `WithNotificationOverflowPolicy` (`OverflowBlock`, the default, closes past twice the queue); `agent_gen.go`
+  `AgentSideConnection.storeTurn` (supersede and late cancels) and the prompt case of `AgentSideConnection.handle` (a prompt whose
+  context has a cause is answered `cancelled`); `errors.go` (`ErrPromptCancelled` and `ErrShutdown`, neither wrapping
+  `context.Canceled`); `observer.go` `WithObserver` and `ObservedCancelReceived`; `middleware.go` `RequestIDFromContext`.
+* go-llmprovider-sdk `v1.35.2` (`71742d6`): `llmprovider/contract.go` `ToolChoice`, `Request`; `llmprovider/internal/wire/messages/toolchoice.go`
+  `ToolChoice`; `llmprovider/internal/wire/chatcompletions/chatcompletions.go` `Opts.NoToolChoice`, `Body`;
+  `llmprovider/providers/huggingface/huggingface.go` (package comment); `llmprovider/api_error.go` `APIError`; `llmprovider/api_limit.go`
+  `Limit`; `llmprovider/retry.go` `WithRetry`.
+* codex `0e2abb4`: `codex-rs/core/src/agent/control/runtime.rs` `admit_start`, `request_shutdown`, `wait_for_children`;
+  `codex-rs/core/src/agent/control/spawn_guard.rs` `PendingSpawn`; `codex-rs/core/src/agent/status.rs`; `codex-rs/core/src/thread_manager.rs`
+  `shutdown_all_threads_bounded`; `codex-rs/core/src/agent/control/legacy.rs` `close_agent`, `shutdown_live_thread`;
+  `codex-rs/core/src/agent/control/resume.rs` `resume_agent`; `codex-rs/core/src/tools/handlers/multi_agents/resume_agent.rs`; commits `4e7ef7d19d`, `875a1a78f0`, `64486281e3`, `01192c6e19`, `9f02599a9a`.
+* goose `b7ebec5`: `crates/oi-kit-agent/src/subagent.rs` `pending_subagents`, `finalize_cancellation`, `with_max_concurrency`;
+  `crates/goose/src/agents/subagent_handler.rs`; `crates/goose/src/agents/platform_extensions/summon.rs`; `crates/oi-kit-agent/src/max_turns.rs`;
+  `crates/oi-kit-agent/tests/subagent.rs`; commits `8f72d2d30` (background subagents and orchestrator removed), `62d350113`, `241061468`.
+* opencode `81e0162`: `packages/core/src/session/stop-tree.ts` `stopTree`; `packages/core/src/session/run-coordinator.ts` `run` (a
+  stopping execution waited out, then run fresh); `packages/core/src/session/execution.ts` ("recovery is a
+  property of the database, never of a shutdown hook that may not run"); `packages/core/src/session/subagent-completion.ts`;
+  `packages/core/src/tool/plugin/subagent.ts`; commits `66e2fb94b1`, `0314e227a7`, `60085922be`.
+* kilocode `7e63841`: `packages/opencode/src/tool/task.ts`; `packages/opencode/src/kilocode/tool/task.ts` (permission ceilings);
+  `packages/opencode/src/kilocode/session/drain.ts`; commits `17a6a7cd6b` (cancelled-by-user text), `dd390c1930`, `bf7848cb48`.
+* pi `7eb1b9f`: `packages/coding-agent/examples/extensions/subagent/index.ts` (child processes, SIGTERM then SIGKILL after 5 s, queued
+  work not started after abort); `packages/durable` (owner edges; experimental, not wired).
+* Web, read 2026-12-17: <https://code.claude.com/docs/en/sub-agents>; <https://code.claude.com/docs/en/agent-teams>;
+  <https://agentclientprotocol.com/protocol/v2/draft/subagents.md>; <https://agentclientprotocol.com/protocol/overview>;
+  <https://developers.openai.com/api/docs/guides/responses-multi-agent>; <https://www.anthropic.com/engineering/multi-agent-research-system>;
+  <https://cognition.com/blog/dont-build-multi-agents>; <https://pkg.go.dev/golang.org/x/sync/errgroup>; <https://go.dev/blog/pipelines>;
+  <https://go.dev/blog/context>; <https://golang.org/issue/8054>; <https://golang.org/issue/24010>; Claude Code issue 2148 (a deny halting
+  every parallel subagent; search title only).
+
+### Follow-ups for other records
+
+* **0086 (live prompt queue).** BD4, M6, M7 and M8 lose the link: a minion's item is built and enqueued by a direct call through
+  `minionConn`, attributes travel as Go values rather than `_meta.gobble.prompt`, M8's internal `initialize` disappears, and
+  `CreateElicitation` is a `minionConn` method. F3, M5 and D17 are re-checked against PR4's reading. Its PLAN's gates change: 0086's
+  P2, "after 0076 P6a", becomes after 0089 P5 (K8); 0086's P6, "after 0076 P10a and P10b", becomes after 0089 P11; 0086's P7, "after 0076
+  P11a and P11b", becomes after 0089 P12; "Y21 after 0076 P14" becomes after 0089 P13. DD3's revisit is answered: the owner kept BD12,
+  M18 and Y18 on 2026-12-17 ("As it stands (Recommended)", this record's MR3 and G2), so they need no amendment, only DD3's annotation.
+  Its references to 0076 rows (R47, R79, R83, R86, R98, R102, R127, R137, R153, R263, R369, R371, R373, R380, R399, R408, R409, R412,
+  R417, R420) map to this record's rows by the table in the PLAN's "Follow-ups for other records".
+* **0087 (tool-run registry).** R30's anchor "after `endTurns` … preceded by each link's `endRuns`" becomes "after each tree's `Shutdown`
+  wait (0089 L2, L3), every scope runs `StopAll`, deepest first". R19's minion lifecycle is this record's. R23 holds: a minion's scope is a
+  child of its parent's, made at its run's `Opening`. R51's premise holds (only `Starter` calls run together); annotate it with 0089 P6.
+  Its PLAN's "P2 to P7 wait for 0076 P15" becomes 0089 P14, and its references to 0076-PLAN's gate numbers become 0089-PLAN's gate set,
+  which keeps the numbers g1 to g16. `/ps` listing minions beside their tool runs is a natural follow-up of R48, not required. When its
+  P2 builds the registry, `StopAll` over an abandoned or stopping run's scope joins RS3's full stop.
+* **go-shared (0004-MADR, a new amendment; MR11).** Scope: two modes of `scripts/check_claims.py` for gobble-cli's 0089 pair. (1) A
+  symbol mode: read every `` `path` `Symbol` `` cite in the named records; check each with `go doc -u ./<dir> <Symbol>` run in the
+  cite's repository, and a `_test.go` cite by a declaration search of that file; honour S7's three markers (`<!-- symbols: at <rev> -->`,
+  `<!-- symbols: end -->`, `<!-- symbols: names -->` before a `| Symbol | Package | Built in | Deleted in |` table) and a
+  `--built P0,P1,…` list; print `FAIL <record>: <cite> (line N): <why>` per failing cite, `SKIP` counts, and a summary line; exit 0 or 1
+  as the claims modes do. (2) A Files mode: for each given `<file>` `<Symbol>`, run `gopls references` at its declaration and print the
+  sorted set of files. Each mode has self-tests with their own plants, run as go-shared's other modes are. The amendment is go-shared's
+  to write, accept, build and commit, after `2eef2a7`; this record's P0 starts once that commit exists and pins it. A different spelling
+  of the modes there changes only this PLAN's g10 line. Record pass 3: go-shared's draft, its Amendment R (proposed), takes the deletion
+  revision as `--deleted-at REV` (its RD6), so the g10 line passes `--deleted-at 5cc4f77`; S2 and S7 follow its exact flags once it is
+  accepted. Record pass 4: it is accepted (2026-12-17), built in its P3c and P3d; this record's P0 pins P3d's commit, and its consumer
+  items (AR13 items 3 and 5 to 7) are taken here: the names row for the new `Tree`, P0 step 1's pin, P0 step 3's `--repo self=` and the
+  PLAN named beside the MADR, and a path entry for every base name in the PLAN's Files blocks. Record pass 5: "it is accepted" was
+  wrong. Its own record pass 3 (AR15) set Amendment R back to `proposed`; it is expected to be accepted after its record pass 4, the
+  last. Nothing here changes with that: P0 already waits for its acceptance and for P3d's commit.
+* **Workspaces and the task engine (K4).** A new record, numbered when written, re-grounded after this record's P14 against the new
+  engine: 0076's A9 rulings, W, A15, Q23 to Q27 and rows R161 to R163, R167 to R285 as its starting point, and the 0076-REPORT
+  `0076-REPORT-parallel-minion-workspace-safety.md` design; until then, prompt-level guidance (disjoint files) and the K9 warnings.

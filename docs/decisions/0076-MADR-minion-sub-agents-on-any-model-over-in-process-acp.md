@@ -1,5 +1,5 @@
 ---
-status: accepted
+status: superseded by 0089-MADR-minions-as-in-process-tasks-projected-over-acp.md
 date: 2026-11-29
 decision-makers: repository owner
 consulted: "gobble at `31d4624` (code as at `68cc159`; the tree holds parked 0073/0074 work that touches none of the code cited here); acp-go-sdk2 `v1.37.0` (`4fd5628`, one documentation commit past the tag's `7ca34d7`; 2026-11-29, P0); go-llmprovider-sdk `v1.34.0` (`v1.35.0` by 0073, PLAN G119; 2026-11-29, P0); magic-cli-remote `5ace3995`; [0075-REPORT-subagents-design-and-scope.md](../reports/0075-REPORT-subagents-design-and-scope.md) and its research notes; [0076-REPORT-parallel-minion-workspace-safety.md](../reports/0076-REPORT-parallel-minion-workspace-safety.md) (A9's design, Amendment 8)"
@@ -8,6 +8,11 @@ informed: magic-cli-remote (its 0195-MADR S3 trigger)
 <!-- markdownlint-disable MD013 MD024 MD033 MD036 MD060 -->
 
 # Minions: sub-agents on any configured model, run as in-process ACP sessions
+
+*(2026-12-17: superseded by [0089-MADR-minions-as-in-process-tasks-projected-over-acp.md](0089-MADR-minions-as-in-process-tasks-projected-over-acp.md),
+by the owner's ruling "New pair superseding 0076 (Recommended)". P0 to P6b are built and are that record's base; each ruling below is
+carried there by its label or retired there with its reason. P7 pass 1 and Amendment 43 are on the branch `wip/0076-p7-pass1` at `938fd19`.
+The text below is unchanged.)*
 
 Associated PLAN: [0076-PLAN-minion-sub-agents-on-any-model-over-in-process-acp.md](0076-PLAN-minion-sub-agents-on-any-model-over-in-process-acp.md) *(2026-11-29, P0: the PLAN was rewritten on 2026-11-28; R62's "P7", R66's "P8", R123's "P7b" and Q6's "P2a" map to its phases by the table under its "Implementation Steps")*
 

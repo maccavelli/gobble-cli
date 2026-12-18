@@ -1,0 +1,1004 @@
+---
+status: proposed
+date: 2026-12-17
+associated-madr: "0089-MADR-minions-as-in-process-tasks-projected-over-acp.md"
+---
+<!-- markdownlint-disable MD013 MD024 MD033 MD036 MD060 -->
+
+# Implement minions as in-process tasks projected over ACP
+
+Associated MADR: [0089-MADR-minions-as-in-process-tasks-projected-over-acp.md](0089-MADR-minions-as-in-process-tasks-projected-over-acp.md)
+
+Supersedes [0076-PLAN-minion-sub-agents-on-any-model-over-in-process-acp.md](0076-PLAN-minion-sub-agents-on-any-model-over-in-process-acp.md)
+from its P7 on; its P0 to P6b are built (`v0.13.0`) and are this PLAN's base.
+
+*(2026-12-17, the coordinator: approved with the MADR's acceptance under the owner's ruling MR15, **"Fix these, my check, then accept (Recommended)"**, after the coordinator's check of record pass 5's six items. Not started: P0 waits for go-shared's P3d commit (Amendment R accepted, go-shared `313ca28`). B16's wired depth-2 leg runs in P6, where depth 2 is built.)*
+
+*(2026-12-17: written `proposed`. Nothing runs until the MADR's open rows OQ1 and OQ2 are ruled, the MADR is `accepted`, this PLAN is
+approved, and the owner says `proceed`, `execute the plan` or `do phase N`. OQ2 must be ruled before P0; OQ1 before P11.)*
+
+*(2026-12-17, record pass 2: the owner's rulings on the missing-case review are applied (the MADR's MR1 to MR11). OQ1 and OQ2 are
+closed. The old P4 is split into P4, the tree wired and its lookups, and P5, closes, cancel, exit and reconcile; every later phase is one
+up (P6 to P14). P0 now waits for go-shared's amendment (MR11) and builds no script here. The Files lists gain the review's gaps. One MADR
+row was left open, RS6, which only P13 needs; the pair stays `proposed`, and nothing runs until the MADR is `accepted`, this PLAN is
+approved and the owner says `proceed`, `execute the plan` or `do phase N`.)*
+
+*(2026-12-17, record pass 2, follow-up: the owner ruled RS6, "Admit it; queue until the original ends (Recommended)" (the MADR's
+MR12). P1 gains its core leg, P13 its wired legs; P13 no longer waits on a ruling. No MADR row is open; both records stay `proposed`
+until the coordinator's delta check.)*
+
+*(2026-12-17, record pass 3, a record failure: a third pass over this pair is a failure of the record. The owner was told and ruled,
+**"Pass 3: apply all six as recommended (Recommended)"** (the MADR's MR13). Applied: P5's T4 and T5 tests gain held legs and an
+`onStop` assertion, with plants PLT4c and PLT5b; P5 gains L26, the closing-roots set, and new plants for L5 and L22; P1 gains RS7, the
+pool's held place, and RS6's core test checks the state `AwaitingPredecessor`; `subagent/pool.go` is in P1's and P13's Files; P4's Files
+gain four files; P3's goal agrees with P4 on how long the old closes stay; g10 passes `--deleted-at 5cc4f77` (go-shared's proposed
+Amendment R, its RD6). Both records stay `proposed` until the coordinator's delta check of these six.)*
+
+*(2026-12-17, record pass 4, a record failure: a fourth pass over this pair is a failure of the record. The owner was told and ruled,
+**"One per-run stop signal, then fix all (Recommended)"** (the MADR's MR14). Applied: P1 gains B32, the stop signal (`StopSignal`,
+`Tree.BeginTurn`, `Tree.EndTurn`, the cascade), and RS7's leg `held_counts_toward_queue` states its precondition; P5 gains T14's legs
+for every stop path but two, its `TestStopPaths_0089`, and L26's legs for undrained roots and a reloaded root, with the hooks
+`beforeClaim` and `afterSeal`; T5 gains `session_close_held`; P6 gains T14's `cascade_depth2` and `halt` legs and T6's two legs. Pass 3's
+three-signal wait is retired (the MADR keeps its text under dated notes). The follow-ups: P4's Files name `trackedRun`'s callers; and
+go-shared's Amendment R, accepted 2026-12-17 *[record pass 5: wrong; it was `proposed` again after its own record pass 3, AR15]*, is
+followed: P0 pins its P3d commit, step 0's item 3 runs its Files mode as its AR4 and
+C73 write it, P0 step 3's plants pass `--repo self=` and name this PLAN beside the MADR's copy, and every base name in a Files block
+became a path entry (its C85). Both records stay `proposed` until the coordinator's delta check.)*
+
+*(2026-12-17, record pass 5, a record failure and the last record pass. The owner was told and ruled, **"Fix these, my check, then
+accept (Recommended)"** (the MADR's MR15): the delta check's six fixes after pass 4 and its follow-ups are applied; the coordinator
+verifies each listed item, then accepts, with no further reviewer delta check. Applied here: "Rules for every phase" gains the rule for
+concurrency windows a build finds; the timing hooks gain `afterClaim`, `beforePublish`, `watcherWoke`, `beforeAgentClose`, `atEnding`
+and `onDrain`; P0's Needs and the go-shared pin say Amendment R is `proposed` again after its own pass 3 (AR15); P1's W3 gains the leg
+`drain_off_lock` (PLW3a); P5's T14 gains seven legs (PLT14m to PLT14s), L26 the leg `drain_off_reader` (PLL26e), B16 plant PLB16b, and
+its Files the new names (`liveSession.turnBegun`, `liveSession.cancelEarly`, `Agent.outerConn`, `requestKey`, `Serve`'s `bound` and
+`served`); P6 gains B30's leg `at_ending_entry_with_live_child` (PLB30b). MR15 is in P0's, P1's, P5's and P6's rows. Both records stay
+`proposed`; the coordinator verifies, then accepts.)*
+
+## Goal
+
+The main agent can start a minion, a gobble session on any configured provider and model, which runs on its own goroutine beside the
+parent, owned by one goroutine from admission to its end entry, inside a per-root tree whose fence makes every close, cancel, exit and
+crash have one outcome; within 4 running and 4 waiting per level, depth 2 and 50 tool calls a run; its cost rolled into its parent; shown
+to every client as progress on the parent's call and, to a client that advertised `subagents`, as ACP sub-sessions; reachable by users,
+opt-in, from P6, and on by default at P14. Every decided row of the MADR is built, tested and held by its plant.
+
+## Scope
+
+### In scope
+
+* The MADR's rows K1 to K11, MR1 to MR15, PR1 to PR5, S1 to S7, A, B, T, L, E, F, G, H, W, DF, CC, M and RS, by phase below.
+* Packages: `subagent` (the lifecycle core), `tool` (`Starter`), `agent` (batches of `Starter` calls, `MaxToolCalls`, the closing call),
+  `llm` and `llm/provider` (`Request.ToolChoice`), `acpserver` (`clientConn`, `runTurn`, `minionConn`, `minionTask`, the tree's wiring,
+  `Agent.Cancel`, `Serve`'s input wrapper, the closes and `exitWait`, `providerGate`), `internal/config` and `internal/cli`
+  (`subagents.enabled`'s default, `providerConcurrency`, K9's warnings, the exit test), `acpclient` (read for the exit budget, and P12).
+* Tooling: none in this repository. The symbol check and the Files scan are modes of go-shared's `scripts/check_claims.py` (MR11, S2),
+  built under go-shared's own record; this PLAN uses them from P0.
+* Docs: `docs/architecture.md`, the settings template's comments, `README.md`'s settings section, a new `docs/guides/minions.md` (P14),
+  `docs/README.md`'s rows, doc comments.
+
+### Out of scope
+
+* Workspaces and the task engine (K4): worktrees, claims, artifact locks, merge-back, the task board, the report `schema`; a follow-up
+  record (the MADR's More Information).
+* 0076 R77 to R81's out-of-scope items (hooks, images in a minion's prompt, a wall clock, forks, external-ACP and A2A runners), R110 (the
+  TUI), R165 and R166.
+* 0086's, 0087's and go-shared's own changes: each is named as a follow-up for its writer ("Follow-ups for other records"); this PLAN
+  changes none of those records.
+
+## Base and pins
+
+| Source | Pinned at | Note |
+| :--- | :--- | :--- |
+| gobble-cli | `5cc4f77` (`main`) | each phase re-grounds at its own base (Rules); 0076's P7 pass 1 is on `wip/0076-p7-pass1` at `938fd19`, reused only as "Reuse from the branch" says |
+| acp-go-sdk2 | `v1.38.0` (`0e11912`) | `go.mod` requires it; schema `1.35.0` |
+| go-llmprovider-sdk | `v1.35.2` (`71742d6`) | `go.mod` requires it; `llmprovider.ToolChoiceNone` exists there |
+| acpext | `v0.7.0` | no new tag in this PLAN unless a phase names one |
+| go-shared | `2eef2a7` read; its 0004-MADR Amendment R (MR11), `proposed` again after its own record pass 3 (AR15) and expected to be accepted after its record pass 4, the last (record pass 5: pass 4 wrote "accepted 2026-12-17", which was wrong); *[Coordinator, 2026-12-17, at acceptance: go-shared's Amendment R was accepted after its record pass 4 and committed and pushed as go-shared `313ca28`; P0 reads that status line and pins P3d's commit when it exists.]*; the commit of its P3d, the first holding both modes (its C73), pinned at P0 (record pass 4: not P3c's) | `scripts/check_claims.py`'s symbol and Files modes for g10 and step 0, with gopls v0.23.0 (its C87); `scripts/plant.py` for g11 (0076 R288, carried as N22) |
+| Go | `go 1.27.5` | `go.mod` |
+| reference sources | codex `0e2abb4`, goose `b7ebec5`, opencode `81e0162`, kilocode `7e63841`, pi `7eb1b9f` | read only, for the MADR's evidence |
+
+## Rules for every phase
+
+* **Fresh builder per phase and per pass.** Each phase, and each pass of it, is a new agent with a self-contained brief naming this PLAN,
+  the phase, its rows and its Files list. A resumed agent is used only for a short follow-up on what it just handed back.
+* **Step 0, re-ground by symbol (MADR S2, S3, S7).** At the phase's base, with go-shared at its pinned commit:
+  1. Read the built phases from this PLAN's execution record (each phase whose last pass passed its exit), as `P0,…,Pn`.
+  2. Run g10: the symbol mode over both records with `--built` set to that list. Its rules are S7's: a cite inside a history region
+     (`<!-- symbols: at <rev> -->` to `<!-- symbols: end -->`) is checked at that commit; outside one, a cite of a name the MADR's names
+     table builds in a phase not yet built is skipped and counted, a cite of a name it deletes in a built phase is checked at `5cc4f77`,
+     and every other cite is checked at the working tree.
+  3. Run the Files mode over every symbol the phase changes, against the phase's Files list:
+     `python3 <go-shared>/scripts/check_claims.py --files --symbol <path>:<Symbol>… --against docs/decisions/0089-PLAN-minions-as-in-process-tasks-projected-over-acp.md --phase <Pn>`
+     (go-shared AR4, AR13 item 2), with gopls v0.23.0 on `PATH` (its C87). Each `FAIL` line names a file the scan found and the list
+     lacks. A base name in a Files block covers only a directory that block names (its C85), so every Files block below names each file
+     by its path (record pass 4).
+  A `FAIL` line, a cited name that is neither at the working tree nor in the names table, or a file the scan names that the Files list
+  lacks, stops the phase before any code: the record is amended and re-approved, not worked around. Line numbers are never re-grounded; a
+  cite holds while its symbol exists and means what the row says, which the builder checks by reading it.
+* **Red first.** A test of existing behaviour fails at the phase's base on its assertion, never on a compile error. A test of a new name
+  takes its red from its plant. A guard (a carried 0076 test) passes at the base and is held by its plant.
+* **Row tags.** Every assertion message in a `_0089` test begins with its row in brackets (`[L3]`, `[B21]`). Carried `_0076` tests keep
+  their tags.
+* **Plants per row, on that row's own test.** One production change each, applied on a scratch clone with go-shared's `plant.py`, never
+  in the tree. A plant passes when its own row's test fails; other failing tests are listed in the execution record, never a stop
+  (MADR S4). No plant changes a shared path (`endTurns`-like helpers, a pool's release, a run's context) when a transition of
+  `subagent.Next` or a single run-goroutine step can carry it.
+* **Timing.** Goroutine and timer tests use `testing/synctest` or the tree's named hooks (`afterAdmit`, `beforeEntry`, `afterEntry`,
+  `beforeCommit`, `afterCommit`, `beforeOpen`, `afterOpen`, `beforeTurn`, `afterTurn`, `beforeEnd`, `afterEnd`, and `onStop`, which
+  records each stop signal `Tree.Stop` and `Tree.Shutdown` close, the root's turn signal included, with its cause) and the `Agent`'s
+  test hooks from P5 (`beforeCancel` at `Agent.Cancel`'s entry, `beforeClose` at `closeSessionOn`'s entry, `afterRemove` after its step
+  (1), and from record pass 4 `afterSeal` after its step (5) and `beforeClaim` at `claimTurn`'s entry). Record pass 5 (MR15) adds
+  `atEnding` (a run's `Ending` entry, after `Freeze`, before the join) and `onDrain` (the drain hook's entry, on its own goroutine) to
+  the tree's, and to the `Agent`'s `afterClaim` (between `claimTurn`'s claim and `Tree.BeginTurn`), `beforePublish` (at
+  `newSessionOn`'s and `open`'s publish into `Agent.sessions`) and `beforeAgentClose` (at `Agent.Close`'s entry), and `Serve`'s
+  `watcherWoke` (the watcher, woken, before it calls `Agent.endConnection`). No sleep decides a result.
+  Every test that starts a goroutine or arms a timer runs `-race -count=50` with `GOMAXPROCS=2` on the Linux machine and on this macOS
+  machine before its phase's commit (g4).
+* **Heavy runs.** Full-module `go test ./...`, any `-race`, fuzz, `make preflight` and the gate scripts run through
+  `~/.agents/skills/available-dev-hosts/scripts/run-on-host` (after `pick-host`) or `~/.agents/skills/available-dev-hosts/scripts/run-heavy`,
+  one at a time per host. A run that falls back to this macOS machine does not count for another host. Long output goes to a scratch file
+  and the exit status is captured before any filter.
+* **Passes.** A phase passes in at most two build passes; a third is a record failure: stop and prompt with evidence and three resolutions.
+* **Concurrency windows found during a build** (record pass 5, the MADR's MR15, "Fix these, my check, then accept (Recommended)"). A
+  window a builder or a reviewer finds during a phase that lies below the records' stated invariants (an interleaving the rows do not
+  name, whose every outcome still meets each decided row and each invariant the MADR states, such as "a stop path closes signals before
+  any context", "the first close wins", or "`Tree.mu` and `Agent.mu` are never nested") is caught by that phase's red-first race tests
+  (`-race -count=50` with `GOMAXPROCS=2`, g4) and recorded as a dated deviation in this PLAN's execution record, with the test that
+  holds it. It is not a new record pass. A window that breaks a stated invariant or a decided row is still a stop: stop and prompt, as
+  under "Stops".
+* **Stops**, each a stop and a prompt: a file outside Files; an existing test, golden or fixture needing a change no row names; an
+  exported name this PLAN does not name; a row that cannot be met as written; a lint finding fixable only by a suppression; the same step
+  failing twice.
+* **Exit criterion of every phase:** no blocker; every row of the phase tested; every plant caught by its row's test; the gates passed and
+  recorded with host and exit status; docs rows returned as `path — fixed` or `path — open: <reason>`; `code-reviewer` on the staged diff
+  with no open blocker. The coordinator stages; the owner commits.
+
+### The gate set
+
+Numbers kept from 0076-PLAN so that 0087-PLAN's references can be re-pointed one for one; g10 changes meaning.
+
+| # | Gate | Where |
+| :--- | :--- | :--- |
+| g1 | `go test -count=1 <the phase's packages>` | this macOS machine |
+| g2 | `run-heavy -- make pre-add-check FILES="<the phase's Go files>"` (gofmt, golangci-lint, govulncheck) | this macOS machine |
+| g3 | `run-on-host -- go test -count=1 ./...` on the host `pick-host` prints | that host |
+| g4 | `run-on-host --need linux --race -- go test -race -count=50 -run '<the phase's goroutine tests>' <packages>` with `GOMAXPROCS=2`, the same through `run-heavy` on this macOS machine, then `run-on-host --need linux --race -- make race` at the phase's end | the Linux machine, this macOS machine |
+| g5 | `run-heavy -- make check-test-isolation` | this macOS machine |
+| g6 | `run-on-host --need darwin -- make preflight`, `--need linux`, `--need windows`, one at a time | the three hosts |
+| g7 | `python3 scripts/check_records.py --check-all` and `make markdownlint`, and the changed records linted on a scratch copy with the record excludes removed, only new findings reported | this macOS machine |
+| g8 | `python3 -B <go-llmprovider-sdk>/tools/denyscan.py --root . --changed` | this macOS machine |
+| g9 | `python3 ~/.global-git-hooks/github-disclosure.py redact`, the dry run | this macOS machine |
+| g10 | go-shared's symbol mode over both records (MR11, S2, S7): `python3 <go-shared>/scripts/check_claims.py --symbols --built <the built phases> --deleted-at 5cc4f77 docs/decisions/0089-MADR-minions-as-in-process-tasks-projected-over-acp.md docs/decisions/0089-PLAN-minions-as-in-process-tasks-projected-over-acp.md`, the mode's spelling as go-shared's amendment fixes it (its draft, Amendment R, takes the deletion revision as `--deleted-at REV`, RD6). Record pass 4: checked against the accepted Amendment R; the line is its AR4 grammar, `--symbols RECORD... [--built P0,P1,...] [--deleted-at REV]`, flags before the records, and its C73 text word for word; `--built ''` when no phase is built; both records named, as its C81 needs | this macOS machine |
+| g11 | the phase's plants: `python3 <go-shared>/scripts/plant.py <plant file>` on a scratch clone, each judged by S4 | this macOS machine (a `-race` test: the Linux machine) |
+| g12 | `run-on-host --need windows -- make probe-conpty`, `run-on-host --need linux -- make probe-pty`, `make probe-pty` | P12 only |
+| g13 | `make archtest`, `make check-acpext-deps` | every phase that touches imports |
+| g14 | fuzz: `run-heavy -- go test -run '^$' -fuzz '^<Fuzz name>$' -fuzztime 60s <package>` | where a phase names one |
+| g15 | `code-reviewer` on the staged diff, at most two passes | this macOS machine |
+| g16 | `run-on-host --need windows -- go test -count=1 ./...` at the phase's end, and `go -C acpext test ./...` there when `acpext` changes | the Windows laptop |
+
+## Implementation Steps
+
+### Phases at a glance
+
+| Phase | Delivers | Size | Needs |
+| :--- | :--- | :--- | :--- |
+| P0 | records re-checked; the five probes; go-shared's modes pinned and run | S | the MADR `accepted`; this PLAN approved; go-shared's 0004-MADR amendment (MR11) accepted, built and committed after `2eef2a7` |
+| P1 | the lifecycle core in `subagent`: states, `Next`, `Tree`, the fence, the guard, hooks | M | P0 (and so go-shared's commit) |
+| P2 | the turn over `clientConn`: a pure refactor | M | P1 |
+| P3 | no wire: a minion opened and run by a direct call; the link deleted | L | P2 |
+| P4 | the tree wired: each run a node, admission by `Tree.Admit` and the guard; minion sessions out of `Agent.sessions`, found through the trees | M | P3 |
+| P5 | closes, cancel, exit and reconcile rewritten: `Agent.Cancel` the one user cause, `Shutdown`, one deadline per close, `exitWait`, abandonment and seals; claims, expiry, `deferMCP`, `leftTurns` deleted | L | P4 |
+| — | 0086 may build its P2 from here (K8) | — | 0086's own PLAN |
+| P6 | batches, depth 2, the tool-call cap, the budget, `Queued`; the tool offered behind `subagents.enabled: false` (K5); K9's warnings | M | P5 |
+| P7 | provider cooldown and the optional cap (K7) | S | P6 |
+| P8 | models: the short list, `minion_models`, price classes | M | P7 |
+| P9 | definitions and `/agents` | M | P8 |
+| P10 | offering: the coordinator section and fallback, the description, the CLI's coded heuristics | M | P9 |
+| P11 | spec mode, with G2 as it stands (MR3) and `requires_action` (F12) | M | P10; `Agent.Cancel` on a minion id through `Agent.sessionFor` (P4) and `Tree.Stop` (P5), which P10 already includes; not 0086's queue (MR3 keeps the spec path at once) |
+| P12 | the line CLI as a spec client | M | P11 |
+| P13 | resume, steering, restarts, replay (K10), and the resume of a run still stopping (RS) | M | P12 |
+| P14 | acceptance, docs, the live run; `subagents.enabled` defaults to `true` | S | P13 |
+
+### P0. Records, probes and go-shared's modes
+
+**Needs.** The MADR `accepted` and this PLAN approved; go-shared's `docs/decisions/0004-MADR-house-the-plant-tool.md` amended for the two
+modes (the MADR's follow-up, MR11), that amendment accepted, and its build committed in go-shared after `2eef2a7`. Until that commit
+exists P0 does not start, and so no phase does. Record pass 4: the amendment, go-shared's Amendment R, is accepted (2026-12-17) and is
+built in two phases there, P3c (the symbol mode) and P3d (the Files mode); P0 waits for P3d's commit, the first holding both (its C73).
+Record pass 5: "is accepted" was wrong. Amendment R is `proposed` again after its own record pass 3 (go-shared
+`docs/decisions/0004-MADR-house-the-plant-tool.md`, AR15) and is expected to be accepted after its record pass 4, the last. P0's Needs
+are unchanged by that: P0 waits for Amendment R's acceptance and for P3d's commit, and step 1 reads Amendment R's status in go-shared's
+MADR before it pins.
+
+**Goal.** The records hold at `5cc4f77` under go-shared's symbol mode; the five probes are recorded; go-shared's commit is pinned.
+
+**Files** (checked by listing `docs/decisions` at `5cc4f77`):
+
+* `docs/decisions/0089-MADR-minions-as-in-process-tasks-projected-over-acp.md`, `docs/decisions/0089-PLAN-minions-as-in-process-tasks-projected-over-acp.md` (status, dated notes, the go-shared pin and the execution record only)
+* `docs/README.md` (the 0089 rows' status)
+
+**Steps.**
+
+1. Pin go-shared: read Amendment R's status line in go-shared's `docs/decisions/0004-MADR-house-the-plant-tool.md` and record it,
+   stopping unless it reads accepted (record pass 5, MR15); record the commit of its P3d (record pass 4: P3d's, the first holding both modes, not P3c's; its C73 and AR13 item 3),
+   and that its self-tests for both modes pass there (`python3 <go-shared>/scripts/check_claims.py --self-test` exit 0, run on this
+   macOS machine, which needs `git`, `go` and gopls v0.23.0, its C58b and C87).
+2. Run g7, then g10 with `--built ''` (no phase is built), at `5cc4f77`: every cite outside a history region and not a new name passes
+   at the working tree, every cite in a region at its commit. Run the Files mode once,
+   `--files --symbol acpserver/minion.go:linkFor --against docs/decisions/0089-PLAN-minions-as-in-process-tasks-projected-over-acp.md --phase P3`,
+   and the same for P4's `takeMinions` and `refuseMinion` (go-shared C73), to see the mode work on this repository.
+3. See S7's markers fail on a scratch copy of the MADR outside every work tree, never in the tree, with `--built P0`. Each run passes
+   `--repo self=<the gobble-cli checkout>` (go-shared C82) and names a copy of this PLAN beside the MADR's copy, since the names table's
+   phases must be phase headings of a record named in the run and only this PLAN holds `### P0.` to `### P14.` (its C81; a run naming
+   the MADR alone fails every names row). (a) The Defects table's cites of `runBatch`, a branch-only name, moved out of their `938fd19`
+   region; (b) `CheckBudget` taken out of the names table and cited, with its file `subagent/budget.go` (missing at `5cc4f77`), outside a
+   region. Each must give a `FAIL` line; record both. (Seen at record pass 2 with a stand-in for the mode: (a) failed on the three
+   `runBatch` cites, (b) on a `Tree.Admit` cite. Record pass 4: (b) names `CheckBudget`, because the names table now has a row for
+   `Tree` (go-shared AR13 item 5), and a member `Tree.Admit` with no row of its own follows `Tree`'s row, built in P1, so it would be
+   skipped, not failed; `CheckBudget` has no type row to fall back to and is not in `subagent` at `5cc4f77`.)
+4. Run the probes on a scratch clone at `5cc4f77`, never in the tree, and record each result: PR1 (append after close: the line and the
+   lock), PR2 (the closing call's request body per adapter, captured offline), PR3 (the Files mode over `liveMCP`'s writers), PR4 (0086's
+   F3, M5, D17 re-read), PR5 (the CLI's exit timeline with a deaf minion: input end, `Serve`'s return, `Conn.Close`'s error).
+5. Record in the execution record that 0087 P1 (`5cc4f77`) is an ancestor of the base (0076 R467) and that `938fd19` is not on `main` (K2).
+
+**Rows.** K1, K2, K8, MR9, MR11, MR15 (its P0 half: the go-shared status, item 6), PR1 to PR5, S1, S2, S3, S4, S6, S7.
+
+| Row | Test | Red at base because | Plant |
+| :--- | :--- | :--- | :--- |
+| K1 | `python3 scripts/check_records.py --check-all` | a guard: passes once the records exist | none |
+| K2 | `git merge-base --is-ancestor 938fd19 main`, exit 1 | a guard | none |
+| K8 | none: an order | — | none |
+| PR1 to PR5 | the probes' recorded output | — | none |
+| S1, S2, MR11 | g10 over both records, exit 0; go-shared's `--self-test` exit 0 at the pinned commit | go-shared's modes do not exist at `2eef2a7` | go-shared's own plants (its record); here, step 3's scratch copy |
+| S3 | the Files mode's output against P3's list (step 2) | as S2 | a Files list missing one caller, on a scratch copy |
+| S7, MR9 | step 3 | as S2 | a branch-only cite moved out of its region; a new name taken out of the names table (both on a scratch copy) |
+| S4, S6 | none: rules | — | none |
+| MR15 | step 1 records Amendment R's status line from go-shared's `docs/decisions/0004-MADR-house-the-plant-tool.md` at the commit it pins, and pins only when it reads accepted | a guard: at record pass 5 it reads `proposed`; at acceptance, accepted at go-shared `313ca28` | none: a records fact, read before the pin |
+
+**Gates.** g7, g9, g10. **Docs rows.** `docs/README.md`. **Reuse from the branch.** None. **Exit.** The criterion above, go-shared's commit
+pinned, and step 3's failure recorded. **Size.** S.
+
+### P1. The lifecycle core in `subagent`
+
+**Goal.** `subagent` holds the run's states, the pure `Next`, the `Tree` with its fence, `Admit`, the guard, `Stop`, `Shutdown`, `Wait`,
+the abandon channel, the drain hook, the budget's spend and the named hooks, tested with a fake runner and no I/O (goose's
+`crates/oi-kit-agent/tests/subagent.rs` style).
+
+**Files** (checked by a search at `5cc4f77` for `NewTree`, `.For(` and `subagent.Tree`: `acpserver/minion.go` `minionLink.pools` and
+`linkFor`, `acpserver/minionbg.go` `minionRunner.startBackground` and `runBackground`, `subagent/pool_test.go` `TestTree_0076`; `acpserver/minionentries_0076_test.go`
+calls `l.pools.For`, which the rename keeps):
+
+* `subagent/state.go` (new), `subagent/tree.go` (new; from record pass 4 it also holds `StopSignal` and `Tree.BeginTurn`,
+  `Tree.EndTurn`; from record pass 5 it starts the drain hook on a goroutine of its own after releasing `Tree.mu`, with the hooks
+  `atEnding` and `onDrain`), `subagent/budget.go` (from the branch), `subagent/pool.go` (the old `Tree` renamed
+  `Levels`, `NewTree` renamed `NewLevels`; queued counts exported; the held place of RS7, added at record pass 3: `Pool.AdmitHeld`,
+  `Place.Ready`, and `Pool.Admit` and `Pool.Release` passing over held places), `subagent/spec.go` (`Runner`'s doc comment),
+  `subagent/doc.go`
+* `acpserver/minion.go`, `acpserver/minionbg.go` (the rename's call sites only; they call `Pool.Admit` and `Pool.Release` unchanged in
+  signature, and hold no held place)
+* `subagent/state_0089_test.go`, `subagent/tree_0089_test.go`, `subagent/budget_0089_test.go`, `subagent/pool_0089_test.go` (new),
+  `subagent/pool_test.go` (the rename)
+
+**Rows.** A1, A2, A3, A5, A6 (core); A7, A8, A14, H9; A17 and MR5 (core); B1, B2, B3, B12, B16, B21 (core); RS6 and MR12 (core:
+`AwaitingPredecessor` and `PredecessorEnded`); RS7 (core: the held place); MR13 (its P1 half: RS6, RS7); B32 and MR14 (core: the stop
+signal, record pass 4); L4 (core); W3 (core); MR15 (its P1 half: W3's `drain_off_lock`, record pass 5); S5.
+
+| Row | Test | Red at base because | Plant |
+| :--- | :--- | :--- | :--- |
+| RS6, MR12 | `TestNext_0089/awaiting_predecessor` (`AwaitingPredecessor` + `PredecessorEnded` is `Queued`; + `SlotGranted` refused; + `Cancelled` is `Ending`; `Queued` + `PredecessorEnded` refused) | `Next` does not exist | PLRS6a |
+| RS7 | `TestPool_0089/held_place` (legs `admit_skips_held`, `release_skips_held`, `ready_takes_free_slot`, `held_counts_toward_queue`, `abandon_held`; record pass 4: `held_counts_toward_queue` holds only when every slot of the level is taken, so its setup fills every slot first, then n held places, and asserts the next `Admit` refused with R140's text); `TestAdmit_0089/with_predecessor` | `Pool.AdmitHeld` and `Tree.Admit` do not exist | PLRS7a (`Release` hands its slot to the first queued place, held or not); PLRS7b |
+| MR13 | as RS6 and RS7 | as above | as PLRS6a, PLRS7a, PLRS7b |
+| B32, MR14 | `TestStopSignal_0089` (legs `first_close_wins`, `ranked_cause`, `frozen_at_ending`, `cascade_to_children`, `root_stop_closes_turn`, `shutdown_closes_first`, `begin_turn_after_shutdown`), in `subagent/tree_0089_test.go` | `StopSignal` and `Tree.BeginTurn` do not exist | PLB32a, PLB32b, PLB32c |
+| A17, MR5 | `TestAdmit_0089/drop_after_commit_noop` | `Guard` does not exist | PLA17a |
+| A1 | `TestAdmit_0089/slot_free` | `Tree.Admit` does not exist | PLA1 |
+| A2 | `TestAdmit_0089/queued` | as above | PLA2 |
+| A3 | `TestAdmit_0089/queue_full_refused` | as above | PLA3 |
+| A5 | `TestAdmit_0089/depth_refused` | as above | PLA5 |
+| A6 | `TestAdmit_0089/budget_refused` | as above | PLA6 |
+| A7 | `TestAdmit_0089/closing_refused` | as above | PLA7 (`Admit` does not check `closing`; replaces pass 1's plant, which this sequential test could not catch) |
+| A8 | `TestAdmit_0089/parent_stopping_refused` | as above | PLA8 |
+| A14 | `TestAdmit_0089/concurrent_parents` (the count invariant at each hook) | as above | PLA14 (the node left registered when `Pool.Admit` refuses; replaces pass 1's plant, which `Pool.mu` alone defeated) |
+| H9 | `TestAdmit_0089/budget_concurrent` | as above | PLH9 |
+| B1 | `TestNext_0089/queued_slot` | `Next` does not exist | PLB1 |
+| B2 | `TestNext_0089/queued_cancel` | as above | PLB2 |
+| B3 | `TestNext_0089/opening_ok` | as above | PLB3 |
+| B12 | `TestNext_0089/running_cancel` | as above | PLB12 |
+| B16 | `TestNext_0089/ending_joins` | as above | PLB16 |
+| B21 | `TestNext_0089/cause_precedence` | as above | PLB21 |
+| L4 | `TestTree_0089/shutdown_fence` (a start admitted before `Shutdown` is in its snapshot; one after is refused; `-race -count=50`) | `Shutdown` does not exist | PLL4 |
+| W3 | `TestTree_0089/hooks_table` (every hook × `Stop`, `Shutdown`, a second `Shutdown`; `onStop` records each signal closed and its cause; record pass 4: pass 3's "`Tree.Closing` is closed by the first `Shutdown` only" becomes "each signal is closed once, by the first `Stop` or `Shutdown` that reaches it", since `Tree.Closing` is retired by MR14; record pass 5, MR15: leg `drain_off_lock`, the drain hook held at `onDrain` finds `Tree.mu` free by a `TryLock` through the test's accessor, and the `Shutdown` or the last owner's end that started it has returned) | the hooks do not exist | one plant per leg, each a single transition; PLW3a: `Shutdown` calls the drain hook inline under `Tree.mu` |
+| MR15 | as W3's `drain_off_lock` | as W3 | PLW3a |
+| S5 | g4 over the P1 tests | — | none: a rule |
+
+**Gates.** g1, g2, g4, g7, g10, g11, g13, g15, g16. **Docs rows.** `subagent/doc.go`; `docs/architecture.md` (the `subagent` package's
+line). **Reuse from the branch.** `subagent/budget.go` `CheckBudget` (its text unchanged); `refuseStart`'s depth check, moved into
+`Tree.Admit`. **Exit.** The criterion above. **Size.** M.
+
+### P2. The turn over `clientConn`
+
+**Goal.** A pure refactor: the turn's client methods go through `clientConn`; `promptOn` becomes the session lookup plus `runTurn`; the
+outer turn's behaviour and every golden are byte-identical.
+
+**Files** (checked by a search at `5cc4f77` of `acpserver`'s non-test files for `*acp.AgentSideConnection`, 15 files, and for the methods
+called on a connection, 13 methods; `acpserver/notice.go` calls `Negotiated` on `connOf`'s result and compiles unchanged; the tests that
+name the type, `acpserver/agent_test.go`, `acpserver/authsignin_test.go`, `acpserver/minionrun_0076_test.go`, `acpserver/prompt_test.go` and `acpserver/session_test.go`, build
+real connections and pass them, which still compile, so they are read and unchanged):
+
+* `acpserver/clientconn.go` (new: the interface and the compile-time assertion)
+* `acpserver/peer.go` (`peer.conn`, `bind`, `connOf`), `acpserver/agent.go` (`promptOn`, `runTurn`, `turnTools`), `acpserver/prompt.go`
+  (`updates.conn`, `newUpdates`), `acpserver/authsignin.go`, `acpserver/clientfs.go`, `acpserver/clientterm.go`, `acpserver/commands.go`,
+  `acpserver/grants.go`, `acpserver/minionbg.go` (`askRoot`), `acpserver/minionclient.go` (`target`, `terminalOf`), `acpserver/modes.go`,
+  `acpserver/personality.go`, `acpserver/question.go`, `acpserver/rules.go`, `acpserver/trust.go`
+* `acpserver/turn_0089_test.go` (new)
+
+**Rows.** CC1, CC2, CC3, CC4.
+
+| Row | Test | Red at base because | Plant |
+| :--- | :--- | :--- | :--- |
+| CC1 | the whole suite and goldens on the three hosts | a guard | PLCC1 |
+| CC2 | the compile-time assertion; `TestClientConnMethods_0089` | `clientConn` does not exist | PLCC2 |
+| CC3 | `TestRunTurn_0089/sends_through_given_conn` | `runTurn` does not exist | PLCC3 |
+| CC4 | `TestClientConn_0089/no_conn_is_nil` (in `acpserver/turn_0089_test.go`) | a guard on today's `*acp.AgentSideConnection` nil checks; new on the interface | PLCC4 |
+
+**Gates.** g1, g2, g3, g5, g6, g7, g10, g11, g15, g16. **Docs rows.** `docs/architecture.md` (the turn's path). **Reuse from the branch.**
+None. **Exit.** The criterion above, with the suite unchanged on the three hosts. **Size.** M.
+
+### P3. No wire: a minion opened and run directly
+
+**Goal.** A minion's session is made by a direct call (`asMinion`, its file, its first entry, its `liveMCP` over the root's manager) and
+its turn runs by `runTurn(ctx, ms, brief, minionConn)` on its run goroutine. The link, its `agentproc.InProcess`, the internal peer, the
+`_meta.gobble.minion` path and `minionClient` as an `acp.Client` are deleted. The run registry and the closes keep 0076's mechanism
+until P5 replaces them (here and through P4, which reads their set of runs from the tree; record pass 3 aligns this with P4's "one more
+phase"), retargeted from the link to a per-root holder without a connection (`minionLink` keeps its name and loses `proc`, `conn` and
+`peer`); minion sessions stay in `Agent.sessions` with `minionIDs`, so only the transport changes and the `_0076` suite is the net.
+
+**Files** (checked by a search at `5cc4f77` for `linkFor`, `taps`, `linkGrace`, `afterRunEnd`, `minionIDs`, `a.links`, `closeLink`,
+`minionClient`, `openMinion`, `readMinion`, `minionNewMeta`, `askRoot`, `askGate`, `refuseMinion` and `agentproc`; each file below names
+one of them):
+
+* `acpserver/minion.go` (`linkFor`, `minionLink`, `minionRunner.Start`), `acpserver/miniontask.go` (new: the run goroutine and its
+  top-level `defer`), `acpserver/minionsession.go` (`openMinion` direct; `readMinion`, `minionNewMeta` deleted),
+  `acpserver/minionbg.go` (`startBackground`, `runBackground` over `runTurn`; `askRoot` direct), `acpserver/minionclient.go` moved to
+  `acpserver/minionconn.go` (`minionConn`: the forwarding kept; `acp.Client` glue and watcher goroutines dropped),
+  `acpserver/agent.go` (`newSessionOn`'s minion branch, `linkMu`, `linkGrace`, `taps` deleted), `acpserver/peer.go` (`peer.internal`,
+  `refuseMinion`'s link branch), `acpserver/export_test.go`
+* added at record pass 2 (the review's Files gaps, each naming a symbol this phase deletes or changes): `acpserver/question.go`,
+  `acpserver/grants.go` (`askRoot`'s callers), `acpserver/modes.go` (`askRoot`; `refuseMinion`), `acpserver/config.go` (`minionMember`,
+  the `_meta.gobble.minion` reader, deleted), `acpserver/minionroll.go` (`a.links` and `client.runOf` in its liveness check, retargeted to
+  the per-root holder)
+* `subagent/report.go` (B22)
+* tests: `acpserver/minion_0076_test.go`, `acpserver/minionbg3_0076_test.go`, `acpserver/minionbg5_0076_test.go`, `acpserver/minionentries_0076_test.go`,
+  `acpserver/minionrun_0076_test.go`, `acpserver/minionshare_0076_test.go`, `acpserver/minionperm_0076_test.go`, `acpserver/minionask_0076_test.go`, `acpserver/peer_0076_test.go`
+  (`peer.internal`) (each names a deleted symbol: rewritten against the new path, assertions kept); `acpserver/miniontask_0089_test.go`
+  (new); `subagent/report_test.go`
+
+**Rows.** K3, K4, A1, A3 (wired), A4, A10, A15, A16, B3 (wired), B4, B6, B7, B9, B10, B11, B14, B22, B30 (its `Opening` half), B31,
+MR6 (its P3 half), E7, DF2, DF8, F1, G1, G3, G4, G6, G7, G8 (fallback), G9, G10, T1, T2, T3, T7, H6, H11, M8 (its P3 half). A9 moved to
+P4 at record pass 2: it needs the wired tree's `Guard.Drop`.
+
+| Row | Test | Red at base because | Plant |
+| :--- | :--- | :--- | :--- |
+| K3 | `TestMinionRunsBesideParent_0089`; `TestNoMinionWire_0089` | at the base the minion's frames cross the link | PLK3 |
+| K4 | `TestMinionTool_0089/unbuilt_fields_refused` | a guard | PLK4 |
+| A1 | `TestMinionSpawn_0089/background_start_text` | a guard | PLA1 |
+| A3 | `TestPoolAdmit_0076/admit_refuses_at_once`; `TestMinionPool_0089/queue_full_refused` | a guard on the text; new on nothing written | PLA3 |
+| A4 | `TestMinionTool_0076/unknown_agent`; `TestMinionTool_0089/unbuilt_fields_refused` | a guard | PLA4 |
+| A10 | `TestMinionSpawn_0089/ctx_done_refused` | new name | PLA10 |
+| A15 | `TestMinionBackground_0076/queued_start_has_id` | a guard | as 0076 PLB3 |
+| A16 | `TestResolve_0076/unknown`, `…/unusable`, `…/not_allowed`, `…/no_tools_model` | a guard | as 0076 PL6 to PL9 |
+| B3 | `TestMinionRun_0089/opened_entry` | a guard on the entry; new on the direct open | PLB3 |
+| B4 | `TestMinionRun_0089/open_fails` | at the base `done` is not closed (D2) | PLB4 |
+| B6, B7, B10, B11 | `TestMinionResult_0076/completed`, `…/cut_at_output_limit`, `…/refused`, `…/failed` | a guard | as 0076 |
+| B9, H6 | `TestMinionRun_0089/max_calls_limited` | new name: no `_0076` test pins `MaxCalls`' status | PLB9 |
+| B14 | `TestMinionRun_0089/panic_recovered` | at the base a panic in the handler is not recovered | PLB14 |
+| B22 | `TestReport_0089/empty_completed` | at the base no line is written | PLB22 |
+| B30, MR6 | `TestMinionRun_0089/panic_per_step`, the leg after the opened entry | new name | PLB30 |
+| B31 | `TestMinionRun_0089/claims_its_turn` | a guard: at the base the minion's `session/prompt` over the link claims its turn; the direct call must keep that, held by its plant | PLB31 |
+| E7 | `TestMinionRun_0089/open_fails` (the spawn entry and `failed` end asserted) | at the base the spawn follows the open | PLE7 |
+| DF2 | `TestMinionRun_0089/open_fails` (a close returns at once) | D2 | as B4 |
+| DF8 | `TestNoMinionWire_0089` | the link exists | as K3 |
+| F1 | `TestMinionFallback_0076`, `…/background_call_open` | a guard | as 0076 PL58, PL91 |
+| G1, G8 (fallback) | `TestMinionQuestion_0076/fallback`, `…/fallback_one_at_a_time` | a guard | as 0076 PL48, PL86b |
+| G3 | `TestMinionSharedRules_0076` | a guard | as 0076 PL47 |
+| G4 | `TestMinionQuestion_0089/deny_fails_call_only` | new name | PLG4 |
+| G6 | `TestMinionCeiling_0076` | a guard | as 0076 PL46 |
+| G7 | `TestMinionQuestion_0076/print` | a guard | as 0076 PL49 |
+| G9 | `TestMinionLifecycle_0076/question_while_held` | a guard | as 0076 PL98c |
+| G10 | `TestMinionGrants_0076/session_inherited`, `…/turn_not_inherited`, `…/never_past_ceiling` | a guard | as 0076 PLA14a, PLA14b |
+| T1 | `TestMinionDelivery_0076/turn_waits` | a guard | as 0076 PL83a |
+| T2 | `TestMinionDelivery_0076/steer_mid_turn`, `…/report_during_compaction` | a guard | as 0076 |
+| T3 | `TestMinionLifecycle_0076/error_end_holds_response` | a guard | as 0076 PL98a |
+| T7 | `TestMinionCompactionKeepsIDs_0076` | a guard | as 0076 PL28 |
+| H11 | as A3 | as A3 | as A3 |
+| M8 | the `_0076` suite, before and after | a guard | their 0076 plants where re-run |
+
+**Gates.** g1, g2, g3, g4, g5, g6, g7, g10, g11, g13, g15, g16. **Docs rows.** `docs/architecture.md` (the engine: no link);
+`acpserver` doc comments that name the link. **Reuse from the branch.** None. **Exit.** The criterion above; the `_0076` suite green with
+only the listed test files rewritten. **Size.** L.
+
+### P4. The tree wired: one owner per run, found through the trees
+
+**Goal.** Each run is a node of its root's `subagent.Tree`, admitted by `Tree.Admit` under the guard (`Guard.Commit`, then the `go`
+statement: A17) and owned by its run goroutine; `liveSession.runs` holds a root's tree; minion sessions leave `Agent.sessions` for the
+tree and every request naming one is found by `Agent.sessionFor`; ids are guarded through the trees (L25); `session/list` omits minions;
+the fork and clone refusal and `/usage` read the tree; the two-level `Levels` is deleted. The closes keep P3's mechanism (the per-root
+holder, `endRuns`, `endTurns`, the claims) for one more phase, with their set of runs read from the tree instead of `Agent.sessions` and
+`minionClient.runs`; P5 replaces them.
+
+**Files** (checked by a search at `5cc4f77` for `a.sessions[`, `minionIDs`, `takeMinions`, `descendants`, `refuseTracked`, `runsOf`,
+`trackedRun`, `tracked()`, `stateOf`, `newSessionOn`, `Levels`, `NewTree` and `.For(`; step 0's Files mode over these symbols confirms
+it):
+
+* `acpserver/miniontask.go` (admission through `Tree.Admit` and the guard; the node's states), `acpserver/minion.go` (`minionRunner` over
+  the tree; the per-root holder's run set from the tree), `acpserver/minionbg.go` (`startBackground`'s admission; `endRuns`' set from the
+  tree), `acpserver/agent.go` (`sessionFor`, `liveSession.runs`; `newSessionOn` and `open` guarding ids through the trees; `Cancel` and
+  `setConfigOptionOn` through `sessionFor`; `minionIDs` and the minion entries of `sessions` deleted), `acpserver/extensions.go`
+  (`extSession`, `descendants`' callers), `acpserver/modes.go` (`setModeOn`'s lookup), `acpserver/minionroll.go` (`reconcileMinions`'
+  liveness from the trees), `acpserver/minionusage.go` (`stateOf`, `minionEntries` from the tree), `acpserver/minionsession.go`
+  (`refuseTracked` from the tree), `acpserver/peer.go` (`refuseMinion` over `sessionFor`), `acpserver/export_test.go`
+* `subagent/pool.go` (`Levels` and `NewLevels` deleted; the tree holds the pools)
+* tests: `acpserver/miniontree_0089_test.go` (new); `acpserver/minion_0076_test.go`, `acpserver/minionrun_0076_test.go` (both name
+  `minionIDs`, the review's Files gap), `acpserver/minionentries_0076_test.go` (`l.pools.For`), `subagent/pool_test.go` (`TestTree_0076`, the
+  `Levels` tests deleted with it); each rewritten against the tree, assertions kept
+* added at record pass 3 (the delta check's item 6; each reads a minion's session through `Agent.sessions`, a nil dereference or a vacuous
+  pass once minions leave that map): `acpserver/minionconn.go` (`minionOf`, at `5cc4f77` `acpserver/minionclient.go` `minionClient.minionOf`,
+  reads `a.sessions[id]` for a minion and goes through `Agent.sessionFor`; the run set `minionClient.runs` and its reader
+  `minionClient.runsOf` move to the tree); `acpserver/minionshare_0076_test.go` (`retryOff`, `waitWaiting`, and the reads in
+  `TestMinionCompactionSettings_0076` and `TestMinionCompacts_0076`, near lines 653 and 701); `acpserver/minionperm_0076_test.go` (the
+  reads in `TestMinionSharedRules_0076` and `TestMinionPlanConsent_0076`, near lines 402 and 484); `acpserver/minionask_0076_test.go`
+  (the read in `questionLateAlways`, near line 504). A search at `5cc4f77` for `a.sessions[` and for every range over `Agent.sessions`
+  finds no other file that reads a minion's session there: `acpserver/mcp_test.go`, `acpserver/minionbg4_0076_test.go`,
+  `acpserver/resume_test.go` (`historyOf`) and `acpserver/toolload_test.go` read roots; `minionFixture.session` (in
+  `acpserver/minion_0076_test.go`, listed above) serves the minion reads of `acpserver/minionbg3_0076_test.go`, `acpserver/minionbg5_0076_test.go`,
+  `acpserver/minionbg6_0076_test.go`, `acpserver/minionentries_0076_test.go` and `acpserver/minionshare_0076_test.go`, which change with it; `Agent.runsOf` keeps its
+  signature, so `acpserver/minionbg7_0076_test.go` compiles unchanged until P5 rewrites it; the other readers (`acpserver/agent.go`,
+  `acpserver/extensions.go`, `acpserver/minion.go`, `acpserver/minionroll.go`, `acpserver/minionsession.go`, `acpserver/minionusage.go`, `acpserver/modes.go`, `acpserver/export_test.go`) are already in this
+  list
+* named at record pass 4 (the delta check's follow-up), read and unchanged here: `trackedRun` (`acpserver/minionbg.go`) keeps its
+  signature in this phase and reads its run from the tree, so its test callers `acpserver/minionbg_0076_test.go` and
+  `acpserver/minionreleased_0076_test.go` compile unchanged until P5 rewrites them (both are in P5's Files); its other callers,
+  `acpserver/minionbg3_0076_test.go`, `acpserver/minionbg5_0076_test.go`, `acpserver/minionentries_0076_test.go`,
+  `acpserver/minionsession.go` and `acpserver/minionusage.go`, are already in this list or P3's
+
+**Rows.** A9, A17 and MR5 (wired), L8, L9, L25, F8, T8, E6, MR13 (its P4 half: these Files), M8 (its P4 half).
+
+| Row | Test | Red at base because | Plant |
+| :--- | :--- | :--- | :--- |
+| A9 | `TestMinionSpawn_0089/spawn_append_fails` | at the base the session opens before the spawn entry, and no guard exists | PLA9 |
+| A17, MR5 | `TestMinionSpawn_0089/commit_before_go` | the guard is not wired at the base | PLA17b |
+| L8 | `TestMinionClientLimits_0089` | a guard on the seven; new on `_gobble/*` through the tree | PLL8a, PLL8b |
+| L9 | `TestMinionClientLimits_0089/unknown_id` | new name | PLL9 |
+| L25 | `TestMinionClientLimits_0089/queued_id` | at the base a queued minion's id has no session and is unknown to `newSessionOn` | PLL25 |
+| F8 | `TestMinionHiddenFromList_0076` | a guard (at the base `session/list` filters `minionIDs`) | as 0076 PL65 |
+| T8 | `TestMinionFork_0089/refused_while_running` | a guard on the refusal; new on the tree read | PLT8 |
+| E6 | `TestMinionUsageLine_0089/stopping_from_tree` | at the base `stopping` comes from claims | PLE6 |
+| MR13 | step 0's Files mode over `minionClient.minionOf`, `minionClient.runsOf` and `Agent.sessions`' readers, compared with the Files list above; the four files' `_0076` tests green after the move | a guard | none: a Files fact, checked by the scan |
+| M8 | the `_0076` suite, before and after | a guard | their 0076 plants where re-run |
+
+**Gates.** g1, g2, g3, g4, g5, g6, g7, g10, g11, g13, g15, g16. **Docs rows.** `docs/architecture.md` (the tree, the lookup);
+`acpserver` doc comments. **Reuse from the branch.** None. **Exit.** The criterion above; the `_0076` suite green. **Size.** M.
+
+### P5. Closes, cancel, exit and reconcile rewritten
+
+**Goal.** `Agent.Cancel` is the only source of the user's causes (MR1); `session/close` and `Agent.Close` use `Shutdown`, one deadline
+per close and `exitWait` at exit (MR2), abandonment and seals, and `Agent.closingRoots`, through which `Agent.Close` reaches a root whose
+close is under way or whose tree has not drained (L26); every wait of a run or a turn reads the waiting run's own stop signal as its
+only interrupt, and every stop path closes it (MR14: T4, T5, T14; pass 3's "acts only on the first of `userCancel`, `Tree.Closing` and
+`inputEnded`" is retired); `Serve` ends every tree with `CauseExit` at the connection's end and tells drains under way; a new prompt
+ignores `Stopping` runs (MR4); the run goroutine's `Ending` writes only what is missing after a panic (MR6); a minion's own close runs
+`closeLive`'s steps with its MCP servers kept; each root's MCP servers close once; reconcile is recursive and skips abandoned runs;
+claims, `turnExpiry`, `endRuns`, `awaitRuns`, `closeLinkBy`, `closeChildren`, `endTurns`, `deferMCP`, `leftTurns` and the per-root holder
+are deleted.
+
+**Files** (checked by a search at `5cc4f77` for `endTurns`, `endRuns`, `claimRun`, `claim()`, `turnExpiry`, `watchTurn`, `endWatch`,
+`awaitRuns`, `leftTurns`, `deferMCP`, `a.deferred`, `closeChildren`, `waitTurn`, `claimsOf`, `closeMCP`, `closeLiveKeep`, `closeWait`,
+`ServeAgent` and `closeTimeout`; each file below names one of them; step 0's Files mode confirms):
+
+* `acpserver/miniontask.go` (`Ending`'s join, writes, `written` and seal; the own close through `Agent.closeLiveKeep`),
+  `acpserver/minion.go` (deletions), `acpserver/minionbg.go` (claims, expiry, `endRuns`, `awaitRuns` deleted; `settleTurn` waits on
+  the tree; `backgroundOf` reads the tree and skips `Stopping` nodes, T13), `acpserver/minionroll.go` (`reconcileMinions` recursive and
+  abandoned-aware; `waitTurn` deleted), `acpserver/minionconn.go` (L20), `acpserver/agent.go` (`Agent.Close` with `exitWait`,
+  `closeSessionOn` with its steps (1) to (8), `Cancel` through `Agent.cancelTurn` calling `Tree.Stop`, `claimTurn` calling
+  `Tree.BeginTurn` and recording the prompt's request id (`liveSession.turnReq`) and its context's cause, `Agent.observe`,
+  `Agent.endConnection`, every wait of the turn and the foreground wait reading the waiting run's signal (T4, T5, T14),
+  `liveSession.sealed`, `Agent.abandoned`, `Agent.closingRoots` keyed by `*liveSession` with its two marks (L26), `Agent.inputEnded`, the
+  test hooks `beforeCancel`, `beforeClose`, `afterRemove`, `afterSeal` and `beforeClaim`; the fields `links`, `deferred`, `afterRunEnd`
+  and `liveSession.leftTurns`, `expiry` deleted; record pass 4 retires pass 3's `liveSession.userCancel` and three-signal wait),
+  `acpserver/serve.go` (`Serve`'s input wrapper, the connection's watcher and the observer, all calling into the `Agent`; its
+  `acp.PromptOverlapConcurrent` kept), `acpserver/mcp.go` (the drain hook's close; the per-root MCP once-guard)
+* named at record pass 5 (MR15), in files already listed: `acpserver/agent.go` (`claimTurn`'s two sections of `Agent.mu` with
+  `Tree.BeginTurn` between them, `liveSession.turnBegun`, `liveSession.cancelEarly` set by `Agent.Cancel`, the release clearing
+  `turnReq`; `Agent.observe` matching by `requestKey`; `Agent.SetAgentConnection` also storing `Agent.outerConn`; `newSessionOn`'s and
+  `open`'s publish reading `inputEnded` and shutting the new root's tree; the hooks `afterClaim`, `beforePublish` and
+  `beforeAgentClose`), `acpserver/serve.go` (`bound`, closed at the input wrapper's first `Read`; `served`, closed when `ServeAgent`
+  returns; the watcher reading `Agent.outerConn`'s `Done`; `Serve` joining the watcher before `Agent.Close`; the hook `watcherWoke`),
+  `acpserver/miniontask.go` (`Ending` and the top-level `defer`: children stopped and joined before the node's context is cancelled);
+  `requestKey` lives in `acpserver/agent.go` beside `Agent.observe`
+* added by MR2: `acpclient/conn.go` (`Start`, `closeTimeout`: read for the runner's `Grace`; its doc comment names `exitWait`; no
+  behaviour change), `internal/cli/print.go` (`closeWait`: read; its doc comment states the server-side wait now ends at the input's
+  end; no behaviour change)
+* tests: `acpserver/minionclose_0089_test.go`, `acpserver/minionreconcile_0089_test.go`, `acpserver/sealedlog_0089_test.go`,
+  `acpserver/minionlifecycle_0089_test.go`, `acpserver/stoppaths_0089_test.go` (record pass 4, T14), `internal/cli/exit_0089_test.go`
+  (new); `acpserver/minionbg_0076_test.go`,
+  `acpserver/minionbg3_0076_test.go`, `acpserver/minionbg5_0076_test.go`, `acpserver/minionbg7_0076_test.go`, `acpserver/minionentries_0076_test.go`,
+  `acpserver/minionreleased_0076_test.go`, `acpserver/minionshare_0076_test.go` (each names a deleted symbol: rewritten against the tree's hooks, assertions
+  kept)
+
+**Rows.** K6, MR1, MR2, MR4, MR6 (its P5 half), A13, B2, B5, B12, B13, B15, B16, B17, B18, B19, B20, B21, B23, B25, B26, B27, B28, B29,
+B30 (its `Ending` half), T4, T5, T9, T10, T11, T12, T13, L1 to L6, L10 to L18, L20 to L24, L26, E1 to E5, E8, E9, E10, MR10 and RS5 (the seal), W1,
+W2, W3, W5, DF3, DF4, DF7, DF9, DF10, G11, MR13 (its P5 half: T4, T5, L5, L22, L26), T14 (all legs but `cascade_depth2` and `halt`),
+MR14 (its P5 half: T4, T5, T14, L26), MR15 (its P5 half: T14's seven legs, L26's `drain_off_reader`, B16's PLB16b), M8 (its P5 half).
+
+| Row | Test | Red at base because | Plant |
+| :--- | :--- | :--- | :--- |
+| K6, L3, DF7, RS5 | `TestMinionClose_0089/deaf_tool_abandoned` | at the base `endRuns` waits unbounded for a claimed run | PLL3a, PLL3b, PLL3c |
+| A13 | `TestMinionSpawn_0089/sealed_parent_refused` | no seal at the base | PLA13 |
+| B2 | `TestMinionQueued_0089/cancelled_never_opens` | new name | PLB2 |
+| B5 | `TestMinionRun_0089/cancel_while_opening` | new name | PLB5 |
+| B12 | `TestMinionRun_0089/cancel_cancelled` | a guard on the status; new on the cause | PLB12 |
+| B13 | `TestMinionRun_0089/close_interrupted` | a guard on the status; new on the owner writing it | PLB13 |
+| B15 | `TestMinionQuestion_0076/late_always_after_cancel` | a guard | as 0076 PLI4 |
+| B16, E8 | `TestMinionDepth2_0089/parent_ending_joins_children` (from record pass 5 asserting at `onStop` each child's `CauseParentEnded` before its context ends); `TestMinionClose_0089/depth2_before_depth1_rollup` | at the base order comes from `endRuns`' sort | PLB16; PLB16b (record pass 5: `Ending` cancels each child's context instead of `Tree.Stop`) |
+| B17 | `TestMinionRun_0089/sealed_parent_refused` | no seal at the base | PLB17 |
+| B18 | `TestMinionRun_0089/end_append_fails` | new name | PLB18 |
+| B19 | `TestMinionRun_0089/report_append_fails` | new name | PLB19 |
+| B20 | `TestMinionPool_0089/slot_held_until_end` | at the base the slot is released at a claim | PLB20 |
+| B21, T12, L12 | `TestMinionRun_0089/turn_cancel_then_close_interrupted`, `…/turn_cancel_ending_then_close_cancelled` | at the base the first claimant wins | PLB21 |
+| B23 | `TestMinionRun_0089/stalled_stream_cancelled` | new name | PLB23 |
+| B25, L17 | `TestMinionCancelEndsToolTree_0089` on the three hosts | new name | PLB25 |
+| B26 | `TestMinionClose_0089/deaf_tool_abandoned` | as L3 | as L3 |
+| B27 | `TestMinionMCPStop_0089/shared_server_stopped` | new name | PLB27 |
+| B28 | `TestMinionRun_0089/cancel_before_open` | new name | PLB28 |
+| B29 | `TestMinionRun_0089/cancel_after_file` | new name | PLB29 |
+| B30, MR6 | `TestMinionRun_0089/panic_per_step`, the legs after the roll-up, the end and the report | new legs | PLB30 |
+| T4, MR1, MR13 | `TestMinionLifecycle_0089/cancel_by_trigger` (legs `session_cancel`, `session_close`, `connection_dropped`, `agent_close`, each asserting every stop's cause at `onStop`; held legs `session_cancel_held` at hook `beforeCancel` and `session_close_held` at hook `beforeClose`), `…/cancel_bounded`, `…/cancel_while_held` | at the base expiry claims run the cancel, and a close's run can end `cancelled` (the review's case 1) | PLT4a (caught by the `session_close` leg's `onStop` assertion), PLT4b, PLT4c (caught by `session_cancel_held`) |
+| T5, MR1, MR13 | `TestMinionForeground_0089/wait_by_trigger` (the same four legs with the `onStop` assertion, and the held legs `session_cancel_held` and, from record pass 4, `session_close_held` at hook `beforeClose`) | new name | PLT5 (caught by `session_close_held` at every scheduling, and by the `session_close` leg's `onStop` assertion when the wait runs before the run's node is removed), PLT5b (caught by `session_cancel_held` and `session_close_held`) |
+| T14, MR14 | `TestStopPaths_0089` (in `acpserver/stoppaths_0089_test.go`), legs `session_cancel`, `minion_cancel`, `late_cancel` and `cancel_request_before_claim` (hook `beforeClaim`), `cancel_request`, `session_close`, `agent_close`, `input_end`, `serve_context_ends`, `connection_closed`; each asserts at `onStop` which signals closed with which cause, and that the waiting turn returned; from record pass 5 (MR15) the legs `refused_prompt_then_cancel`, `second_prompt_refused`, `cancel_between_claim_and_begin` (hook `afterClaim`), `cancel_request_after_turn`, `cancel_request_respelled_id`, `serve_joins_watcher` (hooks `watcherWoke`, `beforeAgentClose`) and `root_opened_after_input_end` (hook `beforePublish`), as the MADR's T14 states each | the stop signal does not exist at the base; at the base a `$/cancel_request` on a waiting turn reaches no `Agent` method; of the pass-5 legs, `second_prompt_refused` is a guard (at the base `Serve` passes `PromptOverlapConcurrent`), held by PLT14r | PLT14a to PLT14j, one per leg, each caught on its own leg; PLT14m, PLT14n, PLT14o, PLT14p, PLT14q, PLT14r, PLT14s (record pass 5), each on its own leg |
+| T9 | `TestMinionReportPersisted_0076/delivered_next_prompt` | a guard | as 0076 PLI6a |
+| T10 | `TestMinionClose_0089/report_after_close_reconciled` | new name | PLT10 |
+| T11 | `TestMinionLifecycle_0089/late_end_after_cancel` | at the base the expiry claimant writes it | PLT11 |
+| T13, MR4 | `TestMinionLifecycle_0089/new_prompt_ignores_stopping` | at the base the turn waits on every run of its inbox (the review's case 3) | PLT13 |
+| L1 | `TestMinionClose_0089/idle` | a guard | PLL1 |
+| L2 | `TestMinionClose_0089/within_deadline` | a guard on the entries; new on the writer | PLL2 |
+| L4, DF10 | `TestMinionClose_0089/spawn_races_close` (`-race -count=50`) | R469 and R472's windows at the base | PLL4 |
+| L5, W2, DF9, MR13 | `TestMinionClose_0089/two_closers` (legs at `beforeClose`, `afterRemove`, during the wait and after it) | new legs | PLL5, PLL5b |
+| L6 | `TestAgentClose_0089/many_roots_one_deadline` | new name | PLL6 |
+| L10 | `TestMinionReconcile_0089/after_crash` | a guard on the outcome; new on the recursion | PLL10 |
+| L11 | `TestMinionClose_0089/close_during_spawn` | Q222's and R472's windows at the base | PLL11 |
+| L13 | `TestMinionClose_0089/mcp_after_drain`; `TestAgentClose_0089/mcp_of_undrained_tree` | at the base `deferMCP` waits on left turns | PLL13 |
+| L14 | `TestMinionReconcile_0089/abandoned_still_running` | new name | PLL14 |
+| L15, W5 | `TestAgentClose_0089/abandoned_returns_nil` | at the base `Agent.Close` can return the ladder's error | PLL15 |
+| L16 | `TestMinionRun_0089/own_log_sealed`; `TestMinionForwardsFS_0076` | a guard on the terminals; new on the seal | PLL16 |
+| L18 | `TestMinionClose_0089/root_turn_and_runs_one_deadline` | a guard | PLL18 |
+| L20 | `TestMinionClose_0089/abandoned_run_sends_dropped` | new name | PLL20 |
+| L21, MR2, W5 | `TestCLIExit_0089/deaf_minion_closes_clean`, `…/print_mode_close` (in `internal/cli/exit_0089_test.go`) | at the base `Conn.Close` returns an error wrapping `agentproc.ErrKilled` or `ErrAbandoned` with a deaf minion (the review's case 2; PR5 records it) | PLL21 |
+| L22, MR2, MR13 | `TestMinionClose_0089/close_wait_skipped_at_input_end` (a deaf run and one released inside `exitWait`; `Agent.Close` finishes the close); `TestMinionLifecycle_0089/cancel_wait_skipped_at_input_end` | new name | PLL22, PLL22b |
+| L26, MR13, MR14 | `TestAgentClose_0089/closing_roots` (legs `during_close` at hook `afterRemove`, `after_close`, `given_over`; from record pass 4 `undrained_stays`, `drained_later`, and `reload_then_close` at hooks `afterSeal` and `afterRemove`; from record pass 5 `drain_off_reader` at hooks `afterRemove` and `onDrain`) | `Agent.closingRoots` does not exist | PLL26a, PLL26b, PLL26c, PLL26d, PLL26e |
+| MR15 | as T14's seven pass-5 legs, L26's `drain_off_reader` and B16's `onStop` assertion | as those rows | as PLT14m to PLT14s, PLL26e, PLB16b |
+| L23 | `TestMinionRun_0089/own_close_ends_discovery_and_title` | at the base a minion's session is closed by the link's `session/close` | PLL23 |
+| L24 | `TestAgentClose_0089/mcp_closed_once` | new name | PLL24 |
+| E1 | `TestMinionRollUp_0076/interrupted_reconciled` | a guard | as 0076 PLI6b |
+| E2 | `TestMinionReconcile_0089/no_file` | a guard on the outcome | PLE2 |
+| E3 | `TestMinionReconcile_0089/recursive` | at the base the depth-2 spawn is not reconciled first | PLE3 |
+| E4 | `TestMinionReportPersisted_0076/delivered_once` | a guard | as 0076 |
+| E5 | `TestMinionEntries_0089/v0_13_0_file` | a guard (a golden file written by `v0.13.0`) | PLE5 |
+| E9 | `TestSealedLog_0089/append_after_close_refused` | PR1: at the base the append reopens and writes | PLE9 |
+| E10 | `TestMinionRollUp_0076/unknown` | a guard | as 0076 |
+| W1, DF4 | `TestMinionClose_0089/open_after_deadline` | the review's case 1 | PLW1 |
+| W3 | the hook table's wired legs in `TestMinionClose_0089` | new legs | each leg's own |
+| DF3 | `TestMinionClose_0089/queued_at_close_interrupted` | D3 on the branch; at the base a queued run's open after close | PLDF3 |
+| G11 | `TestMinionClose_0089/question_pending_at_close` | new name | PLG11 |
+| M8 | the `_0076` suite, before and after | a guard | their 0076 plants where re-run |
+
+**Gates.** g1, g2, g3, g4, g5, g6, g7, g10, g11, g13, g15, g16. **Docs rows.** `docs/architecture.md` (closes, cancel, exit,
+persistence); `acpserver` doc comments; the doc comments of `acpclient/conn.go` `closeTimeout` and `internal/cli/print.go` `closeWait`.
+**Reuse from the branch.** None. **Exit.** The criterion above; Q222, D2 to D4, D7, D9 and D10 shown gone by their named tests; the
+review's cases 1 to 3 and 5 shown gone by T4, T5, L21, L22, T13 and B30. **Size.** L.
+
+### P6. Batches, depth 2, the cap, the budget and the opt-in
+
+**Goal.** Consecutive `minion` calls start in call order and are waited for together; depth-1 minions get `minion` when `maxDepth` is 2;
+the 50-call cap with its closing call; the budget at admission; `Queued` progress; `Agent.offerMinions` deleted and the tool offered when
+`subagents.enabled` is `true`, whose default becomes `false`; K9's warnings.
+
+**Files** (checked by a search at `5cc4f77` for `offerMinions`, `OfferMinions`, `runTools`, `runTool`, `approve`, `MaxCalls`,
+`llmprovider.Request{`, `Enabled: true` in the generated defaults, and `isolation`, `worktree`, `lockWaitMs`, `resources`, `tasks` in the
+settings package; and on the branch for `MaxToolCalls`, `closeAtCap`, `canNest`, `maxToolCallsOf`):
+
+* `tool/tool.go` (`Starter`), `agent/agent.go` (`turn.runTools`: batches of `Starter` calls; `Config.MaxToolCalls`; `closeAtCap`; the
+  consumer stop), `llm/llm.go` (`Request.ToolChoice`), `llm/provider/provider.go` (the mapping to `llmprovider.ToolChoiceNone`)
+* `subagent/tool.go` (the tool implements `Starter`; `runForeground` becomes the wait), `subagent/describe/minion.md` (its limits line:
+  "tool calls a minion", not "a task"), `subagent/testdata/minion_description_root.golden`, `subagent/testdata/minion_description_can_nest.golden`
+* `acpserver/minion.go` (`withMinionTool`, `canNest`, `maxToolCallsOf`), `acpserver/miniontask.go` (spend reported to the node),
+  `acpserver/minionbg.go` (`backgroundOf`), `acpserver/agent.go` (`offerMinions` deleted; `MaxToolCalls` in `agent.Config`),
+  `acpserver/export_test.go`, `acpserver/subagentdefaults_gen.go` (regenerated: `Enabled: false`)
+* `internal/config/settings.yaml` (`enabled: false`; "not built" on each K9 key), `internal/config/settings.go`,
+  `internal/config/keys.go` (`subagents.enabled`'s `Default`, `boolTrue` today, becomes `boolFalse`; the K9 keys' docs say "not built"),
+  `internal/config/testdata/settings.schema.json` (when it records the default), `internal/cli/settings.go` (K9's warning, or
+  `internal/config/diag.go`, whichever step 0's scan shows carries settings diagnostics)
+* tests: `agent/batch_0089_test.go`, `acpserver/minionlimits_0089_test.go`, `llm/provider/toolchoice_0089_test.go` (new);
+  `internal/config/minionsettings_0076_test.go` and `internal/cli/minionsettings_0076_test.go` (both pin the default `true`),
+  `acpserver/settings_test.go` (the settings defaults), `acpserver/minion_0076_test.go` (`TestMinionDefaults_0076`, the default);
+  `acpserver/minionrun_0076_test.go`, `acpserver/minionbg_0076_test.go`, `acpserver/minionask_0076_test.go`, `acpserver/waitingturn_0076_test.go` (their fixtures set
+  `offerMinions`, through `OfferMinions` in `acpserver/waitingturn_0076_test.go`)
+* added at record pass 4 (MR14): `acpserver/stoppaths_0089_test.go` (T14's `cascade_depth2` and `halt` legs, which need depth 2 and
+  batches); `tool/tool.go`'s `Starter` returns a `halt` beside the wait, which `agent/agent.go`'s consumer stop calls for each started
+  call before it joins the waits, cancelling no wait's context, and which the minion tool (`subagent/tool.go`, through its `Runner`,
+  `acpserver/miniontask.go`) implements as `Tree.Stop(r, CauseHalt)` on a foreground run (T6; all four files are already in this list)
+* added at record pass 5 (MR15): `acpserver/miniontask_0089_test.go` (made in P3), for B30's leg `at_ending_entry_with_live_child`,
+  which needs a depth-1 run with a depth-2 child
+
+**Rows.** K5 (default off), K9, A2, A5, A6, A11, A12, B8, T6, L7, H3, H4, H5, H10, H12, DF1, DF5, DF6, W4, T14 (its `cascade_depth2` and
+`halt` legs), MR14 (its P6 half: T6, T14), B30 (its leg with a live child, record pass 5), MR15 (its P6 half: that leg).
+
+| Row | Test | Red at base because | Plant |
+| :--- | :--- | :--- | :--- |
+| K5 | `TestMinionOffered_0089/default_off`, `…/enabled_offers` | at the base only tests offer the tool | PLK5a |
+| K9 | `TestSubagentSettings_0089/unbuilt_key_warns_once`, `…/default_silent` | no warning at the base | PLK9 |
+| A2, H12 | `TestMinionQueued_0089/progress_queued` | `Queued` is never set at the base | PLA2 |
+| A5, H10 | `TestMinionDepth_0089/offered_below_limit`, `…/withheld_at_limit` | depth-1 minions get no tool at the base | PLA5 |
+| A6 | `TestMinionBudget_0089/refuses_new`, `…/running_finish`, `…/unpriced_counted` | no budget at the base | PLA6 |
+| A11 | `TestBatch_0089/starts_in_order`, `…/waits_together`, `…/results_in_call_order` | tools run one after another at the base | PLA11a, PLA11b |
+| A12 | `TestBatch_0089/one_refused` | as above | PLA12 |
+| B8, H5, DF6 | `TestToolCallCap_0089/refused_text`, `…/waits_for_its_minions`, `…/closing_call_tools_declared` | no cap at the base | PLH5 |
+| H3 | `TestToolCallCap_0089/closing_call_fails` | as above | PLH3 |
+| T6, DF5 | `TestBatch_0089/consumer_stops` (the stopped runs' cause is `CauseHalt`, MR1; from record pass 4 legs `halt_order` and `minion_halts_its_batch`: the stop before any context, no wait's context cancelled, the halting run not stopped) | as A11 | PLT6, PLT6b |
+| T14, MR14 | `TestStopPaths_0089/cascade_depth2`, `…/halt` (in `acpserver/stoppaths_0089_test.go`) | no depth 2 and no batches at the base | PLT14k, PLT14l |
+| B30, MR15 | `TestMinionRun_0089/panic_per_step`, leg `at_ending_entry_with_live_child` (record pass 5; hook `atEnding`; as the MADR's B30 states it) | no depth 2 at the base | PLB30b |
+| L7 | `TestMinionDepth2_0089/queued_children_cancelled` | no depth 2 at the base | PLL7 |
+| DF1, W4 | `TestBatch_0089/mcp_state_changes_mid_batch` (`-race -count=50`; the server's failure made visible after the root's `turnTools`) | no batches at the base | PLDF1 |
+| H4 | as K9 | as K9 | as K9 |
+
+0087's `TestEveryKindReturnsAfterCancel_0087` (its R15) stays green and its PL15 caught, since this phase rewrites the loop it observes.
+
+**Gates.** g1, g2, g3, g4, g5, g6, g7, g8, g10, g11, g13, g15, g16. **Docs rows.** the settings template's comments; `README.md`'s
+settings section (`subagents.enabled`'s default); `docs/architecture.md` (`tool.Starter`). **Reuse from the branch.** `agent/agent.go`
+`Config.MaxToolCalls`, `closeAtCap` (the closing call changed to keep the tools and send `ToolChoiceNone`), `prepareCall` and `prepare`
+(approval in call order), `toolCallLimitText`; `acpserver/minion.go` `canNest`, `maxToolCallsOf`; the file-reading half of `minionSpend`,
+which seeds `Tree.rolled` when a root's tree is made (the budget's spend of ended runs); the depth, cap and budget cases of
+`acpserver/minionp7_0076_test.go` and the order and refusal cases of `agent/batch_0076_test.go`, adapted. Not reused: `tool.Concurrent`,
+per-call goroutines in `runBatch`, `placeOrder`, the reservation and its four hooks, `acpserver/minionp7b_0076_test.go`. **Exit.** The
+criterion above; D1, D5 and D6 shown gone by their tests. **Size.** M.
+
+### P7. Provider cooldown and the optional cap
+
+**Goal.** K7 and MR7: a process-wide `providerGate` keyed by provider id wraps each session's provider stream; a server-directed,
+rate-limited `llm.ProviderRetry` passing through it, or a final `llm.ErrRateLimited` with `RetryAfter` or `ResetAt`, sets the provider's
+cooldown, which holds every other session's next turn or compaction call to that provider, up to the session's `llm.Retry.MaxDelay`;
+`subagents.providerConcurrency` caps minions' concurrent calls per provider. `llm/provider` is not changed, and `acpserver` imports no
+go-llmprovider-sdk package (`internal/archtest/check.go` `checkRule4`, g13).
+
+**Files** (checked by a search at `5cc4f77` for `sessionProvider(` and `turnProvider(`: `acpserver/agent.go` `promptOn` and
+`sessionProvider`, `acpserver/observation.go` `turnProvider`, `acpserver/compact.go`; the gate wraps at `sessionProvider`'s build, so
+`acpserver/observation.go`, `acpserver/autocompact.go` and `acpserver/compact.go` are read and unchanged; for `ProviderRetry` and `ErrRateLimited`, whose readers
+`agent/agent.go` and `llm/provider/provider.go` are read and unchanged; and for `maxConcurrent` in the settings package):
+
+* `acpserver/providergate.go` (new: the stream wrapper reading `llm.ProviderRetry` and the final error), `acpserver/agent.go`
+  (`sessionProvider` wraps the built provider; `Agent` holds the gate; `SubagentLimits` gains the cap)
+* `internal/config/settings.yaml`, `internal/config/settings.go`, `internal/config/keys.go` (global-only), `internal/config/testdata/settings.schema.json`,
+  `internal/cli/settings.go` (`subagentLimitsOf`), `acpserver/subagentdefaults_gen.go` (regenerated)
+* tests: `acpserver/providergate_0089_test.go` (new); `internal/config/minionsettings_0076_test.go`
+
+**Rows.** K7, MR7, B24, H1, H2, H7, H8.
+
+| Row | Test | Red at base because | Plant |
+| :--- | :--- | :--- | :--- |
+| H1, K7, MR7 | `TestProviderGate_0089/cooldown_from_retry_event`, `…/cooldown_from_final_error` (synctest); `make archtest` (g13) | no gate at the base | PLH1a, PLH1b |
+| H2 | `TestProviderGate_0089/cap_minions_only`; `TestSubagentSettings_0089/provider_concurrency_global_only` | as above | PLH2 |
+| H7 | `TestProviderGate_0089/long_wait_not_held` | as above | PLH7 |
+| H8 | `TestProviderGate_0089/keyed_by_provider` | as above | PLH8 |
+| B24 | `TestMinionRun_0089/rate_limited_retries` | a guard on the retry; new on the gate | PLB24 |
+
+**Gates.** g1, g2, g3, g4, g7, g10, g11, g13, g15, g16. **Docs rows.** the settings template; `README.md`'s settings section.
+**Reuse from the branch.** None. **Exit.** The criterion above. **Size.** S.
+
+### P8. Models
+
+**Goal.** M1: the description's short list, `minion_models`, and price classes, as 0076's rows say.
+
+**Files** (checked by a search at `5cc4f77` for `Usable`, `minionDefaults`, `describe(`, `Resolve`, `Choice`; step 0's scan adds the
+model-data readers the classes need):
+
+* `subagent/resolve.go` (classes), `subagent/tool.go` (`describe`'s models section), `subagent/describe/minion.md`, `subagent/testdata/*.golden`
+* `acpserver/minion.go` (`minionRunner.Usable` or its successor, `minionDefaults`), `acpserver/minionmodels.go` (new: `minion_models`),
+  `acpserver/agent.go` (offering `minion_models` beside `minion`)
+* tests: `subagent/resolve_test.go`, `subagent/classes_0089_test.go`, `acpserver/minionmodels_0089_test.go` (new)
+
+**Rows.** M1 (0076 R8, R14 to R16, R92, R132, R154 to R157, R273).
+
+| Row | Test | Red at base because | Plant |
+| :--- | :--- | :--- | :--- |
+| M1 | 0076's `TestModelClasses_0076`, `TestMinionModelsTool_0076`, `TestMinionDescriptionStable_0076`, `TestResolve_0076/class_*`, as `_0089` where changed | not built at the base | 0076's PLA11a to PLA11d, PL14, PL16, PL92, PLI8b |
+
+**Gates.** g1, g2, g3, g7, g10, g11, g15, g16. **Docs rows.** `docs/guides/choosing-a-model.md` (classes); the settings template.
+**Reuse from the branch.** None. **Exit.** The criterion above. **Size.** M.
+
+### P9. Definitions and `/agents`
+
+**Goal.** M2: definitions from `.gobble/agents`, `.agents/agents`, `.claude/agents`, project and user, trusted only, symlinks refused,
+collisions reported, invalid files skipped with a diagnostic; `/agents` lists definitions and the session's minions, and its dry run;
+`isolation` and `paths` warned "not built".
+
+**Files** (checked by a search at `5cc4f77` for `Registry`, `internal/frontmatter`, the `/agents` command's absence in
+`acpserver/commands.go`, and the trust check in `acpserver/trust.go`):
+
+* `subagent/registry.go` (new), `subagent/tool.go` (`Registry`'s use), `acpserver/minion.go` (the session's registry snapshot, 0076 R134),
+  `acpserver/commands.go` (`/agents`), `acpserver/trust.go` (read only unless the scan says otherwise)
+* tests: `subagent/registry_0089_test.go`, `acpserver/agents_0089_test.go` (new)
+
+**Rows.** M2 (0076 R40 to R45, R133, R134, R158's dry run).
+
+| Row | Test | Red at base because | Plant |
+| :--- | :--- | :--- | :--- |
+| M2 | 0076's `TestLoadDefinitions_0076` family, `TestClaudeDefinitionMap_0076`, `TestBuiltinMinions_0076`, `TestAgentsCommand_0076`; `TestLoadDefinitions_0089/isolation_warned_not_built` | not built at the base | 0076's PL40 to PL45, PLI10, PLA12b; PLM2 |
+
+**Gates.** g1, g2, g3, g7, g10, g11, g14 (a fuzz of the frontmatter reader), g15, g16. **Docs rows.** `README.md` (definitions);
+`docs/architecture.md`. **Reuse from the branch.** None. **Exit.** The criterion above. **Size.** M.
+
+### P10. Offering
+
+**Goal.** M3: whenever `minion` is offered, the `<coordinator>` section (from the user's `coordinator-agents` skill's `## gobble`
+section) or its built-in fallback is in the main agent's system prompt; the description's guidance; the CLI's coded heuristics.
+
+**Files** (checked by a search at `5cc4f77` for `sysprompt.Section`, `minionSections`, `acpserver/systemprompt.go`, and the CLI's prompt assembly;
+step 0's scan completes it):
+
+* `acpserver/sysprompt.go`, `acpserver/systemprompt.go`, `prompt/` (the coordinator section and fallback), `subagent/describe/minion.md`,
+  `internal/cli/` (the heuristics, R107; the files step 0 names)
+* tests: `acpserver/coordinator_0089_test.go` (new); 0076's `TestCoordinatorSection_0076`, `TestCoordinatorFallback_0076` families
+
+**Rows.** M3.
+
+| Row | Test | Red at base because | Plant |
+| :--- | :--- | :--- | :--- |
+| M3 | `TestMinionOffered_0089/with_coordinator_section`; 0076's coordinator families | not built at the base | PLM3; 0076's PL121, PLA16a to PLA16d |
+
+The dotfiles skill's section is that repository's (0076 R123); its `BUDGET` and section size are re-checked here (0076's report-owed item).
+**Gates.** g1, g2, g3, g7, g10, g11, g15, g16. **Docs rows.** `README.md`. **Reuse from the branch.** None. **Exit.** The criterion
+above. **Size.** M.
+
+### P11. Spec mode
+
+**Goal.** M4 and the F rows: a client that advertised `subagents` sees each minion as an ACP sub-session: announced before any traffic,
+its updates under its id (0076 R150's list), `idle` with the stop reason at its end, `requires_action` while it waits on a permission
+request or a question (F12, MR8), per-minion cancel through `Agent.Cancel` (MR1), `session_message` both ways; its permission requests
+under its own id, at once, after the root's grant check (G2, MR3).
+
+**Needs**, as the table says: P10, which includes P4's `Agent.sessionFor` and P5's `Agent.Cancel` and `Tree.Stop`. MR3 keeps the spec
+path at once, so 0086's queue is not needed; once 0086 builds, its P6 (after this phase) adds `_meta.gobble.prompt` and BD10's
+`by_root_grant` answer to the same path.
+
+**Files** (checked by a search at `5cc4f77` for `initializeOn`, `clientOf`, `ToolSessionRef`, `UpdateSubagent`, `Cancel`, `relayQueued`,
+`askRoot` and `MethodCancelMinion`; step 0's scan completes it):
+
+* `acpserver/minionconn.go` (spec forwarding; `requires_action` around a request), `acpserver/prompt.go` (`ToolSessionRef` on the
+  parent's call), `acpserver/agent.go` (`initializeOn` reads `ClientCapabilities.Subagents`; `Cancel` on a minion id),
+  `acpserver/extensions.go` (`_gobble/cancel_minion` calls `Agent.Cancel`), `acpserver/miniontask.go` (announce at `Opening`, `idle` at
+  `Ending`), `acpserver/question.go` and `acpserver/grants.go` (G2: the grant check, then the request under the minion's id)
+* tests: `acpserver/minionspec_0089_test.go` (new, with acp-go-sdk2's `acptest` recorder); 0076's `TestMinionSpecMode_0076` family;
+  `TestMinionQuestion_0076/spec_parallel`
+
+**Rows.** K11, MR3, MR8, F2, F3, F4, F6, F7, F11, F12, G2, G8 (spec), L19, M4.
+
+| Row | Test | Red at base because | Plant |
+| :--- | :--- | :--- | :--- |
+| F2 | `TestMinionSpecMode_0089/announce_first` | not built at the base | PLF2 |
+| F3 | `TestMinionSpecMode_0089/after_parent_response` | as above | PLF3 |
+| F4 | `TestMinionSpecMode_0076/stop_reasons`, `…/error_state` | as above | 0076's PLA7, PLA5 |
+| F6 | `TestMinionSpecMode_0089/announce_send_fails` | as above | PLF6 |
+| F7 | `TestMinionCancelOne_0076`; `TestMinionSpecMode_0089/cancel_minion_extension` | as above | 0076's PL60; PLF7 |
+| F11 | `TestMinionSpecMode_0076/forwarded_kinds` | as above | 0076's PLA6a to PLA6d |
+| F12, MR8 | `TestMinionSpecMode_0089/requires_action_while_asking` | as above | PLF12 |
+| G2, G8 (spec), MR3 | `TestMinionQuestion_0076/spec_parallel`; `TestMinionQuestion_0089/spec_grant_checked_first` | as above | 0076's PL86a; PLG2 |
+| L19 | `TestMinionClose_0089/send_after_peer_gone` | as above | PLL19 |
+| M4 | 0076's spec tests, `_0089` where changed | as above | 0076's plants |
+
+magic-cli-remote's 0195-MADR S3 trigger fires here: the coordinator tells its writer. **Gates.** g1, g2, g3, g4, g7, g10, g11, g15,
+g16. **Docs rows.** `docs/architecture.md` (the ACP mapping). **Reuse from the branch.** None. **Exit.** The criterion above. **Size.** M.
+
+### P12. The line CLI as a spec client
+
+**Goal.** M5: gobble's line CLI advertises `subagents` (print mode does not), draws each minion as an indented block, reads input while a
+turn only waits on minions (`/minions`, `/minion <n>`, `/minion <n> cancel`), and strips control sequences from a minion's text.
+
+**Files** (checked by a search at `5cc4f77` for `handler.SessionUpdate` in `acpclient/conn.go`, the CLI's `ClientCapabilities`, and the
+turn-wait notification `_gobble/turn_waiting`; step 0's scan completes it):
+
+* `acpclient/conn.go` (`handler.SessionUpdate` routes child ids), `acpclient/` (capabilities), `internal/cli/` (the files step 0 names:
+  rendering, input while waiting)
+* tests: `internal/cli/minion_0089_test.go`, `acpclient/minion_0089_test.go` (new); 0076's `TestCLIMinion*_0076` families
+
+**Rows.** F9, F10, M5.
+
+| Row | Test | Red at base because | Plant |
+| :--- | :--- | :--- | :--- |
+| F9 | `TestCLIMinionFallback_0089` | at the base the CLI never advertises; new on print mode | PLF9 |
+| F10, M5 | 0076's `TestCLIMinionBlock_0076`, `TestCLIMinionHeader_0076`, `TestCLIMinionWaitInput_0076`, `TestCLIMinionReprint_0076` families | not built at the base | 0076's PL62, PLI5b, PLI5c, PLI7a to PLI7c, PLA12c |
+
+**Gates.** g1, g2, g3, g6, g7, g10, g11, g12, g15, g16. **Docs rows.** `README.md` (the CLI's minion commands). **Reuse from the
+branch.** None. **Exit.** The criterion above. **Size.** M.
+
+### P13. Resume, steering, restarts and replay
+
+**Goal.** M6 and F5: `resume: <id>` of a minion of the asking session: a running one is steered, an idle one takes the prompt as its next
+run, an interrupted one restarts with 0076 R139's note; ownership read from the file's `ParentSession`; for an ended minion a new node
+admitted under the same id; for a run still stopping (MR10), a replacement under a new id that carries the old history and never runs
+beside the original, which is driven to its full stop and cleaned up (RS1 to RS5); the replacement is admitted at once and shows
+`Queued` until it has a slot and the original has fully ended (RS6, MR12); replay of a parent's minions at `session/load`, ancestors
+first, nothing written.
+
+**Needs.** P12.
+
+**Files** (checked by a search at `5cc4f77` for `resume` in `subagent/tool.go` `check`, `loadSessionOn`, `replayFile`, `seedReports`,
+`minionSpawn`, `Store.Read` and `Store.Open`; step 0's scan completes it):
+
+* `subagent/tool.go` (`resume` built); `subagent/tree.go` and `subagent/pool.go` (read, unchanged: `Admission.Predecessor`, the state
+  `AwaitingPredecessor`, its transitions and the pool's held place with `Pool.AdmitHeld` and `Place.Ready` land in P1, record pass 3;
+  this phase wires them, and a change either needs stops the phase), `acpserver/miniontask.go` (re-admission with
+  `Admission.Predecessor`, steering through the inbox's queue; the replacement's wait on the original's `done`, then `PredecessorEnded`
+  fed to `Next` and `Place.Ready` called; the "waiting for <old id> to stop" progress),
+  `acpserver/minionroll.go` (`minionSpawn` gains `resumedFrom`; reconcile pairs each spawn with its own end), `acpserver/agent.go`
+  (`loadSessionOn`'s replay; `Agent.abandoned` read by the resume), `acpserver/minionconn.go` (re-announce after a client's load or
+  resume), `acpserver/minionsession.go` (the replacement's file seeded from the old one through `Store.Read`); `session/jsonl/store.go`
+  read, unchanged
+* tests: `acpserver/minionresume_0089_test.go` (new); `acpserver/minionentries_0089_test.go` (the `v0.13.0` struct leg); 0076's
+  `TestMinionResume_0076`, `TestMinionSteer_0076`, `TestMinionReplay_0076` families
+
+**Rows.** K10, MR10, MR12, MR13 (its P13 half: RS6, RS7 wired), F5, M6, RS1 to RS7 (RS5's carry leg; RS6's and RS7's wired legs).
+
+| Row | Test | Red at base because | Plant |
+| :--- | :--- | :--- | :--- |
+| F5 | `TestMinionReplay_0076`, `…/child_history_replayed` | not built at the base | 0076's PL67, PLA2b |
+| M6 | 0076's resume, steer and replay families, `_0089` where changed | as above | 0076's PL66, PLM7, PLM7b, PLM7c, PLA10 |
+| RS1, MR10 | `TestMinionResume_0089/still_stopping_never_alongside` | as above | PLRS1 |
+| RS2 | `TestMinionResume_0089/new_id_carries_history`; `TestMinionEntries_0089/resumed_from_read_by_v0_13_0_shape` | as above | PLRS2 |
+| RS3 | `TestMinionResume_0089/original_tool_tree_stopped` on the three hosts | as above | PLRS3 |
+| RS4 | `TestMinionResume_0089/original_cleaned_up` | as above | PLRS4 |
+| RS5 | `TestMinionResume_0089/new_id_carries_history`, abandoned leg | as above | PLL3c |
+| RS6, MR12, MR13 | `TestMinionResume_0089/queued_until_original_ends`, legs `original_ends` and `original_never_ends` (a tool held until app exit: the replacement stays `AwaitingPredecessor`, shown `Queued`, with no model call and no file; at app exit `Agent.Close` ends the replacement and abandons the original within `exitWait`, and returns nil; the replacement `interrupted`, one end entry; the original reconciled in the next process) | as above | PLRS6b (and PLRS6a, P1's, re-run) |
+| RS7, MR13 | `TestMinionResume_0089/queued_until_original_ends`, `original_never_ends` leg (a fresh spawn admitted while the replacement waits takes the free slot and runs) | as above | PLRS7a and PLRS7b, P1's, re-run |
+
+0086's Y21 may build after this phase. **Gates.** g1, g2, g3, g4, g6, g7, g10, g11, g15, g16. **Docs rows.** `README.md`.
+**Reuse from the branch.** None. **Exit.** The criterion above. **Size.** M.
+
+### P14. Acceptance
+
+**Goal.** M7 and K5's second half: a live run on two providers; the docs sweep; `subagents.enabled` defaults to `true`.
+
+**Files** (checked against P6's list for the default):
+
+* `internal/config/settings.yaml`, `internal/config/settings.go`, `internal/config/keys.go` (`subagents.enabled`'s `Default` back to
+  `boolTrue`), `acpserver/subagentdefaults_gen.go` (regenerated), `internal/config/testdata/settings.schema.json` where it records the
+  default
+* tests that pin the default (the review's Files gap): `internal/config/minionsettings_0076_test.go`,
+  `internal/cli/minionsettings_0076_test.go`, `acpserver/settings_test.go`, `acpserver/minion_0076_test.go` (`TestMinionDefaults_0076`)
+* `acpserver/live_0089_test.go` (new, build-tagged live)
+* `README.md`, `docs/guides/minions.md` (new), `docs/architecture.md`, `docs/README.md`
+
+**Rows.** K5 (default on), M7.
+
+| Row | Test | Red at base because | Plant |
+| :--- | :--- | :--- | :--- |
+| K5 | `TestMinionOffered_0089/default_on` | the default is `false` until here | PLK5b |
+| M7 | `TestLiveMinion_0089` with two providers' keys read from the environment by name, never read, printed or compared | live | none: a live run |
+
+**Gates.** g1, g2, g3, g6, g7, g9, g10, g15, g16. **Docs rows.** every file above. **Reuse from the branch.** None. **Exit.** The
+criterion above and the owner's sign-off. **Size.** S.
+
+## Reuse from the branch
+
+`wip/0076-p7-pass1` at `938fd19`. A builder copies a named piece and re-reads it; nothing is cherry-picked whole.
+
+<!-- symbols: at 938fd19 -->
+
+| Piece on the branch | Phase | How |
+| :--- | :--- | :--- |
+| `subagent/budget.go` `CheckBudget` | P1 | taken; called from `Tree.Admit` |
+| `acpserver/minion.go` `refuseStart`'s depth check | P1 | moved into `Tree.Admit` |
+| `acpserver/minion.go` `minionSpend` | P6 | its file-reading half seeds `Tree.rolled`, with the budget |
+| `agent/agent.go` `Config.MaxToolCalls`, `closeAtCap`, `toolCallLimitText`, `prepareCall`, `prepare` | P6 | taken; the closing call keeps the tools and sends `ToolChoiceNone` |
+| `acpserver/minion.go` `canNest`, `maxToolCallsOf` | P6 | taken |
+| `agent/batch_0076_test.go`; `acpserver/minionp7_0076_test.go` (depth, cap, budget cases) | P6 | adapted as `_0089` tests |
+| `tool/tool.go` `Concurrent`; `subagent/tool.go` `Concurrent()`; `agent/agent.go` `runBatch`'s per-call goroutines; `acpserver/minion.go` `placeOrder`, `reserveSpawn`, `unreserveSpawn`, `awaitReserved`; the four test hooks; `acpserver/minionp7b_0076_test.go` | none | dropped: `Starter`, admission in call order and the fence replace them |
+| the branch's record edits (0076 Amendment 43) and docs edits | none | history only |
+
+<!-- symbols: end -->
+
+## Verification
+
+* Every phase: its tests table run, red at base where stated, green after; its plants caught by their rows' tests; g4 on both hosts for
+  goroutine tests; g16 on the Windows laptop.
+* After P4: a request naming a minion is served or refused through the trees alone; `Agent.sessions` holds roots only.
+* After P5: `go test ./...` on the three hosts; the `_0076` suite green; a `session/close` with a deaf tool returns within `closeWait`
+  plus scheduling slack, measured by the test's fake clock, not wall time; gobble's CLI closes with a deaf minion and `Conn.Close`
+  returns nil (L21); a close never ends a run `cancelled` (T4's legs); every stop path closes the waiting run's signal and no wait
+  returns on a context's end alone (T14's legs; MR14); a refused prompt leaves the running turn's signal alone, a late or respelled
+  `$/cancel_request` acts only on a live turn, no MCP server closes on the SDK's reader, and `Serve` returns only after its watcher
+  (MR15).
+* After P6: a user who sets `subagents.enabled: true` can start minions; `subagents.enabled` unset offers nothing.
+* After P14: the live run.
+* Records: `python3 scripts/check_records.py --check-all`; markdownlint; g10.
+
+## Rollout and Rollback
+
+* **Rollout.** Nothing is reachable before P6. From P6 the tool is offered only when `subagents.enabled: true` (K5), so a release that
+  carries P6 to P13 changes nothing for a user who does not opt in. P14 makes it the default. `subagents.providerConcurrency` defaults to
+  0. Settings files that set the K9 keys keep loading, with one warning each.
+* **Rollback.** Each phase is one or more commits on `main` with no data migration: entry formats are unchanged (E5) but for P13's
+  optional `resumedFrom`, which a `v0.13.0` reader ignores (RS2), so reverting a phase's commits restores the previous engine's reading
+  of every file written since. Reverting P3 to P5 restores the link and the claims; reverting P6 hides the tool again. A release carrying
+  a reverted phase needs no user action.
+* **If a phase stalls** (a record failure), `main` holds the last completed phase, which is self-consistent by its exit criterion.
+
+## Follow-ups for other records
+
+**0086 (live prompt queue).** Its writer amends 0086's records:
+
+* BD4, M6, M7, M8: no link; a minion's item is built and enqueued by a direct call through `minionConn`; attributes are Go values; M8's
+  internal `initialize` disappears; `CreateElicitation` is a `minionConn` method.
+* F3, M5, D17: re-checked against PR4's reading at P0.
+* PLAN gates: 0086's P2, "after 0076 P6a", becomes after 0089 P5 (K8); 0086's P6, "after 0076 P10a and P10b", becomes after 0089 P11;
+  0086's P7, "after 0076 P11a and P11b", becomes after 0089 P12; "Y21 after 0076 P14" becomes after 0089 P13.
+* DD3's revisit is answered: BD12, M18 and Y18 stand (the owner, 2026-12-17, "As it stands (Recommended)"; the MADR's MR3 and G2), so
+  DD3 is annotated and the three rows are unchanged.
+* Its references to 0076 rows map as follows (record pass 2 adds R47, R79, R83, R86 and R98, which 0086 also cites).
+
+| 0086 cites 0076 | 0089 row | Note |
+| :--- | :--- | :--- |
+| R47 | G3 | carried ("always" saved on the root, shared by its minions) |
+| R79 | OS2 | carried as out of scope (no wall-clock timeout; 0086 D14 extends the rule to prompts) |
+| R83 | T1, T2, N11 | carried |
+| R86 | G2, G8, F12, N13 | carried; confirmed for spec mode by MR3 |
+| R98 | T3, N12 | carried |
+| R102 | M5 | carried |
+| R127 | B15 | carried |
+| R137 | L3 | retired (X5); a close abandons, never claims |
+| R153 | M6 | carried |
+| R263 | M5 | carried |
+| R369 | L8, N6 | carried |
+| R371 | G1 | carried (a forwarded question names the root-visible ancestor's call) |
+| R373 | G1, M8 | carried |
+| R380 | E1 | carried |
+| R399 | M8 (R133) | carried |
+| R408 | T4 | retired (X8) |
+| R409 | L20 | carried |
+| R412 | M8 | carried (`appendMu`, one append at a time) |
+| R417 | L6 | retired (X5) |
+| R420 | G1, K8 | carried until 0086 P2 |
+
+**0087 (tool-run registry).** Its writer amends 0087's records: R30's anchor becomes "after each tree's `Shutdown` wait (0089 L2, L3),
+every scope runs `StopAll`, deepest first"; R19's minion lifecycle is 0089's; R23 holds, a minion's scope made at its run's `Opening`;
+R51 annotated with 0089 P6 (only `Starter` calls run together); its PLAN's "after 0076 P15" becomes after 0089 P14; its references to
+0076-PLAN's gates become this PLAN's gate set, numbers unchanged but g10; `/ps` listing minions beside their runs is a follow-up of R48;
+its P2's `StopAll` joins the full stop of a run still stopping (the MADR's RS3).
+
+**go-shared (0004-MADR, a new amendment; the MADR's MR11 and S2).** Its writer amends go-shared's
+`docs/decisions/0004-MADR-house-the-plant-tool.md` and its PLAN with two modes of `scripts/check_claims.py`, as the MADR's More Information
+scopes them (the symbol mode with S7's markers and `--built`; the Files mode over `gopls references`), each with self-tests and plants,
+then builds and commits them after `2eef2a7`. This PLAN's P0 pins that commit; until it exists no phase starts. Record pass 4: the
+amendment, its Amendment R, is accepted (2026-12-17) *[record pass 5: wrong; it is `proposed` again after its own record pass 3,
+AR15, and expected to be accepted after its record pass 4]*; P0 pins its P3d commit, and its AR13 items 3 and 5 to 7 are taken here. One item
+goes back to its writer: its C74's consumer run, plant (b), takes `Tree.Admit` out of the names table, and with the new `Tree` row a
+member with no row of its own follows `Tree`'s and is skipped before P1, so that plant no longer gives a `FAIL`; this PLAN's P0 step 3
+uses `CheckBudget` instead.
+
+**Workspaces and the task engine (K4).** A new pair, numbered when written, after P14: 0076's A9 rulings, W, A15, Q23 to Q27, rows R161
+to R163 and R167 to R285, and `0076-REPORT-parallel-minion-workspace-safety.md`, re-grounded against the new engine.
+
+## Execution Record
+
+Nothing executed. Each pass of each phase appends an entry in this form.
+
+### Pn, pass k (YYYY-MM-DD)
+
+* **Base.** commit; go-shared's pinned commit; the built phases passed as `--built`; step 0's symbol mode and Files mode output (exit
+  status, `SKIP` count, differences).
+* **Built.** files changed, matched to the Files list.
+* **Rows.** each row: its test, red at base (quoted line), green after.
+* **Plants.** each plant: its row, the failing line of its own test quoted; other failures listed.
+* **Gates.** each gate: command, host, exit status, log path.
+* **Deviations.** dated entries: what was found, the evidence, the owner's resolution, files added to scope.
+* **Not done.** what was not done and why.
+* **Docs rows.** `path — fixed` or `path — open: <reason>`.
+* **Review.** `code-reviewer` verdict and blockers closed.
