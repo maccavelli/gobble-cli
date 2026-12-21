@@ -1,19 +1,35 @@
 ---
 status: in-progress
-date: 2026-12-16
+date: 2026-12-19
 associated-madr: "0087-MADR-identify-and-clean-up-stuck-and-orphaned-tool-runs-with-a-registry-and-supervisors.md"
 ---
 <!-- markdownlint-disable MD013 MD024 MD033 MD036 MD060 -->
 
 # Implement the run registry, the ladder at every end, supervisors on every Unix, and the start-up sweep for stuck and orphaned tool runs
 
-*(2026-12-16: approved by the owner with the MADR's acceptance, AskUserQuestion, quoted exactly with its label: **"Accept; build P0, P1 next (Recommended)"**. P0 then P1 build next, each a fresh builder, before gobble-cli's 0076 P7 (0076 R467); P2 to P7 wait for 0076 P15 and their own gates.)*
+*(2026-12-16: approved by the owner with the MADR's acceptance, AskUserQuestion, quoted exactly with its label: **"Accept; build P0, P1 next (Recommended)"**. P0 then P1 build next, each a fresh builder, before gobble-cli's 0076 P7 (0076 R467); P2 to P7 wait for 0076 P15 and their own gates.)* *(2026-12-18: "0076 P15" is superseded; read "0089 P14" — 0076 was superseded by 0089 on 2026-12-17. P1 is built and committed as `5cc4f77`.)* *(2026-12-19, record pass 8, the owner: "After 0089 P5 (Recommended)" and "Merge P6 into P3": P2 starts once 0089 P5 is committed; P2 to P4 run beside 0089 P6 to P13; P5 and P7 keep 0089 P14; P6 is merged into P3.)*
 
 Associated MADR: [0087-MADR-identify-and-clean-up-stuck-and-orphaned-tool-runs-with-a-registry-and-supervisors.md](0087-MADR-identify-and-clean-up-stuck-and-orphaned-tool-runs-with-a-registry-and-supervisors.md)
 
 *(2026-12-16: written at the MADR's record pass 4, on the owner's rulings of 2026-12-10 and 2026-12-16, which the MADR quotes in its
 rows and in its pass-4 note. `proposed`: the MADR is `proposed` with three rows open (R73 to R75), and nothing here runs until the
 owner accepts the MADR after a missing-case review, approves this PLAN and says `proceed`, `execute the plan` or `do phase N`.)*
+
+*(2026-12-18, record pass 7, a re-ground only; no phase ran, no code changed. gobble-cli at `1a9ae0f` (`main`, clean tree); the MADR was
+accepted 2026-12-16. **0076 is superseded by 0089** (2026-12-17): this PLAN's "after 0076 P15" is now "after 0089 P14"; its gates are
+0089-PLAN's (numbers unchanged but g10); its 0076 references below are re-pointed or annotated, not rewritten; 0076's text quoted in the
+execution record stays as history. go-shared's claims checker landed at ~~`313ca28` (its Amendment R accepted)~~ [record pass 8: `edded0b`, 2026-12-16, its symbol mode at `8c381df`, 2026-12-19; `313ca28` is the records commit that accepted Amendment R], so g10 applies from P2 on.
+The acp-go-sdk2 export the P3 phase waits on is now written: 0064-MADR and 0064-PLAN (2026-12-18, `proposed`, in acp-go-sdk2,
+uncommitted); no 0087 row, test or plant changes because of it. Citation audit: every `path:line` in this PLAN and in the MADR was
+re-resolved against the trees at this pass (gobble-cli `1a9ae0f`, acp-go-sdk2 `9f34f17`, go1.27.5 `GOROOT`, x/sys `v0.49.0`, MCP go-sdk
+`v1.8.0`, go-selfupdate-lib `v1.26.4`); nothing cited is missing, and the only drift is where the text already records a moved base.)*
+
+*(2026-12-19, the MADR's record pass 8, records only, on the owner's rulings of 2026-12-19 (the MADR's "Record pass 8, 2026-12-19"):
+pass 7's facts corrected and its edits kept, "Fix the errors, then commit (Recommended)"; R28 and R30 re-decided against 0089 and R49
+re-opened as Q26, "Re-decide now in 0087's record pass (Recommended)", with 0089's RS3 handled in P2 through R28; P2 after 0089 P5,
+"After 0089 P5 (Recommended)", P2 to P4 beside 0089 P6 to P13; P6 merged into P3, "Merge P6 into P3", its number retired; acp-go-sdk2's
+0064 rulings recorded in the pins and Prerequisites. ~~P5 also waits for Q26's ruling.~~ [Q26 ruled later in pass 8, "Both: abandoned and late reports (Recommended)": R49 decided.] ~~The map holds 85 decided rows; R49's line is
+kept, marked open.~~ The map holds 86 decided rows, R49's line decided. The execution record's entry "Record pass 8, 2026-12-19" lists each change.)*
 
 *(2026-12-16, the MADR's record pass 5, on the owner's rulings of 2026-12-16, round 2, and the missing-case review of record
 pass 4. What changed here: the rows R73 to R90 placed and mapped, 84 in all; R54 in P1 and P3; R27's plant; R64 in P2 and P3; R74 in
@@ -27,16 +43,16 @@ until the owner accepts the MADR and approves this PLAN.)*
 Every tool run gobble starts is bounded after a cancel, ended whole at every end, tracked in one process-wide registry, supervised on
 every Unix so that an abnormal death of gobble still ends its trees, recorded in a ledger that the next start sweeps, and visible
 through `/ps`, as the MADR's decided rows say. The bounds minions depend on (R7, R9, R11, R15) are built first, between 0076 P6b and
-0076 P7; the rest follows 0076 P15 (R56).
+0076 P7 *(built, `5cc4f77`; 0076 was superseded by 0089 on 2026-12-17)*; the rest follows 0089 P14 (R56) *(record pass 8, R56 amended: P2 to P4 follow 0089 P5 and run beside 0089 P6 to P13; P5 and P7 follow 0089 P14)*.
 
 ## Scope
 
 ### In scope
 
-* The ~~66~~ ~~84~~ 86 decided rows of the MADR *(record pass 5; 2026-12-16, P1 pass 2's review: R91 and R92 added, built in P2)*, each by the test and the plant the rows-to-tests map names, in the phase it names.
+* The ~~66~~ ~~84~~ ~~86~~ 85 decided rows of the MADR *(record pass 5; 2026-12-16, P1 pass 2's review: R91 and R92 added, built in P2; record pass 8, 2026-12-19: R49 re-opened as Q26, so 85 decided and R49 built in P5 once ruled; Q26 ruled later in pass 8, "Both: abandoned and late reports (Recommended)", so 86 decided)*, each by the test and the plant the rows-to-tests map names, in the phase it names.
 * The probes the MADR's Confirmation names, pass 4's included, run in P0 outside the repository, their output recorded here.
 * The dated notes the MADR's "Records this changes" assigns to gobble's own records: 0037-MADR (P1), 0005-MADR (P5), 0002-PLAN Phase 8
-  and 0031-MADR (P6), 0004-MADR's package map and `docs/architecture.md` (the phases that add packages, and P7).
+  and 0031-MADR (~~P6~~ P3, record pass 8), 0004-MADR's package map and `docs/architecture.md` (the phases that add packages, and P7).
 * The docs the MADR's "Docs, in the same phase as the code" names, each in the phase that changes what it describes.
 
 ### Out of scope
@@ -46,30 +62,32 @@ through `/ps`, as the MADR's decided rows say. The bounds minions depend on (R7,
   are mapped below. Pass 4's "P0 and P1 need none of them" did not hold: R41, in P1, named R73's line.)*
 * The out-of-scope rows R19, R20, R21, R22, R38 and R51, and the follow-ups the MADR lists (the elapsed-time tests' rewrite, R22's
   `models.json` command).
-* Any change to 0076's records, acp-go-sdk2's or go-shared's: each is named below as a hand-off or a prerequisite for its own writer.
+* Any change to 0076's or 0089's records, acp-go-sdk2's or go-shared's: each is named below as a hand-off or a prerequisite for its own writer.
 
 ## Base and pins
 
 | Source | Pinned at | Note |
 | :--- | :--- | :--- |
-| gobble-cli | `3e16518` (`main`) | 0076 P6b `fbf1679` is committed; go1.27.5 (`go.mod:3`); latest tag `v0.13.0`; acpext `v0.7.0`. Each phase re-grounds at its own base (Rules). |
-| acp-go-sdk2 | `v1.38.0` | gobble's requirement; its `internal/proctree` is unexported. R5 and R75 need a later tag (Prerequisites). |
+| gobble-cli | `1a9ae0f` (`main`) | P1 (`5cc4f77`) is in; go1.27.5 (`go.mod:3`); latest tag `v0.13.0`; acpext `v0.7.0`. Each phase re-grounds at its own base (Rules). |
+| acp-go-sdk2 | `v1.38.0` | gobble's requirement today; 0064-MADR/PLAN (2026-12-18, `proposed`) export `proctree`; P3 ~~and P6 need~~ needs the tag those records cut (Prerequisites) *(record pass 8: P6 merged into P3; the owner's 0064 rulings put the tag at `v1.39.0`, expected, after 0064's review, one fix pass and build; its floor rises to Go 1.27, which gobble's `go 1.27.5` meets; its HEAD `9f34f17` is `v1.38.0-6-g9f34f17`)*. |
 | go-selfupdate-lib | `v1.26.4` | `selfupdate/replace_unix.go:56` is `root.Rename` (R17's premise). |
 | `golang.org/x/sys` | `v0.49.0` | `PidfdOpen`, `PidfdSendSignal`, `Waitid`, `PIDFD_NONBLOCK`, `SysctlKinfoProcSlice`. |
-| go-shared | its `main` when a phase runs | `scripts/plant.py` (g11) and, once its record lands, `check_claims.py` (g10), run from the sibling checkout (0076's R288). |
+| go-shared | ~~`313ca28` or later~~ `8c381df` or later *(record pass 8)* | `scripts/plant.py` (g11) and `scripts/check_claims.py` (g10; ~~Amendment R accepted, committed at `313ca28`~~ *record pass 8: added at `edded0b`, its symbol mode at `8c381df`; `313ca28` is Amendment R's records commit*); run from the sibling checkout (0089 carries 0076's R288). |
 
 ## Prerequisites and hand-offs
 
-| Item | Owner of the change | Needed by | State at `3e16518` |
+| Item | Owner of the change | Needed by | State at ~~`3e16518`~~ `1a9ae0f`, 2026-12-19 *(record pass 8)* |
 | :--- | :--- | :--- | :--- |
-| go-shared's claims checker (g10), "Build the checker first" (the owner, 2026-12-16) | go-shared's record and its writer | 0076 P7 (0076-MADR R468); this PLAN runs g10 in every phase that starts after it lands, and before then re-grounds by hand (Rules), as 0076's P1 to P6b did | not written |
-| The order: 0087 P0 and P1 after 0076 P6b and before 0076 P7 (the owner, 2026-12-16: "Between P6b and P7 (Recommended)") | 0076's writer: 0076-MADR R467, in the tree but uncommitted at this writing; its entry check for P7 is that 0087 P1's commit is an ancestor of P7's base | before 0076 P7 starts | being written |
+| go-shared's claims checker (g10), "Build the checker first" (the owner, 2026-12-16) | go-shared's record and its writer | this PLAN runs g10 from P2 on; before then, re-ground by hand (Rules). The checker landed: go-shared ~~`313ca28` (Amendment R accepted)~~ `edded0b`, its symbol mode `8c381df` *(record pass 8)* | landed (`edded0b`, 2026-12-16) |
+| 0089 P5 committed (R56, the owner, 2026-12-19: "After 0089 P5 (Recommended)") *(record pass 8)* | 0089's builder | P2 | 0089 not started (its P0 waits for go-shared's P3d commit) |
+| Q26 (R49) ruled *(record pass 8)* | the owner | P5 | ruled 2026-12-19 ("Both: abandoned and late reports (Recommended)") |
+| ~~The order: 0087 P0 and P1 after 0076 P6b and before 0076 P7~~ *(met at `5cc4f77`; 0076 was superseded by 0089 on 2026-12-17, so the "before P7" gate no longer exists)* | 0076's writer (0076-MADR R467; committed); history | — | met |
 | ~~R75 (Q25) ruled~~ | the owner | P3 | ruled 2026-12-16, option 1, "Tree start, ladder, supervisor (Recommended)" (record pass 5) |
-| An acp-go-sdk2 record exporting what R75 rules (the tree start, the ladder and the supervisor, with the no-breakaway option and the host's parameters), and the owner's tag; `go.mod` moved to it | acp-go-sdk2's writer; the owner tags | P3 ~~under R75's options 1 and 2~~ (option 1 ruled, record pass 5); P6 ~~under every option~~ | not written; acp-go-sdk2's 0041-MADR declines the export today |
+| The acp-go-sdk2 record exporting what R75 rules — `0064-MADR-export-the-process-tree-and-supervisor.md` and `0064-PLAN-export-the-process-tree-and-supervisor.md` in acp-go-sdk2 `docs/decisions/`, 2026-12-18, `proposed`, uncommitted — and the owner's tag; `go.mod` moved to it | acp-go-sdk2's writer (written); the owner tags | P3 (the tag); ~~P6~~ P3 *(record pass 8: P6 merged)* (the tag's no-breakaway option) | written (proposed); `internal/proctree` exports nothing yet *(record pass 8, the owner's 0064 rulings, relayed by the coordinator: the exported tree adopts gobble's API, `Attach(*os.Process)`, `Watch`, `End(grace) Report`, with acp-go-sdk2's `agentproc` and `clienthost` moved onto it; acp-go-sdk2's floor rises to Go 1.27, so `bytes.CutLast` ports unchanged; a missing-case review and one fix pass, then its build and the owner's tag, `v1.39.0` expected)* |
 | An `acpext` change with `_gobble/ps`'s method and type, and the owner's tag, the next free minor (R72) | this PLAN's P5, then the owner | P5's root code | `acpext/v0.7.0` latest; 0086 P1, parked, also wants `v0.8.0` |
-| A dated pointer on 0076-MADR R419 naming 0087's R49 | 0076's writer | P5 | not written |
-| 0076 P7 keeps R15's test, `TestEveryKindReturnsAfterCancel_0087`, green and PL15 caught: R15 on P7's guard list, "Tests, reconciled with what is built" ([0076-PLAN](0076-PLAN-minion-sub-agents-on-any-model-over-in-process-acp.md), P7), since P7's batch in `runTools` rewrites the loop the test observes (record pass 5) | 0076's writer | 0076 P7, after this PLAN's P1 | being written |
-| acp-go-sdk2's record carries R76's moved plants with tests that catch them, under the rows' test names or a mapping, the recording hook as a seam, and R75's host parameters; its execution record shows each moved test green and each moved plant caught on the Linux machine and this macOS machine at the tag gobble requires (record pass 5) | acp-go-sdk2's writer | P3's entry | not written |
+| A dated pointer, on 0089's carrier of 0076's R419 (the expiry warning and `<minions>` list), naming 0087's R49 *(record pass 8: 0089's X5 retires R419's expiry; the pointer goes on the 0089 rows Q26's ruling names, L3 and T11 under its option 1)* | 0089's writer (0076 superseded by 0089) | P5 | written 2026-12-19 on 0089-MADR's L3 and T11 rows (record pass 8, after Q26's ruling) |
+| 0089 P6 keeps R15's test, `TestEveryKindReturnsAfterCancel_0087`, green and PL15 caught: 0089-PLAN P6 states it ("0087's `TestEveryKindReturnsAfterCancel_0087` (its R15) stays green and its PL15 caught, since this phase rewrites the loop it observes") | 0089's writer (its own PLAN commits to it) | 0089 P6, the phase that rewrites the loop this test observes | written (0089-PLAN) |
+| 0064-PLAN P2/P3 carry R76's moved plants (PL39a, PL39b, PL40, PL41, PL54b, PL62, PL66a, PL66b, PL67, PL82, PL83a, PL83b, PL84a), each with a test that catches it, the recording hook as a seam, and R75's host parameters; its execution record shows each moved test green and each moved plant caught on the Linux machine and this macOS machine at the tag gobble requires (record pass 5) | acp-go-sdk2's writer | P3's entry | written (0064-PLAN P2 and P3); not executed |
 | ~~R73 (Q23) and R74 (Q24) ruled~~ | the owner | ~~P3 (R73: Q9's line), P4 (R73: Q17's), P5 (R73, R74)~~ | ruled 2026-12-16, both log only (record pass 5); R73 is built from P2, R74 in P2 |
 
 ## Rules for every phase
@@ -106,6 +124,11 @@ through `/ps`, as the MADR's decided rows say. The bounds minions depend on (R7,
   code that has moved to acp-go-sdk2's export is that repository's record's, run by its PLAN on its own scratch clone with a test
   there that catches it, and gobble's own test of the row stays as a guard. No `replace` directive and no `go.work` reaches the
   export from gobble, in the tree or in a plant run.
+* **Beside 0089** *(record pass 8, R56, the owner: "After 0089 P5 (Recommended)")*. P2 to P4 run while 0089 P6 to P13 are built,
+  with disjoint files and serialised commits. Each phase's re-ground compares its Files with those of the 0089 phase in flight
+  (0089-PLAN's Files blocks) and records the comparison; a file in both is a stop (Stops), resolved by the owner, never by editing
+  around the other stream. Commits land one at a time: a phase re-grounds on the other stream's last commit before its own commit.
+  The two streams' heavy runs queue per host through `run-on-host` and `run-heavy`, one at a time per host.
 * **Passes** *(record pass 5)*. The execution record numbers each pass of a phase, `P<n> pass 1`, `pass 2`, each with its base
   commit, its gates with host and exit code, and its plants' failing lines; a third pass of one phase is a deviation (Stops).
 * **Stops**, each a stop and a prompt to the owner with the evidence (file, line, the exact failure, whether it predates the phase),
@@ -122,7 +145,7 @@ through `/ps`, as the MADR's decided rows say. The bounds minions depend on (R7,
 
 ## Gates
 
-The gate numbers are 0076-PLAN's ("The gate set", [0076-PLAN](0076-PLAN-minion-sub-agents-on-any-model-over-in-process-acp.md)), run
+The gate numbers are 0089-PLAN's ("The gate set", [0089-PLAN](0089-PLAN-minions-as-in-process-tasks-projected-over-acp.md), which reuses 0076-PLAN's numbering), run
 for this PLAN's packages and records: g1 (`go test -count=1` of the phase's packages, this macOS machine), g2 (`run-heavy -- make
 pre-add-check FILES=…`), g3 (`run-on-host -- go test -count=1 ./...` on the host `pick-host` prints), g4 (`run-on-host --need linux
 --race -- go test -race -count=1 <packages>`, and `make race` there at the phase's end), g6 (`make preflight` on the three hosts, one
@@ -140,6 +163,8 @@ g12 (`make probe-pty` on this macOS machine and `run-on-host --need linux --no-w
 ## Implementation Steps
 
 ### P0. Re-ground, probes and records (between 0076 P6b and P7)
+
+*(Done 2026-12-16; P1 followed at `5cc4f77`. 0076 was superseded by 0089 on 2026-12-17; the phase ran between 0076 P6b and the point where 0076 P7 would have started.)*
 
 **Needs.** The MADR `accepted`, this PLAN approved, the owner's word. 0076 P6b committed (`fbf1679`: met).
 
@@ -174,6 +199,8 @@ command and output. **Size.** S.
 
 ### P1. The bounds: a ladder at every end, the terminal and MCP bounds (between 0076 P6b and P7)
 
+*(Built and committed as `5cc4f77`, ~~2026-12-17~~ 2026-12-16 [record pass 8: the commit's date]; two passes; see the execution record.)*
+
 **Goal.** R7, R9, R11 and R15, and what they rest on, with gobble as the ladder runner of every Unix tree (R56): the code the supervisor
 and the unsupervised path reuse later.
 
@@ -207,27 +234,27 @@ exports, add conn.go (Recommended)": and `mcpclient/conn.go`, about 5 lines keep
 R67 *(record pass 5: and R54 (`TestLadderGracePerKind_0087`, PL54b), R82, R83, R84 (PL84a); R27 with PL26b only;
 R41's, R82's, R83's and R84's lines wait for P2's carrier, R73)*. **Gates.** g1, g2, g3, g4, g4r, g6, g7, g8, g9, g10 (once go-shared's checker has landed; before it, the re-ground by hand),
 g11, g13, g15, g16. **Exit.** The criterion above; once P1 is committed, 0076 P7 may start (0076-MADR R467's entry check) *(record pass 5: and 0076 P7 keeps R15's test
-green, Prerequisites)*. **Size.** M.
+green, Prerequisites)* *(~~2026-12-17~~ 2026-12-18, record pass 7 [record pass 8: the note's date; P1's commit is dated 2026-12-16]: P1 committed as `5cc4f77`; 0076 was then superseded by 0089, whose P6 carries the R15 guard — this need is met by 0089-PLAN's own record)*. **Size.** M.
 
-### P2. The registry, the scopes and the exit set (after 0076 P15)
+### P2. The registry, the scopes and the exit set (after 0076 P15 — superseded: after ~~0089 P14~~ 0089 P5, record pass 8)
 
-**Needs.** 0076 P15 complete; P1's exit.
+**Needs.** ~~0089 P14 (0089-PLAN; 0076 was superseded by 0089 on 2026-12-17) complete~~; P1's exit. ~~*(The gate is unchanged in substance — the whole minions build lands first — not in reference.)*~~ *(Record pass 8, 2026-12-19, R56 amended, the owner: "After 0089 P5 (Recommended)": 0089 P5 committed, the phase that rewrites the closes, cancel, exit and `Shutdown` and deletes the claims, the expiry, `endTurns` and `endRuns`, so R28's and R30's anchors exist and nothing P2 builds on is about to be deleted. P2 runs beside 0089 P6 to P13 under the rule "Beside 0089".)*
 
 **Files.** `internal/procreg/` (new: the process-wide table, scope handles, the latch, `StopAll`, the stuck state on an injected clock; *record pass 5:* the table's logger, R73, and its latch at the exit set's
 start, R87),
 `tool/tool.go` (the scope interface, with R73's `Log` *(record pass 5)*, and the `tool.Env` field), `mcpclient` (the `Options` field), `acpserver` (each session's handle,
-a server's in its root's; `session/close` and `Agent.Close` run `StopAll`), `internal/cli` (the exit set after `Agent.Close`; *record pass 5:* its wait, R88, and its report, R74),
+a server's in its root's; `session/close` and `Agent.Close` run `StopAll`; *record pass 8:* a minion run's scope stopped and latched when the run's stop signal closes, R28 and 0089's RS3, wired where `acpserver` holds the run's node, and `Agent.Close`'s `StopAll` after the trees' `exitWait`, R30), `internal/cli` (the exit set after `Agent.Close`; *record pass 5:* its wait, R88, and its report, R74),
 `tool/builtin/shell.go` and `mcpclient/proc.go` (register each tree), `internal/archtest` and 0004-MADR's package map (the new
 package's edges), `docs/architecture.md`. *(2026-12-16, P1 pass 2's review: and `internal/proctree/` (`tree_linux.go`,
 `tree_darwin.go`, `tree_windows.go`, `seams.go`'s `Report`), with `tool/builtin/shell.go`, for R91 and R92.)*
 
 **Steps.** The table and handles with their tests (R23, R24, R25); registration from the shell and the server (R1); the close paths
-(R29, R30); the exit set (R31); the stuck state per kind (R64, R2); R28's 0076 tests run again. *(Record pass 5: R73's carrier, with the lines P1's ladder returns (R41, R82,
+(R29, R30); the exit set (R31); the stuck state per kind (R64, R2); ~~R28's 0076 tests run again~~ *(record pass 8: R28 as re-decided, which is how this phase handles 0089's RS3: a stopped run's scope runs `StopAll` at its stop signal, `TestStopAllJoinsStoppedRun_0087` with PL28a and PL28b, and 0089's `TestMinionCancelEndsToolTree_0089` and `TestMinionClose_0089/deaf_tool_abandoned` run again as guards; R30's `StopAll` after the trees' wait, PL30b)*. *(Record pass 5: R73's carrier, with the lines P1's ladder returns (R41, R82,
 R83, R84); R84's `stuck` state; the exit set's latch (R87), its wait (R88) and its report (R74).)*
 
 **Rows.** R1, R2, R23, R24, R25, R28, R29, R30, R31, R64 *(record pass 5: and R73, R74, R84, R87, R88)* *(2026-12-16, P1 pass 2's
 review: and R91, the survivor's exit status, and R92, Windows's bounded wait after the job's termination)*. **Gates.** g1, g2, g3, g4, g4r, g6, g7, g8, g9, g10, g11, g13, g15, g16.
-**Exit.** The criterion above. **Size.** M.
+**Exit.** The criterion above *(record pass 8: including R28's `TestStopAllJoinsStoppedRun_0087` green with PL28a and PL28b caught, R30's PL30b caught, and the Files comparison with the 0089 phase in flight recorded, "Beside 0089")*. **Size.** M.
 
 **Follow-ups from P1 pass 2's review (2026-12-16), for P2, each with where it stands at P1's end:**
 
@@ -243,15 +270,19 @@ review: and R91, the survivor's exit status, and R92, Windows's bounded wait aft
 
 ### P3. The supervisor on every Unix, and the unsupervised path
 
-**Needs.** P2's exit; ~~R75 ruled; under R75's options 1 and 2,~~ acp-go-sdk2's record and the owner's tag, and `go.mod` moved to it in
+**Needs.** P2's exit; ~~R75 ruled; under R75's options 1 and 2,~~ 0064-MADR and 0064-PLAN (gobble's dependency, 2026-12-18) accepted and the owner's tag, and `go.mod` moved to it in
 this phase; ~~R73 ruled for R17's line~~ *(record pass 5: R75 and R73 were ruled on 2026-12-16; R75's option 1 makes the record
 and the tag this phase's needs, and R76 adds that acp-go-sdk2's execution record shows each moved test green and each moved plant
-caught at that tag, on the Linux machine and this macOS machine)*.
+caught at that tag, on the Linux machine and this macOS machine)*. *(Record pass 8, 2026-12-19: "Merge P6 into P3": the same tag
+carries R5's no-breakaway option, which this phase now uses; the tag is `v1.39.0`, expected, after 0064's review, one fix pass and
+build, its API gobble's own, `Attach(*os.Process)`, `Watch`, `End(grace) Report`, and its floor Go 1.27, which gobble's `go 1.27.5`
+meets; `go.mod` moves from `v1.38.0` to it once, here, verified first with `GOPROXY=direct go list -m -versions` on the module; P3
+runs beside 0089 P6 to P13 under "Beside 0089".)*
 
 **Files.** `cmd/gobble/main.go` (the hook called first, R59); the hook's package and the supervisor's code where R75 rules (under its
 option 1, acp-go-sdk2's exported package, gobble keeping the call; under options 2 and 3, `tool/supervise`, beta, and
 `internal/proctree`) *(record pass 5: option 1 ruled, so the export's package and no `tool/supervise`; `internal/proctree` loses
-P1's ladder, R76, and keeps `KillGrace`, `WaitDelay` and, until P6, its Windows start)*; the supervisor's start, protocol, signal handling, Linux subreaper and name, lean dispatch (R57, R61, R63, R65,
+P1's ladder, R76, and keeps `KillGrace`, `WaitDelay` and, ~~until P6, its Windows start~~ [record pass 8: no Windows start; P6's merge moves it to the export here])*; *(record pass 8, P6's Files:)* `internal/proctree/tree_windows.go` (the Windows start through the export, its `OpenProcess` path removed), and dated notes on `docs/decisions/0002-PLAN-…` Phase 8's sub-bullet and on `docs/decisions/0031-MADR-…`'s finding; the supervisor's start, protocol, signal handling, Linux subreaper and name, lean dispatch (R57, R61, R63, R65,
 R69, R70); `tool/builtin/shell.go` and `mcpclient/proc.go` (start through the supervisor; the unsupervised fallback with `Setsid` and
 the Linux locked `Pdeathsig` start, R71; ~~the Linux token scan for unsupervised trees, R8~~ *(record pass 5: none at a tree's end; R8's scan is the
 sweep's, P4)*); the run directory, locked then renamed, and
@@ -277,11 +308,17 @@ hook is called (step 2).
    the measurement is `TestSupervisorCost_0087`.)*
 7. *(Record pass 5)* The running image's identity and the link's device and inode (R80); the subreaper's reaping (R85); the hook's
    descriptor check (R89); the setup refusals (R90); R64's `/supervised_shell`; R84's `stuck` line and R58's disarm; R73's P3 lines.
+8. *(Record pass 8, 2026-12-19, "Merge P6 into P3": P6's steps, unchanged.)* gobble's Windows tree start through the export, with the
+   no-breakaway option (R4, R5); `internal/proctree/tree_windows.go`'s `OpenProcess` path removed; R5's test with the export's
+   late-assignment seam; R4's tests again (R37), on the Windows laptop (g16); the dated notes on 0002-PLAN Phase 8's sub-bullet and on
+   0031-MADR's finding.
 
 **Rows.** R3, R6, R8, R13, R16, R17, R18, R26, R32, R33, R35, R36, R39, R40, R52, R54, R57, R58, R59, R60 (first half), R61, R63, R65,
 R66, R68, R69, R70, R71 *(record pass 5: and R64, R73, R75, R76, R77 to R79 as P0 decided, R80, R84, R85, R89, R90; R8's subreaper
-case)*. **Gates.** g1, g2, g3, g4, g4r, g6, g7, g8, g9, g10, g11, g12, g13, g14, g15, g16. **Exit.** The criterion
-above. **Size.** L.
+case)* *(record pass 8: and R5 and R37, from P6)*. **Gates.** g1, g2, g3, g4, g4r, g6, g7, g8, g9, g10, g11, g12, g13, g14, g15, g16. **Exit.** The criterion
+above *(record pass 8: including R5's `TestJobHoldsEarlyGrandchild_0087` and R37's run of R4's tests green on the Windows laptop, PL5 and
+PL4 caught there, and the Files comparison with the 0089 phase in flight recorded, "Beside 0089")*. **Size.** L *(record pass 8: with
+P6's S merged in, the largest phase)*.
 
 ### P4. The ledger and the start-up sweep
 
@@ -298,38 +335,44 @@ first (R81); the first write before the start (R86); the sweep's token scan for 
 lines.)*
 
 **Rows.** R34, R42, R43, R44, R45, R46, R47, R50, R55, R60 (second half) *(record pass 5: and R8's sweep case, R73, R81, R86)*. **Gates.** g1, g2, g3, g4, g4r, g6, g7, g8, g9, g10, g11,
-g13, g14, g15, g16. **Exit.** The criterion above. **Size.** M.
+g13, g14, g15, g16. **Exit.** The criterion above *(record pass 8: and the Files comparison with the 0089 phase in flight recorded, "Beside 0089")*. **Size.** M.
 
 ### P5. The views: `/ps`, the stuck warning and the model's sentence
 
-**Needs.** P4's exit; ~~R73 and R74 ruled~~ *(record pass 5: ruled 2026-12-16)*; the 0076-MADR R419 pointer (Prerequisites).
+**Needs.** P4's exit; ~~R73 and R74 ruled~~ *(record pass 5: ruled 2026-12-16)*; the 0089 R419-carrier pointer (Prerequisites). *(Record pass 8, 2026-12-19: and 0089 P14 complete, the gate R56's amendment leaves on P5; ~~Q26 ruled, R49 being open; the pointer on the 0089 rows Q26's ruling names.~~ Q26 ruled 2026-12-19, R49 decided; the pointer is written on 0089-MADR's L3 and T11.)*
 
 **Steps.**
 
 1. `acpext`: `_gobble/ps`'s method and typed result, with `TestPsResultRoundTrip_0087`; g13's `check-acpext-deps`; g16 with
    `acpext`'s suite. The owner tags the next free minor tag (R72); `go.mod` moves to it in this phase.
 2. `/ps` and `_gobble/ps` in `acpserver` and the line CLI (R48, R72); ~~R74's exit report as ruled~~ *(record pass 5: R74 is P2's, built with the exit set)*.
-3. The stuck warning, the expiry warning's and `<minions>`'s naming, and the report's sentence (R49), its lines where R73 rules.
+3. The stuck warning, the expiry warning's and `<minions>`'s naming, and the report's sentence (R49), its lines where R73 rules. *(Record pass 8: R419's expiry warning does not exist under 0089; this step builds R49 as Q26 rules it, and R49's test and plants are written then.)* *(Q26 ruled later in pass 8, "Both: abandoned and late reports (Recommended)": two report paths. The abandoned run's reconciled report in this process (0089 L14) and the late report of a `Stopping` run (T11, T13) carry the sentence for a call `stuck` by R64; 0089's L3 abandonment log line, naming the stuck call, replaces the expiry warning (log only, R73); a reconcile in a later process (L10) carries none. Tests and plants: the R49 map line.)*
 4. A dated note on 0005-MADR's `/ps` (R72); the user guides of `/ps` and stopping a command.
 
 **Rows.** R48, R49, R72; ~~R73 and R74 once ruled (rows added to the map then)~~ *(record pass 5: R73's P5 line, R49's; R74 is
 P2's)*. **Gates.** g1, g2, g3, g4, g4r, g6, g7, g8, g9, g10,
 g11, g13, g15, g16. **Exit.** The criterion above. **Size.** M.
 
-### P6. Windows: the suspended start from acp-go-sdk2
+### ~~P6. Windows: the suspended start from acp-go-sdk2~~ (merged into P3, record pass 8)
 
-**Needs.** P5's exit; acp-go-sdk2's tag carrying R5's export with the no-breakaway option; `go.mod` moved to it in this phase.
+*(2026-12-19, record pass 8, the owner: "Merge P6 into P3". P6 used the same acp-go-sdk2 tag as P3 and touched one file; its steps,
+rows (R5, R37), Files and exit are P3's step 8, rows and exit now. The number P6 is retired and not reused; P7 keeps its number. The
+text below is kept as written.)*
 
-**Steps.** gobble's Windows tree start through the export; `internal/proctree/tree_windows.go`'s `OpenProcess` path removed; R5's
+~~**Needs.** P5's exit; the tag under 0064 (or its successor) carrying R5's no-breakaway option; `go.mod` moved to it in this phase.~~
+
+~~**Steps.** gobble's Windows tree start through the export; `internal/proctree/tree_windows.go`'s `OpenProcess` path removed; R5's
 test with the export's late-assignment seam; R4's tests again (R37); dated notes on 0002-PLAN Phase 8's sub-bullet and on 0031-MADR's
-finding.
+finding.~~
 
-**Rows.** R5, R37. **Gates.** g1, g2, g3, g6, g7, g9, g10, g11, g13, g15, g16. **Exit.** The criterion above. **Size.** S.
+~~**Rows.** R5, R37. **Gates.** g1, g2, g3, g6, g7, g9, g10, g11, g13, g15, g16. **Exit.** The criterion above. **Size.** S.~~
 
 ### P7. Acceptance and the docs sweep
 
+**Needs.** *(Record pass 8, 2026-12-19.)* P5's exit (P6 being merged into P3); 0089 P14 complete (R56).
+
 **Steps.** Every row's test on the OS it is about, in one run per host (`run-on-host --need linux --no-wsl`, *record pass 5*, `run-on-host --need darwin`,
-`run-on-host --need windows`); every plant's record checked present; R51's premise re-checked against 0076 P7's batches (the MADR's
+`run-on-host --need windows`); every plant's record checked present; R51's premise re-checked against 0089 P6's batches (the MADR's
 M-h note); the docs sweep against every row (`docs/architecture.md`, the user guides, the SDK docs of the hook, what macOS cannot
 reach); this PLAN `complete` when every acceptance criterion holds.
 
@@ -337,7 +380,7 @@ reach); this PLAN `complete` when every acceptance criterion holds.
 
 ## Rows-to-tests map
 
-One line per decided row of the MADR, ~~84~~ 86 rows *(2026-12-16, P1 pass 2's review: R91 and R92 added, P2's)* *(record pass 5; pass 4's map held 66, each of which is here with its pass-4 test and plant except where the row's pass-5 text changed it: R2, R8, R27, R54, R64, R70)*; each test is new unless the MADR marks it as built. A row in two phases is tested in
+One line per decided row of the MADR, ~~84~~ ~~86~~ 85 rows *(2026-12-16, P1 pass 2's review: R91 and R92 added, P2's)* *(record pass 8, 2026-12-19: R28 and R30 re-mapped as re-decided; R49 open, its line kept and marked so; R5 and R37 moved from P6 to P3)* *(record pass 5; pass 4's map held 66, each of which is here with its pass-4 test and plant except where the row's pass-5 text changed it: R2, R8, R27, R54, R64, R70)*; each test is new unless the MADR marks it as built. A row in two phases is tested in
 both: in P1 or P2 with gobble as the ladder runner, from P3 with the supervisor and the export. From P3 a plant of moved code is acp-go-sdk2's
 record's (R76, Rules), marked so below; gobble's own test of its row stays and runs again against the export. R77 to R79's P3 tests and
 plants are written only for a cut P0's numbers take.
@@ -348,7 +391,7 @@ plants are written only for a cut P0's numbers take.
 | R2 | P2 | `TestStuckRunsEverySession_0087/root`, `/minion`, `/minion_depth2` | PL2 |
 | R3 | P3 | `TestShellTreeShape_0087` | PL3b, PL3d |
 | R4 | P1 | `TestJobEndsGrandchild_0087`, `TestJobDiesWithGobble_0087` | PL4 |
-| R5 | P6 | `TestJobHoldsEarlyGrandchild_0087` | PL5 |
+| R5 | ~~P6~~ P3 (record pass 8) | `TestJobHoldsEarlyGrandchild_0087` | PL5 |
 | R6 | P3 | `TestTreeHasNoControllingTerminal_0087` | PL6 |
 | R7 | P1 | `TestNormalEndLaddersLeftMember_0087`, `TestMCPServerExitLaddersMembers_0087` (run again at P3, R76) | PL7a, PL7b |
 | R8 | P3, P4 | P3: `TestSubreaperNeverReapsLeaderEarly_0087`; P4: `TestSweepEndsTokenEscaper_0087`, `TestEndedUnsupervisedEntryFindsEscaper_0087` (record pass 6, 2026-12-16) | P3: R63's PL63; P4: PL8a, PL8b, PL8c, PL8d (record pass 6, 2026-12-16) |
@@ -358,7 +401,7 @@ plants are written only for a cut P0's numbers take.
 | R12 | P1 | `TestMCPCallCancel_0087/resource_read`, R11's test, resource variant | PL10, PL11a |
 | R13 | P1, P3 | P1: `TestMCPStopEndsTree_0087` (run again at P3, R76); P3: `TestMCPServerTreeShape_0087`, `TestSupervisorGraceFromArgs_0087/mcp` | P1: PL13c; P3: PL13a, PL13b |
 | R14 | P1 | `TestReadRegularRefusesFIFO`, `TestReadRefusesFIFO`, `TestGrepSkipsFIFO` (as built) | PL14 |
-| R15 | P1 | `TestEveryKindReturnsAfterCancel_0087` (run again at P3, R76; kept green by 0076 P7, Prerequisites) | PL15 |
+| R15 | P1 | `TestEveryKindReturnsAfterCancel_0087` (run again at P3, R76; kept green by 0089 P6, Prerequisites) | PL15 |
 | R16 | P3 | `TestSupervisorRelaysStatus_0087` | PL16a, PL16b |
 | R17 | P3 | `TestSupervisorPinnedAcrossUpdate_0087`, `TestSupervisorFallbackUnsupervised_0087` | PL17a, PL17b |
 | R18 | P3 | `TestSupervisorKilledAloneProvesThenLadders_0087` | PL18a, PL18b |
@@ -367,16 +410,16 @@ plants are written only for a cut P0's numbers take.
 | R25 | P2 | `TestScopeLatchStopsLateRun_0087` | PL25 |
 | R26 | P1, P3 | `TestBashTermBeforeKill` (as built), `TestBashCancelEndsTree_0087` (run again at P3, R76) | P1: PL26b; P3: PL26a |
 | R27 | P1 | `TestBashTimeoutEndsTree_0087` (run again at P3, R76) | PL26b |
-| R28 | P2 | 0076's `TestMinionReleased_0076/no_call_after_claim`, `TestMinionLifecycle_0076/claimant_held` (as built) | 0076's PL446, PL464a |
+| R28 | P2 | ~~0076's `TestMinionReleased_0076/no_call_after_claim`, `TestMinionLifecycle_0076/claimant_held` (as built; 0076 superseded by 0089 on 2026-12-17, the tests remain in tree)~~ *(record pass 8, re-decided:)* `TestStopAllJoinsStoppedRun_0087/stopping`, `/abandoned` (0089's RS3); 0089's `TestMinionCancelEndsToolTree_0089` and `TestMinionClose_0089/deaf_tool_abandoned`, run again as guards | ~~0076's PL446, PL464a~~ PL28a, PL28b; 0089's PLB25, PLL3a |
 | R29 | P2 | `TestSessionCloseStopsScope_0087` | PL29 |
-| R30 | P2 | `TestAgentCloseStopsEveryScope_0087` | PL30 |
+| R30 | P2 | `TestAgentCloseStopsEveryScope_0087` (record pass 8: and its order after the trees' wait) | PL30, PL30b (record pass 8) |
 | R31 | P2 | `TestExitSetStopsAndWaits_0087` | PL31a, PL31b |
 | R32 | P3 | `TestSecondSignalLeavesNoTree_0087` | PL32 |
 | R33 | P3 | `TestSupervisorStopsTreeOnParentDeath_0087`, `TestJobDiesWithGobble_0087` (Windows), R71's `TestPdeathsigEndsLeader_0087` | PL32, PL33a, PL33b |
 | R34 | P4 | `TestSweepProvesAndKills_0087` | PL34a, PL34b |
 | R35 | P3 | every Unix test of P1 and P3, on the Linux machine (`--no-wsl` or `--race`) | each test's own plants, run there |
 | R36 | P3 | every Unix test of P1 and P3, on this macOS machine | each test's own plants, run there |
-| R37 | P6 | R4's tests | PL4 |
+| R37 | ~~P6~~ P3 (record pass 8) | R4's tests | PL4 |
 | R39 | P1, P3 | `TestStopAfterEndIsNoop_0087`, `TestSignalNeverAfterReap_0087` | PL39a, PL39b (acp-go-sdk2's record from P3, R76) |
 | R40 | P1, P3 | `TestGroupSignalsBeforeReap_0087` | PL40 (acp-go-sdk2's record from P3, R76) |
 | R41 | P1 | `TestEPERMPerMemberFallback_0087` | PL41 (acp-go-sdk2's record from P3, R76) |
@@ -387,7 +430,7 @@ plants are written only for a cut P0's numbers take.
 | R46 | P4 | `TestLedgerEntryBeforeWait_0087` | PL46 |
 | R47 | P4 | `TestSweepOtherNamespaceReportOnly_0087` | PL47 |
 | R48 | P5 | `TestPsListsRuns_0087`, `TestPsResultRoundTrip_0087` | PL48a, PL48b |
-| R49 | P5 | `TestStuckWarningAndReport_0087` | PL49a, PL49b |
+| R49 | P5 | `TestStuckWarningAndReport_0087`, a subtest per leg: `abandoned_reconciled_same_process` (the sentence in the reconciled report), `stopping_late_report` (the sentence in the late report), `abandon_log_names_stuck_call` (L3's line names the call; log only), `restart_reconcile_no_sentence` (L10), `not_stuck_no_sentence` *(decided, record pass 8, Q26: "Both: abandoned and late reports (Recommended)")* | PL49a: the sentence left out of the abandoned run's reconciled report; PL49b: left out of the late report; PL49c: written after a restart, or for a call not `stuck`; PL49d: the abandonment line without the call |
 | R50 | P4 | R43's test (the start-up line and its counts) | PL50 |
 | R52 | P3 | `TestSupervisorPassesStreams_0087` | PL52 |
 | R53 | P1 | `TestCommandTimeout`, `TestDefaultMaxTimeout` (as built), `TestMCPDefaultTimeout_0087` | PL53a, PL53b |
@@ -444,13 +487,13 @@ plants are written only for a cut P0's numbers take.
 * Each phase lands as its own commits, after its gates; the owner commits and pushes. A phase is reverted by reverting its commits;
   P1's behaviour change (a command whose leftover child ignores SIGTERM now waits up to `killGrace` more at a normal end, and that
   child ends) is named in the release notes of the release that carries it.
-* The `acpext` tag (P5) and the acp-go-sdk2 tag (P3 or P6) are additive and are not withdrawn; a revert of the gobble phase that moved
+* The `acpext` tag (P5) and the acp-go-sdk2 tag (P3 ~~or P6~~; record pass 8: P6 merged into P3) are additive and are not withdrawn; a revert of the gobble phase that moved
   `go.mod` to them moves it back.
 * No flag gates any of it, by the owner's standing ruling against backward-compatibility engineering.
 
 ## Execution Record
 
-Nothing executed. P0 and P1 are placed between 0076 P6b (committed `fbf1679`) and 0076 P7; P2 to P7 follow 0076 P15.
+~~Nothing executed yet. P0 and P1 ran (P0 2026-12-16, P1 `5cc4f77`); they were placed between 0076 P6b (committed `fbf1679`) and the point 0076 P7 would have held; P2 to P7 follow 0089 P14 (0076 superseded by 0089, 2026-12-17).~~ *(Record pass 8, 2026-12-19, correcting record pass 7's sentence, which contradicted itself.)* P0 and P1 have run: P0 on 2026-12-16 at base `ab46c97`, its entry "1. P0, pass 1" committed with P1's code; P1 in two passes, committed as `5cc4f77` on 2026-12-16. They ran between 0076 P6b (committed `fbf1679`) and the point 0076 P7 would have held. P2 to P4 follow 0089 P5 and run beside 0089 P6 to P13; P5 and P7 follow 0089 P14; P6 is merged into P3 (R56 as amended at record pass 8). Nothing after P1 has run.
 
 Record pass 6, 2026-12-16 (records only, nothing executed): R8 and R55 amended for the owner's ruling "Keep the ended entry (Recommended)" (an unsupervised Linux tree's entry kept, marked ended, until the next start's sweep has scanned it; test `TestEndedUnsupervisedEntryFindsEscaper_0087`, plants PL8c and PL8d, built in P4); R81's macOS machine id fixed to `IOPlatformUUID` through `gethostuuid(2)` (P0 probes it; plant PL81c). The map still holds 84 lines.
 
@@ -1074,3 +1117,57 @@ The code review passed with no blocker. The owner's ruling, quoted exactly: **"F
 | `go vet ./mcpclient` for darwin, linux and windows | this Mac | 0, 0, 0 | `Y-vet-*.log` |
 | g7: `make check-records`; `make markdownlint`; `markdownlint-cli2@0.23.2` on scratch copies of this PLAN, the 0087 MADR and 0037-MADR (MD004 alone, the records' asterisk style); U+2028 and U+2029 none | this Mac | 0; 0; 1, MD004 only | `Y-g7-*.log` |
 | g9: the disclosure guard's `redact` dry run, "would edit 0 file(s)" | this Mac | 0 | |
+
+### Re-ground, 2026-12-18 (records only; no phase ran)
+
+```text
+date                 2026-12-18
+records changed      this PLAN (pass 7 note at the top; Base and pins re-pinned to `1a9ae0f` and go-shared `313ca28`
+                     [record pass 8: `313ca28` changed records only; check_claims.py is at edded0b, its symbol
+                     mode at 8c381df];
+                     Prerequisites and P2/P5/P7 needs re-pointed from 0076 (superseded by 0089) to 0089 P14 / 0089 P6;
+                     base pins elsewhere unchanged; 0076 references kept only as dated history)
+                     0087-MADR (pass 7 note at the top; dated annotations, no row re-decided
+                     [record pass 8: R28 and R30 rested on what 0089 deletes; re-decided at pass 8])
+citation audit       every `path:line` in both records re-resolved: repo files at their cited revisions, stdlib at
+                     go1.27.5 (`go env GOROOT`), x/sys at `v0.49.0`, MCP go-sdk at `v1.8.0`, go-selfupdate-lib at
+                     `v1.26.4`, acp-go-sdk2 at `9f34f17` (= v1.38.0 + two docs commits
+                     [record pass 8: wrong; v1.38.0-6-g9f34f17, six commits, one of them,
+                     a439e61, changing go.mod, CI and scripts/check_go_pins.py]). No missing target; no claim
+                     found false at its pinned revision. Line-drifted references are annotated inline where they would
+                     otherwise mislead, not silently renumbered.
+uncommitted state    gobble-cli clean at `1a9ae0f`; acp-go-sdk2 holds the uncommitted 0064 pair (proposed) and two
+                     index rows; nothing here commits or tags anything.
+```
+
+### Record pass 8, 2026-12-19 (records only; no phase ran)
+
+Base: gobble-cli `1a9ae0f` (`main`, equal to its remote), with record pass 7's uncommitted edits to this pair and `docs/README.md`,
+kept and corrected; nothing else uncommitted. No source, test or configuration file changed; nothing staged or committed. The
+owner's rulings of 2026-12-19, quoted in the MADR's "Record pass 8, 2026-12-19":
+
+* **"Fix the errors, then commit (Recommended)".** Each fact checked with read-only git first. go-shared: `git log -- scripts/check_claims.py`
+  lists `8c381df` (2026-12-19, the symbol mode) and `edded0b` (2026-12-16, the checker); `git show --stat 313ca28` lists three record
+  files. acp-go-sdk2: `git describe --tags 9f34f17` is `v1.38.0-6-g9f34f17`; `git log v1.38.0..9f34f17` lists six commits;
+  `git show --stat a439e61` lists `go.mod`, `.github/workflows/ci.yml` and `scripts/check_go_pins.py` among eleven files. gobble-cli:
+  `5cc4f77` is dated 2026-12-16 18:46; `ab46c97`'s PLAN holds no P0 entry and `5cc4f77`'s holds it once. Corrected here: the pass 7
+  note, Base and pins (go-shared, acp-go-sdk2), the Prerequisites header (now `1a9ae0f`) and the g10 row, P1's date (two places), this
+  record's opening sentence, and the pass 7 re-ground block. In the MADR: its pass 7 note, the pass 7 pointers, the front matter.
+* **"Re-decide now in 0087's record pass (Recommended)".** R28 re-decided on 0089's X5 and RS3 (P2: `TestStopAllJoinsStoppedRun_0087`,
+  PL28a, PL28b; 0089's B25 and L3 tests as guards, in place of 0076's); R30 re-decided on 0089's close step (7), L6 and L21 (PL30b);
+  R29 and R31 annotated; R49 re-opened as the MADR's Q26, so P5 waits for its ruling. 0089's RS3 is handled in P2 through R28.
+* **"After 0089 P5 (Recommended)".** P2's Needs; the rule "Beside 0089"; P3's and P4's exits; P5's and P7's Needs keep 0089 P14;
+  0089-PLAN's follow-up for 0087 carries the matching note.
+* **"Merge P6 into P3".** P6's heading and text struck, its number retired; P3 gains step 8, R5 and R37, P6's Files and the exit's
+  Windows legs; the map's R5 and R37 lines, the scope's notes line, the acp-go-sdk2 pin, the Prerequisites row and the rollout say P3.
+* **acp-go-sdk2's 0064 (the owner's rulings, relayed).** Recorded in the acp-go-sdk2 pin, the Prerequisites row and P3's Needs: the
+  export adopts gobble's API, acp-go-sdk2's floor rises to Go 1.27, its review, one fix pass and build come before the owner's tag,
+  `v1.39.0` expected, which P3 needs with `go.mod` moved to it.
+
+Counts after the pass (`count_rows.py`, a scratch script of the coordinator's session, reading the MADR's state table and this map):
+92 rows, 85 decided, 6 out of scope (R19, R20, R21, R22, R38, R51), 1 open (R49); 85 map lines for decided rows, none missing, and
+R49's line kept, marked open. *(Later in pass 8, Q26 ruled: 86 decided, 6 out of scope, 0 open; 86 map lines, R49's decided.)*
+
+Not done, and why: R49 is not decided (a real choice, put to the owner as Q26); the MADR's status line is left `accepted` with R49
+open, for the owner to rule with Q26; 0089's records are edited only in the two places the coordinator named (the PLAN's status note
+and its follow-up for 0087); acp-go-sdk2's 0064 records are not touched (their own pass). *(Q26 ruled later in pass 8, 2026-12-19, "Both: abandoned and late reports (Recommended)": R49 decided in P5, its test and plants PL49a to PL49d mapped; the MADR's state table holds 0 open; 0089-MADR's L3 and T11 carry the pointer, and its two "after P14" statements for 0087 P2 now read "after 0089 P5" under R56 as amended. Not done: no build, no source; 0089's status stays `accepted`.)*

@@ -1,6 +1,6 @@
 ---
 status: proposed
-date: 2026-12-17
+date: 2026-12-19
 associated-madr: "0089-MADR-minions-as-in-process-tasks-projected-over-acp.md"
 ---
 <!-- markdownlint-disable MD013 MD024 MD033 MD036 MD060 -->
@@ -13,6 +13,12 @@ Supersedes [0076-PLAN-minion-sub-agents-on-any-model-over-in-process-acp.md](007
 from its P7 on; its P0 to P6b are built (`v0.13.0`) and are this PLAN's base.
 
 *(2026-12-17, the coordinator: approved with the MADR's acceptance under the owner's ruling MR15, **"Fix these, my check, then accept (Recommended)"**, after the coordinator's check of record pass 5's six items. Not started: P0 waits for go-shared's P3d commit (Amendment R accepted, go-shared `313ca28`). B16's wired depth-2 leg runs in P6, where depth 2 is built.)*
+
+*(2026-12-19, the status, checked at the coordinator's request during 0087's record pass 8: the front matter's `proposed` and the
+index's "approved 2026-12-17" both hold. This repository's PLANs approved with their MADR and not yet started keep `status: proposed`
+until their first phase runs: 0081-PLAN and 0082-PLAN, approved 2026-11-29, and 0086-PLAN, approved 2026-12-08, each say "The PLAN stays
+`proposed` until its first phase runs". This PLAN was approved on 2026-12-17 (the note above; committed at `1a9ae0f`); it stays
+`proposed` and moves to `in-progress` when P0 runs. No other text here changed for it.)*
 
 *(2026-12-17: written `proposed`. Nothing runs until the MADR's open rows OQ1 and OQ2 are ruled, the MADR is `accepted`, this PLAN is
 approved, and the owner says `proceed`, `execute the plan` or `do phase N`. OQ2 must be ruled before P0; OQ1 before P11.)*
@@ -971,7 +977,12 @@ criterion above and the owner's sign-off. **Size.** S.
 every scope runs `StopAll`, deepest first"; R19's minion lifecycle is 0089's; R23 holds, a minion's scope made at its run's `Opening`;
 R51 annotated with 0089 P6 (only `Starter` calls run together); its PLAN's "after 0076 P15" becomes after 0089 P14; its references to
 0076-PLAN's gates become this PLAN's gate set, numbers unchanged but g10; `/ps` listing minions beside their runs is a follow-up of R48;
-its P2's `StopAll` joins the full stop of a run still stopping (the MADR's RS3).
+its P2's `StopAll` joins the full stop of a run still stopping (the MADR's RS3). *(2026-12-19, 0087's record pass 8, the owner:
+"After 0089 P5 (Recommended)": 0087's P2 starts once this PLAN's P5 is committed, not after P14; 0087's P2 to P4 run beside this
+PLAN's P6 to P13, with disjoint files and serialised commits: each phase of either stream compares its Files with the other's phase
+in flight, a file in both is a stop for the owner, and commits land one at a time, each phase re-grounding on the other's last
+commit. 0087's P5 and P7 still follow P14, and its P6 is merged into its P3. 0087's R28 now carries RS3, a stopped run's scope
+running `StopAll` at its stop signal, and its R30 is re-decided on L6 and L21; 0087-PLAN's rule "Beside 0089" holds the rest.)*
 
 **go-shared (0004-MADR, a new amendment; the MADR's MR11 and S2).** Its writer amends go-shared's
 `docs/decisions/0004-MADR-house-the-plant-tool.md` and its PLAN with two modes of `scripts/check_claims.py`, as the MADR's More Information
