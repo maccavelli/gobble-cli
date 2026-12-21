@@ -1,6 +1,6 @@
 ---
-status: proposed
-date: 2026-12-19
+status: in-progress
+date: 2026-12-21
 associated-madr: "0089-MADR-minions-as-in-process-tasks-projected-over-acp.md"
 ---
 <!-- markdownlint-disable MD013 MD024 MD033 MD036 MD060 -->
@@ -11,6 +11,11 @@ Associated MADR: [0089-MADR-minions-as-in-process-tasks-projected-over-acp.md](0
 
 Supersedes [0076-PLAN-minion-sub-agents-on-any-model-over-in-process-acp.md](0076-PLAN-minion-sub-agents-on-any-model-over-in-process-acp.md)
 from its P7 on; its P0 to P6b are built (`v0.13.0`) and are this PLAN's base.
+
+*(2026-12-21, P0 starts. The owner, quoted: **"resume and focus on: 0089 P0/P5 and 0087 P2–P4 in gobble-cli"**. Approved 2026-12-17
+with the MADR's acceptance (MR15). As the 2026-12-19 note below says, the front matter moves from `proposed` to `in-progress` now
+that P0 runs. P0 pass 1 is in the execution record; go-shared is pinned at its P3d commit `f415f1c` (the pin's dated note, "Base and
+pins").)*
 
 *(2026-12-17, the coordinator: approved with the MADR's acceptance under the owner's ruling MR15, **"Fix these, my check, then accept (Recommended)"**, after the coordinator's check of record pass 5's six items. Not started: P0 waits for go-shared's P3d commit (Amendment R accepted, go-shared `313ca28`). B16's wired depth-2 leg runs in P6, where depth 2 is built.)*
 
@@ -100,7 +105,7 @@ opt-in, from P6, and on by default at P14. Every decided row of the MADR is buil
 | acp-go-sdk2 | `v1.38.0` (`0e11912`) | `go.mod` requires it; schema `1.35.0` |
 | go-llmprovider-sdk | `v1.35.2` (`71742d6`) | `go.mod` requires it; `llmprovider.ToolChoiceNone` exists there |
 | acpext | `v0.7.0` | no new tag in this PLAN unless a phase names one |
-| go-shared | `2eef2a7` read; its 0004-MADR Amendment R (MR11), `proposed` again after its own record pass 3 (AR15) and expected to be accepted after its record pass 4, the last (record pass 5: pass 4 wrote "accepted 2026-12-17", which was wrong); *[Coordinator, 2026-12-17, at acceptance: go-shared's Amendment R was accepted after its record pass 4 and committed and pushed as go-shared `313ca28`; P0 reads that status line and pins P3d's commit when it exists.]*; the commit of its P3d, the first holding both modes (its C73), pinned at P0 (record pass 4: not P3c's) | `scripts/check_claims.py`'s symbol and Files modes for g10 and step 0, with gopls v0.23.0 (its C87); `scripts/plant.py` for g11 (0076 R288, carried as N22) |
+| go-shared | `2eef2a7` read; its 0004-MADR Amendment R (MR11), `proposed` again after its own record pass 3 (AR15) and expected to be accepted after its record pass 4, the last (record pass 5: pass 4 wrote "accepted 2026-12-17", which was wrong); *[Coordinator, 2026-12-17, at acceptance: go-shared's Amendment R was accepted after its record pass 4 and committed and pushed as go-shared `313ca28`; P0 reads that status line and pins P3d's commit when it exists.]*; the commit of its P3d, the first holding both modes (its C73), pinned at P0 (record pass 4: not P3c's). *(2026-12-21, P0 pass 1: pinned at **`f415f1c`**, "feat(check_claims): add the Files mode (--files) for 0089 step 0", go-shared's P3d commit, the first holding both modes, on go-shared's `main` over `8c381df` (P3c) and `313ca28`. Amendment R's status line, go-shared `docs/decisions/0004-MADR-house-the-plant-tool.md` line 20 at `f415f1c`, reads: "**Amendment R (2026-12-17) is accepted, 2026-12-17, under the owner's ruling "Fix these, my check, then accept (Recommended)"**", its earlier `proposed` lines struck through. `f415f1c` is local only, not yet pushed to go-shared's remote: under the owner's ruling of 2026-12-21, **"Commit on one host; three hosts at push (Recommended)"**, go-shared's P3d committed after its gate on one host, and its three-host T2 run comes before go-shared's push.)* | `scripts/check_claims.py`'s symbol and Files modes for g10 and step 0, with gopls v0.23.0 (its C87); `scripts/plant.py` for g11 (0076 R288, carried as N22) |
 | Go | `go 1.27.5` | `go.mod` |
 | reference sources | codex `0e2abb4`, goose `b7ebec5`, opencode `81e0162`, kilocode `7e63841`, pi `7eb1b9f` | read only, for the MADR's evidence |
 
@@ -999,7 +1004,7 @@ to R163 and R167 to R285, and `0076-REPORT-parallel-minion-workspace-safety.md`,
 
 ## Execution Record
 
-Nothing executed. Each pass of each phase appends an entry in this form.
+~~Nothing executed.~~ *(2026-12-21: P0 pass 1 follows the template.)* Each pass of each phase appends an entry in this form.
 
 ### Pn, pass k (YYYY-MM-DD)
 
@@ -1013,3 +1018,119 @@ Nothing executed. Each pass of each phase appends an entry in this form.
 * **Not done.** what was not done and why.
 * **Docs rows.** `path — fixed` or `path — open: <reason>`.
 * **Review.** `code-reviewer` verdict and blockers closed.
+
+### P0, pass 1 (2026-12-21)
+
+The owner, 2026-12-21: **"resume and focus on: 0089 P0/P5 and 0087 P2–P4 in gobble-cli"**. Run on this macOS machine; every run
+that the rules call heavy went through `run-heavy` there, since P0's steps name this macOS machine. Logs are in the session's scratch
+directory, written here as `<scratch>/gobble-0089-p0/`.
+
+* **Base.** gobble-cli `main` at `b79a20f`. The PLAN says "at `5cc4f77`"; the base is re-grounded to `b79a20f`, which differs from
+  `5cc4f77` only in records: `git diff --stat 5cc4f77 HEAD -- . ':!docs'` prints nothing, and the two commits on top, `1a9ae0f` and
+  `b79a20f`, change only `docs/`. The work tree also holds another record's uncommitted files (0090's pair and its `docs/README.md`
+  rows), which this pass did not touch. go-shared pinned at `f415f1c` (step 1). Built phases: none, so `--built ''`.
+  * Step 0's symbol mode is step 2's g10 run: exit 0; the first line `check_claims.py: go-shared f415f1c`, with no `dirty` (go-shared
+    C73); the MADR 54 of 88 cites pass, 0 skipped, 34 `OTHER`; the PLAN 18 of 21 pass, 3 skipped (`CheckBudget`, built in P1;
+    `Config.MaxToolCalls` and `canNest`, built in P6), 0 `OTHER`; no `FAIL` line. The 34 `OTHER` lines are 23 distinct cites of
+    acp-go-sdk2 and go-llmprovider-sdk; each was checked by reading (S7) at the pinned `v1.38.0` and `v1.35.2` sources: all 23 are
+    declared in the file named (a read-only script over the module cache, seen first to fail on two made-up names).
+  * Step 0's Files mode is step 2's three-symbol run below. P0 changes no Go symbol, so it has no Files run of its own.
+* **Built.** Records only, all in P0's Files list: this PLAN (status `in-progress`, a dated note at its head, the go-shared pin's
+  dated note, this entry) and `docs/README.md` (the 0089 PLAN row's status). The MADR is unchanged.
+* **Rows.**
+  * **MR15 (its P0 half), step 1.** Amendment R's status line, go-shared `docs/decisions/0004-MADR-house-the-plant-tool.md` line 20 at
+    `f415f1c`: "Amendment R (2026-12-17) is accepted, 2026-12-17, under the owner's ruling "Fix these, my check, then accept
+    (Recommended)"", its four earlier status sentences struck through. It reads accepted, so the pin went ahead: `f415f1c`, go-shared's
+    P3d, the first commit holding both modes, local only (the pin's dated note says why). go-shared's tree was clean there; only its
+    ignored files were present. `python3 <go-shared>/scripts/check_claims.py --self-test`, run from go-shared at `f415f1c` through
+    `run-heavy` on this macOS machine with git, go and gopls v0.23.0 on `PATH`: exit 0, "self-test: 168 checks, 168 passed, 0 failed"
+    over 296 case runs, 257 s (`step1-self-test.log`).
+  * **S1, S2, MR11, step 2.** g7 passed before any edit (below). g10 with `--built ''`: exit 0, as under Base.
+  * **S3, step 2.** The Files mode, with gopls v0.23.0:
+    `--files --symbol acpserver/minion.go:linkFor --against <this PLAN> --phase P3`: exit 0; files `acpserver/minion.go`,
+    `acpserver/minion_0076_test.go`, `acpserver/minionbg.go`, `acpserver/minionbg5_0076_test.go` and `acpserver/minionsession.go`;
+    "files: 5 files from 1 symbols, 0 not in P3's Files list". `--symbol acpserver/minion.go:takeMinions --symbol
+    acpserver/peer.go:refuseMinion --against <this PLAN> --phase P4`: exit 0; files `acpserver/agent.go`, `acpserver/minion.go`,
+    `acpserver/modes.go` and `acpserver/peer.go`; "files: 4 files from 2 symbols, 0 not in P4's Files list". go-shared's review of
+    P3d left a follow-up: a bare name also matches a method of any type of that name, so a symbol that shares its name with a method
+    could miss callers. These three names were checked unaffected, and a text search of `acpserver` for calls of the three names
+    finds the same seven files, so neither result is short.
+  * **S7, MR9, step 3.** Two scratch copies of the MADR, each beside a copy of this PLAN, in a scratch directory outside every work
+    tree (`git rev-parse` there: "not a git repository"); each run
+    `--symbols --built P0 --deleted-at 5cc4f77 --repo self=<the gobble-cli checkout>` over both copies. (a) The Defects table's two
+    `runBatch` cites (D1 and D5) moved below the `938fd19` region's end: exit 1, one `FAIL` line, "FAIL
+    0089-MADR-minions-as-in-process-tasks-projected-over-acp.md: agent/agent.go runBatch (line 168): no symbol runBatch in agent in
+    self's working tree" (both cites stand on that one line, and the mode counts them as one: 87 cites, not 88). (b) `CheckBudget`
+    taken out of the names table and cited with its file outside a region: exit 1, "FAIL
+    0089-MADR-minions-as-in-process-tasks-projected-over-acp.md: subagent/budget.go CheckBudget (line 168): no symbol CheckBudget in
+    subagent in self's working tree", and also "FAIL 0089-PLAN-minions-as-in-process-tasks-projected-over-acp.md: subagent/budget.go
+    CheckBudget (line 321): no symbol CheckBudget in subagent in self's working tree": the PLAN's cite, a `SKIP` while the names table
+    holds the name, fails with it. A control copy, unplanted, in the same place with the same flags: exit 0. Both plants failed as
+    step 3 requires (`step3-a.log`, `step3-b.log`, `step3-control.log`).
+  * **PR1 to PR5, step 4.** On a scratch clone of gobble-cli at `5cc4f77` (detached), never in the tree; the probe files exist only
+    there.
+    * **PR1** (a test in package `jsonl`, `pr1.log`). A written log: after `fileLog.Close`, `fileLog.Append` returned nil and wrote its
+      line (2 lines, then 3), through a file it opened again without the writer lock: a second taker's `TryLock` of the lock file
+      succeeded at once, a second store's `Store.Open` succeeded, and the closed log then appended once more beside that open writer
+      (4 lines). An unwritten log: `Close` left no file; a later `Append` of a user message returned nil and created the file again
+      (3 lines) with a fresh writer lock, held until `Close` is called a second time. PR1's reading holds: a close does not seal the log, so E9's seal is
+      required.
+    * **PR2** (`pr2.log`, `pr2-bodies.json`). Each built-in adapter of go-llmprovider-sdk `v1.35.2`, built by its `providers.New`, sent
+      one closing call (a history with a tool call and its result, one tool, `ToolChoiceNone`, an output limit) through a transport
+      that sent every request to a local test server; nothing left the machine. Claude, `/v1/messages`: tools sent, `tool_choice`
+      `{"type":"none"}`. OpenAI, Grok and opencode Zen (`/v1/responses`), opencode Go, Kilo and Together (`/chat/completions`): tools
+      sent, `tool_choice` `"none"`. Gemini (`/v1beta/interactions`): tools sent, `generation_config.tool_choice` `"none"`. Hugging
+      Face and Ollama: no tools and no `tool_choice`. Kilo's model here took `tool_choice`, so its gated path was not reached; the
+      adapter sets `NoToolChoice` per model, from whether the model takes `tool_choice`. No Bedrock adapter is among the ten. PR2's reading
+      holds: H3's fallback is required.
+    * **PR3** (`pr3.log`). The Files mode over `liveMCP`'s writers at `5cc4f77`, `--symbol` for `acpserver/mcp.go`'s `mcpTools`,
+      `reportSchemas`, `mcpFor` and `startMCP`: exit 0, "files: 2 files from 4 symbols", `acpserver/agent.go` and
+      `acpserver/mcp.go`. Their callers are `Agent.newSessionOn` (`mcpFor`) and `Agent.open` (`startMCP`), at a session's creation,
+      and `Agent.turnTools` (`mcpTools`, which calls `reportSchemas`), in that session's turn; the shared `mcpclient.Manager` takes
+      its mutex over `owners` and `tools` in `Manager.listed`. PR3's reading holds.
+    * **PR4.** 0086-MADR at `5cc4f77` re-read: F3 (one prompt per session, 9 at the defaults), its Amendment F note on F3 (the premise
+      changes when calls are batched), D17 (the cap of 64) and M5 (two open items from one session, "unreachable today"). At
+      `5cc4f77` `agent/agent.go` `turn.runTools` runs a turn's calls one after another, so F3's premise holds. Under this record only
+      `Starter` calls run together (P6) and a session's own permission decisions stay on its loop goroutine in call order, so F3's one
+      prompt per session holds for its own calls, M5 stays unreachable for them, and D17's premise is unchanged; a minion's prompts
+      are its own session's (spec) or root-tagged through the root's gate (fallback). PR4's reading holds. 0086's line cite of
+      the agent file's lines 1036 to 1039 is stale at `5cc4f77`; that is for 0086's writer, under its follow-up here.
+    * **PR5** (`pr5.log`; see Deviations). The CLI's own client path: `acpclient.Start` over a serve function and `acpclient.Conn.Close`,
+      as `internal/cli` uses them. A background minion's turn called the read-only tool `hold`, which ignores its context, while the
+      root's turn waited for the minion; `Conn.Close` was called with the tool held. From that call: 0 s, the agent's input ended
+      (`EOF` at the serve function's reader); 2.5 s, the serve function's context cancelled ("agentproc: agent terminated"); 5.0 s, the
+      client's prompt failed ("session/prompt: input ended before a response"); 7.5 s, `Conn.Close` returned "agent: context deadline
+      exceeded / agentproc: agent killed: agentproc: in-process agent abandoned", and the SDK's `ServeAgent` returned "the
+      connection's handlers still run 5s after the context's end"; then `Agent.Close` waited for the deaf tool, which the probe
+      released at 17.5 s, and the serve function returned 2 ms later. PR5's reading holds: the first step does not stop a deaf
+      minion, and a wait that reads only its context outlasts the runner; `Conn.Close` returns an error (L21's red) and `Agent.Close`
+      waits for the tool (D7). The probe's first run stopped in its own setup: with no permission handler on the client, the
+      minion tool's permission request was never answered and the tool was never reached; the run above answers it `allow_once`.
+  * **K2, step 5.** `git merge-base --is-ancestor 938fd19 main`: exit 1; `938fd19` is only on `wip/0076-p7-pass1`. 0076 R467:
+    `git merge-base --is-ancestor 5cc4f77 b79a20f`: exit 0; `5cc4f77`, "feat(proctree): end tool process trees with a kill ladder"
+    (0087 P1), is an ancestor of the base.
+  * **K1.** g7's `check_records.py --check-all`, exit 0, below. **K8, S4, S6**: orders and rules, nothing to run.
+* **Plants.** None of P0's own (its rows' plants are go-shared's, and step 3's two, above).
+* **Gates.**
+  * g7, this macOS machine: `python3 scripts/check_records.py --check-all` before any edit, exit 0 (`g7-check-records-pre.log`), and
+    after this entry, exit 0 (`g7-check-records-post.log`); `make markdownlint` after it, exit 0, "Linting: 67 files", "0 issues in
+    0 files" (`g7-markdownlint.log`); this PLAN linted on scratch copies with the record excludes removed, `HEAD` against the edited
+    file: 89 findings before, 116 after, all MD004 (the `*` list markers the records and this template use); the new ones are
+    this entry's own list lines, no new rule (`lint-plan/`). `docs/README.md` is linted by `make markdownlint` itself.
+  * g10, this macOS machine through `run-heavy`: exit 0 at the base (`g10.log`), and again over the edited records, exit 0, first line
+    `check_claims.py: go-shared f415f1c`, the MADR 54 of 88 pass, 0 skipped, 34 `OTHER`, this PLAN 19 of 22 pass, 3 skipped, 0
+    `OTHER`: this entry adds one cite, which passes (`g10-post.log`).
+  * g9, this macOS machine: `python3 ~/.global-git-hooks/github-disclosure.py redact`, the dry run, exit 0, "redact: would edit 0
+    file(s), 0 path(s) need a rename by hand; nothing renamed, staged or committed" (`g9.log`).
+* **Deviations.**
+  * *(2026-12-21, PR5's method.)* Step 4 names "`gobble -p` with a minion whose tool ignores its context". At `5cc4f77` no build of
+    `gobble` can start a minion: the minion tool is offered only when `Agent.offerMinions` is set, which only tests set (0076 R341;
+    `Agent.withMinionTool`). So the probe ran the CLI's own client path in a test on the scratch clone: `acpclient.Start` and
+    `acpclient.Conn.Close`, as `internal/cli` calls them, over a serve function that is `Serve`'s body with one added line setting
+    `offerMinions`. The timeline above is that run's. Resolution: ~~open, for the owner (the hand-back names the options)~~ *ruled
+    2026-12-21, owner verbatim "Accept client-path probe (Recommended)": the client-path run is PR5's evidence; P0 exits.* No file was
+    added to scope.
+* **Not done.** `code-reviewer` on the staged diff: nothing is staged by this pass; the coordinator stages, reviews and commits. No
+  test, plant or Go file of gobble-cli changed.
+* **Docs rows.** `docs/README.md` — fixed (the 0089 PLAN row's status).
+* **Review.** Not run by this pass (above).
