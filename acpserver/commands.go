@@ -74,7 +74,7 @@ func availableCommands(templates []sysprompt.Template) []acp.AvailableCommand {
 // (0022-PLAN P3).
 type cmdTurn struct {
 	s     *liveSession
-	conn  *acp.AgentSideConnection
+	conn  clientConn
 	out   *updates
 	meta  map[string]any
 	voice *personality.Voice
@@ -137,7 +137,7 @@ func (a *Agent) handlers() map[string]handler {
 // is written for the prompt itself, and only /compact calls the model. It
 // runs in the turn Prompt claimed, so session/cancel stops it through
 // turnCtx.
-func (a *Agent) runCommand(turnCtx context.Context, s *liveSession, conn *acp.AgentSideConnection, name, args string) (acp.PromptResponse, error) {
+func (a *Agent) runCommand(turnCtx context.Context, s *liveSession, conn clientConn, name, args string) (acp.PromptResponse, error) {
 	t := &cmdTurn{s: s, conn: conn, out: newUpdates(turnCtx, conn, s.id), voice: a.voice(s)}
 	h, ok := a.handlers()[name]
 	if !ok {
@@ -752,7 +752,7 @@ func (a *Agent) copySession(ctx context.Context, s *liveSession, path []session.
 // session's templates are found here, once (0005-PLAN F3-3). A minion's
 // have no commands and no personality: the mode, the context's use and the
 // notices (0076-MADR R329).
-func (a *Agent) startFrames(ctx context.Context, conn *acp.AgentSideConnection, s *liveSession) error {
+func (a *Agent) startFrames(ctx context.Context, conn clientConn, s *liveSession) error {
 	templates := a.templates(s)
 	a.mu.Lock()
 	s.templates = templates

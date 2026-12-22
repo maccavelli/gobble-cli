@@ -12,7 +12,7 @@ import (
 // fs/write_text_file (0005-PLAN F1d-3). The tools have resolved and
 // confined each path before they ask.
 type clientFiles struct {
-	conn    *acp.AgentSideConnection
+	conn    clientConn
 	session acp.SessionId
 }
 

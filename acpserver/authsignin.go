@@ -47,7 +47,7 @@ func elicitScope(ctx context.Context) (acp.ElicitationRequestScope, error) {
 
 // signInConn is peer pr's connection, the one authenticate came on, or an
 // internal error when it has none.
-func (a *Agent) signInConn(pr *peer) (*acp.AgentSideConnection, error) {
+func (a *Agent) signInConn(pr *peer) (clientConn, error) {
 	a.mu.Lock()
 	conn := pr.conn
 	a.mu.Unlock()
@@ -189,7 +189,7 @@ type relay struct {
 	ap    acpext.AuthProvider
 	run   SignInRun
 	ctx   context.Context
-	conn  *acp.AgentSideConnection
+	conn  clientConn
 	scope acp.ElicitationRequestScope
 	url   bool // the client offers elicitation.url
 

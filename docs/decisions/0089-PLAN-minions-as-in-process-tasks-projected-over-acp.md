@@ -30,6 +30,12 @@ negative/NaN/Inf (Recommended)"**, written in the MADR as rows BR4 to BR9. A thi
 unless ruled; this one is owner-ruled, and its execution entry carries the deviation. P1's Rows and table below gain BR4 to BR9 and A6's
 leg; P1's Files are unchanged, since every change is in `subagent/tree.go`, `subagent/pool.go` and P1's tests.)*
 
+*(2026-12-21, amendment, before P2 pass 1's code: P2's first attempt stopped at step 0 before any code, the tree unchanged. The owner
+ruled its three findings, quoted: **"Note them read-only (Recommended)"**, **"Scope CC3 to runTurn's sends (Recommended)"** and
+**"Plant an extra method (Recommended)"**, written in the MADR as rows BR10 to BR12. P2's Files parenthetical gains
+`acpserver/extensions.go`, `acpserver/minionroll.go`, `acpserver/minionsession.go` and `acpserver/title.go`, read and unchanged
+(BR10); P2's Rows and table carry CC3's scope (BR11) and PLCC2's new wording (BR12). P2's Files list itself is unchanged.)*
+
 *(2026-12-17, the coordinator: approved with the MADR's acceptance under the owner's ruling MR15, **"Fix these, my check, then accept (Recommended)"**, after the coordinator's check of record pass 5's six items. Not started: P0 waits for go-shared's P3d commit (Amendment R accepted, go-shared `313ca28`). B16's wired depth-2 leg runs in P6, where depth 2 is built.)*
 
 *(2026-12-19, the status, checked at the coordinator's request during 0087's record pass 8: the front matter's `proposed` and the
@@ -355,7 +361,10 @@ line); *(2026-12-21, BR2)* `subagent/spec.go` — open: moved to P5. **Reuse fro
 outer turn's behaviour and every golden are byte-identical.
 
 **Files** (checked by a search at `5cc4f77` of `acpserver`'s non-test files for `*acp.AgentSideConnection`, 15 files, and for the methods
-called on a connection, 13 methods; `acpserver/notice.go` calls `Negotiated` on `connOf`'s result and compiles unchanged; the tests that
+called on a connection, 13 methods; `acpserver/notice.go` calls `Negotiated` on `connOf`'s result and compiles unchanged;
+*(2026-12-21, BR10, "Note them read-only (Recommended)")* `acpserver/extensions.go`, `acpserver/minionroll.go`,
+`acpserver/minionsession.go` and `acpserver/title.go` are read and unchanged; they pass `connOf`'s result to `newUpdates`/`turnTools`;
+the tests that
 name the type, `acpserver/agent_test.go`, `acpserver/authsignin_test.go`, `acpserver/minionrun_0076_test.go`, `acpserver/prompt_test.go` and `acpserver/session_test.go`, build
 real connections and pass them, which still compile, so they are read and unchanged):
 
@@ -366,13 +375,14 @@ real connections and pass them, which still compile, so they are read and unchan
   `acpserver/personality.go`, `acpserver/question.go`, `acpserver/rules.go`, `acpserver/trust.go`
 * `acpserver/turn_0089_test.go` (new)
 
-**Rows.** CC1, CC2, CC3, CC4.
+**Rows.** CC1, CC2, CC3, CC4. From 2026-12-21: BR10, BR11, BR12.
 
 | Row | Test | Red at base because | Plant |
 | :--- | :--- | :--- | :--- |
 | CC1 | the whole suite and goldens on the three hosts | a guard | PLCC1 |
-| CC2 | the compile-time assertion; `TestClientConnMethods_0089` | `clientConn` does not exist | PLCC2 |
-| CC3 | `TestRunTurn_0089/sends_through_given_conn` | `runTurn` does not exist | PLCC3 |
+| CC2, BR12 | the compile-time assertion; `TestClientConnMethods_0089` | `clientConn` does not exist | ~~PLCC2~~ *(2026-12-21, BR12, "Plant an extra method (Recommended)")* PLCC2: an extra method `*acp.AgentSideConnection` also has (`Done`) added to `clientConn`, caught by `TestClientConnMethods_0089`'s exact-set check with `[CC2]` |
+| CC3, BR11 | `TestRunTurn_0089/sends_through_given_conn` *(2026-12-21, BR11, "Scope CC3 to runTurn's sends (Recommended)": the test holds `runTurn`'s own sends; `startTitle` and `reconcileMinions` keep `Agent.connOf` until P3/P6)* | `runTurn` does not exist | PLCC3 |
+| BR10 | step 0's Files mode over the symbols P2 changes, against the amended Files list | a placement: the first attempt's run named the four files | none |
 | CC4 | `TestClientConn_0089/no_conn_is_nil` (in `acpserver/turn_0089_test.go`) | a guard on today's `*acp.AgentSideConnection` nil checks; new on the interface | PLCC4 |
 
 **Gates.** g1, g2, g3, g5, g6, g7, g10, g11, g15, g16. **Docs rows.** `docs/architecture.md` (the turn's path). **Reuse from the branch.**
@@ -1561,3 +1571,113 @@ coordinator, at the owner's word, moved them to idle hosts through `run-on-host`
 * **Review.** Not run by this pass (above).
 
 *g15 delta review of P1 pass 3, 2026-12-21 (`code-reviewer`): READY, no blocker; BR4 to BR9 hold, the double-release and ended-spend probes re-run clean, the only lock order is `Tree.mu` then `Pool.mu`, and the exported API differs from pass 2 only by `SetSpent`'s error result. Open for P3, not a blocker: a `SetSpent` after `End` changes the spend of a node already removed, which never reaches `rolled`; P3's owner reports the final spend before `End`.*
+
+### P2, pass 1 (2026-12-21)
+
+P2's first attempt stopped at step 0 before any code, the tree unchanged (Deviations). The owner's rulings of 2026-12-21, quoted:
+**"Note them read-only (Recommended)"**, **"Scope CC3 to runTurn's sends (Recommended)"** and **"Plant an extra method
+(Recommended)"**. Each was written into the records before any code: the MADR's rows BR10 to BR12 (section "BR, continued. The owner's
+rulings on P2's step 0"), dated notes on CC2 and CC3 and a note at the MADR's head; this PLAN's dated note at its head, P2's Files
+parenthetical, its Rows line and table. Logs are in the session's scratch directory, written here as `<scratch>/gobble-0089-p2b/`. Built
+on this macOS machine; step 0 and g10 ran on this macOS machine through `run-heavy` (they read go-shared's pinned checkout and gopls
+here); every other heavy gate went through `run-on-host` to the host `pick-host` chose, named under Gates.
+
+* **Base.** gobble-cli `main` at `9bf1c7e` (P1); 0090's uncommitted pair and its `docs/README.md` rows untouched. go-shared at
+  `f415f1c`. Built phases: P0 and P1, so `--built P0,P1`.
+  * Step 0's symbol mode, over the amended records: exit 0, first line `check_claims.py: go-shared f415f1c`; the MADR 55 of 89 pass,
+    0 skipped, 34 `OTHER`; this PLAN 25 of 27 pass, 2 skipped (`Config.MaxToolCalls` and `canNest`, P6), 0 `OTHER`; no `FAIL` line
+    (`step0-g10.log`).
+  * Step 0's Files mode, gopls v0.23.0, over the 25 symbols P2 changes, each field by its member (`peer.conn`, `updates.conn`,
+    `relay.conn`, `clientFiles.conn`, `clientTerminal.conn`, `cmdTurn.conn`, `requestPermissions.conn`, `exitPlan.conn`,
+    `acpPolicy.conn`) and each function or method by name (`Agent.bind`, `Agent.connOf`, `Agent.promptOn`, `Agent.turnTools`,
+    `newUpdates`, `Agent.signInConn`, `Agent.runCommand`, `Agent.startFrames`, `Agent.askRoot`, `minionClient.target`,
+    `minionClient.terminalOf`, `Agent.askInsults`, `Agent.switchPersonality`, `Agent.settleVoice`, `Agent.noteSaveFailed`,
+    `Agent.noteTrust`) (`files_mode.py`): exit 0, "files: 23 files from 25 symbols, 0 not in P2's Files list" (`step0-files.log`).
+    The first attempt's run of the same list gave four `FAIL` lines, `acpserver/extensions.go`, `acpserver/minionroll.go`,
+    `acpserver/minionsession.go` and `acpserver/title.go` "is not in the Files list (from acpserver/peer.go:connOf)", and "23 files
+    from 25 symbols, 4 not in P2's Files list"; with BR10's note in the Files parenthetical the four now count as listed, as
+    `acpserver/notice.go` and the five named test files already did.
+* **Built.** In P2's Files list, no file added; the four BR10 files and `acpserver/notice.go` read and unchanged:
+  * `acpserver/clientconn.go` (new): `clientConn`, the 13 methods, and `var _ clientConn = (*acp.AgentSideConnection)(nil)`.
+  * `acpserver/peer.go`: `peer.conn` is a `clientConn`; `bind` keeps its `*acp.AgentSideConnection` parameter (the SDK's
+    `SetAgentConnection` hands one) and stores an untyped nil for a nil one; `connOf` returns `clientConn` (CC4).
+  * `acpserver/agent.go`: `promptOn` is the session lookup, `claimTurn` and `runTurn(turnCtx, s, p, conn)`; `runTurn` is the rest of
+    the old body unchanged but for two contexts, `writer.ctx` and `newUpdates`, which read `turnCtx` where they read the request's
+    `ctx`: both wrap it in `context.WithoutCancel`, and `turnCtx` is `context.WithCancel(ctx)`, which adds no value a
+    `WithoutCancel` context exposes, so what they send is unchanged (CC1). `turnTools` takes `clientConn`.
+  * The retype, `*acp.AgentSideConnection` to `clientConn` and nothing else, 21 exact edits each matched once (`retype.py`),
+    `turnTools` above among them: `acpserver/prompt.go` (`updates.conn`, `newUpdates`), `acpserver/authsignin.go` (`signInConn`, `relay.conn`),
+    `acpserver/clientfs.go`, `acpserver/clientterm.go`, `acpserver/commands.go` (`cmdTurn.conn`, `runCommand`, `startFrames`),
+    `acpserver/grants.go`, `acpserver/minionbg.go` (`askRoot`), `acpserver/minionclient.go` (`target`, `terminalOf`),
+    `acpserver/modes.go`, `acpserver/personality.go` (`askInsults`, `switchPersonality`, `settleVoice`), `acpserver/question.go`,
+    `acpserver/rules.go` (`noteSaveFailed`), `acpserver/trust.go` (`noteTrust`). Left concrete: `Agent.SetConnection`,
+    `Agent.SetAgentConnection`, `endpoint.SetAgentConnection` and `bind`, the SDK's side.
+  * `acpserver/turn_0089_test.go` (new): `recordingConn`, with the 13 methods, made a `clientConn` at run time by `asClientConn`
+    (BR12: a method added to `clientConn` fails CC2's test, not the build); `newUnbound` and `openUnbound`, an agent never bound to
+    a connection and a session on it; `TestClientConnMethods_0089`, `TestRunTurn_0089/sends_through_given_conn` (the outer peer
+    holds one recording conn, `runTurn` is given another; a write that asks permission, then a reply: the given conn gets the
+    question, the `tool_call`, the reply and `usage_update`, the peer's conn no send) and `TestClientConn_0089/no_conn_is_nil`
+    (`connOf` on the bare peer and on a session, `SetConnection(nil)`, a notice dropped, start frames with no error, a permission
+    refused "no client connection").
+  * Outside the Files list, as P2's docs row: `docs/architecture.md`'s `acpserver` row.
+* **Rows.** Red first (`red-base-final.log`, the final test file on a scratch clone at `9bf1c7e`):
+  * CC2, CC3: a compile red, as for a new name: `acpserver/turn_0089_test.go:121:15: undefined: clientConn` and
+    `acpserver/turn_0089_test.go:200:19: ag.runTurn undefined (type *Agent has no field or method runTurn)`; their assertion red from
+    PLCC2 and PLCC3.
+  * CC4: a guard. The test alone (`cc4_base.py` copies it, with its helpers, verbatim) passes at `9bf1c7e` on the scratch clone,
+    where `peer.conn` is still the pointer: exit 0, `--- PASS: TestClientConn_0089/no_conn_is_nil` (`cc4-base.log`); its red from
+    PLCC4.
+  * CC1: a guard, the suite unchanged (g1, g3); its red from PLCC1.
+  * BR10: step 0's Files mode above. BR11: CC3's test as built holds `runTurn`'s own sends; titles are off in it, and the session has
+    no minion to reconcile. BR12: PLCC2 below.
+  * Green after: `go test -count=1 -v -run '_0089$' ./acpserver/`, exit 0, the five `--- PASS` lines (`green-new.log`).
+* **Plants.** Applied by go-shared's `plant.py` (its file at `f415f1c`, shipped as an `--extra`, so its first line reads `plant.py:
+  go-shared unversioned`) on scratch clones, never in the tree, as command plants running only their row's own test (S4); edits in
+  `make_plants.py`, each anchor checked to occur once. Final run, after the lint fix: 4 run, 4 caught (`g11-plants-final.log`):
+  * PLCC1 (CC1, `settleVoice` dropped from `runTurn`): `--- FAIL: TestInsultsQuestion`.
+  * PLCC2 (CC2, BR12, `Done() <-chan struct{}` added to `clientConn`): `turn_0089_test.go:180: [CC2] clientConn's methods are
+    [CompleteElicitation CreateElicitation CreateTerminal Done KillTerminal Negotiated …] (14), want exactly […] (13)`.
+  * PLCC3 (CC3, `newUpdates(turnCtx, a.connOf(s), p.SessionId)`): `turn_0089_test.go:206: [CC3] the session's peer's connection was
+    sent [SessionUpdate SessionUpdate SessionUpdate SessionUpdate SessionUpdate]; want nothing: runTurn sends through the conn it is
+    given`.
+  * PLCC4 (CC4, `connOf` returns `clientConn((*acp.AgentSideConnection)(nil))` with no connection): `turn_0089_test.go:238: [CC4]
+    connOf on an unbound peer = (*acp.AgentSideConnection)(nil), want an untyped nil`.
+  * Earlier runs: the first (`g11-plants.log`) caught 3 of 4; PLCC4 was not, "want '[CC4]' not in the output": under the plant,
+    `session/new` sends its start frames through `connOf`'s typed nil before the test's first check, so the test failed without its
+    tag. The leg now checks `connOf` on the bare peer before any session opens, and the helpers' failures carry their row's tag; no
+    assertion was loosened. The second run caught 4 of 4 (`g11-plants-2.log`); the third, above, follows g2's lint fix.
+* **Gates.**
+  * g1, this macOS machine (one package, not queued): `go test -count=1 ./acpserver/`, exit 0, 129 s (`g1-final.log`, after the lint
+    fix; `g1.log` before it, exit 0).
+  * g2: `run-on-host --need any --no-wsl -- make pre-add-check FILES="<the 17 Go files>"`, on the Linux machine, exit 2 on one finding,
+    `acpserver/turn_0089_test.go:25:2: field clientConn is unused (unused)`: the recording conn embedded `clientConn` so that PLCC2
+    would compile. Fixed with no suppression, by `asClientConn` (above). Re-run on the native Windows laptop, exit 0, "go-precheck: 17
+    file(s) clean (gofmt, golangci-lint, govulncheck)", "No vulnerabilities found." (`g2.log`, `g2-rerun.log`).
+  * g3: `run-on-host --need any --no-wsl -- go test -count=1 ./...`, on the Linux machine, exit 0, 41 packages `ok` (`g3.log`), before
+    the lint fix, which changed `acpserver/turn_0089_test.go` alone; g1's final run covers it.
+  * g5: `run-on-host --need any --no-wsl -- make check-test-isolation`, on the Linux machine, exit 0, "check-test-isolation: ok"
+    (`g5.log`), before the lint fix.
+  * g7, this macOS machine (light, not queued), after this entry: `python3 scripts/check_records.py --check-all`, exit 0
+    (`g7-check-records.log`); `make markdownlint`, exit 0, "Linting: 67 files", "0 issues in 0 files" (`g7-markdownlint.log`); both
+    records linted on scratch copies with the record excludes removed, `HEAD` (P1's commit) against the edited files
+    (`lint_records.py`): 358 findings before, 395 after, the 37 new all MD004 (the `*` list markers the records use), no new rule
+    (`lint-records.log`).
+  * g10, this macOS machine through `run-heavy`, after this entry, `--built P0,P1`: exit 0, first line `check_claims.py: go-shared
+    f415f1c`, the MADR 55 of 89 pass, 0 skipped, 34 `OTHER`, this PLAN 25 of 27 pass, 2 skipped, 0 `OTHER`, no `FAIL` line
+    (`g10.log`).
+  * g11: above; runs on the Linux machine, the native Windows laptop and a second Windows laptop.
+  * g6, g16: not run, by the owner's ruling of 2026-12-20 (the three-host run before a push). g15: Not done.
+  * P2's tests start no goroutine and arm no timer, so g4 is not one of its gates.
+* **Deviations.**
+  * *(2026-12-21, the first attempt's stop at step 0.)* The Files mode over P2's symbols named four files outside P2's Files list,
+    each from `Agent.connOf` (`<scratch>/gobble-0089-p2/step0-files-fields.log`, exit 1); the step 0 read also found that CC3's words
+    did not hold for `startTitle` and `reconcileMinions`, and that PLCC2 as worded could only be a compile error. The attempt stopped
+    before any code and changed nothing. The owner ruled the three, quoted above: BR10, BR11, BR12. No file was added to P2's Files list;
+    four were noted read-only.
+* **Not done.** `code-reviewer` (g15) on the staged diff: nothing is staged by this pass; the coordinator stages, reviews and commits.
+  g6, g16 and `make race`: the pre-push host run.
+* **Docs rows.** `docs/architecture.md` — fixed (the `acpserver` row: `clientConn`, `runTurn`, the untyped nil, BR11's two senders);
+  `docs/README.md` — fixed (the 0089 MADR and PLAN rows).
+* **Review.** Not run by this pass (above).
+
+*g15 code review of P2, 2026-12-21 (`code-reviewer`): READY, no finding; a behaviour-preserving refactor (the two `ctx` to `turnCtx` edits are seen only through `context.WithoutCancel`; defer order unchanged; no existing test edited; the 13 `clientConn` methods each have a production call site). Follow-ups for P3, not P2 blockers: (1) inside `runTurn` the capability checks still read the session's peer, not the given `cc` (`queueNotice` through `offers` and `connOf(s).Negotiated()` at notice.go:12-16, reached from mcp.go, sysprompt.go:230 and compactreport.go:46/125; the file and terminal checks through `a.clientOf(s)` at agent.go:1151); reads, so CC3 holds, but for P3's direct minion run notices and file/terminal routing would follow the root peer's negotiation; P3's step 0 states whether that is intended; (2) optional: a plant of a typed nil in `bind`, caught by turn_0089_test.go:244-249.*

@@ -306,7 +306,7 @@ var (
 // sent as a command's reply is (decision E). A minion's answer is told on
 // its root's session, through the root's client, "[<agent>] " first, never
 // in the minion's own report (0076-MADR R372).
-func (a *Agent) noteSaveFailed(ctx context.Context, conn *acp.AgentSideConnection, s *liveSession, rules []permission.Spec, err error) {
+func (a *Agent) noteSaveFailed(ctx context.Context, conn clientConn, s *liveSession, rules []permission.Spec, err error) {
 	a.logger.WarnContext(ctx, "permissions: a rule was not saved", slog.String("error", err.Error()))
 	prefix := ""
 	if s.minion != nil {

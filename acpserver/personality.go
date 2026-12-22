@@ -107,7 +107,7 @@ func (a *Agent) personalityNotice(s *liveSession) acpext.PersonalityNotice {
 // question is never in a voice (0022-MADR D2, D10). A yes is saved as
 // bombasticAccepted. ok is false when the user declined, or nobody could
 // answer; err is a cancelled turn's, or the save's.
-func (a *Agent) askInsults(ctx context.Context, conn *acp.AgentSideConnection, s *liveSession, v *personality.Voice) (bool, error) {
+func (a *Agent) askInsults(ctx context.Context, conn clientConn, s *liveSession, v *personality.Voice) (bool, error) {
 	if v.Level() < personality.InsultLevel || a.accepted(s) {
 		return true, nil
 	}
@@ -159,7 +159,7 @@ func capitalized(s string) string {
 // owed, then the session's voice, written as a gobble.personality entry
 // and reported as _gobble/personality. It returns the session's voice
 // after it, and whether the switch was made.
-func (a *Agent) switchPersonality(ctx context.Context, conn *acp.AgentSideConnection, s *liveSession, out *updates, v *personality.Voice) (*personality.Voice, bool, error) {
+func (a *Agent) switchPersonality(ctx context.Context, conn clientConn, s *liveSession, out *updates, v *personality.Voice) (*personality.Voice, bool, error) {
 	ok, err := a.askInsults(ctx, conn, s, v)
 	if err != nil || !ok {
 		return a.voice(s), false, err
@@ -183,7 +183,7 @@ func (a *Agent) switchPersonality(ctx context.Context, conn *acp.AgentSideConnec
 // no answer, switches it to dry. The reply says nothing of it: the client
 // showed the question and its answer, and print mode's reply is the
 // model's alone (0022-MADR D10).
-func (a *Agent) settleVoice(ctx context.Context, conn *acp.AgentSideConnection, s *liveSession) error {
+func (a *Agent) settleVoice(ctx context.Context, conn clientConn, s *liveSession) error {
 	v := a.voice(s)
 	ok, err := a.askInsults(ctx, conn, s, v)
 	if err != nil || ok {

@@ -149,7 +149,7 @@ func (q question) meta() (map[string]any, error) {
 type acpPolicy struct {
 	a       *Agent
 	s       *liveSession
-	conn    *acp.AgentSideConnection
+	conn    clientConn
 	session acp.SessionId
 }
 

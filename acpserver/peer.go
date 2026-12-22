@@ -14,9 +14,10 @@ import (
 // capabilities decide its file and terminal routing. Whatever else a client
 // offers at initialize, in its capabilities or their _meta, is kept here
 // beside client, so each session follows its own peer's offer. The Agent's
-// mu guards conn and client.
+// mu guards conn and client. conn is an untyped nil with no connection
+// (0089-MADR CC4).
 type peer struct {
-	conn     *acp.AgentSideConnection
+	conn     clientConn
 	client   acp.ClientCapabilities
 	internal bool // a minion link's agent side
 }
@@ -131,15 +132,21 @@ func (e *endpoint) HandleExtensionMethod(ctx context.Context, method string, par
 	return e.a.HandleExtensionMethod(ctx, method, params)
 }
 
-// bind sets peer p's connection.
+// bind sets peer p's connection; a nil c leaves an untyped nil, never a
+// typed nil pointer (0089-MADR CC4).
 func (a *Agent) bind(p *peer, c *acp.AgentSideConnection) {
+	var cc clientConn
+	if c != nil {
+		cc = c
+	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	p.conn = c
+	p.conn = cc
 }
 
-// connOf is the connection that carries session s's updates: its peer's.
-func (a *Agent) connOf(s *liveSession) *acp.AgentSideConnection {
+// connOf is the connection that carries session s's updates: its peer's,
+// nil when it has none.
+func (a *Agent) connOf(s *liveSession) clientConn {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	return s.peer.conn

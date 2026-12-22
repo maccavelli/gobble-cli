@@ -13,7 +13,7 @@ import (
 // (0005-PLAN F1d-3). created is told each new terminal's id, so the
 // running tool call can carry it and the client shows the terminal live.
 type clientTerminal struct {
-	conn    *acp.AgentSideConnection
+	conn    clientConn
 	session acp.SessionId
 	created func(id string)
 }

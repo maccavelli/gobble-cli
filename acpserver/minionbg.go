@@ -522,7 +522,7 @@ func (r *minionRun) completeCall(o subagent.Outcome, text, description string) {
 // minion). A root with a minion link takes the link's gate, as its minions'
 // questions do, first come first served; interim, until the schema-driven live
 // prompt queue's record supersedes this (0076-MADR R420, Q182).
-func (a *Agent) askRoot(ctx context.Context, s *liveSession, conn *acp.AgentSideConnection, req acp.RequestPermissionRequest) (acp.RequestPermissionResponse, error) {
+func (a *Agent) askRoot(ctx context.Context, s *liveSession, conn clientConn, req acp.RequestPermissionRequest) (acp.RequestPermissionResponse, error) {
 	if s.minion == nil {
 		a.mu.Lock()
 		l := a.links[s.id]

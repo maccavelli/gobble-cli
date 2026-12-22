@@ -35,7 +35,7 @@ const (
 // coalesced; anything else flushes both first, so the order on the wire is
 // the order of events.
 type updates struct {
-	conn    *acp.AgentSideConnection
+	conn    clientConn
 	ctx     context.Context
 	session acp.SessionId
 	text    *coalescer
@@ -75,7 +75,7 @@ type callProgress struct {
 // progressEvery is how often one call's progress is sent at most (R58).
 const progressEvery = 250 * time.Millisecond
 
-func newUpdates(ctx context.Context, conn *acp.AgentSideConnection, id acp.SessionId) *updates {
+func newUpdates(ctx context.Context, conn clientConn, id acp.SessionId) *updates {
 	u := &updates{conn: conn, ctx: context.WithoutCancel(ctx), session: id, terms: map[acp.ToolCallId]string{},
 		calls: map[acp.ToolCallId]*callProgress{}}
 	u.text = newCoalescer(func(s string) { u.send(acp.UpdateAgentMessageText(s)) })

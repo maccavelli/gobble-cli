@@ -265,7 +265,7 @@ var exitPlanSpec = tool.New(exitPlanTool,
 // (0005-MADR); on allow, the session returns to the default mode.
 type exitPlan struct {
 	a    *Agent
-	conn *acp.AgentSideConnection
+	conn clientConn
 	s    *liveSession
 }
 

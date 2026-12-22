@@ -74,7 +74,7 @@ const (
 // trusted: a line before the first reply, sent as a command's reply is, so
 // neither the session file nor the model has it (decision 9). A session
 // whose settings decided nothing is told nothing.
-func (a *Agent) noteTrust(ctx context.Context, conn *acp.AgentSideConnection, s *liveSession) {
+func (a *Agent) noteTrust(ctx context.Context, conn clientConn, s *liveSession) {
 	a.mu.Lock()
 	note := !s.trust.Trusted && s.trust.Source != 0 && !s.trustNoted && !a.trust.Quiet
 	s.trustNoted = true

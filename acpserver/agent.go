@@ -912,7 +912,7 @@ func appendFailed(err error) error {
 // the agent's, the MCP servers', exit_plan_mode in plan mode and
 // request_permissions, less the rules' hidden ones; a minion's are only
 // those it was given at spawn (0076-MADR R22, N4).
-func (a *Agent) turnTools(ctx context.Context, conn *acp.AgentSideConnection, s *liveSession) (tools, mcpTools []tool.Tool) {
+func (a *Agent) turnTools(ctx context.Context, conn clientConn, s *liveSession) (tools, mcpTools []tool.Tool) {
 	mcpTools = a.mcpTools(ctx, s)
 	tools = append(a.toolsOf(s), mcpTools...)
 	if a.modeOf(s) == modePlan {
@@ -968,7 +968,9 @@ func (a *Agent) parsePrompt(s *liveSession, text string) promptParts {
 }
 
 // promptOn is Prompt asked by peer pr: a minion's id is refused from any
-// peer but a minion link (0076-MADR R148, R333).
+// peer but a minion link (0076-MADR R148, R333). It is the session lookup,
+// the turn's claim, and runTurn over the session's peer's connection
+// (0076-MADR R88; 0089-MADR CC1).
 func (a *Agent) promptOn(ctx context.Context, pr *peer, p acp.PromptRequest) (acp.PromptResponse, error) {
 	if err := a.refuseMinion(pr, p.SessionId); err != nil {
 		return acp.PromptResponse{}, err
@@ -985,6 +987,16 @@ func (a *Agent) promptOn(ctx context.Context, pr *peer, p acp.PromptRequest) (ac
 		return acp.PromptResponse{}, err
 	}
 	defer release()
+	return a.runTurn(turnCtx, s, p, conn)
+}
+
+// runTurn runs one claimed turn of session s on prompt p: turnCtx is the
+// context claimTurn returned, and every update, question, file and terminal
+// call the turn makes goes through conn (0089-MADR CC3). startTitle and
+// reconcileMinions still send through Agent.connOf, which for a root is
+// conn (BR11). The updates and the writer keep turnCtx's values only, so
+// what they send outlives its cancel.
+func (a *Agent) runTurn(turnCtx context.Context, s *liveSession, p acp.PromptRequest, conn clientConn) (acp.PromptResponse, error) {
 	// A minion it spawned that a process left unended is rolled up first
 	// (0076-MADR R131, R380).
 	a.reconcileMinions(context.WithoutCancel(turnCtx), s)
@@ -1048,7 +1060,7 @@ func (a *Agent) promptOn(ctx context.Context, pr *peer, p acp.PromptRequest) (ac
 	prompt.Content = append(prompt.Content, pics...)
 	prompt = asEntry(prompt)
 	think = catalog.Clamp(a.levelsOf(s, a.provOf(s), chosen), think) // as thought_level shows it
-	w := writer{a: a, s: s, ctx: context.WithoutCancel(ctx), provider: a.providerID(s, model), model: chosen, written: map[string]bool{}}
+	w := writer{a: a, s: s, ctx: context.WithoutCancel(turnCtx), provider: a.providerID(s, model), model: chosen, written: map[string]bool{}}
 	// The system prompt's baseline or patch comes before the user's message,
 	// as Pi puts a system patch before it (0005-PLAN F3-1).
 	system, update := a.writePrompt(&w, s)
@@ -1115,7 +1127,7 @@ func (a *Agent) promptOn(ctx context.Context, pr *peer, p acp.PromptRequest) (ac
 		// learned (0071-MADR P19).
 		SaveObservation: func(o llm.LimitObservation) { a.learnedCap(s, w.provider, chosen, o) },
 	}
-	out := newUpdates(ctx, conn, p.SessionId)
+	out := newUpdates(turnCtx, conn, p.SessionId)
 	a.mu.Lock()
 	s.out = out // a background minion's call is held open on it (R91)
 	a.mu.Unlock()

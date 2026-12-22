@@ -296,7 +296,7 @@ func withMinionMeta(meta map[string]any, prefix string, mm acpext.MinionMeta) (m
 
 // target is the root's connection for a request of minion id, or the
 // request's refusal (R21, R131).
-func (c *minionClient) target(id acp.SessionId) (*acp.AgentSideConnection, *liveSession, error) {
+func (c *minionClient) target(id acp.SessionId) (clientConn, *liveSession, error) {
 	m := c.minionOf(id)
 	if m == nil {
 		return nil, nil, invalidParams(id, "minion: its root is closed")
@@ -360,7 +360,7 @@ func (c *minionClient) CreateTerminal(ctx context.Context, r acp.CreateTerminalR
 // terminalOf is the root's connection for a request of minion id about its
 // own terminal t, or the request's refusal: another session's terminal is
 // refused -32602 (R21).
-func (c *minionClient) terminalOf(id acp.SessionId, t acp.TerminalId) (*acp.AgentSideConnection, error) {
+func (c *minionClient) terminalOf(id acp.SessionId, t acp.TerminalId) (clientConn, error) {
 	c.mu.Lock()
 	owner, ok := c.terminals[t]
 	c.mu.Unlock()

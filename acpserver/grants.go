@@ -83,7 +83,7 @@ var requestPermissionsSpec = tool.New(requestPermissionsTool,
 // requestPermissions is the tool, for one session's turn.
 type requestPermissions struct {
 	a    *Agent
-	conn *acp.AgentSideConnection
+	conn clientConn
 	s    *liveSession
 }
 
