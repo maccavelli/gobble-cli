@@ -1,6 +1,6 @@
 ---
 status: in-progress
-date: 2026-12-02
+date: 2026-12-22
 associated-madr: "0083-MADR-ship-release-archives-holding-gobble.md"
 ---
 <!-- markdownlint-disable MD013 MD024 MD033 MD036 MD060 -->
@@ -310,3 +310,39 @@ the README now runs `mkdir -p ~/.local/bin` first (Deviation 9).
    ruling, quoted exactly: **"Add `mkdir -p ~/.local/bin` before it (Recommended)"**, the option's text: "Copy-paste
    works on a fresh machine; record amendment." The MADR's outline, item 3, carries the amendment, and Phase 2 step 4
    runs the two lines against a directory that does not exist yet.
+
+### Built and committed at `e230f4c`; open: Phase 2 and Phase 3's checks (0091), 2026-12-22
+
+By `0091-MADR-reconcile-record-status-with-the-code.md` S3. Read at `3ef5b4d`, with `gh release view v0.13.0` read-only; no run
+repeated. This replaces the index row's "Phases 2 and 3 wait for the owner's push and tag": Phase 1 was committed as
+`e230f4c` and `v0.13.0` was tagged and published (2026-12-12T02:52:12Z).
+
+| Item | Evidence | Held |
+| :--- | :--- | :--- |
+| Phase 0, re-ground | Phase 0, pass 1 (`:202`) | yes |
+| Phase 1, spec, updater, tests, docs; Verification's package and suite runs, the plants | Phase 1, pass 1 (`:214-279`), deviations 1 to 9 (`:281-312`); `e230f4c` | yes |
+| Phase 2, step 1 (the rehearsal run succeeds) | no record in this PLAN; the rehearsal ran on a later push, `b39cbc9`, recorded in `0088-PLAN-go-1-27-5-for-the-go-security-release.md:206-211` (run `48917724122`, `build / build` and its five `identity` legs passed) | partly |
+| Phase 2, steps 2 and 3 (the staged archives' member listing, mode `-rwxr-xr-x`, `SHA256SUMS` with five lines: G3, G4) | not recorded | no |
+| Phase 2, step 4 (the README's commands run as written on each OS) | not recorded | no |
+| Phase 3, step 1 (seven assets, `isImmutable` true) | `gh release view v0.13.0 --json assets,isImmutable`: `gobble-darwin-arm64.tar.gz`, `gobble-linux-amd64.tar.gz`, `gobble-linux-arm64.tar.gz`, `gobble-windows-amd64.zip`, `gobble-windows-arm64.zip`, `gobble.spdx.json`, `SHA256SUMS`; `isImmutable` true | yes |
+| Phase 3, step 2 (the member listing and `SHA256SUMS` check on the released assets) | `0088-PLAN-...:216-219`: the darwin/arm64 and linux/amd64 archives matched their `SHA256SUMS` lines and held the one member `gobble`; the linux/arm64 archive and both Windows zips are not recorded | partly |
+| Phase 3, step 3 (each replaced install, `gobble update --check` exit 0) | `0088-PLAN-...:219-222`: the owner replaced the installs by hand and reported "gobble checks out fine"; the per-install `gobble update --check` exit is not recorded | partly |
+
+This PLAN stays `in-progress`. The open items go to the owner in one prompt (0091-PLAN P2, pass 1); none is repeated here.
+
+### The owner's Phase 3 evidence, and Phase 2's listing (0091), 2026-12-22
+
+The owner ruled on the open items of the entry above, quoted: "gobble update --check passes on linux, macos, and windows". It
+is recorded as the owner's Phase 3 step 3 evidence: the per-install `gobble update --check` exit 0 on all three OSes.
+
+Phase 2's listing was read once, read-only, with `gh release view v0.13.0 --json assets` (nothing downloaded or run). The
+release holds seven assets, each `uploaded`: `gobble-darwin-arm64.tar.gz` (9448054 bytes), `gobble-linux-amd64.tar.gz`
+(10062041), `gobble-linux-arm64.tar.gz` (9065387), `gobble-windows-amd64.zip` (10436912), `gobble-windows-arm64.zip`
+(9307525), `gobble.spdx.json` and `SHA256SUMS` (459 bytes, which fits five lines of a 64-character sum, two spaces and the
+five names). That matches Phase 2 step 3's five archive names and the seven of Phase 3 step 1, the Windows and linux/arm64
+archives included.
+
+It does not show what Phase 2 expects of their contents: each archive's single member (`gobble` or `gobble.exe`) in mode
+`-rwxr-xr-x` (G3), `SHA256SUMS`' five lines matching (G4), and the README's commands run as written on each OS (step 4). A
+listing of assets cannot show those, and nothing may be downloaded here. So this PLAN stays `in-progress`, open: G3's member
+and mode listing for linux/arm64, `gobble-windows-amd64.zip` and `gobble-windows-arm64.zip`, G4's lines, and Phase 2 step 4.

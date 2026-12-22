@@ -1,11 +1,13 @@
 ---
-status: proposed
-date: 2026-10-13
+status: accepted
+date: 2026-12-22
 decision-makers: repository owner
 consulted: 0001-REPORT-go-port-feasibility.md, 0002-MADR-cli-acp-headless-mcp-v1.md, 0003-MADR-gobble-product-identity.md
 informed: go-llmprovider-sdk, go-core-lib, mcplib, go-tui-lib, magic-cli-remote
 ---
 # gobble is one Go 1.27.1 module of contract-first packages, with an open standard at every boundary and a thin Kong edge
+
+*(2026-12-22: Accepted by the owner on 2026-12-22: "Accept each, dated note (Recommended)" (`0091-MADR-reconcile-record-status-with-the-code.md` S5). The work it decides is built; the status was `proposed` until this note. Nothing else in this record changes.)*
 
 ## Context and Problem Statement
 

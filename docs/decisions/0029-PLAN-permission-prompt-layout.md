@@ -1,6 +1,6 @@
 ---
 status: in-progress
-date: 2026-10-22
+date: 2026-12-22
 associated-madr: "0029-MADR-permission-prompt-layout.md"
 ---
 <!-- markdownlint-disable MD013 MD024 MD033 MD036 MD060 -->
@@ -65,7 +65,11 @@ Order with 0028-PLAN P3 and P4 is the owner's to choose.
    the Linux machine, and the Windows laptop headless. Each screen is drawn on `termtest` and checked, and the
    question is cancelled, so nothing runs. If no question can be reached from the binary without a test hook, that
    is a deviation, raised first.
-2. **The owner's look** in WezTerm and Windows Terminal.
+   *(2026-12-22, 0091-MADR S46: on the Windows laptop the capture is not scripted. Python's standard library has no binding for
+   Windows' pseudo-console, so the owner's Windows Terminal look in step 2 carries the same widths, 60, 100 and 200 columns,
+   and the same pass list. The other hosts' captures are scripted by `scripts/check_permission_prompt.py`, 0091-PLAN P5.)*
+2. **The owner's look** in ~~WezTerm~~ *(2026-12-22, kitty, by 0091-MADR S44: the owner uses kitty and the WezTerm records
+   are legacy)* and Windows Terminal.
 3. **Records:** 0008-MADR D16's dated note; `docs/architecture.md`; `docs/README.md`.
 
 ## Verification
@@ -173,3 +177,17 @@ question once it is tagged: go-tui-lib issue 7. Until then the question stays on
 *(2026-10-29: P2 is carried out by 0035-PLAN P14. Its record, in that PLAN, is P2's execution record:
 `internal/cli/permission.go` builds `ask.Question`s to D1 and D2 as amended, `askOn` draws them in raw mode, and the
 line session's prompt and the trust question both use it. P3, on real terminals, is this PLAN's still.)*
+
+### Live checks (0091), 2026-12-22
+
+By `0091-MADR-reconcile-record-status-with-the-code.md` S19, S36, S38, S44 and S46, from the owner's ruling "provide guidance for
+what i need to run, or script it for me." (Q1, 2026-12-22). No check is waived. This PLAN stays `in-progress` and closes by S45
+on the owner's reported results.
+
+P3's step 1 is an agent's capture, not an owner's check, and neither step 1 nor step 2 is recorded (`:173-175`). They are run so:
+
+| Outstanding check | How it is run | Pass |
+| :--- | :--- | :--- |
+| step 1, the permission question at 60, 100 and 200 columns, macOS and the Linux machine | scripted: `scripts/check_permission_prompt.py` (0091-PLAN P5; not yet built), the owner's run, with a stub model, no credential | S38's list: the command whole, no word cut, `Patterns:` once, an Allow row and a Reject row, `[f]` and `[c]`, no row past column 120 at 200 columns, and nothing ran |
+| step 1, the Windows laptop | guided (S46): not scriptable with the standard library; the Windows Terminal look carries the same widths and the same list | the guide's 0029 list |
+| step 2, the owner's look in ~~WezTerm~~ kitty and Windows Terminal | guided: the owner's guide, `docs/guides/owner-live-checks.md`, section "0029 and 0030: looks" (0091-PLAN P6; not yet written) | the guide's 0029 list |

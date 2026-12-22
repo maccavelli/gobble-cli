@@ -1,6 +1,6 @@
 ---
 status: in-progress
-date: 2026-10-18
+date: 2026-12-22
 associated-madr: "0022-MADR-gobble-voice-and-personalities.md"
 ---
 <!-- markdownlint-disable MD013 MD024 MD033 MD036 MD060 -->
@@ -430,3 +430,16 @@ Six phases, each one commit with its own execution record and gates, in this ord
   wrong prediction in the reply that showed the failure. S7 was not testable: a compaction keeps the last 20,000 tokens
   (`compaction.keepRecentTokens`), and no session reached that, so `/compact` found nothing to summarize.
 - **Waiting on:** `grok` `boring` and `dry`, and S7 run in a way that compacts, before this phase closes.
+
+### Live checks (0091), 2026-12-22
+
+By `0091-MADR-reconcile-record-status-with-the-code.md` S19 and S36, from the owner's ruling "provide guidance for what i need to
+run, or script it for me." (Q1, 2026-12-22). No check is waived. This PLAN stays `in-progress` and closes by S45 on the owner's
+reported results.
+
+| Outstanding check (`:432`) | How it is run | Pass |
+| :--- | :--- | :--- |
+| Part B, `grok` `boring` and `grok` `dry`: S2, S3, S1 (`0022-GATES-voice-live-evaluation.md:147-167`) | guided: the owner's guide, `docs/guides/owner-live-checks.md`, section "0022: voices" (0091-PLAN P6; not yet written) | each step's "Passes when" in the GATES record |
+| S7, a compaction under each of the four voices on both providers | guided, as above, with `--set compaction.keepRecentTokens=2000` so a session reaches it (the GATES record's note on why six sessions could not, `:209-213`) | `/compact` ends with the voice's first-compaction line (none under `boring`), and each turn shows at most one ambient line (0022-MADR D12) |
+
+Each verdict is a reading of the model's prose against house rules 1 to 5 and D12, so no script judges it.

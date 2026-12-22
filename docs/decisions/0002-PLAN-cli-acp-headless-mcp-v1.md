@@ -1,6 +1,6 @@
 ---
-status: in-progress
-date: 2026-10-07
+status: complete
+date: 2026-12-22
 associated-madr: "0002-MADR-cli-acp-headless-mcp-v1.md"
 ---
 # Implement v1 as the native magic-cli-remote CLI: Kong over ACP, ACP stdio, MCP client
@@ -2319,3 +2319,35 @@ The agent stages; the owner commits and pushes. A green CI run is recorded here 
    * Windows `go test ./...` showed no `FAIL` and no runtime crash;
    * `make preflight` printed `preflight passed` on Windows and in WSL;
    * WSL `go test -race ./...` exited 0.
+
+### Built and committed; open: Phase 0 (0091), 2026-12-22
+
+By `0091-MADR-reconcile-record-status-with-the-code.md` S3, with S2 deciding the one open item. Read at `3ef5b4d`; no run
+repeated.
+
+| Item | Evidence | Held |
+| :--- | :--- | :--- |
+| Phase 0, module and Kong skeleton | marked "Superseded (2026-09-29)" by `0004-PLAN-go-module-architecture.md` (`:72`) | no: S2 counts a superseded phase as done "when the superseding record is `complete`", and that PLAN reads `in-progress` (its Phase 2 steps 10, 12 and 13 "not run") |
+| Phase 1 | `:358`, `13253a5` | yes |
+| Phase 2 | `:387`, `0ef824b` | yes |
+| Phase 3 | `:439`, `9826454` | yes |
+| Phase 4, Parts A and B | `:504`, `97dc23e`; `:548`, `2c4563b` | yes |
+| Phase 5 | `:1378`, `aadd80e` | yes |
+| Phase 6, Parts A and B | `:1666`, `b1793ba`; `:1726`, `98ec55a` | yes |
+| Phase 7 | `:2035`, `e159a44` | yes |
+| Phase 8 | `:2310`, `e159a44`; CI run `37650274632` green on `ubuntu-24.04`, `macos-15` and `windows-2025`; the three items left open at `:2298-2301` closed there | yes |
+| Verification, repository level (`go test ./...`, `go vet`, `gofmt -l`, `make archtest`) | Phase 8's gates, `:2317-2321`, and `make preflight` on Windows and in WSL | yes |
+| Verification, the stdio script without an unknown-method error | `:1584`; `TestMcremoteScript` (`:1683`) | yes |
+| Verification, the Phase 6 slash tests seen failing on an echo-only `Prompt` | Phase 6's negative tests (`:1700-1704`) | yes |
+
+Every item holds except Phase 0, and Phase 0's work is 0004-PLAN's Phases 0 and 1, which that PLAN's row records as complete.
+Whether S2 reads "the superseding record" as the PLAN whole or as the phases that carry the work is not decided by the MADR; the
+owner is asked (0091-PLAN P2, pass 1). Until then this PLAN stays `in-progress`, and its index row says so.
+
+### Close-out (0091), 2026-12-22: Phase 0 read as 0004-PLAN's Phases 0 and 1
+
+The owner ruled on the open item of the entry above (`0091-MADR-reconcile-record-status-with-the-code.md` S2, S3), quoted:
+"Read as 0004's P0-P1, close (Recommended)". Phase 0 of this PLAN is "Superseded (2026-09-29)" by
+`0004-PLAN-go-module-architecture.md` (`:72` above), whose Phase 0 (`:92`, "complete") and Phase 1 (`:158`, "complete"; record
+`:494`, "Phase 1, 2026-10-04 — complete") carry the module and Kong skeleton, the CI and the release pipeline. So Phase 0 is
+satisfied by those two phases; every other item is mapped in the entry above. The status is `complete`, `date` 2026-12-22.

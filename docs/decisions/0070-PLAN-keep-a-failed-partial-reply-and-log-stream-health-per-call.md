@@ -1,6 +1,6 @@
 ---
-status: in-progress
-date: 2026-11-24
+status: complete
+date: 2026-12-22
 associated-madr: "0070-MADR-keep-a-failed-partial-reply-and-log-stream-health-per-call.md"
 ---
 <!-- markdownlint-disable MD013 MD024 MD033 MD036 MD060 -->
@@ -439,3 +439,21 @@ acpserver/agent.go acpserver/failedentry_test.go"` through `run-heavy`: 0 (a fir
 complexity at 51; `settleCut` was split out); all 88 plants through `run-heavy`: 88 caught; `go test -count=1 ./...`
 through `run-heavy`: 0; `make check-records`, `make markdownlint`, `denyscan.py --changed`: see the hand-back.
 
+
+### Close-out (0091), 2026-12-22
+
+By `0091-MADR-reconcile-record-status-with-the-code.md` S3 and S1. The index row read "built; awaiting the coordinator's gate".
+Its items are mapped to recorded evidence at `3ef5b4d`; no run repeated. The code is `073fd1f`, on `main`.
+
+| Item | Evidence | Held |
+| :--- | :--- | :--- |
+| Phase 0 | Phase 0, pass 1 (`:202`) and the owner's answers (`:258`, `:313`) | yes |
+| Phases 1 to 4 built | "Phases 1 to 4, pass 1 continued" (`:325-404`): built, rows to tests, gates, docs, records | yes |
+| Verification: every decided row has its test, red at the base or held by its plant | `:344-353` | yes |
+| Verification: every plant turns its own test red, its line quoted | 85 plants, 0 uncaught (`:355-360`); 88 after the review's notes (`:439`) | yes |
+| Verification: `make preflight` on the three hosts and `make race` on the Linux machine | `:374-385` (this Mac, the Linux machine, the Windows laptop, `make race` on the Linux machine, all exit 0). The review's notes (`:406-441`) then changed production code, and their own gates (`:437-440`) name pre-add-check, the plants and `go test ./...` on this Mac. The final tree, `073fd1f`, is the base of 0071-PLAN Phase 2 (`0071-PLAN-send-each-turn-the-models-output-cap-and-own-the-limit-policy.md:575-582`: `2cbec91` "is 073fd1f with the records of this date only"), and its Phase 2c gates after R8 ran `make preflight` on this Mac, the Linux machine (`preflight race`) and the Windows laptop, `go test -count=1 ./...`, `make check-test-isolation`, `make check-records`, `make markdownlint` and the denyscan, all exit 0 (`:1541-1556`) | yes, on the later tree |
+| Verification: an independent review of the last build phase finds no blocker | "The review's notes" (`:406-441`): the review passed with notes, each closed | yes |
+| Phase 4, the dated notes and the docs | `:391-397`, `:428` | yes |
+
+The status is `complete`, `date` 2026-12-22. The release and its tag are the owner's (Rollout) and are not part of this
+PLAN's acceptance.

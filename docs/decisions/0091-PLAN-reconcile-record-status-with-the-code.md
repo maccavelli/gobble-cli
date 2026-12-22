@@ -338,3 +338,86 @@ ruling was needed; pass 2 fixes them (the review's probes: `probe.py`, `m31.py`,
 * `python3 scripts/check_records.py --check-all`: exit 0.
 
 **Not done:** staging; P2 onward.
+
+### P2, pass 1 (2026-12-22)
+
+**Base.** HEAD `3ef5b4d` (P0 and P1 committed). The shared tree held another session's uncommitted `docs/README.md` edits and
+0090 pair, and `scripts/check_plan_session.py`; none was touched. Every README change is made by `readme_p2.py` against
+`git show HEAD:docs/README.md`, in the scratch directory; the working README is unedited. The scripts, logs and the
+staging list are in the scratch directory `gobble-0091-p2/` of this session.
+
+**Re-ground.** The lines the edits cite were read at HEAD with a scratch script (`reground.py`): the six image tests of
+F6, `provider.go:968`, `:1019`, `prompt.go:527`, `:537`, `types.go:441`, `:445`, `signin_test.go:625`, `:661` and
+`provider.go:288` each held within three lines of its cite; no miss. The PLANs' own cites (0049-PLAN `:693`, `:842`,
+`:891-907`; 0068-PLAN `:336`, `:346`, `:420`; 0026-PLAN `:161-171`; 0083-PLAN and 0088-PLAN `:216-219`, which sit at
+`:216-222` of 0088-PLAN) were read in the files.
+
+| Step | Record | Old to new | Evidence |
+| :--- | :--- | :--- | :--- |
+| 2.1 (S16, S1) | 0049-PLAN, and 0049-MADR's Completion item 10 | `in-progress` to `complete`; item 10 "Open" struck, "Met" | P5a `:693` (`6cee0af`), P5b-1 `:842` (`97f13a5`), P5b-2 `:891-907` (`c4c5ec0`); phases P1 to P4, P6 to P8 `ece13c4`, `969b161`, `36626fd`, `9eb22bc`, `92c79c3`, `ef6a870`, `cdfaead`; the code lines of F2 |
+| 2.3 (S14) | 0052-PLAN row, 0063-PLAN row | row `in progress` to `complete 2026-11-22`, and `~~in progress 2026-11-20~~ complete 2026-11-21` | the files' own `status: complete` (`:2`) and dates |
+| 2.4 (S17) | 0085-PLAN row | no change | HEAD's row already says "2026-12-22: Phases 1 and 2 committed (`2d2b801`, `4123aa1`); Phase 3 ... not started"; the check passes it |
+| 2.5 (S13) | 0087-PLAN row | `approved 2026-12-16` to `in-progress 2026-12-16 (approved 2026-12-16; ...)` | the file's `status: in-progress`. In the README patch only; applies after the other session's index edits are committed (S8) |
+| 2.6 (S6, S18) | 0036-PLAN | `:779` struck in place; "Correction (0091)" entry | P6 `:650`, P7 `:670`, the six tests at HEAD |
+| 2.7 (S19) | 0022, 0029, 0030, 0031, 0036 PLANs | stay `in-progress`; one "Live checks (0091)" entry each | the MADR's "Scripted and guided" table; the guide and scripts are P5 and P6 |
+| 2.7 (S44, S46) | 0029-PLAN P3 steps 1 and 2; 0030-PLAN P5 step 2 | "WezTerm" struck, "kitty (0091-MADR S44)" beside it; S46's note on 0029 step 1 | the owner's ruling, F15 |
+| 2.8 (S15, S20) | 0068-PLAN's amendment | `in-progress` to `complete` | seven steps mapped, `68cc159`; step 7's three-host `make preflight` and `make race` on the later tree `b39cbc9` (`0088-PLAN-...:203`, `:206-211`) |
+| 2.8 | 0026-PLAN | `in-progress` to `complete` | P3 read from `gh api repos/<owner>/gobble-cli/actions/runs` (V5: `1a9ae0f` ran "Docs" only; `6ee2014` ran both); V6 by `0088-PLAN-...:212-214`; the pushes of P1 and P2 were one push, so P2's own docs-only push is shown by `1a9ae0f` |
+| 2.8 | 0070-PLAN | `in-progress` to `complete` | `073fd1f`; the three-host gates and `make race` on its tree: `:374-385`, and 0071-PLAN's Phase 2c gates (`:1541-1556`) on a tree that holds it |
+| 2.8 | 0071-PLAN | `in-progress` to `complete` | seven phase rows with commits `ba8f623`, `61569d0`, `0bda202`, `cf3504d`, `927c7dd` and their reviews; final-tree gates `:1541-1556` |
+| 2.8 | 0072-PLAN | `in-progress` to `complete` | `713c24f`, `101c6bb`, `60e8049`; Phase 3's gates `:1495-1514`; pass 2's test change is in `60e8049`, whose three-host gates are `0068-PLAN-...:383` |
+| 2.8 | 0002-PLAN | stays `in-progress`, "Built and committed; open: Phase 0" | Phases 1 to 8 mapped; Phase 0 is "superseded" by 0004-PLAN, itself `in-progress`, so S2 does not count it (owner prompt below) |
+| 2.8 | 0083-PLAN | stays `in-progress`, "Built and committed at `e230f4c`; open" | Phase 3 step 1 read with `gh release view v0.13.0` (seven assets, immutable); Phase 2 and parts of Phase 3 unrecorded |
+| 2.9 (S5) | 0002, 0003, 0004 MADRs | `proposed` to `accepted`, 2026-12-22 | the owner's "Accept each, dated note (Recommended)", quoted in each note; nothing else in them changed; rows `~~proposed~~ accepted 2026-12-22` |
+| 2.10 | this pair's rows | the PLAN row gains a dated suffix | P0 and P1 committed, P2 pass 1 recorded |
+
+**Row diff (step 2.11).** `rowdiff.py` compares each edited row with HEAD's: 20 rows changed, 0 problems (only the leading
+word changed or was struck, and a dated suffix was appended). Seen failing on a scratch copy with one row's parenthesis
+reworded (`P3 complete` to `P3 finished` in the 0022-PLAN row): `FAIL line 64: replace at old[147:152] 'compl' -> 'finish'`.
+Its first run flagged the 0063 row's suffix, which sits before the cell's closing `.)*`; the tail window was widened to 8
+characters, not the check loosened.
+
+**Results.**
+
+| Check | Where | Result |
+| :--- | :--- | :--- |
+| `python3 scripts/check_record_status.py` on HEAD's `docs/` | scratch copy | exit 1, `rows=162 fail=4 skipped=16`: the four of MADR F1, 0052, 0063, 0068, 0087 (the red) |
+| the same, on the edited records and the README patch | scratch copy | exit 0, `rows=162 fail=0 skipped=16`: the four F1 mismatches are gone, and none is left |
+| `python3 scripts/check_records.py --check-all` | scratch repository (`scripts/`, `docs/` and symlinks to the root files) | exit 0 |
+| `npx --yes markdownlint-cli2@0.23.2` | the same scratch repository, the repository's config | exit 0, 0 issues (the config excludes MADR and PLAN files) |
+| identifier scan of the added lines | the diff | no host, account or real path; hosts are "this Mac" and "the Linux machine" |
+
+The scratch copy omits the other session's untracked 0090 records, which the check reports "not indexed" in the working tree
+(P1's shared-tree note); P3's entry check will see them.
+
+**Not done, and why.**
+
+* 0085-PLAN: no edit (above).
+* 0002-PLAN and 0083-PLAN stay open, named, by S3 and S48's rule; no check was run to close them.
+* No plant: P2 adds none (MADR S1's plant is the check's `drift` case). No GitHub post (P4).
+* Nothing staged. The coordinator stages, from `staging-list.txt` in the scratch directory, and applies `readme_p2.py` to
+  the README when the other session's index edits are committed.
+
+**Open items for the owner (one prompt, MADR S3).**
+
+1. 0002-PLAN, Phase 0: is "the superseding record is `complete`" (S2) read as 0004-PLAN whole, or as the phases that carry
+   Phase 0's work, 0004-PLAN's Phases 0 and 1, which its row records complete? Recommended: the phases, then 0002-PLAN closes
+   by S1 with a dated note. Cost: a reading of S2 the MADR does not state. The other readings: leave 0002-PLAN open until
+   0004-PLAN closes (0004-PLAN's steps 10, 12 and 13 are "not run"); or amend S2.
+2. 0083-PLAN: Phase 2 (the rehearsal's member listing and the README's commands on each OS), and Phase 3's per-install
+   `gobble update --check` exit and the linux/arm64 and Windows archives, are not recorded; only the owner's "gobble checks out
+   fine" is. Recommended: accept that sentence and the two archives checked as Phase 3's evidence, and run Phase 2's listing
+   once against the released `v0.13.0` assets (read-only). Cost: one owner word and one read-only run.
+
+### P2, pass 1, follow-up (2026-12-22): the owner's two rulings
+
+* **0002-PLAN.** The owner ruled "Read as 0004's P0-P1, close (Recommended)". 0002-PLAN is `complete` (2026-12-22) with a dated
+  note citing 0004-PLAN `:92`, `:158` and `:494`. It is now closed by S1; the table above reads `complete` for it.
+* **0083-PLAN.** The owner wrote "gobble update --check passes on linux, macos, and windows"; it is recorded, quoted, as
+  Phase 3 step 3's evidence. Phase 2's listing was read once with `gh release view v0.13.0 --json assets`, read-only: seven
+  assets, all `uploaded`, the five archive names and sizes, `SHA256SUMS` 459 bytes. The names match; the archives' members,
+  modes, sums and the README's commands cannot be read from a listing and nothing was downloaded. 0083-PLAN stays
+  `in-progress`; its gap is named in its entry: G3 for linux/arm64 and the two Windows zips, G4, and Phase 2 step 4.
+* **Re-run on the scratch copy:** `check_record_status.py` exit 0, `rows=162 fail=0 skipped=16`; `check_records.py
+  --check-all` exit 0; `rowdiff.py` 0 problems. The README patch now sets 0002-PLAN's row to `complete 2026-12-22` and gives
+  0083-PLAN's row the owner's sentence and its open items. The staging list is unchanged in count (18 record files).

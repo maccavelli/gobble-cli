@@ -1,6 +1,6 @@
 ---
-status: in-progress
-date: 2026-11-10
+status: complete
+date: 2026-12-22
 associated-madr: "0049-MADR-structured-quota-and-rate-limit-errors-for-acp-clients.md"
 ---
 <!-- markdownlint-disable MD013 MD024 MD060 -->
@@ -1364,3 +1364,29 @@ The MADR's Confirmation, as the phases map it:
     code table and the text.
 
 *(2026-12-08: step 2's last sentence, "A mark with no `resetAt` (credits, a refused key, not permitted) stays as before", is reversed for a quota by [0085-MADR-adopt-go-llmprovider-sdk-v1-35-2.md](0085-MADR-adopt-go-llmprovider-sdk-v1-35-2.md) S36: a quota mark with no `resetAt` lapses an hour after it was set; a refused key's and a not-permitted mark still stay. The test it names, `TestQuotaMarkLapses`'s credits case, reads "live" after the clock passes the hour.)*
+
+### Close-out (0091), 2026-12-22
+
+By `0091-MADR-reconcile-record-status-with-the-code.md` S1 and S16. Every phase has a record whose exit holds, its code is in a
+commit on `main`, and the MADR's Confirmation is met. Read at `3ef5b4d`; no run repeated.
+
+| Phase | Record in this file | Code, on `main` |
+| :--- | :--- | :--- |
+| P0 | P0 record (2026-11-09) | records only |
+| P1 | P1 record | `ece13c4` |
+| P2 | P2 record | `969b161` |
+| P3 | P3 record | `36626fd` |
+| P4 | P4 record | `9eb22bc` |
+| P5a | P5a record (2026-11-10), `:693` | `6cee0af`, tag `acpext/v0.4.0` |
+| P5b-1 | P5b-1 record (2026-11-11), `:842` | `97f13a5` |
+| P5b-2 | P5b-2 record (2026-11-15), `:891-907` | `c4c5ec0` (with 0051-PLAN P4), tag `acpext/v0.5.0` |
+| P6 | P6 record (2026-11-10) | `92c79c3` |
+| P7 | P7 record (2026-11-10) | `ef6a870` |
+| P8 | P8 record (2026-11-10) | `cdfaead` |
+
+* P6's deviation 1 left the PLAN `in-progress` until "P5's record fills item 10" (`:940-946`). P5a, P5b-1 and P5b-2 are that
+  record, and the MADR's Confirmation item 10 is now marked met (a dated note in `0049-MADR-structured-quota-and-rate-limit-errors-for-acp-clients.md`).
+* The code holds P5's fields at HEAD: `ResetAt` and `PerDay` (`llm/provider/provider.go:968-971`, `:1019`), `ResetAt` and
+  `WindowMinutes` on the wire (`acpserver/prompt.go:527-537`; `acpext/types.go:441`, `:445`).
+* The status is `complete`, `date` 2026-12-22. Issue #15 is this PLAN's P5; issues #14 and #15 close only on the owner's word
+  (0091-PLAN P4).

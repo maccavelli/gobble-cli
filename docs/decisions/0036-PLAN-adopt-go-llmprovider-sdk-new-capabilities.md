@@ -1,6 +1,6 @@
 ---
 status: in-progress
-date: 2026-11-20
+date: 2026-12-22
 associated-madr: "0036-MADR-adopt-go-llmprovider-sdk-new-capabilities.md"
 ---
 <!-- markdownlint-disable MD013 MD024 MD033 MD036 MD060 -->
@@ -776,5 +776,33 @@ test's own first line; each output is a saved file in the session's scratch dire
 * The five new tests ran with `-count=20` in their packages: exit 0. Full single-package runs of `llm/provider`, `internal/cli` and `acpserver`: exit 0. `gofmt -l`, `go vet` and golangci-lint v2.15.0 on the three packages: clean.
 * No production Go file changed. The tests use temp homes, fake keys and loopback or in-memory transports only.
 * Not shown separately: that the second assertion of G2 (`models info`) and of G6 (the picker's `SearchModels`) fails on its own under the plant; the first assertion fails first. No `-race` run was made.
-* The plan stays `in-progress`: P6 and P7 are not started.
+* ~~The plan stays `in-progress`: P6 and P7 are not started.~~ *(2026-12-22: struck, 0091-MADR S6; see "Correction (0091)"
+  at the end of this file. The plan stays `in-progress` for the owner's live checks.)*
 * Landed in `93ecb5e` (the owner's commit, 2026-11-20). CI run `44830571357` on that commit: `validate` green on ubuntu-24.04, macos-15 and windows-2025, and `test-isolation` green.
+
+### Correction (0091), 2026-12-22: P6 and P7 are started and built
+
+By `0091-MADR-reconcile-record-status-with-the-code.md` S6 and S18. The entry above ends "The plan stays `in-progress`: P6 and
+P7 are not started." (`:779`), struck there in place. That sentence was true when the
+test-only step's review was written and was never corrected. P6's record is at `:650` and P7's at `:670`, both before it, and
+their tests exist at HEAD: `llm/provider/image_test.go:52`, `tool/builtin/read_test.go:160`, `mcpclient/image_test.go:15`,
+`agent/agent_test.go:128`, `acpserver/prompt_test.go:142` and `internal/config/image_test.go:11` (read at `3ef5b4d`). The PLAN
+stays `in-progress` for the reason `:685` and `:688` give: the owner's live checks, below.
+
+### Live checks (0091), 2026-12-22
+
+By `0091-MADR-reconcile-record-status-with-the-code.md` S18, S36, S37 and S48, from the owner's ruling "provide guidance for what
+i need to run, or script it for me." (Q1, 2026-12-22). No check is waived. P7 step 4 reads "complete once the owner's live
+checks are recorded or declined" (`:291`); they are recorded, not declined, so this PLAN stays `in-progress` and closes by S45.
+All three are scripted, by `scripts/check_live_turns.py` (0091-PLAN P5; not yet built), the owner's run, one command, each
+recorded without any credential (`:688`):
+
+| Outstanding check (`:688`) | Script check | Pass (S37) |
+| :--- | :--- | :--- |
+| one image turn on Claude, the image after a tool result | `image-claude` | exit 0, a `read` tool call and its completed update, and the reply's words after that update name the drawn colour and none of the others |
+| one image turn on an OpenAI vision model, the same | `image-openai` | as above |
+| one Chat Completions server's listing and turn | `chat-server`, with `--chat-server <id>` | `providers --check --json` gives the server the state `live`, `models list --provider <id>` has a data row, and its first model answers "ok" |
+
+If the owner runs no Chat Completions server, `chat-server` is `not run`, and by S48 (Q3, "Stay open, named (Recommended)") this
+PLAN stays `in-progress` with the entry "Built; open: chat-server, not run: <reason>" and the same words in its row; the check
+stays in the script for a later run.

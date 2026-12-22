@@ -1,6 +1,6 @@
 ---
-status: in-progress
-date: 2026-10-20
+status: complete
+date: 2026-12-22
 associated-madr: "0026-MADR-skip-full-ci-for-docs-only-pushes.md"
 ---
 <!-- markdownlint-disable MD013 MD024 MD033 MD036 MD060 -->
@@ -384,3 +384,21 @@ path filters for a tag push (MADR, "GitHub's path filters").
 
    No new check is added, so none is seen failing. Every file this phase changes is under `docs/` and ends `.md`, in
    the docs set, so its push is P3's docs-only test.
+
+### Close-out (0091), 2026-12-22
+
+By `0091-MADR-reconcile-record-status-with-the-code.md` S1 and S3. P3, "live checks and closing", was never recorded; its
+evidence is the Actions run list, read with `gh api` (read-only), and the records. Read at `3ef5b4d`; no run repeated.
+
+| Item | Evidence | Held |
+| :--- | :--- | :--- |
+| P0, P1 | P0 (`:204`), P1 (`:216-306`); P1's files landed in `4377b6d` (the record says so at `:353-357`) | yes |
+| P2 | P2 (`:351-386`); `6b1b72a` | yes |
+| V1 filters, V2 seen failing, V3 the docs set unread, V4 patterns | P1's record (`:216-306`): actionlint on both workflows, the broken link and the MD018 plant each failing only its own check, the 55 docs-set files deleted with `go build` and `go test` exit 0, 55 matched and 36 not | yes |
+| V5, a docs-only push ran only "Docs", a push with a non-Markdown change ran "CI" | `gh api repos/<owner>/gobble-cli/actions/runs`: `1a9ae0f` (2026-12-18, changes only `docs/`): one run, "Docs", `success`, no "CI" run; `5cc4f77` (2026-12-17, code): "CI" and "Docs" both ran | yes |
+| P3 step 1, P1's push starts both | P1 and P2 were pushed together: the push of 2026-10-23 (tip `6ee2014`) ran "CI" `39888080215` and "Docs" `39888079751`, both `success`. A docs-only push of P2 alone was never made, so "one run, Docs" is shown by `1a9ae0f` above, not by P2's push | yes, by the later push |
+| V6, a tag runs the full CI | `0088-PLAN-go-1-27-5-for-the-go-security-release.md:212-214`: the `v0.13.0` tag's release run `48920237244` ended `success` with `release / publish`; GitHub no longer lists that run (the API answers 404) | yes, by the record |
+| V7 docs | P2's record (`:351-386`): `docs/architecture.md`, `docs/guides/developing.md`, 0004-PLAN's note of 2026-10-20; `check-records` 0, `markdownlint` 0, the identifier scan none | yes |
+| P3 step 2, a pull request that changes only `docs/README.md` | marked optional, "on the owner's word"; not run | not required |
+
+The status is `complete`, `date` 2026-12-22.

@@ -1,6 +1,6 @@
 ---
 status: in-progress
-date: 2026-10-22
+date: 2026-12-22
 associated-madr: "0030-MADR-resize-and-performance.md"
 ---
 <!-- markdownlint-disable MD013 MD024 MD033 MD036 MD060 -->
@@ -86,7 +86,8 @@ The findings are recorded before P2. A terminal where the cursor cannot be found
 1. **Captures** on macOS and the Linux machine (pty), and the Windows laptop (headless): a prompt typed, a stubbed
    reply, then narrowed from 120 to 60 columns mid-prompt and mid-reply. The final screen and scrollback are checked
    as in 0028-PLAN P4.
-2. **The owner's look** in WezTerm and Windows Terminal.
+2. **The owner's look** in ~~WezTerm~~ *(2026-12-22, kitty, by 0091-MADR S44: the owner uses kitty and the WezTerm records
+   are legacy)* and Windows Terminal.
 3. **Records:** 0028-MADR's and 0027-PLAN's dated notes; `docs/architecture.md`; `docs/README.md`.
 
 ## Verification
@@ -647,3 +648,15 @@ when written") and in 0027-PLAN (P4's "found, not fixed" note on narrowing); `do
 **Step 2, the owner's look in WezTerm and Windows Terminal, is not done.** The owner, 2026-10-22: "I will check the
 terminals later. Commit to main, then proceed." P5 is committed with steps 0, 1 and 3, and stays in progress until
 that look; its binaries were built from this tree. 0031-PLAN starts meanwhile, as the owner directed.
+
+### Live checks (0091), 2026-12-22
+
+By `0091-MADR-reconcile-record-status-with-the-code.md` S19, S36 and S44, from the owner's ruling "provide guidance for what i
+need to run, or script it for me." (Q1, 2026-12-22). No check is waived. This PLAN stays `in-progress` and closes by S45 on the
+owner's reported results.
+
+P5's step 1 captures are recorded on the three hosts (`:571-607`). The outstanding check is step 2 alone, the owner's look
+(`:647-649`), restated for the terminal the owner uses: kitty and Windows Terminal, not WezTerm (S44). It is guided: the
+owner's guide, `docs/guides/owner-live-checks.md`, section "0029 and 0030: looks" (0091-PLAN P6; not yet written). Pass: after
+the resizing settles, every reply re-wrapped at the new width with no word cut, each prompt once, the start's warnings once,
+nothing drawn at the old width left above.

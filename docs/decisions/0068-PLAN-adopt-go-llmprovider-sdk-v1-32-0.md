@@ -1,6 +1,6 @@
 ---
-status: in-progress
-date: 2026-11-27
+status: complete
+date: 2026-12-22
 associated-madr: "0068-MADR-adopt-go-llmprovider-sdk-v1-32-0.md"
 ---
 <!-- markdownlint-disable MD013 MD024 MD033 MD036 MD060 -->
@@ -418,3 +418,24 @@ Exit: no blocker, W2, W3 and W15 tested, P20 and P21 caught; nothing staged by t
 * **P22 (step 4).** The error dropped again (`_ = err`): `signin_test.go:673: the browser recorded <nil>; want its GET's error, the test transport refuses every request` and `:676: the sign-in ended with context deadline exceeded; want context.Canceled, the browser ending it, not the 30 s bound`, at 30.00 s; W2 passes.
 * **The Windows laptop (step 5).** W2 at `-count=2000`: exit 0 (6.9 s), no failure, so no exhaustion showed at that count.
 * **Gates (step 6, the final tree).** `run-heavy`, this Mac: `make pre-add-check` (seven Go files) 0; `go test -count=1 ./...` 0; `make check-test-isolation` 0; `make preflight` 0. The Linux machine (`run-on-host --need linux --race`): `make race` 0. `make check-records` 0, `make markdownlint` 0, denyscan (`--changed`) 0 hits, the redact dry run "would edit 0 file(s)".
+
+### Close-out of the amendment of 2026-11-27 (0091), 2026-12-22
+
+By `0091-MADR-reconcile-record-status-with-the-code.md` S15, S3 and S1. The amendment set the status `in-progress` "until the
+steps below are met" (`:336`). Its steps are mapped here, item by item, to recorded evidence at `3ef5b4d`; no run repeated.
+The body of 2026-11-23 stays `complete` as recorded at `:328-332`.
+
+| Step | Evidence | Held |
+| :--- | :--- | :--- |
+| 1 re-ground | pass 1, step 1 (`:354`) | yes |
+| 2 red at the base | RUN4 (`:363`): 5 of 5 fail on the held range | yes |
+| 3 the helper | `:366`; the files are in `68cc159` (`listens_test.go`, `listens_fd_test.go`, `listens_linux_test.go`, `listens_darwin_test.go`, `listens_windows_test.go`, `listens_other_test.go`) | yes |
+| 4 W3 and W2 | pass 1 and pass 2 (`:366`, `:393`); pass 3's W17 (`:415-419`) | yes |
+| 5 green | RUN6 and RUN7 (`:372-373`); pass 2 (`:394-396`) | yes |
+| 6 plants P20, P21 | `:379-381`, `:395`; P22 (`:418`) | yes |
+| 7 gates: `make pre-add-check`, `go test -count=1 ./...`, `make check-test-isolation`, `make check-records`, `make markdownlint`, denyscan, the redact dry run | pass 3, final tree (`:420`) | yes |
+| 7 `make preflight` on the three hosts, `make race` on the Linux machine | pass 2 (`:398-408`): this Mac, the Linux machine and the Windows laptop, exit 0; pass 3 changed test files only (`:415`), and the later tree `b39cbc9`, which holds `68cc159`, ran `make preflight` on all three hosts and `make race` on this Mac and the Linux machine, exit 0 (`0088-PLAN-go-1-27-5-for-the-go-security-release.md:203`, "Gates"; `go test -count=1 ./...` on the Windows laptop too), with CI run `48917724122` green on `ubuntu-24.04`, `windows-2025` and `macos-15` (`:206-211`) | yes |
+| 7 the Windows laptop: W2, W3 and W15 at `-count=5000`; the package at `-count=3` | W15 5000 and W3 5000 exit 0 (`:383`, `:396`); the package `-count=3` exit 0, 353 s (`:396`); W2 at 5000 is replaced by 2000 under the owner's "Make the hang a fast failure (Recommended)" (`:411-413`), exit 0, 6.9 s (`:419`) | yes |
+| Exit: no blocker, W2, W3 and W15 tested, P20 and P21 caught (`:348`) | the rows above | yes |
+
+The status is `complete`, `date` 2026-12-22.

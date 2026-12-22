@@ -1,11 +1,13 @@
 ---
-status: proposed
-date: 2026-10-01
+status: accepted
+date: 2026-12-22
 decision-makers: repository owner
 consulted: 0001-REPORT-go-port-feasibility.md, 0002-MADR-cli-acp-headless-mcp-v1.md
 informed: magic-cli-remote (companion provider Spec), go-llmprovider-sdk, go-core-lib
 ---
 # The product is `gobble`: its own binary, module path, directories, wire names, and a read-only bridge to `~/.pi`
+
+*(2026-12-22: Accepted by the owner on 2026-12-22: "Accept each, dated note (Recommended)" (`0091-MADR-reconcile-record-status-with-the-code.md` S5). The work it decides is built; the status was `proposed` until this note. Nothing else in this record changes.)*
 
 ## Context and Problem Statement
 

@@ -1,6 +1,6 @@
 ---
-status: in-progress
-date: 2026-11-26
+status: complete
+date: 2026-12-22
 associated-madr: "0072-MADR-keep-a-refreshed-models-dev-copy-on-disk.md"
 ---
 <!-- markdownlint-disable MD013 MD024 MD033 MD036 MD060 -->
@@ -1554,3 +1554,30 @@ Scripts `plan_pass2.py`, `plants3_pass2.py`, `d03_readme.py` in `<scratch>/b0072
 | `make check-records`, `make markdownlint`, `denyscan.py --changed`, the redact dry run | this Mac | 0 each |
 
 Exit of Phase 3 (pass 2): T1 to T3 closed; 2 plants caught; gates recorded. Passes: Phase 3, two.
+
+### Close-out (0091), 2026-12-22
+
+By `0091-MADR-reconcile-record-status-with-the-code.md` S3 and S1. Every phase has a record whose exit holds, and its code is on
+`main`. Read at `3ef5b4d`; no run repeated.
+
+| Phase | Record in this file | Code | Review |
+| :--- | :--- | :--- | :--- |
+| 0 | Phase 0, pass 1 (`:363`) | records only | n/a |
+| 1 | Phase 1, pass 1 and pass 2 (`:545-799`) | `713c24f` | "Phase 1's review, and pass 2" (`:680`) |
+| 2, 2b | Phases 2 and 2b (`:836-1317`) | `101c6bb` | "Phase 2's review" (`:1047`), "Phase 2b's review, pass 2" (`:1247`) |
+| 3 | Phase 3, pass 1 and pass 2 (`:1410-1556`) | `60e8049` | "Phase 3's review, pass 2" (`:1520`), PASS WITH NOTES, T1 to T3 closed |
+| 4 | built as Phase 2b, the hand-in (`:258-262`); 0071-PLAN's pin | `101c6bb` | as Phase 2b |
+
+* Verification, every decided row has its test, and every plant its own failing line: each phase's exit line (`:1516-1518`
+  for Phase 3, "8 plants caught and the control not"; pass 2, T1 and T2, `:1536-1545`).
+* Verification, `make preflight` on the three hosts, `make race` on the Linux machine and `make check-test-isolation` at the
+  end of each build phase: Phase 1 (`:657-679`, `:779`), Phase 2 and 2b (`:993`, `:1198`) and Phase 3 (`:1495-1514`: this Mac,
+  the Linux machine with `preflight race`, the Windows laptop, all exit 0). Phase 3's pass 2 changed a test file and a
+  line of `docs/README.md` only (`:1531-1546`), and its gates ran on this Mac (`:1548-1554`). The tree `60e8049` holds that
+  change, and `0068-PLAN-adopt-go-llmprovider-sdk-v1-32-0.md:383` records its gates on it: `go test -count=1 ./...` and
+  `make check-test-isolation` on this Mac, `make race` and `make preflight` on the Linux machine, `make preflight` on
+  the Windows laptop, all exit 0 (`:398-408` for pass 2).
+* Verification, no test reaches the network, both guards' reports empty: each phase's gates ("no log has a fallback line").
+* Verification, `make check-records`, `make markdownlint` and `denyscan.py --changed`: `:1554`.
+
+The status is `complete`, `date` 2026-12-22. The release and its tag are the owner's (Rollout).

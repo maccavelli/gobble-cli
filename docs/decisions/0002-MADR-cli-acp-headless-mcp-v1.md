@@ -1,11 +1,13 @@
 ---
-status: proposed
-date: 2026-10-07
+status: accepted
+date: 2026-12-22
 decision-makers: repository owner
 consulted: 0001-REPORT-go-port-feasibility.md, magic-cli-remote (ACP stdio adapter, command tables, protocol-v1/v2), TypeScript Pi at 312184edb
 informed: go-llmprovider-sdk, go-core-lib, acp-go-sdk, magic-cli-remote
 ---
 # v1 is the native magic-cli-remote CLI: Kong over ACP, ACP stdio, MCP client
+
+*(2026-12-22: Accepted by the owner on 2026-12-22: "Accept each, dated note (Recommended)" (`0091-MADR-reconcile-record-status-with-the-code.md` S5). The work it decides is built; the status was `proposed` until this note. Nothing else in this record changes.)*
 
 ## Context and Problem Statement
 

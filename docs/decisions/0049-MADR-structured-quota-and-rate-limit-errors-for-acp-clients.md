@@ -475,8 +475,12 @@ is the commit that adds this section.
    `acpclient.PromptError`, the line session's limit line, and print mode's `errorData`.
 9. **Met, P1 to P4 and P6.** `make preflight` and `make race` passed at each phase. The Linux machine and the Windows
    laptop ran acpext's tests, `go test ./...` and the race tests at P1 to P4, and P6's acceptance.
-10. **Open.** P5 waits for the owner to name the go-llmprovider-sdk tag that carries #13's fields (Q4 (a)). The PLAN
-    stays `in-progress` until P5's record meets this item (the PLAN's P6 deviation 1).
+10. ~~**Open.** P5 waits for the owner to name the go-llmprovider-sdk tag that carries #13's fields (Q4 (a)). The PLAN
+    stays `in-progress` until P5's record meets this item (the PLAN's P6 deviation 1).~~ *(2026-12-22, 0091-MADR S16:)*
+    **Met, P5a, P5b-1 and P5b-2.** P5a (`0049-PLAN-...:693`, `6cee0af`, `acpext/v0.4.0`) adds `windowMinutes`; P5b-1
+    (`:842`, `97f13a5`) carries the provider's reset instant and stated window through `llm.APIError`; P5b-2 (`:891-907`,
+    `c4c5ec0`, `acpext/v0.5.0`) sends them on the wire. The code at HEAD: `llm/provider/provider.go:968-971`, `:1019`;
+    `acpserver/prompt.go:527-537`; `acpext/types.go:441`, `:445`. The PLAN is `complete`.
 
 Of the items the amendment below adds, 11 is met by P7 (2026-11-10): the PLAN's P7 record has the tests, the five breaks seen failing, the Windows laptop's acceptance with no AppData folders, and the gates on three hosts. Item 12 is met by P8 (2026-11-10): `TestACPModelFlags`, `TestMisplacedChatFlags`, eight breaks seen failing, and the acceptance's sixth case on three hosts. Only item 10 remains open, until P5.
 

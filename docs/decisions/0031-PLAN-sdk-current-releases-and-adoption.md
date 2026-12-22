@@ -1,6 +1,6 @@
 ---
 status: in-progress
-date: 2026-10-25
+date: 2026-12-22
 associated-madr: "0031-MADR-sdk-current-releases-and-adoption.md"
 ---
 <!-- markdownlint-disable MD013 MD024 MD033 MD036 MD060 -->
@@ -977,3 +977,14 @@ Read against the repository that day, at `ccd8aa8`:
     [0036-PLAN-adopt-go-llmprovider-sdk-new-capabilities.md](0036-PLAN-adopt-go-llmprovider-sdk-new-capabilities.md)
     both change `SignIn` (`llm/provider/signin.go`). Whichever lands second rebases on the first.
 - This plan stays `in-progress`.
+
+### Live checks (0091), 2026-12-22
+
+By `0091-MADR-reconcile-record-status-with-the-code.md` S19, S36 and S37, from the owner's ruling "provide guidance for what i
+need to run, or script it for me." (Q1, 2026-12-22). No check is waived. Every other phase is done or superseded (P4b-2 by the
+0051 and 0052 PLANs; 0052-PLAN is `complete`). This PLAN stays `in-progress` and closes by S45 on the owner's reported results.
+
+| Outstanding check | How it is run | Pass |
+| :--- | :--- | :--- |
+| P2's live turn against a real provider, streamed (`:445`, `:584-585`) | scripted: `scripts/check_live_turns.py`, check `streaming` (0091-PLAN P5; not yet built), the owner's run | S37: exit 0, at least three `agent_message_chunk` updates spread over at least 0.2 s, the joined text holding "40" |
+| a live sign-in to Grok or Kilo through the wizard (P4a, P1b; `:957-958`, `:970`) | guided: the sign-in is the owner's hands in a browser or on a device page; the owner's guide, `docs/guides/owner-live-checks.md`, section "0031: a sign-in" (0091-PLAN P6; not yet written) | the sign-in exits 0, the provider's credential reads "auth.json: sign-in", and a one-word reply says ok |

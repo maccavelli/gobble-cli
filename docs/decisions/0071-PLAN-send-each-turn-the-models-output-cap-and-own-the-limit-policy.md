@@ -1,6 +1,6 @@
 ---
-status: in-progress
-date: 2026-11-25
+status: complete
+date: 2026-12-22
 associated-madr: "0071-MADR-send-each-turn-the-models-output-cap-and-own-the-limit-policy.md"
 ---
 <!-- markdownlint-disable MD013 MD024 MD033 MD036 MD060 -->
@@ -1556,3 +1556,31 @@ the earlier review run's copies in `logs/review-pass/`); no log has a fallback l
 | `github-disclosure.py redact` (dry run) | this Mac | 0, would edit 0 files |
 
 Exit of Phase 2c (pass 1, after R8): R8 tested, red before its fix and held by its plant; gates recorded; docs rows returned.
+
+### Close-out (0091), 2026-12-22
+
+By `0091-MADR-reconcile-record-status-with-the-code.md` S3 and S1. Every phase has a record whose exit holds, and its code is on
+`main`. Read at `3ef5b4d`; no run repeated.
+
+| Phase | Record in this file | Code | Review |
+| :--- | :--- | :--- | :--- |
+| 0 | Phase 0, pass 1 (`:351`) | records only | n/a |
+| 1 | Phase 1, pass 2 (`:393-452`) | `ba8f623` | "the review's notes, pass 2 continuing" (`:455`) |
+| 1b | Phase 1b, pass 1 (`:494-573`) | `61569d0` | "Notes (2026-11-24, after the review)" (`:566-570`) |
+| 2.0 | Phase 2.0, pass 1 (`:584`) | records only | n/a |
+| 2a | Phase 2a, pass 1 (`:635-786`) | `0bda202` | "the review's notes" (`:787`) |
+| 2b | Phase 2b, pass 1 (`:842-1181`) | `cf3504d` | review, R5 and the delta check (`:999`, `:1078`, `:1123`) |
+| 2c | Phase 2c, pass 1 (`:1203-1558`) | `927c7dd` | "Phase 2c's review" (`:1423`) |
+
+* Verification, every decided row has its test, red at the base or held by its plant: each phase's "Exit of Phase …" line
+  (`:452`, `:572`, `:784`, `:996`, `:1179`, `:1558`).
+* Verification, every plant turns its own test red: the plants in each record, 63 caught in Phase 2c (`:1525`).
+* Verification, `make preflight` on the three hosts and `make race` on the Linux machine at the end of each phase: Phase 1
+  pass 2 (`:439-444`), Phase 1b (`:557-564`), and Phase 2c's final tree after R8 (`:1541-1556`): this Mac, the Linux machine
+  (`preflight race`) and the Windows laptop, exit 0, with `go test -count=1 ./...`, `make check-test-isolation`,
+  `make check-records`, `make markdownlint` and the denyscan.
+* Verification, an independent review of each build phase finds no blocker: the column above; each review passed with notes
+  and each note is closed in its record.
+* The follow-ups the record lists as "recorded, not built" (`:1200`, `:1306`) are 0072-PLAN's or outside this PLAN's rows.
+
+The status is `complete`, `date` 2026-12-22. The releases and their tags are the owner's (Rollout).
