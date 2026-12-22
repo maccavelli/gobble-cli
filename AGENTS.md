@@ -114,7 +114,9 @@ docs/reports/NNNN-GATES-short-slug.md
   Never reuse a number, never renumber an existing record, never leave a gap
   deliberately.
 - `make check-records` validates naming, pairing, placement, and every
-  relative link in the records and the unnumbered docs.
+  relative link in the records and the unnumbered docs. It also compares each
+  index row's status word with its record's `status:`
+  (`scripts/check_record_status.py`).
 - Cite records by full filename, never by number alone. Cite another
   repository's record by repository and filename; a relative link cannot reach
   it.

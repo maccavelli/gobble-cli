@@ -421,3 +421,59 @@ The scratch copy omits the other session's untracked 0090 records, which the che
 * **Re-run on the scratch copy:** `check_record_status.py` exit 0, `rows=162 fail=0 skipped=16`; `check_records.py
   --check-all` exit 0; `rowdiff.py` 0 problems. The README patch now sets 0002-PLAN's row to `complete 2026-12-22` and gives
   0083-PLAN's row the owner's sentence and its open items. The staging list is unchanged in count (18 record files).
+
+### P3, pass 1 (2026-12-22)
+
+**Base.** HEAD `ef38033` (P0 to P2 committed). The shared tree holds the other session's uncommitted `docs/README.md`
+(which drops 0091's rows and adds 0090's), so on it the check prints "0091 ... not indexed" and the entry check (MADR S33,
+"exit 0 on the shared working tree") cannot hold there. Every gate below therefore ran on a scratch clone of `ef38033`, where
+the README is clean, with the P3 edits applied as a patch; the shared tree was not used for any run. Logs and scripts are in the
+scratch directory `gobble-0091-p3/` of this session.
+
+| Step | Change | Result |
+| :--- | :--- | :--- |
+| 3.1 | `Makefile`: `check-records` gains `$(PYTHON) scripts/check_record_status.py` after `check_records.py --check-all` | `make -n check-records` prints both commands; `make check-records` exit 0, `rows=162 fail=0 skipped=16` |
+| 3.1 red | scratch clone, the 0052-PLAN row's status word set back to `in-progress` | `make check-records` exit 2: `FAIL 0052-PLAN-... readme=in-progress record=complete`, `fail=1`; restored, exit 0 |
+| 3.1 plant | the recipe line removed on the scratch clone | `make -n check-records` holds no `check_record_status`; restored, it does |
+| 3.2 | `docs/guides/developing.md`: the preflight list's item 8 gains "and each index row's status word against its record's `status:`"; a bullet for the script beside `check_records.py --next`. `AGENTS.md` "Records": `make check-records` also compares each row's status | review |
+| 3.3 | `make preflight` through `run-on-host --need any --no-wsl`, on a scratch clone of `ef38033` with the patch; pick-host chose the lighter-loaded Windows laptop | exit 0, `preflight passed`, 309 s; its `check-records` step ran the new line (`fail=0`) |
+
+* `.github/workflows/docs.yml` is unchanged: it runs `make check-records`, so it runs the new line. A change to `scripts/` or
+  the Makefile is outside its `paths`, so those pushes run `ci.yml` instead, which runs `make preflight`.
+* The `docs/guides/developing.md` working file also holds the other session's bullet for `scripts/check_plan_session.py`
+  (0085 Phase 3); it is not part of this pass.
+* Not done: the `code-reviewer` review (the coordinator's); the README rows; staging.
+* **For the coordinator, S33's shared-tree condition.** The P3 text covers it only in part: the entry check says a FAIL from
+  another session's uncommitted records is a stop for the coordinator, and S33 says the gate is wired only when the check
+  exits 0 on the shared tree. It does not say that the 0090 commit's README must keep 0091's rows. It must: if it drops them,
+  `make check-records` fails with "0091 ... not indexed" from that commit on.
+
+### P4, pass 1 (2026-12-22)
+
+**Drafts ready; posting is the owner's step (MADR S11).** Nothing was posted, commented, closed or labelled; `gh` was read-only
+(`gh issue view N --comments`, exit 0 for 3, 14 and 15). Each draft is the comment body only.
+
+* `scratchpad/gobble-0091-p4/issue-3.md`: both halves built. Retry notices by 0031-PLAN P2 (`WithStreamRetry`,
+  `llm/provider/provider.go:288`); ChatGPT plan sign-in by 0052-PLAN, complete, released in v0.7.0. #20 named as open.
+* `scratchpad/gobble-0091-p4/issue-14.md`: the SDK fields read into gobble by 0049-PLAN P5a (`6cee0af`), P5b-1 (`97f13a5`) and
+  P5b-2 (`c4c5ec0`); the code lines of F2; Completion item 10 met.
+* `scratchpad/gobble-0091-p4/issue-15.md`: `ResetAt` and `WindowMinutes` on the acpext wire, P5b-2 (`c4c5ec0`); the consumer
+  change is magic-cli-remote#38, outside this repository.
+* #4: no draft and no comment (MADR S12; P4 step 3).
+
+**Location deviation (dated).** MADR S11 and P4 step 1 name `tmp/0091/`. The drafts sit in the session scratch directory
+instead, as the brief directed; `tmp/0091/` was not created. The owner can post from either path.
+
+**Scans (exit codes, scratch git repository `scratchpad/gobble-0091-p4/scan`, holding copies of the three drafts only):**
+
+| Scan | Command | Exit | Output |
+| :--- | :--- | :--- | :--- |
+| denyscan (home paths, go-shared) | `python3 go-shared/scripts/check_disclosure.py --repo <scan>` | 0 | none |
+| disclosure guard redact dry run (deny list) | `python3 ~/.global-git-hooks/github-disclosure.py redact`, no `--apply` | 0 | "would edit 0 file(s), 0 path(s) need a rename" |
+
+No separate `denyscan` binary exists in this repository or go-shared; the two scans above are the nearest tools, and they are
+the scans the PLAN names. No hit, so no draft was changed. Nothing staged, committed or pushed.
+
+*Posted, 2026-12-22.* On the owner's word, "post the comments and close 3, 14, 15", the coordinator read the three
+drafts and posted each as written (`gh issue comment N --body-file …`), then closed #3, #14 and #15. #4 and #20 stay
+open.

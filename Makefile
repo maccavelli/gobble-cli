@@ -256,6 +256,7 @@ check-acpext-deps:
 # Records and docs links (0007-MADR D6).
 check-records:
 	$(PYTHON) scripts/check_records.py --check-all
+	$(PYTHON) scripts/check_record_status.py
 
 # scripts/go-precheck.sh against its contract, offline, with stubs for go and
 # golangci-lint; each planted break must turn its test red (0069-MADR G1-G19).

@@ -134,7 +134,7 @@ It ends with `preflight passed`. In order, it runs:
 6. `apidiff`, a no-op below `v1.0.0`;
 7. `verify-build-metadata`, which builds `cmd/gobble` stamped and unstamped and checks that the Makefile's `VERSION`
    describes only `v*` tags;
-8. `check-records`, the records' names, pairs and links;
+8. `check-records`, the records' names, pairs and links, and each index row's status word against its record's `status:`;
 9. `check-go-precheck`, which tests `scripts/go-precheck.sh` against its contract;
 10. `check-icon`, which checks that `assets/gobble.svg` is what its generator writes;
 11. `markdownlint`.
@@ -322,6 +322,8 @@ renaming it breaks them, and needs a record that says so
 Mutating work follows a MADR and its PLAN in `docs/decisions/`. `AGENTS.md` has the workflow.
 
 - `python3 scripts/check_records.py --next` prints the next free number.
+- `python3 scripts/check_record_status.py` compares each `docs/README.md` row's status word with its record's `status:`
+  (`make check-records` runs it; `--self-test` runs its cases).
 - A PLAN's evidence rows and plants use go-shared's `scripts/check_claims.py` and `scripts/plant.py`, run from the
   sibling checkout and never copied here (go-shared's `docs/decisions/0004-MADR-house-the-plant-tool.md`, Amendment P:
   AP7 gives the two `check_claims.py` commands, g10a and g10b). 0076's `run` rows call the helpers in
