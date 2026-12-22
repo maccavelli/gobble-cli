@@ -69,7 +69,8 @@ on a ruling.)*
   planted input. A guard takes its red from its plant.
 * **Plants.** go-shared's `scripts/plant.py`, from a clean clone at the commit the repository's current PLANs pin (P0 reads it),
   `--repo` a scratch clone of this tree, each a command plant: `python3 scripts/check_record_status.py --self-test`, whose `want`
-  is the case's own `FAIL <case>:` text, so a crash cannot count as caught. The plants file stays in the scratch directory.
+  is the case's own `FAIL <case>:` text, so a crash cannot count as caught. *(P1 pass 2, 2026-12-22: the want is `FAIL <case>: got`, or the diff text of
+  `reads-only` ("the tree changed") and `exit-codes` ("exit codes"); a crash prints `FAIL <case>: crashed`, which none matches.)* The plants file stays in the scratch directory.
 * **Hosts.** P1, P2 and P4 have no heavy run: the self-test and the plants are single Python processes over temporary
   directories, run on this Mac. *(Q1, 2026-12-22)* So are P5's self-tests and plants, on this Mac; `check_permission_prompt.py
   --self-test` also runs once on the Linux machine, `run-on-host --need linux --no-wsl`, since the owner runs that script there. P3's one heavy run, `make preflight`, goes to one host that `pick-host` chooses, through
@@ -259,4 +260,81 @@ Each needs a record of its own or the owner's word (MADR S10):
 
 ## Execution record
 
-None yet. *(2026-12-22: approved, not started; the build is a separate stream that starts after 0089 P3 commits.)*
+~~None yet.~~ *(2026-12-22: approved, not started; the build is a separate stream that starts after 0089 P3 commits.)*
+*(2026-12-22, later: 0089 P3 is committed as `e33e8ad`; P0 and P1 pass 1 ran against it, below. P2 to P7 are not started.)*
+
+### P0 and P1, pass 1 (2026-12-22)
+
+**Base.** HEAD `e33e8ad`. The shared tree held another session's uncommitted `docs/README.md` edits and its 0090 pair, so every
+base run below reads `git archive e33e8ad docs` extracted to a scratch directory, never the working tree.
+
+**P0.**
+
+* Step 1, re-ground. 47 cited lines of MADR F1 to F15 (README rows `:26-29`, `:126`, `:138`, `:148`, `:152`, `:154`, `:158`,
+  `:162`, `:188`, `:192`, `:196`; the 0052, 0068, 0087 front matter; 0049-PLAN `:693`, `:842`; 0049-MADR `:478`; 0068-PLAN
+  `:336`, `:346`; 0036-PLAN `:779`; 0025-PLAN `:656`; `provider.go:288`, `:968`, `:1019`; `Makefile:206`, `:257-258`;
+  `print.go`, `modelscmd.go:275`, `root.go`, `keys.go`, `modelsjson.go`, `set.go`, `signin_test.go`) were read at `e33e8ad`
+  with a scratch script: each cited text sits within two lines of its cite. The one miss, 0025-PLAN `:656`, was the probe's
+  case-sensitive match ("Not done in P5" is there). No cited text changed; nothing is a stop. The drift scan is step 1.3's run
+  below: 162 rows (160 at `da376b9`, plus the two 0091 rows), and exactly F1's four FAILs.
+* Step 2, the rulings: already in the MADR ("Owner rulings, 2026-12-22"); 48 rows, none open. Nothing to change.
+* Step 3, the plant tool: go-shared at `f415f1c`, the commit the 0085 and 0089 records pin, cloned to a scratch directory and
+  checked out there (`plant.py: go-shared f415f1c` is its first output line).
+
+**P1.** `scripts/check_record_status.py` (new): `lead_word`, `read_rows`, `record_status`, `compare`, `coverage`, `run`, `main`
+and a `--self-test` of 15 cases (13 trees, `reads-only`, `exit-codes`). Its summary counts `rows` as the MADR and PLAN rows
+compared, `skipped` as REPORT and GATES rows, and `fail` as every FAIL line, coverage lines included.
+
+| Step | Result |
+| :--- | :--- |
+| 1.1 | tests written with the script. Run against a stub whose `run` returns exit 0 and no lines (a scratch copy with only `run` replaced): all 15 cases print their `FAIL <case>:` line, `self-test: 15 cases, 15 failed`, exit 1 |
+| 1.2 | `python3 scripts/check_record_status.py --self-test`: `self-test: 15 cases, 0 failed`, exit 0. Two expected summaries (`unindexed`, `twice`) and the `reads-only` fixture, whose second row linked a file of another number, were wrong in my first draft of the cases and were corrected before the run above; no assertion was loosened |
+| 1.3 | on the `e33e8ad` docs: exit 1, `rows=162 fail=4 skipped=16`. The four are F1's: 0052-PLAN `readme=in-progress record=complete`; 0063-PLAN `readme=in-progress record=complete`; 0068-PLAN `readme=complete record=in-progress`; 0087-PLAN `no status word`. No S34 or S35 FAIL, so no row joins the MADR. 0034, 0076 (`superseded by`) and 0061 (struck `~~implemented~~`) pass by S25 to S27 |
+| 1.4 | 15 plants through go-shared's `plant.py` at `f415f1c`, `--repo` a scratch clone at `e33e8ad` with the script copied in: `plants: 15 run, 15 caught, 0 not caught`, exit 0. Each is a command plant whose `want` is its case's `FAIL <case>:` text (S22 `reads-only` "the tree changed: ['.cache']"; S23 `match` "got exit 1 ['FAIL ... readme=complete record=complete'"; S24 `drift`; S25 `spellings`; S26 `struck`; S27 `superseded-by`; S28 `not-a-status`; S29 `no-front-matter`; S30 `missing-file`; S31 `report-skipped`; S32 `exit-codes`; S34 `row-mismatch`, `twice`, `unindexed`; S35 `kind-set`) |
+
+* S31's plant is caught by a crash inside its case (`KeyError: 'REPORT'`, reported as `FAIL report-skipped: crashed`): a REPORT
+  row compared has no status set to compare with. The case, not the harness, names it.
+* **Shared-tree note, for the coordinator.** Run on the working tree, the check also prints `FAIL 0091-MADR-... not indexed` and
+  `FAIL 0091-PLAN-... not indexed`: the other session's uncommitted `docs/README.md` no longer holds the two 0091 rows that
+  `12112ba` added (its diff against HEAD removes them and adds the 0090 rows). Not touched here; S33's entry check will see it.
+
+**Gates.** Self-test, base run, plants and re-ground run once each, on this Mac (P1 has no heavy run). Exit 0 for
+`--self-test` and the plants, 1 for the base run (the red), as above. `make check-records` and `make markdownlint` results are in
+the hand-back.
+
+**Not done:** P2 onward; staging; the README rows (0091's rows are already in `12112ba`'s README, and nothing in P1 changes
+them).
+
+### P1, pass 2 (2026-12-22)
+
+**Deviation entry.** The code review of pass 1 returned FIX REQUIRED. Every finding falls under a decided row, so no owner
+ruling was needed; pass 2 fixes them (the review's probes: `probe.py`, `m31.py`, `mcrash.py`, kept in the scratch directory).
+
+| # | Row | Found (pass 1) | Fix | Test, red first |
+| :--- | :--- | :--- | :--- | :--- |
+| 1 | S29 | `record_status` took a status line from a front-matter block that never closes (its only exit was the closing `---`, which returned None only on reaching it) | returns the status only when the closing `---` is found; the case `no-front-matter` gains a third record, `status: complete` with no closing `---` | red: `no-front-matter` printed two FAIL lines, not three; green after |
+| 2 | S22, S30 | an absolute link was read outside `--root`, and a `..` link printed its path | `posixpath.isabs(rel)` also refused; both print `record unreadable: outside the root` | new case `abs-link` (an absolute and a `..` link to a real record outside the tree): red printed the `..` path and read the absolute one; green after |
+| 3 | S28 | the status was everything after the link, not the next table cell | `read_rows` splits the line on `\|`: Number, Kind, Record (the link), and the cell after it | new case `status-cell` (text after the link inside the Record cell; an extra column after the status): red `no status word`; green after |
+| 4 | S32 | a plant `want` of `FAIL <case>:` also matched `FAIL <case>: crashed`, so a mutant that crashed `run()` was caught by all 15 cases; S31's pass-1 plant was caught only by its crash (`KeyError: 'REPORT'`) | each `want` is the case's own failure text (`FAIL <case>: got`; `reads-only`: `the tree changed`; `exit-codes`: `exit codes`). S32 (MADR `:211`: the self-test "prints `FAIL <case>: <why>` for each case that does not give its expected lines and exit, goes on") decides what a crash means: a failed case that prints its reason, and the run goes on; it has no crash-specific line. So a crash is caught only by the dedicated case `crash-goes-on` (the run's loop, now `run_checks`, over a check that raises, a check that fails and a check that passes) | see below |
+| 5 | step 1.2 | the step names a function `kind_set`; the script has the constant `KIND_SET` (a dict of the two kinds' status sets) | noted here; no code change | none |
+
+*Plan text corrected by this entry:* step 1.2's `kind_set` reads `KIND_SET`; step 1.4's "fifteen plants" is now 19. The pass-1 entry's
+"15 cases" is now 18 (the 13 trees plus `status-cell`, and `reads-only`, `abs-link`, `crash-goes-on`, `exit-codes`).
+
+**Results (this Mac; P1 has no heavy run).**
+
+* Self-test before the fixes (the new cases on pass 1's logic): `self-test: 18 cases, 3 failed` (`no-front-matter`, `status-cell`,
+  `abs-link`); after: `self-test: 18 cases, 0 failed`, exit 0.
+* Base, `git archive e33e8ad docs`: exit 1, `rows=162 fail=4 skipped=16`, exactly F1's four (0052-PLAN, 0063-PLAN, 0068-PLAN,
+  0087-PLAN), no other line.
+* Plants, go-shared `f415f1c`, a scratch clone at `e33e8ad` with the script copied in: `plants: 19 run, 19 caught, 0 not caught`.
+  The 15 of pass 1 under the narrowed wants (S27's and S31's rewritten: S27 for `record_status`'s new line; S31 now sets the
+  REPORT row's kind to PLAN so it is compared without a crash, caught by `report-skipped` with `FAIL 0001-REPORT-r.md draft is
+  not a PLAN status`), plus four: `S29-unclosed-block-read` (`no-front-matter`), `S30-absolute-link-read` (`abs-link`),
+  `S28-status-after-link-not-cell` (`status-cell`; labelled S26 in the pass-2 plant file, corrected 2026-12-22 per
+  the delta review: the status cell is S28's), `S32-crash-does-not-go-on` (`crash-goes-on`: `got 0 [...] want 2`).
+* The crash plant (`read_rows(None)` in `run`) run once under each case's own want, 18 variants: `plants: 18 run, 0 caught, 18 not
+  caught`, exit 1: no single case's text catches a crash of `run()`; it shows as `FAIL <case>: crashed` in all of them.
+* `python3 scripts/check_records.py --check-all`: exit 0.
+
+**Not done:** staging; P2 onward.
