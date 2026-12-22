@@ -329,6 +329,11 @@ Mutating work follows a MADR and its PLAN in `docs/decisions/`. `AGENTS.md` has 
   AP7 gives the two `check_claims.py` commands, g10a and g10b). 0076's `run` rows call the helpers in
   `scripts/evidence/`; `python3 scripts/evidence/test_evidence.py` tests them and
   `python3 scripts/evidence/test_evidence.py --plants` plants a fault in each.
+- `scripts/check_plan_session.py` is the owner's live check of a ChatGPT plan sign-in for issue #20
+  ([0085-PLAN](../decisions/0085-PLAN-adopt-go-llmprovider-sdk-v1-35-2.md) Phase 3). Only the owner runs it
+  live, signed in with the plan. It reads no credential file and writes one ignored result file,
+  `tmp/live-0085/plan-session.json`. Agents run only `python3 scripts/check_plan_session.py --self-test`,
+  which drives a fake gobble and never a real one.
 - A follow-up to existing work amends that record with a dated entry; it does not rewrite the
   record's history.
 - [docs/README.md](../README.md) indexes every record by hand. Update it in the same change.

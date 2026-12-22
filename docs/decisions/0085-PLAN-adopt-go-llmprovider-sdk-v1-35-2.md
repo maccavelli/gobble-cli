@@ -404,7 +404,7 @@ may not be the only one.
 | S20-reply-session-not-passed (S20) | command: `go test -count=1 -run ^TestQuotaActionsInReply_0085$ ./acpserver/` | `want it to say` | `plansession_0085_test.go:140: message "Internal error", want it to say "Wait for the reset, or use an API key: gobble auth login openai --me` |
 | S20-weekly-monthly-no-action (S20) | command: `go test -count=1 -run ^TestQuotaActionsInReply_0085$ ./acpserver/` | `want it to say` | `plansession_0085_test.go:140: message "Internal error", want it to say "Wait for the reset, or use an API key: gobble auth login openai --me` |
 | S34-weekly-monthly-keep-note (S34) | command: `go test -count=1 -run ^TestCreditNoteSkippedForPlanLimits_0085$ ./acpserver/` | `outputLimitNote` | `plansession_0085_test.go:171: outputLimitNote "gobble asked for at most 32,000 output tokens (stated); some services hold credit or rate aga` |
-| S38-empty-pattern-resolves (S38) | command: `go test -count=1 -run ^TestPickModelPlanSessionEmptyPattern_0085$ ./internal/cli/` | `want a not-found error` | `plansession_0085_test.go:459: pickModel("openai/") = {Provider:openai Model:  Thinking:}, <nil>, want a not-found error and no model` |
+| S38-empty-pattern-resolves (S38) | command: `go test -count=1 -run ^TestPickModelPlanSessionEmptyPattern_0085$ ./internal/cli/` | `want a not-found error` | `plansession_0085_test.go:459: pickModel("openai/") = {Provider:openai Model: Thinking:}, <nil>, want a not-found error and no model` |
 | S37-listing-asked-for-any-provider (S37) | command: `go test -count=1 -run ^TestPickModelOtherProviderMakesNoListing_0085$ ./internal/cli/` | `listings for` | `plansession_0085_test.go:487: 1 listings for {Provider: Model:claude/x Thinking:}, want 0` |
 | S37-provider-flag-not-read (S37) | command: `go test -count=1 -run ^TestPickModelOtherProviderMakesNoListing_0085$ ./internal/cli/` | `listings for` | `plansession_0085_test.go:487: 1 listings for {Provider:claude Model:x Thinking:}, want 0` |
 | S35-cancelled-turn-clears (S35) | command: `go test -count=1 -run ^TestQuotaMarkKeptByCancelledOrOlderCall_0085$ ./acpserver/` | `want the mark kept` | `plansession_0085_test.go:271: /model after a cancelled turn, want the mark kept:` |
@@ -505,3 +505,368 @@ Exit: no blocker; every case of step 3.1 green and its red recorded; every plant
 quota verdict `pass` or `not reached`, the title verdict `pass`, `not eligible` or `not reached` ~~or S50's outcome~~ *(Q6,
 2026-12-22: S63 gives no other passing value)*; then this PLAN's status `complete`. *(Q8, 2026-12-22)* The self-test is green and
 its plants are caught on this Mac and on the Windows laptop, each host named in the record.
+
+### Phase 3, pass 1 (2026-12-22)
+
+Built on HEAD `e33e8ad` (0089 P3 committed), not committed. Files: `scripts/check_plan_session.py` (new),
+`docs/guides/developing.md` (one bullet under "Decision records"), this PLAN, and a dated note on F20 in the MADR. Another
+builder (0091) has uncommitted hunks in `docs/guides/developing.md` and `docs/README.md`; neither is this phase's.
+
+* **Step 3.0, re-ground** at `e33e8ad`, by symbol. Every text holds; lines that moved are given as they read now.
+  `auth.Resolver.Credential` (`internal/auth/resolve.go:76-102`) returns auth.json's entry before models.json and the
+  variable, only `--api-key` first: **F21 holds and F20 is wrong, so no stop** (the MADR's F20 carries a dated note).
+  `credentialWords` (`internal/cli/providerscmd.go:98-114`, the suffix at `:109`); `statusRow` (`internal/cli/auth.go:604-641`),
+  `consents` (`:588`), the answer word `granted` (`llm/provider/consent.go:67`); `ConfigGetCmd` prints the value alone for one key
+  (`internal/cli/config.go:135-155`, `getJSON` `:172-176`); `config path --json`'s `state` (`internal/cli/configpath.go:38-45`); the log
+  at `<state>/logs/gobble.log` for every command, `gobble acp` included (`internal/cli/main.go:516`), JSON lines
+  (`internal/logging/logging.go:59`); the listing warning's words (`internal/cli/models.go:283`, `:292-304`); the `models list` header
+  (`internal/cli/modelscmd.go:275`); the `model call` record (`llm/provider/record.go:109-168`; a call refused before the network
+  carries no `retries`, `:131-135`); `closeLive` and `closeTitle` (`acpserver/agent.go:591-602`, `acpserver/title.go:160-175`);
+  `Capabilities`' `close` (`acpserver/agent.go:631-633`), `Initialize` (`:647`), `NewSession` (`:679`), the title's start (`:1023`,
+  `acpserver/title.go:141-155`, its Warn `:152`); `setNameLocked` (`acpserver/commands.go:621-628`); `acp.UpdateSessionTitle`
+  (acp-go-sdk2 `v1.38.0` `helpers.go:249-254`: `sessionUpdate` `session_info_update`, member `title`) and the cancelled outcome
+  (`types_gen.go:12395-12397`: `{"outcome": "cancelled"}`); `acpext.RetryNotice.SessionID` as `sessionId` (`acpext/types.go:62-63`),
+  `ErrorData`'s members (`:428-446`); `ACPCmd`'s flags (`internal/cli/acp.go:22-27`); `proctree.Prepare` (`internal/proctree/tree_unix.go:19-20`),
+  `KillGrace` and `WaitDelay` (`seams.go:18-19`), the Windows job (`tree_windows.go:19`, `:36-60`, `:69`); `GOBBLE_HOME` honoured on
+  every platform and the Windows roles (`internal/appdirs/dirs.go:43-46`, `:61`). F38: the script uses no pseudo-terminal. On the
+  Windows laptop, `python` is 3.14.11, and go-shared's `plant.py` runs there natively (below). `ps -A -o pid=,ppid=,pgid=` is read by
+  `acp-tree-cleanup`, green on macOS and Linux. `plant.py` is go-shared's at `f415f1c`, the commit 0089-PLAN pins, from a clean clone.
+* **Step 3.1, red first.** The self-test was run against a stub production section that writes `not run` for every verdict (the
+  stub built by a scratch script, never in the tree): on this macOS machine `self-test: 1 passed, 33 failed, 14 skipped`, exit 1; on
+  the Windows laptop `1 passed, 45 failed, 2 skipped`, exit 1. Each case printed its `FAIL <case>:` line, for example `FAIL plan:
+  listing 'not run' (), want 'pass'` and `FAIL self-test-guard: ...bin/gobble: not refused (2, [])`. The one pass is `skip-counted`,
+  which tests the self-test's own SKIP lines; its red is its plant. 48 cases: 32 on every platform, 2 POSIX, 14 Windows.
+* **Step 3.2, green.** Final runs, `python3 scripts/check_plan_session.py --self-test` (`python` on Windows), exit 0 each: this macOS
+  machine `34 passed, 0 failed, 14 skipped` (about 14 s); the Linux machine, natively, through `run-on-host --need linux --no-wsl`,
+  `34 passed, 0 failed, 14 skipped`; the Windows laptop through `run-on-host --need windows`, `46 passed, 0 failed, 2 skipped`.
+* **A fault of the self-test found by its plant, fixed in this pass.** The first plant run caught 37 of 38: `S48-absent-log-inconclusive`
+  read "nothing failed", because the fake gobble created an empty log on its first command, so `log-absent` never met an absent
+  file. The fake now creates the log only when it writes a record, and `log-absent` also asserts that the window read the run's
+  records; the plant is then caught, `FAIL log-absent: listing 'inconclusive' (no log file), want 'pass'`. Every plant was rerun on the
+  final script.
+* **Step 3.3, plants.** Command plants, `python3 scripts/check_plan_session.py --self-test`, each `want` its own case's `FAIL <case>:`;
+  plants files in the scratch directory. This macOS machine, 38 POSIX plants: `plant.py: go-shared f415f1c`, `plants: 38 run, 38
+  caught, 0 not caught`. Each caught line, by plant (row: case): S25 credential check removed (env-key: listing 'pass', want 'not
+  run'); S44 prefix made equality (plan: 'not run'); S25 listing record ignored (listing-fail: 'pass', want 'fail'); S26 retries above 0
+  accepted (quota-retried); S27 not reached reported as pass (unspent); S26 title judged when not eligible (title-not-eligible: 'pass',
+  want 'not eligible'); S54 raw stderr line copied and S54 providerMessage copied (marker: the marker reached the result); S43 value
+  written (env-key-set: openaiKeyInEnv 'sk-0085-fake-key-value'); S45 prompt after a failed listing (listing-fail: IndexError, no result
+  file); S46 header not checked (header-changed); S48 identity check removed (log-rolled: 'pass', want 'inconclusive'); S48 absent log
+  inconclusive (above); S49 second record accepted (two-prompt-records); S49 session match removed (title-other-session: 'pass', want
+  'fail'); S51 unspent title judged pass (unspent); S52 command timeout removed and S61 prompt bound removed (timeout: the script did
+  not end within the self-test's own bound, 45 s); S53 every exit 0 (exit-codes: ('fail', 'not run', 'not run'): exit 0, want 1); S59
+  `--model` dropped (acp-methods); S60 close before the title's wait and S63 wait removed (title-refused: no title answer within 2 s);
+  S60 an agent request's id answered as a number and S65 requests unanswered (acp-agent-requests: no answer to session/prompt within
+  3 s); S62 action-words test removed (quota-no-action); S62 note test removed (quota); S63 title bound removed (title-never: own
+  bound); S63 events before the answer dropped (title-before-answer); S63 outcome (c) removed (title-not-named); S64 notification
+  test removed (quota-notice-only); S66 junk line skipped (acp-fault: 'pass', want 'inconclusive'); S66 early end read as the answer
+  (acp-fault: 'not reached'); S67 `proc.kill()` for the leader's sequence (acp-tree-cleanup: the leader's group left) and S67 sweep
+  removed (acp-tree-cleanup: the grandchild's group left); S67 SIGTERM handler removed (acp-signal: no result file; exit -15); S69
+  guard removed (self-test-guard: not refused); S70 version test removed (python-version); S78 SKIP line dropped (skip-counted: no
+  SKIP line). The Windows laptop's 13 plants: see the next item.
+* **Step 3.3 on the Windows laptop**, `run-on-host --with-git`, go-shared's `plant.py` (the file at `f415f1c`, shipped as an
+  `--extra`, so its first line reads `plant.py: go-shared unversioned`) and the Windows plants file:
+  `plants: 13 run, 12 caught, 1 not caught`. Caught: S70 `.exe` default dropped (windows-paths: the default gobble `...\bin\gobble`);
+  S71 `CREATE_NEW_PROCESS_GROUP` dropped (acp-new-group: gobble acp received the script's Ctrl-Break); S72 kill-on-close removed
+  (acp-hard-kill-win: processes left); S72 terminate alone, no job (acp-tree-cleanup-win: processes left); S72 taskkill's `/T` dropped
+  (job-fallback: processes left); S73 SIGBREAK handler removed (acp-signal-win: no result file, exit 3221225786); S73
+  KeyboardInterrupt not routed (acp-interrupt-win: no result file, `KeyboardInterrupt`); S74 path split on `/` (windows-paths: the
+  default result under `...\scripts\check_plan_session.py\tmp\...`); S75 log handle held (log-no-held-handle: the log could not be
+  renamed); S76 carriage-return strip removed (crlf-table: the header is not the one this script reads); S76 pipe in text mode
+  (acp-methods-bytes: a carriage return was sent); S77 standard input inherited (no-console-read: `providers --json` did not end
+  within 8 s). The S72 kill-on-close plant is also S73's ("the kill-on-close flag removed"), one plant for both rows.
+* **Stop: one plant not caught, `S74-guard-without-normcase`**, "nothing failed". The guard compares
+  `os.path.normcase(str(Path(p).resolve()))`; on Windows `Path.resolve()` returns an existing path's on-disk case
+  (`GetFinalPathNameByHandle`), so with `normcase` removed both sides still match for the swapped-case fake, and the bin path is
+  refused either way. The plant is equivalent to the script as built; no case can catch it while `resolve()` stays. Put to the
+  owner with three options; the phase is not complete until it is ruled. *(2026-12-22, ruled: "Record it as equivalent
+  (Recommended)". The plant stays in the plants file, recorded as equivalent on Windows with the evidence above; MADR S74 carries
+  the dated note. The stop is closed: 50 plants caught and 1 equivalent of 51.)*
+* **Interpretations, none changing a row** (each for the reviewer):
+  1. S48's window opens when `config path --json` has named the log, before the listing: S45 fixes that command fourth, so "before the
+     first command" cannot hold literally; the three commands before it log nothing S49 counts.
+  2. S61 and S73: on Windows a queue or process wait is taken in slices of at most 0.2 s, since a blocked wait there does not see
+     Ctrl-Break; on POSIX each wait is one blocking read, as S61 says.
+  3. A call refused before the network records no `retries` (F23 re-grounded); it is read as 0.
+  4. The listing verdict also needs an `openai` row, S25's "shows the plan's models" as S58 leaves it.
+  5. `models list` cells are split on two or more spaces, the table's own separator, so a one-space cell stays whole and S76's
+     carriage-return strip is load-bearing.
+  6. Under `--self-test` the fake is a Python file run as `<python> <fake> <args>` (a `.py` cannot be started directly on Windows);
+     the command line's run starts `--gobble` itself. `windows-paths` puts its state path under the case's temporary directory,
+     `<tmp>\C\Users\fake user\AppData\Local\gobble\state`, since the laptop's `C:\Users` cannot be written by the run.
+  7. The session's `cwd` is the temporary directory resolved, as gobble's own `getcwd` names it (macOS `/private/...`).
+* **Not covered by a row, so not decided here:** a prompt answered with a `stopReason` while a failed call record for it is in the
+  log (a turn that resent after a cut). S51's `not reached` needs no failed record, and no row says what else; the script gives
+  quota `inconclusive`, "the prompt was answered, but a call record for it failed". Put to the owner. *(2026-12-22, ruled:
+  "Inconclusive (Recommended)". MADR S79 decides it. Case `answered-failed-record` (an answered prompt with a failed `unavailable`
+  record), red against the script with S79's branch removed on a scratch copy: `FAIL answered-failed-record: quota 'not reached'
+  (the plan answered the prompt), want 'inconclusive'`, `34 passed, 1 failed, 14 skipped`; green on this macOS machine,
+  `35 passed, 0 failed, 14 skipped`. Plant `S79-failed-record-ignored` through `plant.py` at `f415f1c`: `plants: 1 run, 1 caught`,
+  the same line. 49 cases now, 33 on every platform; 52 plants, 51 caught and 1 equivalent. The Linux and Windows self-test runs
+  above predate this case and were not repeated.)*
+* **Step 3.4:** `docs/guides/developing.md`'s line. **Step 3.5:** `bin/gobble` built from a clean clone at `e33e8ad` (`go build`, exit 0;
+  Phase 3 changes no Go file, and the shared tree holds another builder's uncommitted `acpserver/` edits); the kit written to
+  `tmp/live-0085/README.txt`. Neither the binary nor the script was run outside `--self-test`.
+* **Not done in this pass:** steps 3.6 to 3.8 (the owner's run, the verdicts, the #20 comment), and step 3.9's `code-reviewer` review,
+  the coordinator's.
+
+### Phase 3, pass 2 (2026-12-22)
+
+Built on HEAD `3c1bdfc`, which became `72064a9` during the pass (0092's records; they touch no 0085 file), not committed.
+Files: `scripts/check_plan_session.py`, this PLAN, and the MADR (the owner's ruling on S63 (b), and dated notes on S53, S62,
+S63 and S67). The coordinator's code review of pass 1 (2026-12-22) returned FIX REQUIRED: one Critical (S63), one Important
+(S67) and two Minor (S53, S62); the owner then ruled on S63 (b). Each entry below is a dated deviation entry citing that
+review, with its case, red first, and its plant. "Red" is the case failing on a scratch copy: pass 2's self-test over pass 1's
+production code (the graft), or pass 2's script with the fix reverted by its plant.
+
+* **2026-12-22, review item 1 (Critical, S63): a title record read on the main thread never reached the title's wait.** The
+  quota judge read the log itself (pass 1 `:807`, `self.log.read()`), and only the tail thread's reads reached the queue
+  (`:444-445`), so a title refusal record written in the 0.5 s before the prompt's answer was never seen and the title ended
+  `fail`, "no title answer within 60 s". Fix: `Client.pull(log)` reads the window and puts every record on the queue under one
+  lock; the tail thread and the quota judge both read through it, so each record reaches the queue once, in the order read.
+  Case `title-record-before-answer`, two legs: `tail` (the record read by the tail while the prompt is unanswered) and `judge`
+  (a tail interval of 30 s, above the title's bound, so only the quota judge's read sees it). Red (graft): `FAIL
+  title-record-before-answer: judge: title 'fail' (no title answer within 2 s), want 'pass'`. The review's
+  `probe_title_race.py`, rerun on pass 2's script: tail 2 s, 6 of 6 `pass`; tail 0.5 s, 6 of 6 `pass` (pass 1: `fail`,
+  "no title answer within 2 s"). Plants: `S63-judge-read-not-queued` (new), caught with the red's line. **`S63-events-before-
+  answer-dropped` replaced**: pass 1's version dropped only the update notification while prompting, so it was caught by
+  `title-before-answer` and never tested a record. It now drops every title event while the prompt is unanswered (in `_title`)
+  and is wanted from the record case: `FAIL title-record-before-answer: tail: title 'fail' (no title answer within 2 s), want
+  'pass'`.
+* **2026-12-22, review item 2 (Important, S67): a second SIGINT during the ending escaped it.** Pass 1 left SIGINT to Python's
+  default handler (`:617`, `:633-647`), so a second Ctrl-C during `_end()` raised `KeyboardInterrupt` out of the ending: no
+  result, the tree left running. Fix: the script installs its own SIGINT handler beside SIGTERM's (and SIGBREAK's on Windows).
+  Before the ending it raises `KeyboardInterrupt` (SIGINT) or `Interrupted`; once `ending` is set it returns, so every interrupt
+  is ignored until the result is written; the old handlers are restored after the write, no longer before `_final`. Case
+  `acp-double-sigint` (POSIX): SIGINT during the title's wait, a second SIGINT 1 s later, inside the ending. Red (graft): `FAIL
+  acp-double-sigint: no result file; exit -2; output 'KeyboardInterrupt'`. `probe_double_sigint.py`, rerun: `rc 2 result True
+  fake alive False grand alive False` (pass 1: `rc -2 result False fake alive True grand alive True`); the case also asserts the
+  group mate gone. Plant `S67-second-sigint-not-ignored`, caught with the red's line. Windows takes the same handler; no
+  Windows case sends two interrupts (the review asked for a POSIX case), and `acp-signal-win` and `acp-interrupt-win` stay green.
+* **2026-12-22, review item 3 (Minor, S53): an unexpected error ended exit 1 with no result.** Only `Inconclusive`,
+  `Interrupted` and `KeyboardInterrupt` were caught (`:615-618`; `:369`, the log's open). Fix: `run()` catches any other
+  `Exception` as `inconclusive`, "unexpected error (<type>)", the error's text never kept (S54); the tail thread's error becomes
+  a fault on the queue, "the log could not be read (<type>)", so the wait ends `inconclusive` rather than waiting on a dead
+  reader; an error at the last read (`_final`) makes every log-based verdict `inconclusive`, as S48's roll, since a roll can no
+  longer be ruled out. Seam: `Hooks.log_fault`, `check`, `tail` or `final`, raises one `FileNotFoundError` where that read
+  meets the file, as a log renamed between stat and open. Case `unexpected-error`, one leg each. Red, by plant, each the fix
+  reverted: `S53-unexpected-error-escapes` (`FAIL unexpected-error: check: no result file; exit 1; output "FileNotFoundError:
+  ..."`), `S53-tail-error-ends-tail` (`tail: quota 'pass' (), want 'inconclusive'`), `S53-final-read-error-escapes` (`final:
+  no result file; exit 1`). The graft fails the case too, on its first leg (`check: listing 'pass' (), want 'inconclusive'`),
+  since pass 1 has no seam. A visible effect: plant `S45-prompt-after-failed-listing` is now caught as `quota 'inconclusive'
+  (unexpected error (IndexError)), want 'not run'`, where pass 1 read "no result file". Not changed: `_end()`, whose calls
+  already suppress their OS errors; stated, not tested.
+* **2026-12-22, review item 4 (Minor, S62): `quota` did not check the reason.** Each of its four legs now asserts the reason
+  equals that check's words and no other. Red: plant `S62-reason-misnamed` (the limit check's reason replaced by the kind
+  check's) is caught only by the new assertion, `FAIL quota: limit: reason "the error's kind is not quota", want "the error's
+  limit is not plan"`; pass 1's self-test with the same plant exits 0.
+* **2026-12-22, the owner's ruling on S63 (b)**, quoted: "Only outcome=error is a failure (Recommended)". The MADR's S63 is
+  amended in place, dated, with the ruling's table. `_on_log` takes a title record as (b) only when its `outcome` is `error`;
+  `cancelled` stays S50's count; any other (`done`, a call that succeeded after a retry, `llm/provider/record.go:116`) is counted
+  as `doneRecords` in the result and never judged, so the wait goes on for the event that follows. Pass 1's `:878-879` ("the
+  title's call failed while the prompt was answered") stays as written: only an `error` record reaches it now, so its words
+  hold. Case `title-done-after-retry`, two legs: `spent` (a `done` record with `retries` 1, then the refusal: `pass`) and
+  `answered` (the plan answering: the `done` record, then the update: `not reached`). Red (graft): `FAIL
+  title-done-after-retry: spent: title 'fail' (the title's call: kind None, retries 1), want 'pass'`. Plant
+  `S63-done-record-judged`, caught with that line.
+* **2026-12-22, a records fix.** This PLAN held a NUL byte at line 407, `Model:\x00 Thinking:` in plant
+  `S38-empty-pattern-resolves`'s quoted line, already at HEAD; it made `grep` read the file as binary. Removed: `Model:
+  Thinking:`, as Go's `%+v` prints an empty field.
+* **Plants moved.** `S67-sigterm-handler-removed` and `S73-sigbreak-handler-removed` are re-anchored on the new `names` line,
+  which now starts with SIGINT; their changes are otherwise pass 1's.
+* **The graft red, whole:** pass 2's self-test over pass 1's production code on this macOS machine, `35 passed, 4 failed, 14
+  skipped`, exit 1: `title-record-before-answer`, `title-done-after-retry`, `unexpected-error` and `acp-double-sigint`, each line
+  quoted above. `quota` passes there, since pass 1's reasons were right; its red is its plant.
+* **Self-test, green.** 53 cases: 36 on every platform, 3 POSIX, 14 Windows. `python3 scripts/check_plan_session.py
+  --self-test` (`python` on Windows), exit 0 each: this macOS machine `39 passed, 0 failed, 14 skipped`; the Linux machine,
+  natively, through `run-on-host --need linux --no-wsl`, `39 passed, 0 failed, 14 skipped`; the Windows laptop through
+  `run-on-host --need windows`, `50 passed, 0 failed, 3 skipped`. These include S79's case, which pass 1's Linux and Windows
+  runs predated.
+* **Plants.** go-shared's `plant.py` at `f415f1c`, command plants, each wanting its own case's `FAIL <case>:`. This macOS
+  machine, 46 POSIX plants (pass 1's 39 and seven new): `plants: 46 run, 46 caught, 0 not caught`. The Windows laptop, 13
+  Windows plants, `run-on-host --need windows --with-git`, `plant.py` and the plants file shipped as `--extra`:
+  `plants: 13 run, 12 caught, 1 not caught`, the one `S74-guard-without-normcase`, "nothing failed", as in pass 1; the
+  re-anchored `S73-sigbreak-handler-removed` caught as `FAIL acp-signal-win: no result file; exit 3221225786`.
+  In all, 59 plants: 58 caught and `S74-guard-without-normcase` equivalent, as ruled.
+* **Gates**, on a scratch clone at `72064a9` holding only this phase's files and the README patch, each exit 0:
+  `make check-records` (`rows=164 fail=0 skipped=16`); `npx --yes markdownlint-cli2@0.23.2` over the four Markdown files (`0
+  issues`; the repository's configuration leaves decision records out); the denyscan, `--root <clone> --changed`, `0 hit(s) in
+  5 file(s)` (pass 1's S74 hit is gone with its `<user>` placeholder); the disclosure guard's redact dry run, "would edit 0
+  file(s)". Run again after this entry was written, with the same results.
+* **Not done in this pass:** a commit (the coordinator's); the coordinator's re-review of these fixes; steps 3.6 to 3.8.
+
+### Phase 3, pass 3 (2026-12-22)
+
+Built on HEAD `72064a9`, which moved to `f81c306` during the pass (records only, no 0085 file), not committed. Files:
+`scripts/check_plan_session.py`, this PLAN and the MADR (S63, S67, S72, S73 and the owner's rulings).
+
+* **2026-12-22, deviation: a third build pass on Phase 3.** The delta review of pass 2 said commit, with two minor findings and
+  one open question; the owner ruled this third pass, quoted: "Inconclusive; fix minors, commit (Recommended)". Scope: the
+  three items below and nothing else. Each has a case that is red first, its own plant, and a dated note on its MADR row.
+* **2026-12-22, item 1 (S63, the open question): a title that only ever logged `done`.** With the plan spent and the title's
+  call logging only `done` records (it succeeded after a retry, so the refusal S63 looks for cannot come), the bound ended the
+  title `fail`, "no title answer within 60 s". Ruled `inconclusive`. `_judge_title` gives `inconclusive`, "the title's call only
+  succeeded, after a retry, and no refusal came within 60 s", exit 2, when the plan is spent and `doneRecords` is above 0; the
+  plan answering keeps `fail`. Case `title-done-only`, two legs (`spent`, `answered`). Red, pass 2's code against the new case:
+  `FAIL title-done-only: spent: title 'fail' (no title answer within 2 s), want 'inconclusive'`. Plants
+  `S63-done-only-judged-fail` and `S63-done-only-answered-inconclusive`, each caught with its own line.
+* **2026-12-22, item 2 (S67, the first minor): a sub-millisecond window where a second Ctrl-C could still escape.** An interrupt
+  landing after the first exception was raised and before the `finally` set `ending` was raised again out of an `except` clause.
+  `_on_signal` now sets `ending` before it raises, and an outer `except (Interrupted, KeyboardInterrupt)` around the clauses
+  catches an interrupt that still lands inside one, so the ending, run in the `finally`, is followed by `_final` and the write.
+  Seam: `Hooks.stall_except` (the named clause sleeps before it fills, then leaves a marker). Case `acp-except-clause-sigint`,
+  legs `second` and `inside`. Red, pass 2's code: `FAIL acp-except-clause-sigint: second: no result file; exit -2; output
+  'KeyboardInterrupt'`. Plants `S67-handler-ending-not-set` (`FAIL ... second: the second SIGINT cut the except clause short`)
+  and `S67-outer-except-removed` (`FAIL ... inside: no result file; exit -2; output 'KeyboardInterrupt'`).
+* **2026-12-22, item 3 (S73, the second minor): the Windows double interrupt had no test.** Case `acp-double-break-win`: a
+  Ctrl-Break during the title's wait, a second 1.0 s later, inside the ending. Plant `S67-second-sigbreak-not-ignored`, caught
+  on the Windows laptop: `FAIL acp-double-break-win: treeCleanup '': the ending was cut short`. The case found a fault of its
+  own, the next entry.
+* **2026-12-22, deviation (Windows): the working directory was still held when it was removed. Owner ruling, quoted: "Wait for
+  the job's processes, keep the check (Recommended)".** Red: `FAIL acp-double-break-win: the run's working directory was not
+  removed: the ending was cut short`, on the Windows laptop with the 32-core host, twice (the case passed on the other Windows
+  laptop). The fix, in the script and not the case: after `TerminateJobObject`, `Job.end` waits for at most 10 s (`Bounds.job`)
+  until `QueryInformationJobObject` (`JobObjectBasicAccountingInformation`) reports no active process, then closes the handle.
+  **Measured, that did not free the directory**: a debug copy of the script on that laptop logged the active count 0 at once
+  after the terminate, every time *(annotated 2026-12-22, pass 4: that "count" was a failed query, not a count; see pass 4)*, and `shutil.rmtree` still raised `PermissionError` ("being used by another process") for 4 of
+  the self-test's working directories; a process the job has ended releases its directory handle a moment after the job counts
+  it gone. The fix therefore has two parts, both kept: the job wait (the owner's ruling) and `_remove_tmp`, which on Windows
+  tries the removal again every 0.1 s for the same 10 s bound, and on POSIX tries once. Only a removal that fails for the whole
+  bound is `tempDirKept: true`, S72's existing behaviour. The `cwd` assertion is unchanged. Green: `acp-double-break-win` and
+  the whole self-test pass on that laptop (`52 passed, 0 failed, 4 skipped`). Plant `S72-tmp-removal-not-retried`, caught with
+  the red's line. ~~**Plant `S72-job-wait-removed` (the owner asked for one) is not caught**, `nothing failed`: with the count
+  always 0 at once the wait never waits, so removing it changes no outcome on any host seen; it is equivalent as measured, kept
+  as a plant so a host where the count lags would catch it, and stated here rather than hidden.~~ *(Struck 2026-12-22, pass 4,
+  owner ruling quoted: "Pass 4: add the hook and tests (Recommended)". The claim was wrong: "a host where the count lags would
+  catch it" is false, because `_remove_tmp`'s retry hides any lag up to 10 s, so no host could ever catch a broken wait through
+  the directory; and "equivalent as measured" described one reading on two laptops, not the code. The plant is not
+  equivalent: pass 4 gives the wait a test seam and its own cases. The owner's earlier confirmation of "equivalent" rested on
+  that claim and is superseded by this ruling.)* The MADR's S72 and S73 carry
+  dated notes.
+* **Self-test, green**, final script (sha1 `6f3251464d2e63bd10d14e3024c1ed4ac2c529f7`), 56 cases: this macOS machine
+  `41 passed, 0 failed, 15 skipped`; the Linux machine, natively (`run-on-host --need linux --no-wsl`), `41 passed, 0 failed, 15
+  skipped`; the Windows laptop (`run-on-host --host mac420-laptop`, the one where the case failed), `52 passed, 0 failed, 4
+  skipped`, each exit 0. The three new cases are `title-done-only`, `acp-except-clause-sigint` (POSIX) and
+  `acp-double-break-win` (Windows).
+* **Plants**, go-shared's `plant.py` at `f415f1c`: this macOS machine, 50 POSIX plants, `plants: 50 run, 50 caught, 0 not
+  caught`; the Windows laptop, 16 plants, `plants: 16 run, 14 caught, 2 not caught`, the two being `S74-guard-without-normcase`
+  (equivalent, as ruled in pass 1) and `S72-job-wait-removed` (above). In all, 66 plants: 64 caught, 2 equivalent.
+* **Gates**, on a scratch clone at `f81c306` holding only this phase's files and the README and guide patch, each exit 0:
+  `make check-records` (`rows=164 fail=0 skipped=16`); `npx --yes markdownlint-cli2@0.23.2` over the four Markdown files (`0
+  issues`); the denyscan, `--root <clone> --changed`, `0 hit(s) in 5 file(s)`; the disclosure guard's redact dry run, "would
+  edit 0 file(s)". Run again after this entry was written, with the same results.
+* **Not done in this pass:** a commit (the coordinator's); the coordinator's re-review of these fixes; steps 3.6 to 3.8; a test
+  that holds a directory open past the job's end (the self-test cannot make the OS release a handle later).
+
+### Phase 3, pass 4 (2026-12-22)
+
+* **2026-12-22, deviation: a fourth build pass on Phase 3.** The delta review of pass 3 said FIX REQUIRED on one test gap and
+  three minor items; the owner ruled a fourth pass, quoted: "Pass 4: add the hook and tests (Recommended)". Scope: the four
+  items below and nothing else; each fix has a case that is red first and its own plant. Files added to the phase's scope:
+  none (`scripts/check_plan_session.py`, this PLAN and the MADR).
+* **Item 1 (important, S72): the job's wait was untested.** A test-only seam in `Hooks` (`job_busy`, `job_query_fails`,
+  `job_trace`), reachable only through the `hooks=` keyword the self-test sets (`Hooks.from_json`; a run from the command line
+  has `Hooks()`, all off): `Job.active()` reads at least 1 for `job_busy` polls (always when negative), and each step of the job
+  (`terminate`, every `active N`, `closed`, and the removal's `remove`) is noted, with a monotonic time, in the `job_trace`
+  file. On POSIX the same seam gives the run a stand-in job (`StandInJob`: no Job object, no kill), so the wait is tested on
+  every platform. Three cases, on every platform: `job-wait` (count held above 0 for 3 polls: `terminate`, three or more
+  `active 1`, `active 0`, `closed`, `remove`, in that order, and at least 0.14 s between the terminate and the close),
+  `job-wait-bounded` (count held above 0 always, `Bounds.job` 1.5 s: no `active 0` ever, the close 1.4 to 6 s after the
+  terminate, the result written, exit 0) and `job-query-fails`. **Decided from S72: a failed query reads 0**, as the code
+  already did: nothing more can be learned, a count read as busy would run the wait out its whole bound for nothing, and
+  the removal's retry still covers a handle released late; case `job-query-fails` (seam: count held above 0 always and the
+  query failing, bound 5 s) expects `terminate`, `active 0`, `closed`, `remove` and under 2 s.
+  Red, each case against the script with the seam taken out (`make_red.py`: what pass 3 had, the cases kept), this macOS
+  machine: `FAIL job-wait: the job's steps []`, `FAIL job-wait-bounded: the job's steps []`, `FAIL job-query-fails: the job's
+  steps []`.
+* **2026-12-22, found by the cases' first Windows run, and fixed in this pass (inside item 1): the wait had never run on
+  Windows.** Red, the Windows laptop: `FAIL job-wait: the job's steps ['terminate', 'active 0', 'closed', 'remove']`, `FAIL
+  job-wait-bounded: the count read 0 with the seam holding it above 0`. The seam lifts only a count the query returned, and
+  the query returned none: `QueryInformationJobObject` failed with `ERROR_BAD_LENGTH` (24), because the script's
+  `JOBOBJECT_BASIC_ACCOUNTING_INFORMATION` lacked `ThisPeriodTotalUserTime` and `ThisPeriodTotalKernelTime` (32 bytes, not
+  48). Probed on the Windows laptop (`probe_job.py`): the count was `None` before, `0` with no process, `1` with one, `0`
+  right after `TerminateJobObject` once the two fields were added. So pass 3's "measured, that count read 0 at once" described
+  a failed query, and its job wait was `active() == 0` by default: the PLAN's pass-3 text on it is struck above. With the
+  structure whole the count reads 0 at once; the retry in `_remove_tmp` stays, as ruled, and whether it is still needed with a
+  working wait was not measured (the directory's release was seen late only while the wait did not run).
+  Plant `S72-accounting-struct-short` (the two fields dropped) is caught by `job-wait` on Windows. The fix is inside item 1's
+  scope (it is the wait under test) and adds no file.
+* **Item 2 (minor, MADR S72): "within the same 10 s".** The worst case is 20 s: the wait for the job's processes has
+  `Bounds.job`, and the removal's retry has it again. Chosen: **fix the wording, do not share one deadline**. Reason: the retry
+  is what absorbs the late release of the directory's handle (measured in pass 3), and the wait spends its whole bound exactly
+  when the job is slow to empty, so a shared deadline would leave the retry none when it is most needed. The MADR's S72 now says "a bound of its own, also 10 s"
+  and the worst case, and `_remove_tmp`'s docstring says so.
+* **Item 3 (minor, MADR S73):** S73 now states that the plant `S67-handler-ending-not-set` of the POSIX case
+  `acp-except-clause-sigint` is the one that covers the handler's `self.ending = True`, a line both platforms share, and
+  that `acp-double-break-win` cannot catch it (on Windows the second break lands inside the ending, where `run()`'s `finally`
+  has already set `ending`). No code, no plant.
+* **Item 4 (minor):** the `acp-double-break-win` / `acp-interrupt-win` / `acp-hard-kill-win` line of the case list was 177
+  columns; it is wrapped to two lines of at most 120.
+* **Self-test, green**, final script (sha1 `0e7f91b42641c81c0e0bd3e19c9ba8bba9990571`), 59 cases: this macOS machine
+  `44 passed, 0 failed, 15 skipped`; the Linux machine, natively (`run-on-host --need linux --no-wsl`), `44 passed, 0 failed,
+  15 skipped`; the Windows laptop `mac420-laptop`, `55 passed, 0 failed, 4 skipped`; the Windows laptop `mac419-laptop`,
+  `55 passed, 0 failed, 4 skipped` on its second run. **Its first run failed once**, `FAIL log-no-held-handle: the log could
+  not be renamed` (`54 passed, 1 failed`); the case passed on the rerun and on the other laptop, and nothing of this pass
+  touches it (the log's reads, S75). Not diagnosed: a one-off, recorded here rather than hidden.
+* **Plants**, go-shared's `plant.py`, final script: this macOS machine, `plants: 53 run, 53 caught, 0 not caught`; the Windows
+  laptop, `plants: 19 run, 18 caught, 1 not caught`, the one being `S74-guard-without-normcase` (equivalent, as ruled in pass
+  1). In all, 72 plants: 71 caught, 1 equivalent. New: `S72-job-wait-removed` (moved to `job-wait`, both platforms, and now
+  caught: `FAIL job-wait: the job's steps ['terminate', 'closed', 'remove']`), `S72-job-deadline-removed` (`while self.active()
+  > 0:`; `job-wait-bounded`, caught on both OSes (plants-posix.log:59 and plants-windows.log:38) *(pass 5: this said Windows
+  only; corrected)*: `the script did not end within the self-test's own bound, 45 s`),
+  `S72-failed-query-counted-busy` (`job-query-fails`), `S72-accounting-struct-short` (Windows only; `job-wait`: `the job's
+  steps ['terminate', 'active 0', 'closed', 'remove']`). `S72-terminate-alone-no-job`'s anchor moved with the job's creation.
+* **Gates**, on a scratch clone at `f81c306` holding only this phase's files and the README and guide patch, each exit 0:
+  `make check-records` (`rows=164 fail=0 skipped=16`); `npx --yes markdownlint-cli2@0.23.2` over the four Markdown files (`0
+  issues`); the denyscan, `--root <clone> --changed`, `0 hit(s) in 5 file(s)`; the disclosure guard's redact dry run, "would
+  edit 0 file(s)". Run again after this entry was written, with the same results.
+* **Not done in this pass:** a commit (the coordinator's); the coordinator's re-review; steps 3.6 to 3.8; a test that holds a
+  directory open past the job's end; any measure of whether `_remove_tmp`'s retry is still needed now that the wait works.
+
+### Phase 3, pass 5 (2026-12-22)
+
+* **Deviation, 2026-12-22: a fifth pass on Phase 3.** Pass 4's delta review returned FIX REQUIRED on one test gap and two
+  wording fixes; a fifth pass on one phase is a deviation. Owner ruling, quoted: "Pass 5: fix and commit (Recommended)".
+  Scope: `scripts/check_plan_session.py` and the 0085 records only; no file is added to the phase.
+* **Item 1 (important, S72): `job-query-fails` never drove a real failed query through `active()`.** `active()` read
+  `if n is None or self.query_fails:`, a separate branch around the real failure, so the mutant `if self.query_fails:` passed
+  every case while a real failure (`_count()` returning None, no seam) would raise `TypeError` at `None > 0` and lose the
+  result. Fixed: `Job._count` and `StandInJob._count` return None when `query_fails` is set (the seam now makes the *query*
+  fail), and `active()` is `if n is None: n = 0`, so the case feeds a real None through the same line a Windows failure takes.
+  Red and green, scratch copies of the script (`mutate.py`; logs `mut-*.log`), the three job cases each:
+  * `none-not-handled` (`if n is None:` made `if False:`, the TypeError the review described): `FAIL job-query-fails: no
+    result file; exit 1; output "TypeError: '>' not supported between instances of 'int' and 'NoneType'"`, caught; on the
+    pass-4 script this mutant was `if self.query_fails:`, which passed.
+  * `seam-not-failing` (the stand-in's `_count` returning 0): `FAIL job-query-fails: the job's steps ['terminate', 'active 1',
+    ...]`, caught. `failed-counted-busy` (`n = 1`): the same failure, caught.
+  * The review's own mutant (`if self.query_fails:` in place of `if n is None:`) is now equivalent, not caught: the flag is true
+    exactly when `_count` returns None, so the two lines act alike on every input the self-test can make; the line it mutated
+    no longer exists. What the review wanted (a None that is not handled) is the `none-not-handled` mutant, caught, and now the
+    plant `S72-failed-query-unhandled`.
+  Green: all three job cases pass on this macOS machine, the Linux machine and the Windows laptop (below).
+* **Item 2 (minor):** the MADR S72's pass-4 note and `_remove_tmp`'s docstring said "the ending's worst case is twice it";
+  both now say "the job's wait and the removal's retry together can take" twice the bound (the MADR: 20 s, not 10 s).
+* **Item 3 (minor):** the pass-4 entry's plants line said `S72-job-deadline-removed` was caught by `job-wait-bounded` on
+  Windows; it was caught on both OSes (plants-posix.log:59, plants-windows.log:38). Corrected there, struck by annotation.
+* **Item 4 (diagnostic):** the fake's `retrying()` records the last `OSError`'s `winerror` and `errno`, and `rename_log`'s
+  note carries them as `last_error` when the rename fails; `log-no-held-handle`'s failure text prints them. A repeat of
+  `FAIL log-no-held-handle: the log could not be renamed` now says which Windows error stopped it. **The pass-4 one-off is
+  recorded as an environment flake, most likely antivirus or an indexer holding the log briefly:** it failed once in the
+  Windows runs of passes 3 and 4 and passed on the rerun and on the other laptop; the rename is the fake's own `os.replace`
+  retried 40 times at 50 ms, so a hold longer than 2 s is outside both the script and the code under test; nothing in the
+  pass touched the log's reads (S75); a sharing violation from a scanner is the usual cause of exactly this on Windows. Not
+  proven: no winerror was captured then, which is why the diagnostic is added. No assertion was loosened.
+* **Self-test, green**, final script (sha1 `e3b86febe51ffccca5d87800ee6cc26a4e684b61`), 59 cases: this macOS machine
+  `44 passed, 0 failed, 15 skipped`; the Linux machine, natively (`--need linux --no-wsl`), `44 passed, 0 failed, 15
+  skipped`; the Windows laptop `mac420-laptop`, `55 passed, 0 failed, 4 skipped`. No flake this time.
+* **Plants**, go-shared's `plant.py`, each on its own OS: this macOS machine, `plants: 54 run, 54 caught, 0 not caught`; the
+  Windows laptop, `plants: 20 run, 19 caught, 1 not caught`, the one being `S74-guard-without-normcase` (equivalent, as ruled
+  in pass 1). In all, 74 plants: 73 caught, 1 equivalent. Changed: `S72-failed-query-counted-busy` re-anchored on `if n is
+  None:` (`n = 1`; `job-query-fails`, caught); new: `S72-failed-query-unhandled` (`if False:`; `job-query-fails`: `no result
+  file; exit 1; output "TypeError: ...`, caught on both OSes).
+* **Gates**, on a scratch clone at `f81c306` holding only this phase's files and the README and guide patch, each exit 0:
+  `make check-records` (`rows=164 fail=0 skipped=16`); `npx --yes markdownlint-cli2@0.23.2` over the four Markdown files (`0
+  issues`); the denyscan, `--root <clone> --changed`, `0 hit(s) in 5 file(s)`; the disclosure guard's redact dry run, "would
+  edit 0 file(s)". Run again after this entry was written, with the same results.
+* **Not done in this pass:** a commit (the coordinator's); the coordinator's re-review; steps 3.6 to 3.8; a test that holds a
+  directory open past the job's end; any measure of whether `_remove_tmp`'s retry is still needed now that the wait works.
