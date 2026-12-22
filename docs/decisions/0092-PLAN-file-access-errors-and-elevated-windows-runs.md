@@ -46,6 +46,13 @@ go-llmprovider-sdk `0103-MADR-export-the-owner-permission-package.md`, reconcile
 and 6), DR22 and DR23 (P5), DEP5 (P4 step 0), N3 out of scope. No file is added to any phase's scope. P5 no longer waits on a
 ruling; it still waits for the SDK's tag.)*
 
+*(2026-12-22, P1 pass 3, with the MADR's "Rulings of 2026-12-22, P1 pass 2". "Disable all privileges (Recommended)" and
+"Fixture enables only SeRestore (Recommended)": the Rules' "Elevated tests" gain MADR EV1a and EV1b. "Folder first, then
+owners (Recommended)": P5 step 3 and its plants. "Confirm all (Recommended)": MADR X15 to X17, P1's tests already pin them.
+"Follow to the target (Recommended)": MADR SL1, P1 step 5. "Inspect and name it (Recommended)": MADR DA1, P4 steps 3, 5 and
+6. The review's hand-off: MADR RD1, P2 step 8. P1 step 5 carries the review's fixes (X6, X13, X14). P1's third pass is a
+deviation, recorded in the execution record. No file is added to any phase's scope.)*
+
 ## Goal
 
 * Every file-access fault in the MADR's state table names its path, its cause and its fix, through one helper (D1).
@@ -122,6 +129,11 @@ ruling; it still waits for the SDK's tag.)*
   creates user-owned files. The elevated creator is a thread token, a duplicate of the session's token (`ImpersonateSelf`)
   with `TokenOwner` set to `BUILTIN\Administrators`, on a locked OS thread; each elevated test checks that an object it
   created is owned by Administrators before anything else. P0 pass 2's probes used it.)*
+  *(2026-12-22, P1 pass 3, MADR EV1a, the owner's "Disable all privileges (Recommended)": a Windows test binary disables
+  every privilege on its process token in `TestMain` and stops with `FAIL EV1:` if one stays enabled; the simulated
+  administrator thread and the harness thread each check their own token holds no enabled privilege before the step they
+  run. MADR EV1b, "Fixture enables only SeRestore (Recommended)": the `NT AUTHORITY\LOCAL SERVICE` fixture alone enables
+  `SeRestorePrivilege`, on its own setup thread, reverted before the step under test.)*
 * **Output.** Long output to `<scratch>/g0092/`; each exit code captured before any filter.
 * **Staging.** The agent stages and commits nothing; the coordinator stages; the owner commits.
 * **Stops.** A stop comes with evidence and three options, the recommended first, none a workaround: a cited line changed; a
@@ -189,6 +201,35 @@ Exit: no row open; every call site mapped; the red reproduction recorded with it
    and `TestReplaceHeldSaysAnotherProgram` (K1g, K6f).
    `TestExplainReportsOncePerPath` runs `-race -count=50` with `GOMAXPROCS=2` before the commit, through
    `run-on-host --need linux --no-wsl --race`.
+5. *(2026-12-22, P1 pass 3: MADR X6, X13, X14, SL1, X15 to X17, EV1a.)* The review's fixes, each with a case seen red on
+   pass 1's tree and a plant: `Explain` returns an error that already holds an `*Error` as it is (X13, `wraps-wrapper`,
+   `wraps-join`); the `chown` text single-quotes its paths (X14, `TestExplainChownFixShellSafe`); the reporter keys on the
+   cleaned path, case-folded on Windows (X6); Unix's lookup follows a symlink and the fix names the target (SL1,
+   `TestExplainFollowsSymlink`). The Windows tests run under EV1a (`TestEV1ThreadsHaveNoPrivileges`; the Administrators-owned
+   file is made by the simulated administrator thread). Plants for X15 and X17 join P1's set. The Mac race repeat of
+   `TestExplainReportsOncePerPath` runs again on the changed `report.go`.
+6. *(2026-12-22, P1 pass 4: MADR SL2, the owner's "Never outside gobble's folders (Recommended)".)* A fix never names a
+   path outside gobble's folders: `fix` gives the one-entry `chown` of a symlink's target only when the path read lies inside
+   the scope `roleDirFor` gives, else `outsideLinkFix` ("the link points outside gobble's folders: remove it, or point it at a
+   path inside them"), no command. Tests, each red first, with plants that remove or bend the scope check: `TestExplainLinkScope`
+   (a link into `/etc` and `/private/etc`; a dangling link whose parent is outside; a sibling sharing a name prefix; `..` out
+   of the folder; with no role directory registered, a sibling target inside and another directory outside; inside the
+   folder, direct, dangling and at the folder itself, still the `chown`), `TestExplainFollowsSymlink` (real links, no
+   command), `TestExplainChownFixShellSafeTarget` (its target moved inside).
+7. *(2026-12-22, P1 pass 5: MADR SL3 and SL4, the owner's "Pass 5: resolve and fix (Recommended)" and "No command outside,
+   both (Recommended)".)* `explain.go`: a `resolve` seam (`filepath.EvalSymlinks`, or the deepest existing ancestor's with
+   the rest joined back; a path that cannot be resolved is outside); each registered role directory resolved; a
+   component-wise compare; a path is held when a resolved role directory holds its own entry; no fallback to the path's own
+   directory; no command for a path no role directory holds, link or `chown -R` (`<path> is outside gobble's folders, so
+   gobble gives no command for it`); a command names the resolved path. `roleDirFor` and `within` go. Tests, each red on
+   pass 4's code first: `TestExplainLinkScopeRealLinks` (new, Unix, real links on a temporary directory),
+   `TestExplainOwnerScope` (new), `TestExplainLinkScope` (the two no-roles cases rewritten, one case added),
+   `TestExplainFollowsSymlink` (its temporary directory registered as the role directory, so it still asserts SL2's text).
+   The seam tests' `withSeams` takes the resolution lexical, so the fake paths of those tests are not read from the disk;
+   the real-link test keeps the real resolution. Plants: the resolution dropped, on each side and in all; the unresolved
+   path named; an unresolvable path taken as inside; the own-folder fallback restored; the `chown -R`'s and the link's held
+   checks removed; pass 4's SL2 plants re-anchored. The Windows owner lookup's handling of reparse points is probed on the
+   Windows laptop and recorded (MADR F25); the fix is not widened without a ruling.
 
 Exit: as every phase; the Windows tests green on a Windows host.
 
@@ -216,6 +257,9 @@ Exit: as every phase; the Windows tests green on a Windows host.
    named in the execution record: `TestLoadRefusesFIFO` (`internal/auth/regular_test.go:36`, prefix "auth.json: ", which
    becomes the path) and `TestConfigValidateRefusesFIFO` (`internal/cli/regular_test.go:68`, the exact `config validate`
    text for `auth.json`). A FIFO is not a permission cause, so neither gains a command (X7).
+8. *(2026-12-22, P1 pass 3, MADR RD1, the review's hand-off.)* `internal/cli/main.go`: once `appdirs` resolves the four role
+   directories, call `fsaccess.SetRoleDirs` with them, before any call site can explain a fault. Test, red first:
+   `TestMainRegistersRoleDirs`; plant: drop the call.
 
 Exit: as every phase.
 
@@ -303,7 +347,10 @@ rewritten for them, and Q2's command is P5. The steps as first drafted are kept,
    the doctor command after the variable or link fix, never alone.
 2. `internal/auth`: `writeTemp` calls the SDK's file function (K1e-r, K6s); `secure_windows.go` and `secure_other.go` go if
    nothing else calls `securePrivate`. D5's check uses the same function.
-3. `internal/fsaccess`: the Windows owner lookup moves onto the SDK's inspection (S7).
+3. `internal/fsaccess`: the Windows owner lookup moves onto the SDK's inspection (S7). *(2026-12-22, P1 pass 3, MADR DA1,
+   the owner's "Inspect and name it (Recommended)":)* after `fsx`'s retries, a refusal on a file the user owns whose own
+   access list denies the user the action is `access denied by its access list` with the doctor command, not "another
+   program may be holding it".
 4. Upgrade: a private directory holding 0.13.0's DACL is rewritten once by the SDK's function (U2-r); a child it cannot
    rewrite is reported once with D1's text naming the doctor command, as P0 probe 3.7 and the SDK's S6 behaviour show it
    (U2b-r). *(2026-12-22, MADR U2b-w: the SDK reports no child, so `EnsurePrivateDir` reads the directory with the SDK's
@@ -320,7 +367,9 @@ rewritten for them, and Q2's command is P5. The steps as first drafted are kept,
    `TestRollbackRelocksAdminOwnedChildren` (RB1, restated in review 2), `TestSDKAccessDeniedReachesExplain` (S9, review 2),
    `TestEnsurePrivateDirForeignOwnerFix` (S3, its Windows case), `TestEnsurePrivateDirRejectsReparsePoint` (S4);
    *(2026-12-22, after P0 pass 2)* `TestUpgradeRewriteChildDenied` asserts U2b-w's warnings (one per skipped child, none on a
-   second call), `TestEnsurePrivateDirConvergedNotWalked` (U2b-w), `TestEnsurePrivateDirLinkedParentNamesLink` (E1-l). On this
+   second call), `TestEnsurePrivateDirConvergedNotWalked` (U2b-w), `TestEnsurePrivateDirLinkedParentNamesLink` (E1-l);
+   *(2026-12-22, P1 pass 3)* `TestReplaceDeniedByOwnACLNamesIt` (DA1); every one under EV1a, and
+   `TestEnsurePrivateDirForeignOwnerFix`'s fixture as EV1b. On this
    macOS machine and the Linux machine: `TestEnsurePrivateDirRepairsMode` and `TestEnsurePrivateDirRejectsSymlink` (S10, S4, UX1;
    existing) still pass.
 6. Plants (MADR rows): `writeTemp` writes 0.13.0's DACL, its SDDL inlined in the scratch copy, since package `auth` cannot
@@ -329,7 +378,8 @@ rewritten for them, and Q2's command is P5. The steps as first drafted are kept,
    (U2b-r); ~~the test copy's `SYSTEM` entry added (PV1)~~ the test copy's `SYSTEM` entry removed, and a third principal added
    (PV1, 2026-12-22); on Unix the SDK call replaced by a clear of `0o022` only (UX1); `Explain` skipped on the SDK's error (S9);
    *(2026-12-22, after P0 pass 2)* the walk after `EnsureDir` dropped, and a converged directory walked (U2b-w); the link
-   refusal classified as an ownership fault with the doctor command alone (E1-l). ~~0.13.0's DACL treated as
+   refusal classified as an ownership fault with the doctor command alone (E1-l); *(2026-12-22, P1 pass 3)* the deny-ACL
+   refusal classified as held (DA1). ~~0.13.0's DACL treated as
    converged (U2-r); a junction secured through (S4); a foreign-owned directory taken (S3).~~ *(Review 2: those three live
    in the SDK and cannot be planted in gobble's clone; DEP2's checklist names the SDK test that pins each.)*
 
@@ -369,9 +419,11 @@ repair, S7 and S8, and starts after P4.)*
    walk each without following links, checking each entry with the SDK's inspection (S7) and the private list (P4 step 1).
 3. The repair (DR4 to DR7, DR9, DR10): per entry, the SDK's repair (S8) or, on Unix, `os.Chmod` on the user's own entries;
    never `chown`, never a delete, rename or content write; stop between entries on cancel. *(2026-12-22, MADR DR21, the
-   owner's "Always rewrite the dir's DACL (Recommended)":)* for each directory on the private list, the entries below it
+   owner's "Always rewrite the dir's DACL (Recommended)":)* for each directory on the private list, ~~the entries below it
    first, then the directory's own repair in the directory form with the `SYSTEM` option, written even when it is already
-   in that form, so its children re-inherit. *(MADR DR22, DR23:)* the SDK's link refusal and hard-link refusal are told
+   in that form, so its children re-inherit~~ *(2026-12-22, P1 pass 3, the owner's "Folder first, then owners
+   (Recommended)":)* the directory's own repair first, in the directory form with the `SYSTEM` option, written even when it
+   is already in that form, so its children re-inherit; then the entries below it (MADR DR21 as amended, case i7). *(MADR DR22, DR23:)* the SDK's link refusal and hard-link refusal are told
    apart by the error's path and the inspection's link flag, and each gets its own `not repaired` line.
 4. Output and exits (DR3, DR5, DR11, DR16): the account line first; the report and repair lines; the last line; exit 0, 1, 2
    or 130.
@@ -390,7 +442,8 @@ repair, S7 and S8, and starts after P4.)*
    `run-on-host --need windows`; nothing touches any account's gobble directories (DR14; `make check-test-isolation`).
 7. Plants, one per DR row as the MADR's table gives it. *(2026-12-22, after P0 pass 2:)* DR21's two (the re-apply skipped
    for a directory already in the form; the directory repaired owner-only), DR22's (the generic `not repaired` line) and
-   DR23's two (the link wording; counted repaired).
+   DR23's two (the link wording; counted repaired). *(2026-12-22, P1 pass 3:)* DR21's third, the entries repaired before
+   the directory; every Windows doctor test under EV1a, and `TestDoctorLeavesOtherAccountsEntries`'s fixture as EV1b.
 
 Exit: as every phase; the Windows doctor tests green on a Windows host and their plants caught there.
 
@@ -620,3 +673,357 @@ must change", item by item:**
 
 The SDK version expected is the next minor after v1.35.2 (MADR D7, DEP1, per the SDK record's D7); DEP1 still reads "TBD by
 the tag". No row is open. P5 waits only for the SDK's tag (the dependency gate).
+
+### P1, pass 1 (2026-12-22)
+
+**Verdict: built; every row of P1 green, every plant caught.** Base `f81c306`. Nothing staged or committed. The files are
+P1's only: the new package `internal/fsaccess/` (`doc.go`, `explain.go`, `explain_unix.go`, `explain_windows.go`, `report.go`
+and their tests `explain_test.go`, `explain_unix_test.go`, `explain_windows_test.go`, `report_test.go`,
+`token_windows_test.go`), and this entry. No file of another record's work was touched. Every run below used a scratch clone
+at `f81c306` holding only these files.
+
+**Step 0, re-ground.** The lines the MADR cites for P1's rows, read with `git show f81c306:<path>`: F18's
+`internal/fsx/rename_windows.go:11-13` (`transient`: `ERROR_ACCESS_DENIED` or `ERROR_SHARING_VIOLATION`); F4's
+`internal/auth/clients.go:115`; F15's `internal/cli/auth.go:517-569` (`runJSON`, `statusError`); S13's
+`internal/appdirs/security_windows.go:47-61` (`currentUserSID`); and `internal/fsx/write.go:213-242` (`renameWindow`, 2 s,
+which K1g's test waits out). All the same, none moved.
+
+**What was built (MADR D1, X6 to X8, X12, X13, K1d, K1g, K6f, U1).**
+
+* `Explain(path, action string, err error) error` returns an `*Error` that wraps `err` (`Unwrap`) and reads `cannot <action>
+  <path>: <cause>[; <fix>]`. Causes: access denied, owned by another account (with its name, or SID or uid), owner cannot be
+  read (with "likely cause: gobble ran as administrator once"), the read-only attribute, the file system read-only, disk full,
+  another program may be holding it; any other error gives the system's text without the repeated path. Fixes: the doctor
+  command, with "from an administrator terminal opened as your own account (Run as administrator)" for a Windows owner
+  fault; Unix's foreign owner `run sudo chown -R <user> "<role dir>", then "gobble doctor permissions" to check`; none for a
+  cause that is not a permission. A nil error is nil; an `*Error` is returned unchanged. Nothing reads a file's contents.
+* The owner lookup and the fix text sit behind the seams P1 step 2 names (`inspect`, `currentUser`, `goos`). Windows reads
+  the owner with `GetNamedSecurityInfo` and the token user through the process token's pseudo handle, so a thread that
+  impersonates the harness token reads it too; Unix reads `Lstat`'s uid. A path that does not exist, or (Unix) whose
+  directory cannot be searched, is judged by the nearest directory above it that can be read, and the message names it.
+* `Reporter`: `NewReporter(sink)`, `Report(err) bool`, once per path per run, keyed by the `*Error`'s path (any other error
+  by its text), safe for concurrent use.
+* Choices made inside D1, recorded for review: the action words are D1's five and `replace` (the write through a temporary
+  file and a rename that D1's "a replace whose target the user owns" names); a sharing or lock violation is "another program
+  may be holding it" for any action (K6f's log append); Windows access denied on a file the user owns, not read-only and not a
+  replace, is "access denied" with the doctor command without the administrator words (D1 gives those to owner faults only).
+* **For P2 (not a deviation).** D1's Unix `chown` names "the role directory that holds the path"; `fsaccess` cannot import
+  `appdirs`, because P4 makes `EnsurePrivateDir` report through D1 (U2b-w). So the role directories are handed in with
+  `fsaccess.SetRoleDirs(...)`, and until a caller does, the fix names the directory that holds the path. P2's `main.go`
+  (in Scope) registers them once the directories resolve.
+* The filtered-token harness (Rules, "Elevated tests") is in `token_windows_test.go`, beside its first user. P3 and P4 need it
+  in their own packages; moving it to an importable test package then is theirs.
+
+**Red, then green.** Red at the base: the tests over a stub of the package that does what the tree does today, returning the
+error unchanged and reporting every time (`sync.py --stub`). This macOS machine, `go test -count=1 -v ./internal/fsaccess/`,
+exit 1; a Windows laptop through `run-on-host --need windows` ("laptop A" below; pick-host chose it), exit 1. First failure
+lines, paths shortened:
+
+| Test (row) | Red line |
+| --- | --- |
+| `TestExplainOwnership` (K1d, U1) | `FAIL K1d-windows-administrators: Explain returned *fs.PathError, want *Error`; Windows real: `FAIL administrators-owned: Explain: &fs.PathError{Op:"open", …, Err:0x5}, want CauseOwner "BUILTIN\\Administrators"` |
+| `TestExplainNonPermissionCause` (X7) | `FAIL disk-full: Explain returned *fs.PathError, want *Error` |
+| `TestExplainNamesDoctor` (X12) | `FAIL windows-owner: "run \"gobble doctor permissions --fix\" from an administrator terminal opened as your own account (Run as administrator)" not in "open …/kept.json: permission denied"` |
+| `TestExplainReportsOncePerPath` (X6) | `FAIL once: the sink was called 1600 times, want 2 (one per path)` |
+| `TestReplaceHeldSaysAnotherProgram` (K1g, K6f; Windows) | `FAIL K1g-auth.json-replace: Explain: &os.LinkError{Op:"rename", …, Err:0x5}, want CauseHeld with no fix`; `FAIL K6f-log-append: Explain: &fs.PathError{…, Err:0x20}, want CauseHeld with no fix` |
+| `TestExplainHasNoContents` (X8), `TestExplainWrapsError` (X13) | green at the base, which returns the original error: their red is their plant (Rules, "Red, then green": new behaviour) |
+
+Green: this macOS machine, `go test -count=1 -v ./internal/fsaccess/ ./internal/archtest/`, exit 0, every test and subtest
+PASS, none skipped. The other Windows laptop ("laptop B"; pick-host chose it), `run-on-host --need windows -- go test
+-count=1 -v ./internal/fsaccess/`, exit 0, every test and subtest PASS, none skipped: `real/user-owned`, `real/read-only-attribute`, `real/administrators-owned` (the
+owner set to Administrators with 0.13.0's file DACL from the elevated SSH token and checked first, as EV1 asks; the elevated
+token's lookup names `BUILTIN\Administrators`; under the harness token the open is refused and the text says the owner
+cannot be read), and K1g and K6f, where the system's errors were `rename …: Access is denied.` (after fsx's 2 s of retries)
+and `open …: The process cannot access the file because it is being used by another process.` The first green run, on
+laptop A, failed three seam cases (`K1d-unix-root`, `U1-unix-role-dir-of-another-account`, `unix-owner`; every Windows case
+there passed): the seam replaces the system's name, not the host's path rules, so `SetRoleDirs` cleaned a Unix role
+directory to the Windows spelling. The test now expects the host's spelling (`filepath.FromSlash`); the
+assertion is unchanged otherwise. Second run green.
+
+**Plants** (go-shared `plant.py` at `f415f1c`, a clean scratch clone; command plants scoped to the row's test, each `want`
+the test's own FAIL text). This macOS machine: `plants: 9 run, 9 caught, 0 not caught`: X6 report every time (`FAIL once: the
+sink was called 1600 times`); X6 the reporter unlocked, under `-race -count=5` (`race detected during execution of test`); X7
+`ENOSPC` and `EROFS` as access denied (`FAIL disk-full: cause 1 permission true …`); X8 the contents appended to the fix
+(`FAIL contents: "sk-test-SECRET-0092-do-not-print" in …`); X12 `icacls` in the Windows owner fix (`FAIL windows-owner:`); K1d
+the Windows and Unix fix text swapped (`FAIL K1d-windows-administrators:`); U1 the same swap (`FAIL
+U1-windows-another-account:`) and the chown naming the path's directory, not the role directory (`FAIL
+U1-unix-role-dir-of-another-account:`); X13 `fmt.Errorf("%v", e)` (`FAIL wraps: errors.Is(…)`). Laptop B, through
+`run-on-host --need windows --with-git`, `plant.py` and the plants file copied into the scratch clone (so its first line reads
+`plant.py: go-shared unversioned`): `plants: 4 run, 4 caught, 0 not caught`: K1g the doctor command given for "another program
+may be holding it" (`FAIL K1g-auth.json-replace: Explain: … Cause:7 …, want CauseHeld with no fix`); K6f the same plant
+(`FAIL K6f-log-append:`); K1d the fix text swapped, caught by the real Administrators-owned file (`FAIL administrators-owned:
+"run \"gobble doctor permissions --fix\" from an administrator terminal …" not in …`); X12 the owner that cannot be read
+treated as access denied, caught by the harness token's real refusal (`FAIL owner-unreadable: Explain: … Cause:1 …`, whose
+red the base run could not reach). In all, 13 plants, 13 caught.
+
+**Gates.** `make pre-add-check` over the ten files (gofmt, golangci-lint over both modules, govulncheck): exit 0, `10 file(s)
+clean`; golangci-lint for `GOOS=windows` and `GOOS=linux` over `./internal/fsaccess/`: `0 issues` each; `go vet` for darwin,
+windows and linux: exit 0; `./internal/archtest/` green (no import rule names the new package). `check_test_isolation.py --run
+'^(TestExplain|TestReplaceHeld)'` through `run-on-host --need any --no-wsl`, which chose laptop A: exit
+0, `files written above the temp roots: 0`, `entries left in the temp roots: 0`. On the scratch clone with this entry: `make
+check-records` exit 0 (`rows=164 fail=0 skipped=16`); `make markdownlint` exit 0 (`67 files`, `0 issues`; the repository's
+configuration leaves the MADR and PLAN files out).
+
+**Race.** `TestExplainReportsOncePerPath`, `GOMAXPROCS=2 go test -race -count=50`: this macOS machine through `run-heavy`, exit
+0, 50 PASS, on the final `report.go` and `report_test.go` (a later edit renamed a constant in `explain.go` and changed seam
+expectations in `explain_test.go` only; a repeat after it waited behind other sessions' runs in this machine's queue and was
+withdrawn); the Linux machine through `run-on-host --need linux --no-wsl --race`, on the final files, exit 0, 50 PASS, no
+race reported.
+
+**Not done.** No call site uses `Explain` yet: that is P2 and P3. Nothing touched `internal/cli`, `internal/appdirs` or any
+caller. `docs/README.md` needs no change (the pair's rows and status are unchanged).
+
+### P1, pass 3 (2026-12-22)
+
+**Deviation (2026-12-22): a third pass of P1.** Rules, "Stops": a third pass of one phase is a stop, so it was put to the
+owner, who ruled it with the questions below; this pass is that ruling's.
+
+**Pass 2, recorded here (it stopped before any record).** P1's read-only review of pass 1 returned FIX REQUIRED: `Explain`
+dropped a caller's wrapping and a join's other errors (X13); P2 had no step that makes `main` register the role directories
+(RD1); the `sudo chown` text was not shell-safe when pasted (X14); "once per path" did not treat `/a//b` and `/a/./b` as one
+path (X6); two cases no row covered, a Unix symlink (SL1) and a Windows deny-ACL refusal (DA1). Pass 2 began the fixes and,
+on go-llmprovider-sdk 0103 P0.6's finding (every privilege enabled in the agents' SSH sessions), re-ran P0 pass 2's probes
+on the Windows laptop with every privilege disabled. One result changed (case i6, MADR F22 as corrected), which DR21's order
+rested on, so pass 2 stopped with its fixes saved and not applied; the tree stayed as pass 1 left it.
+
+**The owner's rulings, quoted, recorded before any code** (MADR "Rulings of 2026-12-22, P1 pass 2", and the amendments to
+F22, X6, X12, X13, S3, S8, DR6, DR21, EV1 and the note for SDK 0103's Q7): "Disable all privileges (Recommended)": EV1a.
+"Folder first, then owners (Recommended)": DR21, S8, F22; the note for the SDK record's author corrected, with a dated
+correction, in the scratch directory. "Fixture enables only SeRestore (Recommended)": EV1b. "Confirm all (Recommended)":
+X15 to X17. "Follow to the target (Recommended)": SL1. "Inspect and name it (Recommended)": DA1 (P4). The review's P2
+hand-off: RD1 (P2 step 8). P1 step 5 lists this pass's work. No file is added to P1's scope.
+
+**Verdict: built; every P1 row green, every plant caught.** Base `f81c306`, with pass 1's files. Nothing staged or
+committed. Every run used a scratch clone at `f81c306` holding only the `internal/fsaccess/` files and the two 0092
+records. Three test files are new: `explain_target_test.go`, `quote_unix_test.go`, `main_windows_test.go`.
+
+**What changed (pass 2's saved patch, each hunk read against pass 1's files and applied by hand).**
+
+* X13: `Explain` returns an error that already holds an `*Error` as it is, wrapped or joined.
+* X14: the `sudo chown` text single-quotes each path (`shellQuote`); the login name is bare only when it is letters,
+  digits and `._-+@` (`shellWord`). The patch's comment on `shellQuote` was reworded: `gofmt` turns the two quotes of
+  `'\''` in a doc comment into a typographic quote.
+* X6: the reporter keys on `pathKey`: `filepath.Clean`, and `strings.ToLower` when the system seam is Windows.
+* SL1: Unix's `inspectPath` follows a symlink, at most 40 links; `Error.Target`; the cause and the one-entry `chown` name
+  the target, or for a dangling one the directory above it whose owner was read.
+* EV1a: `main_windows_test.go`'s `TestMain` disables every privilege on the process token and stops with `FAIL EV1:`
+  if one stays enabled; `asElevated` (EV1's simulated administrator: `ImpersonateSelf`, default owner Administrators) and
+  `asHarness` check their thread token holds none. The Administrators-owned file of `TestExplainOwnership`'s real case is
+  now created by `asElevated`, where pass 1 set its owner from the session's token.
+* X15: `TestExplainNamesDoctor`'s two replace cases now assert the literal `cannot replace <path>`. Their expected text
+  was built from the `Replace` constant, so X15's plant (spell `Replace` as `write`) was not caught on the first run; the
+  assertion is tighter, not looser.
+
+**Red, then green.** Red on pass 1's sources with this pass's tests (`sync.py --base`; the two files that use the new
+names left out, their red is their plants), this macOS machine, `go test -count=1 -v ./internal/fsaccess/`, exit 1:
+
+| Test (row) | Red line |
+| --- | --- |
+| `TestExplainWrapsError` (X13) | `FAIL wraps-wrapper: Explain("save history: cannot read …") = cannot read …, want the wrapper's text unchanged`; `FAIL wraps-join: … want the join's text unchanged` |
+| `TestExplainChownFixShellSafe` (X14) | `FAIL plain-user: fix` (`got … chown -R alice "/home/alice/g"x $(echo injected); …"`) and `FAIL user-with-backslash: fix` |
+| `TestExplainOwnership`, `TestExplainNamesDoctor` (X14 in X12's text) | `FAIL K1d-unix-root: "run sudo chown -R alice '/home/alice/.local/state/gobble', …" not in "… \"/home/alice/.local/state/gobble\" …"` |
+| `TestExplainReportsOncePerPath` (X6) | `FAIL once: the sink was called 6 times, want 2 (one per path)`; `FAIL case-fold: on windows two spellings differing in case were reported 2 times, want 1` |
+| `TestExplainFollowsSymlink` (SL1) | `FAIL absolute-link: Explain: &fsaccess.Error{… Cause:1 …}, want CauseOwner root read at /etc/passwd`; the same for `relative-chain` and `dangling-link` (`/private/etc` on this machine) |
+
+Green: this macOS machine, `go test -count=1 -v ./internal/fsaccess/ ./internal/archtest/`, exit 0, every test and
+subtest PASS, none skipped. The Windows laptop that pass 1 called laptop A, through `run-on-host --need windows`, `go test
+-count=1 -v ./internal/fsaccess/`, exit 0, 38 PASS lines, none skipped or failed, on the final files: `TestEV1ThreadsHaveNoPrivileges`,
+`TestExplainOwnership/real/administrators-owned` (made by `asElevated`, its owner checked to be Administrators first),
+`real/user-owned`, `real/read-only-attribute`, the K1g and K6f cases, and the seam tests, `case-fold` included. The Linux
+machine ran the same tests inside `check_test_isolation.py` (below), exit 0, `TestExplainFollowsSymlink` among them.
+
+**Plants** (go-shared `plant.py` at `f415f1c`; each scoped to its row's test, each `want` the test's own failure text).
+Windows, laptop A, through `run-on-host --need windows --with-git`, `plant.py` and the plants file shipped with `--extra`:
+`plants: 8 run, 8 caught, 0 not caught`: EV1a the disable removed (`FAIL EV1: privileges enabled on the process token:
+SeIncreaseQuotaPrivilege, SeSecurityPrivilege, SeTakeOwnershipPrivilege, …`); EV1a the disable and the start's check
+removed (`token_windows_test.go:207: FAIL EV1: privileges enabled on the simulated administrator thread: …`), and the same
+caught in `TestExplainOwnership`'s real case (`explain_windows_test.go:77: FAIL EV1: …`); EV1 the default owner left the
+user (`FAIL EV1: the simulated administrator's default owner is S-1-5-21-…, not Administrators`); K1g and K6f/X16 the
+doctor command given for a held file; K1d the fix text swapped (`FAIL administrators-owned:`); X12 the unreadable owner as
+access denied (`FAIL owner-unreadable:`). This macOS machine, through `run-heavy`, on the final files: `plants: 20 run,
+20 caught, 0 not caught`: pass 1's nine, re-anchored, and X13 the inner `*Error` returned (`FAIL wraps-wrapper:`); X14 double
+quotes for the role directory (`FAIL plain-user: fix`) and for a target (`FAIL symlink-target: fix`), and a `'` left
+unescaped (`FAIL round-trip "/home/alice/g\"x $(echo injected); echo injected 'q": sh: exit status 2`); X6 the raw path as
+key (`FAIL once: the sink was called 6 times`) and no case fold (`FAIL case-fold: on windows …`); SL1 no follow (`FAIL
+absolute-link: Explain: …`), no bound on the links followed (`panic: test timed out after 20s`), and `chown -R` for a target
+(`FAIL absolute-link: "chown -R" in …`); X15 `Replace` spelled `write` (`FAIL windows-replace-own-file:`; not caught on the
+first run, above); X17 the administrator words for the user's own file (`FAIL windows-denied: "administrator" in …`). In
+all, 28 plants, 28 caught.
+
+**Gates.** `make pre-add-check` over the 13 files: exit 0, `13 file(s) clean (gofmt, golangci-lint, govulncheck)`;
+golangci-lint over `./internal/fsaccess/` for darwin, `GOOS=windows` and `GOOS=linux`: `0 issues` each; `go vet` for the
+three: exit 0; `./internal/archtest/` green. `check_test_isolation.py --run '^(TestExplain|TestReplaceHeld|TestShellQuote|TestEV1)'`
+through `run-on-host --need any --no-wsl`, which chose the Linux machine: exit 0, `files written above the temp roots: 0`,
+`entries left in the temp roots: 0`. On the scratch clone with the two records: `make check-records` exit 0
+(`rows=164 fail=0 skipped=16`); `make markdownlint` exit 0 (`67 files`, `0 issues`; the configuration leaves the MADR and
+PLAN files out). A column check of every table row in the two records: none short or long.
+
+**Race.** `TestExplainReportsOncePerPath` on the final `report.go` and `report_test.go`, `GOMAXPROCS=2 go test -race
+-count=50`, this macOS machine through `run-heavy`: exit 0, 50 PASS, no race reported. The Linux repeat is the
+coordinator's pre-push run.
+
+**Not done.** P2's RD1 and P4's DA1 are recorded, not built. No call site uses `Explain` yet. `docs/README.md` needs no
+change: the pair's rows and status at HEAD are still true.
+
+### P1, pass 4 (2026-12-22)
+
+**Deviation (2026-12-22): a fourth pass of P1.** Rules, "Stops": a third pass of one phase is a stop, and pass 3 ended
+with a safety point that is a decision, not a defect in a decided row. Found: SL1 follows a symlink to its target and the
+fix names the path whose owner was read, so a gobble file that is a link into a system folder, or a dangling link below
+one, is answered with `sudo chown <user> '/private/etc'` (a link to `/etc/passwd` reads at `/etc/passwd`; a dangling link
+below `/etc` reads at `/private/etc` on macOS). Pasting it would hand a system folder to the user. Consequence of doing
+nothing: P2 and P3 would ship that text at every call site. Put to the owner, who ruled, quoted: "Never outside gobble's
+folders (Recommended)". Recorded before any code: MADR row SL2 (under "Rulings of 2026-12-22, P1 pass 4"), with dated
+notes on SL1 and X14. SL1 and X14 are amended, not rewritten: inside the folders they hold as before. P1 step 6 below is
+this pass's work. No file is added to P1's scope; `explain_target_test.go` and `explain_unix_test.go` gain cases.
+
+**What "outside" means before P2 registers the role directories (the ruling's second question, answered from SL1 and
+RD1).** SL1 names the path whose owner was read, and its `Error.OwnerOf`; RD1 says that "until then the fix names the
+directory that holds the path" (P1 pass 1: `roleDirFor`). The scope SL2 uses is therefore the one the fix already uses:
+the deepest directory registered through `SetRoleDirs` that holds the link, else the directory that holds the link. With
+nothing registered, a link's own directory is the only folder known to be gobble's, so a target in it or below it is
+inside, and anything else (a system path, a parent of the link's directory) is outside. This errs the safe way: before
+P2, a link to a file in another of gobble's folders gets no command; after P2 registers the four, it does.
+`TestExplainLinkScope/no-roles-link-to-sibling` and `no-roles-link-elsewhere` pin both halves.
+
+**Verdict: built; every P1 row green, every plant caught.** Base `f81c306` with passes 1 to 3's files. Nothing staged or
+committed. Every run used a scratch clone at `f81c306` holding the `internal/fsaccess/` files and the two 0092 records.
+
+**What changed.** `explain.go`: `fix` gives a symlink target's one-entry `chown` only when `within(e.OwnerOf,
+roleDirFor(e.Path))`, else `outsideLinkFix` (a new constant); nothing else in the package changed. Tests:
+`TestExplainLinkScope` (new, `explain_target_test.go`, 11 cases: `system-path-etc`, `system-path-private-etc`,
+`dangling-parent-outside`, `parent-of-role-dir-is-outside`, `dot-dot-out-of-role-dir`, `sibling-sharing-the-prefix`,
+`no-roles-link-elsewhere`, `no-roles-link-to-sibling`, `inside-file`, `inside-dangling`, `inside-the-role-dir-itself`);
+`TestExplainFollowsSymlink` (real links) now asserts the outside text and no command; `TestExplainChownFixShellSafeTarget`
+moved its target inside the role directory.
+
+**Red, then green.** Red: the clone with `explain.go`'s scope check removed (pass 3's behaviour; `sync.py --red`), this
+macOS machine, `go test -count=1 -v ./internal/fsaccess/`, exit 1: `TestExplainLinkScope` failed its seven outside cases
+(`FAIL system-path-etc: "link points outside gobble's folders: …" not in "cannot read …/auth.json: access denied: it links
+to /etc/passwd, which is owned by root, not by you; run sudo chown alice '/etc/passwd', then …"`; the same for
+`system-path-private-etc` with `'/private/etc'`, `dangling-parent-outside`, `parent-of-role-dir-is-outside`,
+`dot-dot-out-of-role-dir`, `sibling-sharing-the-prefix`, `no-roles-link-elsewhere`), and `TestExplainFollowsSymlink` its
+three (`absolute-link`, `relative-chain`, `dangling-link`). The four inside cases and `no-roles-link-to-sibling` passed on
+both sides, as designed. Green: this macOS machine, `go test -count=1 -v ./internal/fsaccess/ ./internal/archtest/`, exit
+0, 128 PASS, none failed or skipped; the Windows laptop, `go test -count=1 -v ./internal/fsaccess/` through `run-on-host
+--need windows`, exit 0, 50 PASS, none failed or skipped.
+
+**Plants** (go-shared `plant.py`, the copy pass 3 used; each scoped to its row's test). This macOS machine, through
+`run-heavy`: `plants: 26 run, 26 caught, 0 not caught`; the Windows laptop, through `run-on-host --need windows
+--with-git`: `plants: 8 run, 8 caught, 0 not caught`; in all 34, 34 caught (pass 3's 28, with SL1's `chown -R` plant
+re-aimed at `TestExplainLinkScope`, `FAIL inside-file:`, because the real-link test no longer reaches a `chown`; and six new
+for SL2). The new six: the scope check removed (`FAIL system-path-etc:`, and in the real-link test `FAIL absolute-link:`);
+the scope widened to the whole file system (`FAIL dangling-parent-outside:`); narrowed so an inside target is outside (`FAIL
+inside-file: "run sudo chown alice '…/gobble/real/auth.json', …" not in …`); a string-prefix compare instead of a path
+compare (`FAIL sibling-sharing-the-prefix:`); and every target outside when no role directory is registered (`FAIL
+no-roles-link-to-sibling:`).
+
+**Gates**, each run once on the final files (the Linux lint and vet were each first run without `CGO_ENABLED=0` and failed
+to cross-build `os/user` with cgo on, an environment fault; both were run again with `CGO_ENABLED=0`, as pass 3 had them, exit 0): `make pre-add-check` over the 13 files:
+exit 0; `golangci-lint run ./internal/fsaccess/` for darwin, `GOOS=linux` and `GOOS=windows`: `0 issues` each; `go vet` for
+the three: exit 0; `./internal/archtest/` green (in the run above); `check_test_isolation.py --run
+'^(TestExplain|TestReplaceHeld|TestShellQuote|TestEV1)'` through `run-on-host --need any --no-wsl`, which chose the Linux
+machine: exit 0, `files written above the temp roots: 0`, `entries left in the temp roots: 0`; `make check-records` exit 0
+(`rows=164 fail=0 skipped=16`); `make markdownlint` exit 0. A column check of every table row in the two records: none short
+or long.
+
+**Not done.** P2's RD1 and P4's DA1 are recorded, not built. No call site uses `Explain` yet. A fix for a link inside the
+folders is still tested only through the seam: a real root-owned file inside a role directory needs root to make. `docs/README.md`
+needs no change.
+
+### P1, pass 5 (2026-12-22)
+
+**Deviation (2026-12-22): a fifth pass of P1.** Rules, "Stops": a third pass of one phase is a stop. Pass 4's read-only
+delta review returned FIX REQUIRED on three escapes from MADR SL2, each reproduced by the reviewer on this macOS machine
+with real links: (A, critical, `explain.go:313` with `explain_unix.go:27`, `:31-33`) the scope check compared cleaned
+strings and never resolved the path read, so `<role>/sub -> /etc` with `<role>/auth.json -> sub/hosts` produced `sudo
+chown <user> '<role>/sub/hosts'`, and a dangling `<role>/history -> sub/ssh/gone` produced `sudo chown <user>
+'<role>/sub/ssh'`; (B, critical, `explain.go:222-224` and `:313`) with no role directory holding the link, the scope fell
+back to the link's own directory, so a link in `/etc` to a sibling file got a `chown`; (C, important, `explain.go:318`) the
+non-link `sudo chown -R <user> '<roleDirFor(path)>'` had no scope check, so for a path outside every role directory it named
+`filepath.Dir(path)`. All three are pass 4's own code, not pre-existing. Consequence of doing nothing: P2 and P3 would ship
+commands that hand system files to the user. Put to the owner, who ruled, quoted: "Pass 5: resolve and fix (Recommended)"
+and "No command outside, both (Recommended)". Recorded before any code: MADR rows SL3 and SL4 (under "Rulings of
+2026-12-22, P1 pass 5"), with dated notes on SL1, SL2 (its false statement struck through), X12, X14 and RD1. P1 step 7 is
+this pass's work. No file is added to P1's scope; `explain_target_test.go` and `explain_unix_test.go` gain tests.
+
+**Base.** HEAD moved to `3ca4bf8` during this pass: another session's 0085 Phase 3 commit on top of `f81c306`, touching
+the 0085 records, `docs/guides/developing.md` and `scripts/check_plan_session.py`, no `internal/fsaccess/` file and no 0092
+record. Every run used a scratch clone at `3ca4bf8` holding this pass's `internal/fsaccess/` files and the two 0092
+records. Nothing staged or committed.
+
+**Verdict: built; every P1 row green, every plant caught.**
+
+**What changed.** `explain.go`: a `resolve` seam over `resolvePath(p, pastDenied)` (`filepath.EvalSymlinks`; on a
+not-exist error, the deepest existing ancestor resolved and the rest joined back, unless the name is there as a link that
+leads nowhere; any other error is unresolvable, and so outside; with `pastDenied`, a component the user may not search is
+walked past); `scopeFor` (the deepest registered role directory, resolved, that holds a resolved path, compared by
+`under`, component-wise); `heldBy` (the path's directory resolved past a denied component, its name kept); `fix` gives no
+command when `heldBy` finds no role directory, link or `chown -R`, with `outsidePathFix` (`<path> is outside gobble's
+folders, so gobble gives no command for it`); a link's path read is resolved strictly and its `chown` names the resolved
+path; the `chown -R` names the resolved role directory. `roleDirFor` and `within` are gone. One choice inside the rulings,
+recorded in SL4: a strict resolution in the held check would make a path below a directory the user may not search (a
+root-owned `0o700` directory a `sudo gobble` left inside a role directory) unresolvable and so lose X12's `chown -R <role
+dir>`, a decided outcome; the held check walks past it instead (gobble's own access stopped there, and the command names
+only the resolved role directory), while the path read stays strict. Tests: `TestExplainLinkScopeRealLinks` (new, Unix,
+11 cases on real links: the role directory registered through a symlink to it, under the temporary directory, which on
+this macOS machine is itself under `/var`, a link to `/private/var`; only the owner replaced, by `withRootOwner`; the
+expected login name the runtime user's), `TestExplainOwnerScope` (new, 4 cases), `TestExplainLinkScope` (`no-roles-link-to-sibling`
+and `no-roles-link-elsewhere` rewritten to no command and the outside text, `link-outside-role-target-inside` added),
+`TestExplainFollowsSymlink` (its temporary directory registered as the role directory, so its links are held and it
+still asserts SL2's text). `withSeams` makes the resolution lexical, since its paths are made up.
+
+**Red, then green.** Red: this pass's tests over pass 4's sources (`sync.py --red`: pass 4's non-test files from a
+snapshot, plus a scratch-only shim that declares `resolve`, which pass 4's code never calls, and `outsidePathFix`; no
+behaviour), this macOS machine, `go test -count=1 -v ./internal/fsaccess/`, exit 1, 17 cases failed: `TestExplainLinkScope`
+`no-roles-link-elsewhere` (`fix "the link points outside gobble's folders: …", want "/home/alice/g/auth.json is outside
+gobble's folders, …"`), `no-roles-link-to-sibling` (`fix "run sudo chown alice '/home/alice/g/real.json', …"`, finding B),
+`link-outside-role-target-inside`; `TestExplainOwnerScope` `no-roles-file` (`fix "run sudo chown -R alice '/home/alice/g',
+…"`, finding C), `registered-file-outside` (`'/srv/other'`), `registered-sibling-sharing-the-prefix`;
+`TestExplainLinkScopeRealLinks`, all 11: `folder-link-out-leaf-through-it` and `folder-link-out-dangling-through-it`
+(`"chown" in "… it links to <tmp>/role/sub/hosts …"`, finding A), `folder-link-in-leaf-through-it`,
+`folder-link-in-dangling-through-it`, `role-dir-through-symlink-link-to-sibling`, `role-dir-through-symlink-non-link` and
+`unsearchable-dir-inside` (the unresolved path named), `non-link-through-folder-link-out`, `link-loop`, `dangling-folder-link-on-the-way` and
+`no-roles` (a command given). Green on the final files: this macOS machine, `go test -count=1 -v ./internal/fsaccess/
+./internal/archtest/` through `run-heavy`, exit 0, 146 PASS, none failed or skipped; the Windows laptop, `go test -count=1
+-v ./internal/fsaccess/` through `run-on-host --need windows`, exit 0, 56 PASS, none failed or skipped; the Linux machine
+ran the package inside `check_test_isolation.py` (below), exit 0.
+
+**The Windows question (MADR F25).** Does `GetNamedSecurityInfo` in `explain_windows.go:31` follow reparse points? A
+throwaway test in a second scratch clone, on the Windows laptop through `run-on-host --need windows`, under EV1a (every
+privilege disabled): a file and a directory created by EV1's simulated administrator (owner `BUILTIN\Administrators`,
+read back); a junction to the directory and one to a removed directory (`mklink /J`), a file symlink, a directory
+symlink and a dangling file symlink (`os.Symlink`, which succeeded with no privilege enabled, so no fallback to a
+junction only was needed), all made by the session's token, whose default owner is the user. For all five, the owner read
+through a handle on the reparse point itself, the owner `GetNamedSecurityInfo` returns, and `inspectPath`'s owner were the
+user; Administrators was never read. It does not follow them: SL2's "its lookup does not follow links" holds, recorded as
+MADR F25 with a dated note on SL2. No fix is widened.
+
+**Plants** (go-shared `plant.py`, the copy passes 3 and 4 used; each scoped to its row's test, each `want` the test's own
+failure text). This macOS machine, through `run-heavy`: `plants: 36 run, 36 caught, 0 not caught`. The other Windows
+laptop, through `run-on-host --need windows --with-git`: `plants: 8 run, 8 caught, 0 not caught`. In all 44, 44 caught:
+pass 4's 34, with five re-anchored on this pass's code (X12 `icacls`, U1 the path's own directory named instead of the role
+directory, X14 for the role directory and for the target, SL1 `chown -R` for a target), pass 4's SL2 plants re-anchored, and
+pass 4's `SL2-no-roles-everything-outside` retired: it planted what SL4 now decides, so it cannot be caught; it is replaced
+by its inverse, `SL4-own-folder-fallback`, and by `SL2-everything-outside` (every path outside even with a role directory
+registered: `FAIL inside-file:`). New, ten: SL3 the resolution dropped (`FAIL folder-link-out-leaf-through-it: fix`), the
+role directories left unresolved, the path read left unresolved, the unresolved path named (each `FAIL
+folder-link-in-leaf-through-it: fix`), an unresolvable path taken as its cleaned self (`FAIL link-loop: fix`); SL4 the
+own-folder fallback restored (`FAIL no-roles-link-to-sibling:`), the `chown -R`'s scope check removed (`FAIL
+no-roles-file:`), the link's held check removed (`FAIL link-outside-role-target-inside:`), the held check stopped at a
+denied component (`FAIL unsearchable-dir-inside: fix`), and a link that leads nowhere walked past (`FAIL
+dangling-folder-link-on-the-way: fix`).
+
+**Gates**, each run once on the final files: `make pre-add-check` over the 13 files through `run-heavy`: exit 0, `13
+file(s) clean (gofmt, golangci-lint, govulncheck)`; `golangci-lint run ./internal/fsaccess/` for darwin, and with
+`CGO_ENABLED=0` for `GOOS=linux` and `GOOS=windows`, through `run-heavy`: `0 issues` each; `go vet ./internal/fsaccess/` for
+the three: exit 0; `./internal/archtest/` green (in the run above); `check_test_isolation.py --run
+'^(TestExplain|TestReplaceHeld|TestShellQuote|TestEV1)'` through `run-on-host --need any --no-wsl`, which chose the Linux
+machine: exit 0, `files written above the temp roots: 0`, `entries left in the temp roots: 0`; `make check-records` exit 0;
+`make markdownlint` exit 0; a column check of every table row in the two records: none short or long. The lint, vet and
+plant runs used files that differ from the final ones only in one doc comment of `explain_unix_test.go`, edited after
+them; `make pre-add-check` and the final macOS run cover the final files.
+
+**Not done.** P2's RD1 and P4's DA1 are recorded, not built. No call site uses `Explain` yet, so SL4's consequence (no
+Unix `chown` before P2 registers the role directories) reaches no user until P2. A real root-owned file inside a role
+directory still needs root to make; the real-link test replaces only the owner. `docs/README.md` needs no change.
