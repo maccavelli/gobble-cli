@@ -36,8 +36,17 @@ type Admission struct {
 
 // Written is the set of a run's entries its owner has written: opened,
 // roll-up, end, report. The deferred cleanup writes only those missing
-// (MR6).
+// (MR6). The owner marks each as it lands (Tree.MarkWritten) and reads the
+// set back (Tree.Written) (0089-MADR B30, BR14, BR33).
 type Written uint8
+
+// The entries of a Written set, in a run's order.
+const (
+	WrittenOpened Written = 1 << iota // a background run's opened mark (0076-MADR R415)
+	WrittenReport                     // a background run's report (R414)
+	WrittenRollUp                     // the run's roll-up (R375)
+	WrittenEnd                        // the run's end (R375)
+)
 
 // Node is one run in a root's tree. Its fields are guarded by Tree.mu,
 // but for stop, whose fields its own lock guards.
@@ -54,10 +63,13 @@ type Node struct {
 	ctx         context.Context
 	cancel      context.CancelCauseFunc
 	place       *Place
-	spent       Spend // running cost so far, for the budget (H9)
-	// The entries its owner has written (B30, a Written) join the node with
-	// the owner's writes, in 0089-PLAN P3.
+	spent       Spend   // running cost so far, for the budget (H9)
+	written     Written // the entries its owner has written (B30; BR14's move onto the node, 0089-PLAN P4)
 }
+
+// Done is closed once the run has ended: by its owner's End, or by
+// Guard.Drop before Commit (0089-MADR BR33).
+func (n *Node) Done() <-chan struct{} { return n.done }
 
 // stopErr is the cause a stop cancels a context with.
 type stopErr struct{ c Cause }
@@ -121,7 +133,7 @@ type Tree struct {
 
 // NewRunTree is a tree for c.Root whose lifetime is ctx's (BR3). It is
 // not the two-level pools' NewTree of 0076, which 0089-PLAN P1 renamed
-// NewLevels.
+// NewLevels and P4 deleted, the tree holding the pools.
 func NewRunTree(ctx context.Context, c TreeConfig) *Tree {
 	ctx, cancel := context.WithCancelCause(ctx)
 	return &Tree{
@@ -255,6 +267,57 @@ func (t *Tree) SetSpent(n *Node, s Spend) error {
 	defer t.mu.Unlock()
 	n.spent = s
 	return nil
+}
+
+// Lookup is a copy of live node id, made under Tree.mu: its ID, Parent,
+// Depth, State and Stopping mark, its Children and unexported fields left
+// zero; false for an id the tree does not hold, an ended run's included
+// (0089-MADR BR33, L9, L25).
+func (t *Tree) Lookup(id string) (Node, bool) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	n := t.nodes[id]
+	if n == nil {
+		return Node{}, false
+	}
+	return Node{ID: n.ID, Parent: n.Parent, Depth: n.Depth, State: n.State, Stopping: n.Stopping}, true
+}
+
+// WaitSlot is the owner's wait for n's place (0089-MADR BR33): an Admitted
+// node moves to Opening at once (GoroutineRuns); a Queued one waits for its
+// place's slot while ctx lasts, then moves to Opening (SlotGranted). A wait
+// that ends on ctx returns ctx's cause, the place given back once (BR8), and
+// leaves the node Queued for the owner's Cancelled. From any other state it
+// returns an error and leaves the node.
+func (t *Tree) WaitSlot(ctx context.Context, n *Node) error {
+	t.mu.Lock()
+	state, place := n.State, n.place
+	t.mu.Unlock()
+	switch state {
+	case Admitted:
+		return t.Move(n, GoroutineRuns)
+	case Queued:
+		if err := place.Wait(ctx); err != nil {
+			return err
+		}
+		return t.Move(n, SlotGranted)
+	}
+	return fmt.Errorf("subagent: run %s waits for no slot in state %s", n.ID, stateName(state))
+}
+
+// MarkWritten adds w to n's written set, under Tree.mu (0089-MADR B30,
+// BR14, BR33).
+func (t *Tree) MarkWritten(n *Node, w Written) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	n.written |= w
+}
+
+// Written is n's written set, read under Tree.mu.
+func (t *Tree) Written(n *Node) Written {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return n.written
 }
 
 // Commit hands the node to its run goroutine and returns it: from here the

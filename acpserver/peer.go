@@ -113,13 +113,12 @@ func (e *endpoint) SetSessionMode(ctx context.Context, p acp.SetSessionModeReque
 
 // refuseMinion refuses a session/* request naming a minion's id from any
 // peer: a client reaches a minion only through its parent (0076-MADR R148,
-// R59, R333), and a minion has no wire of its own (0089-MADR K3). nil
-// serves it.
+// R59, R333), and a minion has no wire of its own (0089-MADR K3). A minion
+// is found by sessionFor: an opened one in its root's holder, or a run
+// with no session yet in a root's tree (L8, L25). nil serves it.
 func (a *Agent) refuseMinion(_ *peer, id acp.SessionId) error {
-	a.mu.Lock()
-	minion := a.minionIDs[id]
-	a.mu.Unlock()
-	if !minion {
+	s, queued := a.sessionFor(id)
+	if !queued && (s == nil || s.minion == nil) {
 		return nil
 	}
 	return minionRefusal(id)

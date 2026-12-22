@@ -18,6 +18,7 @@ import (
 	"github.com/maccavelli/gobble-cli/llm"
 	"github.com/maccavelli/gobble-cli/llm/llmtest"
 	"github.com/maccavelli/gobble-cli/session"
+	"github.com/maccavelli/gobble-cli/subagent"
 )
 
 // errAuthBad is a refused key, which marks its provider (0085-MADR S35).
@@ -293,9 +294,12 @@ func lifecycleRealEndAfterExpiry(t *testing.T) {
 	}
 }
 
-// A deaf minion expired by the claim gives its slot back at the claim, so the
-// next background call starts; it stays tracked until its real end, and fork
-// and clone of it stay refused until then (R419, Q197).
+// A deaf minion expired by the claim stays tracked until its real end, and
+// fork and clone of it stay refused until then (R419, Q197). Restated by
+// 0089-MADR BR34: the claim no longer gives its slot back, so with
+// MaxConcurrent 1 the next background call's minion waits, queued in the
+// tree, with no model call while the expired minion's turn is held, and
+// starts once that turn ends.
 func lifecycleExpiryFreesSlot(t *testing.T) {
 	setCloseWait(t, 1)
 	b := newBG(t, "R419", Options{Subagents: SubagentLimits{MaxConcurrent: 1}},
@@ -318,19 +322,36 @@ func lifecycleExpiryFreesSlot(t *testing.T) {
 		}
 	}
 	next := b.promptAsync(t, "again")
-	started := false
-	for end := time.Now().Add(30 * time.Second); !started && time.Now().Before(end); {
+	var second string
+	for end := time.Now().Add(30 * time.Second); second == "" && time.Now().Before(end); {
 		if spawns := customs[minionSpawn](b.root.log.Entries(), customMinion); len(spawns) >= 2 {
-			started = len(b.probeOf(spawns[1].Session).Requests()) > 0
+			second = spawns[1].Session
 		}
 		runtime.Gosched()
 		time.Sleep(50 * time.Microsecond)
 	}
+	if second == "" {
+		t.Fatal("[R419,R464] the next background call wrote no spawn")
+	}
+	// Its node is queued behind the held turn, whose place returns only at
+	// its node's End (BR34): the wait is the pool's, decided by no timer.
+	if n, ok := b.root.runs.Lookup(second); !ok || n.State != subagent.Queued {
+		t.Errorf("[R419,BR34] the next minion's node %+v (held %v), want it Queued while the expired minion's turn is held", n, ok)
+	}
+	if got := len(b.probeOf(second).Requests()); got != 0 {
+		t.Errorf("[R419,BR34] the next minion made %d model call(s) while the expired minion's turn is held, want none", got)
+	}
+	release()
+	started := false
+	for end := time.Now().Add(30 * time.Second); !started && time.Now().Before(end); {
+		started = len(b.probeOf(second).Requests()) > 0
+		runtime.Gosched()
+		time.Sleep(50 * time.Microsecond)
+	}
 	if !started {
-		t.Fatal("[R419,R464] the next background call did not start: the expired minion still holds its slot")
+		t.Fatal("[R419,BR34] the next background call did not start once the expired minion's turn ended")
 	}
 	answered(t, "R419", next)
-	release()
 	b.untracked(t, "s2")
 }
 
@@ -847,24 +868,29 @@ func lifecycleClaimantHeld(t *testing.T) {
 	if b.root.inbox.Outstanding() != 0 {
 		t.Errorf("[R464] %d run(s) outstanding after the claim, want none", b.root.inbox.Outstanding())
 	}
-	// Its slot is freed at the claim: with MaxConcurrent 1 a second minion starts and ends while the first's turn is still held.
+	// Restated by 0089-MADR BR34: the claim no longer frees the slot, so with
+	// MaxConcurrent 1 a second minion does not end while the claimed run's
+	// turn is held, its node queued in the tree, and ends once it is released.
 	b.minion("s3", llmtest.Text("next"))
 	second := b.startRun(t, b.root, 1)
+	if n, ok := b.root.runs.Lookup(string(second.id)); !ok || n.State != subagent.Queued || chanClosed(second.Done()) {
+		t.Errorf("[R464,BR34] the second minion's node %+v (held %v), done %v; want it Queued and not ended while the claimed run's turn is held",
+			n, ok, chanClosed(second.Done()))
+	}
+	if bounded() { // deafBound's own release came first: s2 ended by itself, not by the test's release
+		close(b.hold.release)
+		<-done
+		t.Fatal("[R464,BR34] the claimed run's turn was released by the test's bound, not the test")
+	}
+	releaseRun()
 	select {
 	case <-second.Done():
 	case <-time.After(20 * time.Second): // a bound for a defect to fail at, never for a pass
 		close(b.hold.release)
-		releaseRun()
 		<-done
-		t.Fatal("[R464] a second minion did not end after the claim: the claimed run still holds its slot")
-	}
-	if bounded() { // deafBound's own release came first: s2 ended by itself and freed the slot, not the claim
-		close(b.hold.release)
-		<-done
-		t.Fatal("[R464] the slot was freed by the run's own end, not the claim")
+		t.Fatal("[R464,BR34] a second minion did not end once the claimed run's turn ended: its place was never given back")
 	}
 	close(b.hold.release)
-	releaseRun()
 	<-done
 }
 

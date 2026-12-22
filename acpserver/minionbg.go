@@ -230,53 +230,30 @@ func (a *Agent) writeSpawnAt(ctx context.Context, parent *liveSession, job subag
 	return parent.append(context.WithoutCancel(ctx), a.now(), e)
 }
 
-// startBackground is Start for a background job (R25): the id is chosen and
-// the spawn entry written at once (R415), the ticket taken (R425), and the
-// run's goroutine takes the slot, opens the session and prompts it (R124).
-// The run's context is the parent's turn's, so it ends with that turn's
-// cancel or release and never with its call (R408).
+// startBackground is Start for a background job (R25): the id is chosen, the
+// run admitted into its root's tree and its spawn entry written under the
+// guard at once (R415; 0089-MADR A rows), a call over the level's limit
+// refused before anything is written (R140, A3); then the ticket taken
+// (R425), and the run's goroutine waits for its slot, opens the session and
+// prompts it (R124). The run's context is the parent's turn's, so it ends
+// with that turn's cancel or release and never with its call (R408).
 func (r *minionRunner) startBackground(ctx context.Context, job subagent.Job, progress func(tool.Progress)) (subagent.Run, error) {
 	a, parent := r.a, r.parent
 	id := acp.SessionId(a.newID())
-	root := parent
-	if root.minion != nil {
-		root = root.minion.root
-	}
-	l, err := a.linkFor(ctx, root)
-	if err != nil {
-		return nil, err
-	}
-	// A call over the level's limit is refused here, before anything starts
-	// (R140); the run waits for its slot on its own goroutine (R124).
-	place, err := l.pools.For(job.Depth).Admit()
-	if err != nil {
-		return nil, err
-	}
-	if err := a.writeSpawnAt(ctx, parent, job, id); err != nil {
-		place.Abandon()
-		return nil, err // no ticket is taken, and the call fails (R375)
-	}
 	if progress == nil {
 		progress = func(tool.Progress) {}
 	}
 	promptCtx, stopPrompt := context.WithCancel(ctx)
 	run := &minionRun{id: id, label: job.Spec.Name, progress: progress, done: make(chan struct{}), changing: map[acp.ToolCallId][]string{},
-		background: true, ctx: promptCtx, parent: parent, job: job, inbox: a.inboxOf(parent)}
-	run.cancel = func() {
-		run.mu.Lock()
-		run.cancelled = true
-		run.mu.Unlock()
-		l.client.cancelQuestions(id)
+		background: true, ctx: promptCtx, parent: parent, job: job, inbox: a.inboxOf(parent), kept: make(chan struct{})}
+	l, t, err := r.admit(ctx, job, run, stopPrompt)
+	if err != nil {
 		stopPrompt()
+		return nil, err // no ticket is taken, and the call fails (R375, A9)
 	}
-	run.ticket = run.inbox.Started(string(id))
-	if out := a.outOf(parent); out != nil && job.ParentCall != "" {
-		run.out, run.callID = out, acp.ToolCallId(job.ParentCall)
-		out.hold(run.callID)
-	}
-	l.client.track(run)
+	// admit took the ticket and held the call, with the spawn mark (BR54).
 	a.watchTurn(ctx, parent) // R464: the turn's cancel starts the runs' one closeWait
-	go a.runBackground(promptCtx, stopPrompt, l, run, place)
+	go t.runBackground(promptCtx, stopPrompt, l)
 	return run, nil
 }
 
@@ -294,52 +271,62 @@ func (r *minionRun) outcomeOf(err error) subagent.Outcome {
 	return o
 }
 
-// runBackground is a background run's goroutine: its slot, its session, its
-// turn, run inline, then its end, which every path out of it makes (R425). A
-// panic on it, its turn's included, is recovered at its top: the run ends
-// failed "internal error", and its end writes only the entries the written
-// set lacks, through the claim (0089-MADR B14, B30, BR14, BR18).
-func (a *Agent) runBackground(ctx context.Context, stop context.CancelFunc, l *minionLink, run *minionRun, place *subagent.Place) {
+// runBackground is a background run's goroutine, its node's one owner: its
+// slot, its session, its turn, run inline, then its Ending, which every path
+// out of it makes (R425): the node's move into Ending, its end written
+// through the claim, and the node's End where its untrack runs, after the
+// test hook afterRunEnd, so in R447's window its node is still found, its
+// end written (0089-MADR BR45). A panic on it, its turn's included, is
+// recovered at its top: the run ends failed "internal error", and its end
+// writes only the entries the written set lacks, through the claim
+// (0089-MADR B14, B30, BR14, BR18).
+func (t *minionTask) runBackground(ctx context.Context, stop context.CancelFunc, l *minionLink) {
+	a, run := t.a, t.run
 	parent, job := run.parent, run.job
-	t := &minionTask{a: a, run: run}
+	quiet := context.WithoutCancel(ctx)
 	var (
 		ms        *liveSession
 		o         = subagent.Outcome{Session: string(run.id), Status: statusFailed, Err: errors.New("the minion's run ended before it reported")}
 		estimated bool
+		in        = subagent.Panicked // the input of its move into Ending, set on each path out
 	)
 	defer stop()
-	defer l.client.untrack(context.WithoutCancel(ctx), run.id)
-	defer func() { // after the end, before the untrack (R447's test hook, nil outside tests)
+	defer l.client.untrack(quiet, run.id)
+	// The node's End where the untrack runs, after afterRunEnd (BR45).
+	defer func() { t.endNode(subagent.EndWritten) }()
+	// After the end, before the node's End and the untrack (R447's test hook,
+	// nil outside tests).
+	defer func() {
 		if a.afterRunEnd != nil {
 			a.afterRunEnd(run)
 		}
 	}()
 	defer func() {
 		if v := recover(); v != nil {
-			o, estimated = t.panicked(v, debug.Stack()), false
+			o, estimated, in = t.panicked(v, debug.Stack()), false, subagent.Panicked
 		}
-		t.endBackground(context.WithoutCancel(ctx), ms, o, estimated)
+		t.toEnding(in)
+		t.endBackground(quiet, ms, o, estimated)
 	}()
-	if err := place.Wait(ctx); err != nil {
-		o = run.outcomeOf(err) // a queued minion's turn was cancelled: it never starts (R402)
+	if err := t.tree.WaitSlot(ctx, t.node); err != nil {
+		o, in = run.outcomeOf(err), subagent.Cancelled // a queued minion's turn was cancelled: it never starts (R402, B2)
 		return
 	}
-	run.holdSlot(l.pools.For(job.Depth).Release)
-	defer run.freeSlot()
 	ms, err := a.openMinion(ctx, parent, job, run.id)
 	if err == nil {
 		err = a.writeOpened(ctx, parent, ms)
 		if err == nil {
-			t.mark(writtenOpened)
+			t.mark(subagent.WrittenOpened)
 		} else {
-			err = errors.Join(err, a.closeMinion(context.WithoutCancel(ctx), ms)) // 0089-MADR BR21
+			err = errors.Join(err, a.closeMinion(quiet, ms)) // 0089-MADR BR21
 			ms = nil
 		}
 	}
 	if err != nil {
-		o = run.outcomeOf(err) // R424
+		o, in = run.outcomeOf(err), t.openInput() // R424
 		return
 	}
+	t.move(subagent.Opened)
 	run.mu.Lock()
 	run.session = ms
 	run.mu.Unlock()
@@ -361,6 +348,10 @@ func (a *Agent) runBackground(ctx context.Context, stop context.CancelFunc, l *m
 	// response or a close, bounds it by closeWait (R416, R419).
 	released := a.waitTurn(ms, claims, 0)
 	o, estimated = run.Outcome(), !released
+	in = subagent.TurnReturned
+	if run.isCancelled() {
+		in = subagent.Cancelled
+	}
 }
 
 // writeOpened appends the entry that says minion ms opened (R415).
@@ -375,25 +366,6 @@ func (a *Agent) writeOpened(ctx context.Context, parent, ms *liveSession) error 
 // claim takes the right to write the run's end: it is true once, for the
 // first of the run's goroutine and an expiry's claimant (R416).
 func (r *minionRun) claim() bool { return r.claimed.CompareAndSwap(false, true) }
-
-// holdSlot records how to give back the pool slot the run holds.
-func (r *minionRun) holdSlot(release func()) {
-	r.mu.Lock()
-	r.release = release
-	r.mu.Unlock()
-}
-
-// freeSlot gives the run's slot back, once: whoever calls first does, the
-// claim of an expiry or the run's goroutine at its end.
-func (r *minionRun) freeSlot() {
-	r.mu.Lock()
-	release := r.release
-	r.release = nil
-	r.mu.Unlock()
-	if release != nil {
-		release()
-	}
-}
 
 // finish closes the run's done channel, once.
 func (r *minionRun) finish() { r.finishOnce.Do(func() { close(r.done) }) }
@@ -419,16 +391,24 @@ func (a *Agent) expireRun(ctx context.Context, run *minionRun) {
 }
 
 // claimRun is a claimant's end of run other than its goroutine's, an expiry's or
-// a close's: it takes the claim (false when another writer has it), gives the
-// run's slot back, marks the run, so that it shows `stopping` while its turn
+// a close's: it takes the claim (false when another writer has it, which the
+// caller waits for), marks the run, so that it shows `stopping` while its turn
 // runs (R447), and writes its end `interrupted` with its roll-up so far,
-// estimated, and for a background run its report (R137, R416, R419). A
-// foreground run's goroutine closes its call itself (R465).
+// estimated, and for a background run its report (R137, R416, R419). It keeps
+// that roll-up's spend on the run, which the run's goroutine reports at its
+// node's end (0089-MADR BR50). A foreground run's goroutine closes its call
+// itself (R465). The run keeps its place: it returns at its node's End, after
+// its turn's real end (0089-MADR BR34, B20). A run whose spawn entry was never
+// written, its start failed or not yet done, is no run of its parent's file:
+// nothing is claimed or written, and nothing waits for it (0089-MADR BR53,
+// A9).
 func (a *Agent) claimRun(ctx context.Context, run *minionRun, why string) bool {
+	if !run.spawnWritten() {
+		return true
+	}
 	if !run.claim() {
 		return false
 	}
-	run.freeSlot() // the deaf minion holds no slot now; it stays tracked until its real end (Q197)
 	run.mark()
 	run.mu.Lock()
 	o := subagent.Outcome{Session: string(run.id), Status: statusInterrupted, ToolCalls: run.calls, Touched: append([]string(nil), run.touched...)}
@@ -436,7 +416,7 @@ func (a *Agent) claimRun(ctx context.Context, run *minionRun, why string) bool {
 	a.logger.WarnContext(ctx, "minion: a claimant ended it before its turn did; ended interrupted", slog.String("why", why),
 		slog.String("session", string(run.id)), slog.String("parent", string(run.parent.id)), slog.Duration("waited", closeWait))
 	if !run.background {
-		a.rollRun(ctx, run, run.opened(), o, true)
+		run.keepSpend(spendOf(a.rollRun(ctx, run, run.opened(), o, true)))
 		return true
 	}
 	a.settleRun(ctx, run, run.opened(), o, true)
@@ -444,11 +424,13 @@ func (a *Agent) claimRun(ctx context.Context, run *minionRun, why string) bool {
 }
 
 // settleRun writes a background run's end, for the claimant: its report first
-// (R414), the call's completion (R91), the roll-up and end (R375), and then the
-// ticket's Finished, once (R425).
+// (R414), the call's completion (R91), the roll-up and end (R375), whose spend
+// it keeps on the run (0089-MADR BR50), and then the ticket's Finished, once
+// (R425): claimRun saw the run's spawn mark, set with its ticket, so the
+// ticket is the run's own (BR54).
 func (a *Agent) settleRun(ctx context.Context, run *minionRun, ms *liveSession, o subagent.Outcome, estimated bool) {
 	text := a.reportRun(ctx, run, o)
-	a.rollRun(ctx, run, ms, o, estimated)
+	run.keepSpend(spendOf(a.rollRun(ctx, run, ms, o, estimated)))
 	run.mu.Lock()
 	run.outcome = o // valid once Done is closed
 	run.mu.Unlock()
@@ -495,9 +477,12 @@ func (a *Agent) deliverReport(run *minionRun, o subagent.Outcome, text, id strin
 	run.completeCall(o, text, run.job.Request.Description)
 }
 
-// rollRun writes the run's roll-up and end to the parent's file (R375).
-func (a *Agent) rollRun(ctx context.Context, run *minionRun, ms *liveSession, o subagent.Outcome, estimated bool) {
-	a.writeRollUp(ctx, run.parent, a.rollUpOf(run, ms, estimated), string(o.Status), o.ToolCalls)
+// rollRun writes the run's roll-up and end to the parent's file (R375), and
+// returns the roll-up.
+func (a *Agent) rollRun(ctx context.Context, run *minionRun, ms *liveSession, o subagent.Outcome, estimated bool) rollUp {
+	r := a.rollUpOf(run, ms, estimated)
+	a.writeRollUp(ctx, run.parent, r, string(o.Status), o.ToolCalls)
+	return r
 }
 
 // rollUpOf is run's roll-up: the opened session's usage, or a roll-up of
@@ -564,7 +549,8 @@ func (a *Agent) askRoot(ctx context.Context, s *liveSession, conn clientConn, re
 }
 
 // runsOf are the background runs s started that have not ended, queued ones
-// included (R429), read from its root's holder.
+// included (R429): those bound in its root's holder whose node its root's
+// tree holds (0089-MADR BR33).
 func (a *Agent) runsOf(s *liveSession) []*minionRun {
 	root := s
 	if s.minion != nil {
@@ -576,16 +562,22 @@ func (a *Agent) runsOf(s *liveSession) []*minionRun {
 	if l == nil {
 		return nil
 	}
-	return l.client.runsOf(s)
+	return l.client.runsOf(s, root.runs)
 }
 
-// trackedRun is minion id's run, when its root's holder follows it: queued or
-// running (R429).
+// trackedRun is minion id's run, when its root's tree holds its node and its
+// root's holder binds the node to a run: queued or running (R429). The tree
+// decides whether the id is live: an id it does not hold has no run,
+// whatever the binding holds, and a node with no binding, a stand-in, is no
+// run (0089-MADR BR33, BR43).
 func (a *Agent) trackedRun(root *liveSession, id string) *minionRun {
 	a.mu.Lock()
 	l := a.links[root.id]
 	a.mu.Unlock()
 	if l == nil {
+		return nil
+	}
+	if _, ok := root.runs.Lookup(id); !ok {
 		return nil
 	}
 	return l.client.runOf(acp.SessionId(id))
@@ -742,12 +734,18 @@ func (e *turnExpiry) stop() {
 	e.begun = true
 }
 
-// tracked are every run the root's holder follows, either mode, queued ones
-// included (R429), in id order: a close's set (R137).
-func (c *minionConn) tracked() []*minionRun {
+// tracked are every run the root's holder binds whose node tree holds,
+// either mode, queued ones included (R429), in id order: a close's set
+// (R137). A node with no binding, a stand-in, is no run of it (0089-MADR
+// BR33, BR43).
+func (c *minionConn) tracked(tree *subagent.Tree) []*minionRun {
 	c.mu.Lock()
-	defer c.mu.Unlock()
 	out := slices.Collect(maps.Values(c.runs))
+	c.mu.Unlock()
+	out = slices.DeleteFunc(out, func(r *minionRun) bool {
+		_, live := tree.Lookup(string(r.id))
+		return !live
+	})
 	slices.SortFunc(out, func(a, b *minionRun) int { return strings.Compare(string(a.id), string(b.id)) })
 	return out
 }
@@ -778,8 +776,11 @@ func (d *deadline) stop() { d.t.Stop() }
 // followed after the claim: a minion's line reads `interrupted`, never
 // `stopping`, as it does after a reload in the same process (R447). A
 // run whose own goroutine holds the claim is writing its end, and is waited for.
+// A foreground run is claimed whether or not its session has opened, since
+// its spawn entry is written at its admission (0089-MADR BR32, BR51); a run
+// whose spawn entry was never written is not (BR53).
 func (a *Agent) endRuns(ctx context.Context, l *minionLink, dl *deadline) {
-	runs := l.client.tracked()
+	runs := l.client.tracked(l.root.runs)
 	for _, r := range runs {
 		r.Cancel()
 	}
@@ -791,8 +792,8 @@ func (a *Agent) endRuns(ctx context.Context, l *minionLink, dl *deadline) {
 	}
 	slices.SortStableFunc(runs, func(x, y *minionRun) int { return y.job.Depth - x.job.Depth })
 	for _, r := range runs {
-		if chanClosed(r.done) || (!r.background && r.opened() == nil) {
-			continue // ended, or a foreground start that has no session or spawn entry yet
+		if chanClosed(r.done) {
+			continue // ended
 		}
 		if !a.claimRun(context.WithoutCancel(ctx), r, "its session closed") {
 			<-r.done // its claimant is writing the end

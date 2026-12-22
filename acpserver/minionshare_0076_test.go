@@ -280,6 +280,7 @@ func abandonedTurn(t *testing.T, end abandonEnd) {
 	parent, job := f.root, minionJob("read")
 	if end == endLeftDuringParentClose {
 		parent = f.open(t, "R365", f.root, minionJob("read"), "m1")
+		f.standIn(t, "R365", parent) // its parent's live node in the tree (0089-MADR BR43)
 		job.Depth, job.ParentCall = 2, "call-2"
 	}
 	run := spawnMinion(t, "R365", f, parent, job)
@@ -504,7 +505,7 @@ func waitWaiting(t *testing.T, row string, f *minionFixture, id acp.SessionId) {
 	t.Helper()
 	for deadline := time.Now().Add(5 * time.Second); time.Now().Before(deadline); time.Sleep(5 * time.Millisecond) {
 		f.a.mu.Lock()
-		s := f.a.sessions[id]
+		s := f.sessionLocked(id)
 		waiting := s != nil && s.waiting
 		f.a.mu.Unlock()
 		if waiting {
@@ -554,7 +555,7 @@ func retrySettings(string) SessionSettings {
 func retryOff(f *minionFixture, id acp.SessionId) bool {
 	f.a.mu.Lock()
 	defer f.a.mu.Unlock()
-	return f.a.sessions[id].retry.Off
+	return f.sessionLocked(id).retry.Off
 }
 
 // A retry wait in a minion: _gobble/abort_retry and _gobble/set_auto_retry
@@ -588,6 +589,10 @@ func TestMinionAbortRetry_0076(t *testing.T) {
 		// wait offline until the abort ends the wait (R364).
 		f := minionRoot(t, "R73", Options{Provider: offlineMinions("s4", "s6"), Settings: retrySettings})
 		first := startMinion(t, "R73", f, minionJob("read"))
+		// Its ended parent stands in as a live node once its run's node has
+		// gone; the assertions do not read the parent's run (0089-MADR BR43,
+		// BR49).
+		f.standIn(t, "R73", f.session(acp.SessionId(first.Session())))
 		job := minionJob("read")
 		job.Depth = 2
 		// The abort comes from the root, then from the depth-1 minion. It is
@@ -643,7 +648,7 @@ func TestMinionCompactionSettings_0076(t *testing.T) {
 	mustExt(t, f.c, "_gobble/set_auto_compaction", map[string]any{"sessionId": string(f.root.id), "enabled": false})
 	run := startMinion(t, "R357", f, minionJob("read"))
 	f.a.mu.Lock()
-	off := f.a.sessions[acp.SessionId(run.Session())].autoCompactOff
+	off := f.sessionLocked(acp.SessionId(run.Session())).autoCompactOff
 	f.a.mu.Unlock()
 	if !off {
 		t.Error("[R357] the minion of a parent with automatic compaction off has it on, from the settings file")
@@ -688,7 +693,7 @@ func TestMinionCompacts_0076(t *testing.T) {
 	// from a client, which is R148's.
 	var got []string
 	f.a.mu.Lock()
-	for _, e := range f.a.sessions[id].tree.Path() {
+	for _, e := range f.sessionLocked(id).tree.Path() {
 		got = append(got, e.Type)
 	}
 	f.a.mu.Unlock()

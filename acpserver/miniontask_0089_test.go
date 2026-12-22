@@ -8,6 +8,7 @@ import (
 	"os/exec"
 	"reflect"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -61,12 +62,12 @@ func boomCall() llmtest.Turn { return llmtest.ToolCall("b1", "boom", `{}`) }
 
 // claimsOfID is minion id's claimed turns and whether a turn is claimed now.
 func (f *minionFixture) claimsOfID(id acp.SessionId) (n int, claimed bool) {
-	f.a.mu.Lock()
-	defer f.a.mu.Unlock()
-	s := f.a.sessions[id]
+	s := f.session(id) // through Agent.sessionFor (0089-MADR BR36)
 	if s == nil {
 		return -1, false
 	}
+	f.a.mu.Lock()
+	defer f.a.mu.Unlock()
 	return s.claims, s.cancel != nil
 }
 
@@ -157,9 +158,7 @@ func TestMinionTool_0089(t *testing.T) {
 			t.Fatalf("[BR22] an outer session/new with _meta.gobble.minion: %v, want an ordinary session", err)
 		}
 		s := f.session(resp.SessionId)
-		f.a.mu.Lock()
-		hidden := f.a.minionIDs[resp.SessionId]
-		f.a.mu.Unlock()
+		hidden := f.hidden(resp.SessionId) // not in Agent.sessions, found by sessionFor (BR36)
 		if s == nil || s.minion != nil || hidden || resp.SessionId == "m1" {
 			t.Fatalf("[BR22] the session %s: live %v, minion %v, hidden %v; want an ordinary session with its own id",
 				resp.SessionId, s != nil, s != nil && s.minion != nil, hidden)
@@ -202,6 +201,115 @@ func TestMinionSpawn_0089(t *testing.T) {
 			}
 		}
 	})
+	t.Run("spawn_append_fails", spawnAppendFails)
+	t.Run("commit_before_go", func(t *testing.T) {
+		t.Run("drop_at_before_commit", spawnDropAtBeforeCommit)
+		t.Run("drop_after_commit_noop", spawnDropAfterCommitNoop)
+	})
+}
+
+// slotFree says root's level 1, of one slot, has it free: a probe admitted
+// there takes the slot at once (Admitted, not Queued), and is dropped.
+func slotFree(t *testing.T, row string, root *liveSession) bool {
+	t.Helper()
+	g, err := root.runs.Admit(subagent.Admission{ID: "probe", Depth: 1})
+	if err != nil {
+		t.Errorf("[%s] a probe admission: %v", row, err)
+		return false
+	}
+	defer g.Drop()
+	n, _ := root.runs.Lookup("probe")
+	return n.State == subagent.Admitted
+}
+
+// spawnAppendFails: the spawn entry's append fails: the guard is dropped, so
+// the place is given back and the node removed; the call fails with the
+// append's error, and no session opens (0089-MADR A9).
+func spawnAppendFails(t *testing.T) {
+	for _, background := range []bool{false, true} {
+		st := newRollStore()
+		f := rollRoot(t, "A9", st, &syncBuffer{})
+		f.a.limits.MaxConcurrent = 1
+		f.open(t, "A9", f.root, minionJob("read"), "m0") // the root's holder and its tree of one slot
+		st.set(func(e session.Entry) bool {
+			return e.CustomType == customMinion && strings.Contains(string(e.Data), `"call"`)
+		}, "")
+		job := minionJob("read")
+		job.Background = background
+		next := f.a.newID() // the counter's id before the start's
+		_, err := (&minionRunner{a: f.a, parent: f.root}).Start(t.Context(), job, nil)
+		st.set(nil, "")
+		if err == nil || !strings.Contains(err.Error(), "append refused") {
+			t.Errorf("[A9] background %v: start = %v, want the append's error", background, err)
+		}
+		if held := heldIDs(f.root, f.a.newID()); len(held) != 0 {
+			t.Errorf("[A9] background %v: the tree holds %v after the failed spawn, want no node (after %s)", background, held, next)
+		}
+		if !slotFree(t, "A9", f.root) {
+			t.Errorf("[A9] background %v: the failed spawn's place was not given back", background)
+		}
+	}
+}
+
+// dropOf drops run id's guard, held by its binding until the commit, as a
+// test hook does (0089-MADR BR35).
+func dropOf(f *minionFixture, id string) {
+	r := f.link().client.runOf(acp.SessionId(id))
+	r.mu.Lock()
+	g := r.guard
+	r.mu.Unlock()
+	g.Drop()
+}
+
+// spawnDropAtBeforeCommit: the spawn's guard dropped at hook BeforeCommit:
+// Commit returns nil, no run goroutine starts, the place is given back and
+// the node removed, and Start fails (0089-MADR A17, BR35).
+func spawnDropAtBeforeCommit(t *testing.T) {
+	f := minionRoot(t, "A17", Options{Subagents: SubagentLimits{MaxConcurrent: 1}})
+	f.a.treeHooks = &subagent.Hooks{BeforeCommit: func(id string) { dropOf(f, id) }}
+	run, err := (&minionRunner{a: f.a, parent: f.root}).Start(t.Context(), minionJob("read"), nil)
+	if err == nil {
+		waitClosed(t, "A17", run.Done(), "the run started after its drop never ended")
+		t.Fatalf("[A17] Start after a drop at BeforeCommit gave run %s, want it to fail with no run", run.Session())
+	}
+	f.a.treeHooks = nil
+	if held := heldIDs(f.root, f.a.newID()); len(held) != 0 {
+		t.Errorf("[A17] the tree holds %v after the drop, want no node", held)
+	}
+	if !slotFree(t, "A17", f.root) {
+		t.Error("[A17] the dropped start's place was not given back")
+	}
+	for id, sc := range f.scripts {
+		if id != string(f.root.id) && len(sc.Requests()) > 0 {
+			t.Errorf("[A17] minion %s made a model call after its drop", id)
+		}
+	}
+}
+
+// spawnDropAfterCommitNoop: at hook AfterCommit the node is committed and a
+// Drop does nothing: its node still held, so its place too; the owner then
+// ends it once (0089-MADR A17, BR35).
+func spawnDropAfterCommitNoop(t *testing.T) {
+	f := minionRoot(t, "A17", Options{Subagents: SubagentLimits{MaxConcurrent: 1}})
+	var held bool
+	f.a.treeHooks = &subagent.Hooks{AfterCommit: func(id string) {
+		dropOf(f, id)
+		_, held = f.root.runs.Lookup(id)
+	}}
+	run, err := (&minionRunner{a: f.a, parent: f.root}).Start(t.Context(), minionJob("read"), nil)
+	if err != nil {
+		t.Fatalf("[A17] start: %v", err)
+	}
+	if !held {
+		t.Error("[A17] a Drop after Commit removed the node, want it to do nothing")
+	}
+	waitClosed(t, "A17", run.Done(), "the committed run never ended")
+	if o := run.Outcome(); o.Status != "completed" {
+		t.Errorf("[A17] the committed run's outcome %+v, want completed", o)
+	}
+	if ends := customs[minionEnd](f.root.log.Entries(), customMinionEnd); len(ends) != 1 {
+		t.Errorf("[A17] %d end(s) of the committed run, want one", len(ends))
+	}
 }
 
 // TestMinionPool_0089: a call past the level's running and waiting places is
@@ -228,13 +336,39 @@ func TestMinionPool_0089(t *testing.T) {
 		if n := b.root.inbox.Outstanding(); n != outstanding {
 			t.Errorf("[A3] the refused start took an inbox ticket: %d outstanding, want %d", n, outstanding)
 		}
+		// The wired leg's "no node", moved here from P3 (0089-MADR BR25, BR47):
+		// of every id the Agent's counter gave, the tree holds the running and
+		// the waiting run's nodes only, none for the refused start's id.
+		if held := heldIDs(b.root, b.a.newID()); len(held) != 2 {
+			t.Errorf("[A3] the tree holds %v after the refusal, want the two admitted runs' nodes only", held)
+		}
 	})
+}
+
+// heldIDs are the ids "s1" up to next, the counter's next id, that root's
+// tree holds a node for, each read by Tree.Lookup (0089-MADR BR33).
+func heldIDs(root *liveSession, next string) []string {
+	n, err := strconv.Atoi(strings.TrimPrefix(next, "s"))
+	if err != nil {
+		return []string{"bad counter id " + next}
+	}
+	var out []string
+	for i := 1; i <= n; i++ {
+		id := "s" + strconv.Itoa(i)
+		if _, ok := root.runs.Lookup(id); ok {
+			out = append(out, id)
+		}
+	}
+	return out
 }
 
 // TestMinionRun_0089 holds the run goroutine's rows that P3 builds or keeps.
 func TestMinionRun_0089(t *testing.T) {
 	t.Run("opened_entry", runOpenedEntry)
-	t.Run("open_fails", runOpenFails)
+	t.Run("open_fails", func(t *testing.T) {
+		t.Run("background", runOpenFails)
+		t.Run("foreground", runOpenFailsForeground)
+	})
 	t.Run("max_calls_limited", runMaxCallsLimited)
 	t.Run("panic_recovered", func(t *testing.T) {
 		t.Run("foreground_turn", runPanicForeground)
@@ -317,6 +451,48 @@ func runOpenFails(t *testing.T) {
 	}
 	if ends, reports, rolls := b.countsOf("s2"); ends != 1 || reports != 1 || rolls != 1 || b.ends()["s2"] != "failed" {
 		t.Errorf("[B4] %d end(s) %v, %d report(s), %d roll-up(s); want one failed end, one report, one roll-up", ends, b.ends(), reports, rolls)
+	}
+	b.closeRoot(t, "DF2") // returns at once: the run is done
+}
+
+// runOpenFailsForeground: a foreground run whose open fails writes its spawn
+// first, under the guard, ends failed with the open's error in its outcome
+// and its report, and closes done, so a close returns at once (B4, E7, DF2's
+// foreground half, BR19, BR32).
+func runOpenFailsForeground(t *testing.T) {
+	setCloseWait(t, time.Hour) // a close that waited for this run would hang, not pass
+	b := newBG(t, "B4", Options{ModelInfo: pricedInfo})
+	job := minionJob("read")
+	job.Model.Ref.Provider = "q" // R327: this run cannot build it
+	run, err := (&minionRunner{a: b.a, parent: b.root}).Start(t.Context(), job, nil)
+	if err != nil {
+		t.Fatalf("[B4] start: %v, want a run that ends failed (BR32)", err)
+	}
+	waitClosed(t, "B4", run.Done(), "done was never closed after the open failed")
+	o := run.Outcome()
+	if o.Status != statusFailed || o.Err == nil {
+		t.Errorf("[B4] the outcome %+v, want failed with the open's error", o)
+	}
+	if report := subagent.Report(o, job.Spec.Name, "q/m", false); o.Err == nil || !strings.Contains(report, o.Err.Error()) {
+		t.Errorf("[B4] the report %q does not carry the open's error", report)
+	}
+	id := run.Session()
+	spawnAt, endAt := -1, -1
+	for i, e := range b.root.log.Entries() {
+		var sp minionSpawn
+		var end minionEnd
+		switch {
+		case e.CustomType == customMinion && jsonx.Unmarshal(e.Data, &sp) == nil && sp.Session == id:
+			spawnAt = i
+		case e.CustomType == customMinionEnd && jsonx.Unmarshal(e.Data, &end) == nil && end.Session == id:
+			endAt = i
+		}
+	}
+	if spawnAt < 0 || endAt < spawnAt {
+		t.Errorf("[E7] the spawn entry at %d, the end at %d; want the spawn first", spawnAt, endAt)
+	}
+	if ends, _, rolls := b.countsOf(id); ends != 1 || rolls != 1 || b.ends()[id] != "failed" {
+		t.Errorf("[B4] %d end(s) %v, %d roll-up(s); want one failed end and one roll-up", ends, b.ends(), rolls)
 	}
 	b.closeRoot(t, "DF2") // returns at once: the run is done
 }
@@ -891,8 +1067,9 @@ func runOpenSteps(t *testing.T) {
 		entries[1].ThinkingLevel != "low" {
 		t.Errorf("[BR20] the minion's entries %v, want its first entry then a thinking level of low", entryKinds(entries))
 	}
+	hidden := f.hidden("m1") // not in Agent.sessions, found by sessionFor (BR36)
 	f.a.mu.Lock()
-	hidden, used, templates := f.a.minionIDs["m1"], ms.used, ms.templates != nil
+	used, templates := ms.used, ms.templates != nil
 	f.a.mu.Unlock()
 	if !hidden || used == 0 {
 		t.Errorf("[BR20] hidden %v, the context's use %d (templates read %v); want hidden and the start frames' use", hidden, used, templates)

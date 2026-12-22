@@ -5,8 +5,6 @@ import (
 	"context"
 	"encoding/json/jsontext"
 	"log/slog"
-	"maps"
-	"slices"
 	"time"
 
 	acp "github.com/maccavelli/acp-go-sdk2"
@@ -216,7 +214,7 @@ func (a *Agent) writeRollUp(ctx context.Context, parent *liveSession, r rollUp, 
 // in its written set (0089-MADR B30, BR14, BR29). The usage update it sends
 // after them is not one of the end's writes: a panic there leaves the end as
 // written (BR29's 2026-12-22 amendment).
-func (a *Agent) writeRollUpThen(ctx context.Context, parent *liveSession, r rollUp, status string, toolCalls int, landed func(writtenEntry)) {
+func (a *Agent) writeRollUpThen(ctx context.Context, parent *liveSession, r rollUp, status string, toolCalls int, landed func(subagent.Written)) {
 	_, counted := r.entry()
 	if toolCalls < 0 {
 		toolCalls = counted
@@ -229,10 +227,10 @@ func (a *Agent) writeRollUpThen(ctx context.Context, parent *liveSession, r roll
 		return
 	}
 	if landed != nil {
-		landed(writtenRollUp)
+		landed(subagent.WrittenRollUp)
 	}
 	if a.writeEnd(ctx, parent, r.id, status, toolCalls) && landed != nil {
-		landed(writtenEnd)
+		landed(subagent.WrittenEnd)
 	}
 	out := newUpdates(ctx, a.connOf(parent), parent.id)
 	out.send(a.contextUpdate(parent, a.usedOf(parent)))
@@ -340,14 +338,10 @@ func (a *Agent) reconcileMinions(ctx context.Context, s *liveSession) {
 		if sp.Parent != string(s.id) {
 			continue
 		}
-		a.mu.Lock()
-		live := a.sessions[acp.SessionId(sp.Session)] != nil
-		links := slices.Collect(maps.Values(a.links))
-		a.mu.Unlock()
-		// A run any holder tracks, queued ones included, is not left unended by a
-		// restart (R429).
-		live = live || slices.ContainsFunc(links, func(l *minionLink) bool { return l.client.runOf(acp.SessionId(sp.Session)) != nil })
-		if live {
+		// A minion whose session is open, or whose run any root's tree holds,
+		// queued ones included, is not left unended by a restart (R429;
+		// 0089-MADR BR33, BR38).
+		if ms, queued := a.sessionFor(acp.SessionId(sp.Session)); ms != nil || queued {
 			continue
 		}
 		// A run that reported before the process ended ends with its report's

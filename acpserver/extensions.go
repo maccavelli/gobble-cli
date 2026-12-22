@@ -74,12 +74,55 @@ func (a *Agent) HandleExtensionMethod(ctx context.Context, method string, params
 	return jsontext.Value(b), nil
 }
 
+// extScope is a _gobble/ method's scope: whether a minion's id may name its
+// session (0089-MADR BR39).
+type extScope uint8
+
+const (
+	scopeRootOnly     extScope = iota // a minion's id is refused with R431's text
+	scopeRootOrMinion                 // a root's or a live or ended minion's session is served
+)
+
+// extScopes are the twenty methods' scopes, keyed by method name (0089-MADR
+// BR40, BR41): the five root-only ones rewrite a log a minion's run owns or
+// write a global setting, or set a voice a minion has not; the others read,
+// end a retry wait, fork or clone (refused while the run is live, T8), or
+// queue a message (refused once the run has ended, BR41). A method the table
+// lacks is root-only.
+var extScopes = map[string]extScope{
+	acpext.MethodCompact:              scopeRootOnly,
+	acpext.MethodSetSessionName:       scopeRootOnly,
+	acpext.MethodSetAutoRetry:         scopeRootOnly,
+	acpext.MethodSetAutoCompaction:    scopeRootOnly,
+	acpext.MethodSetPersonality:       scopeRootOnly,
+	acpext.MethodUsage:                scopeRootOrMinion,
+	acpext.MethodGetState:             scopeRootOrMinion,
+	acpext.MethodGetMessages:          scopeRootOrMinion,
+	acpext.MethodGetEntries:           scopeRootOrMinion,
+	acpext.MethodGetLastAssistantText: scopeRootOrMinion,
+	acpext.MethodGetSessionStats:      scopeRootOrMinion,
+	acpext.MethodGetForkMessages:      scopeRootOrMinion,
+	acpext.MethodAbortRetry:           scopeRootOrMinion,
+	acpext.MethodFork:                 scopeRootOrMinion,
+	acpext.MethodClone:                scopeRootOrMinion,
+	acpext.MethodSteer:                scopeRootOrMinion,
+	acpext.MethodFollowUp:             scopeRootOrMinion,
+	acpext.MethodClearQueue:           scopeRootOrMinion,
+	acpext.MethodSetSteeringMode:      scopeRootOrMinion,
+	acpext.MethodSetFollowUpMode:      scopeRootOrMinion,
+}
+
 // extSession decodes params into their acpext type, and finds the live
-// session they name: bad params and an unknown session are -32602, as for
-// every session method. The session is read from a second decode into
-// acpext.SessionParams, since acpext's types carry no method of acpserver's
-// (0042-MADR A2); the first decode's error is the one answered.
-func extSession[P any](a *Agent, params jsontext.Value) (P, *liveSession, error) {
+// session they name for method, the one resolver of every _gobble/ method
+// (0089-MADR BR39): bad params and an unknown session are -32602, as for
+// every session method. The session is found by Agent.sessionFor: a root, or
+// a minion, live or ended, from its root's holder (BR38); a run with no
+// session yet is -32602 "the minion has not started" (L25). A minion's id on
+// a method extScopes makes root-only is refused -32602 with R431's text. The
+// session is read from a second decode into acpext.SessionParams, since
+// acpext's types carry no method of acpserver's (0042-MADR A2); the first
+// decode's error is the one answered.
+func extSession[P any](a *Agent, method string, params jsontext.Value) (P, *liveSession, error) {
 	var p P
 	if len(params) == 0 {
 		params = jsontext.Value("{}")
@@ -91,33 +134,56 @@ func extSession[P any](a *Agent, params jsontext.Value) (P, *liveSession, error)
 	if err := jsonx.Unmarshal(params, &sp); err != nil {
 		return p, nil, acp.NewInvalidParams(errData(acpext.ErrorData{Reason: err.Error()}))
 	}
-	id := acp.SessionId(sp.SessionID)
-	a.mu.Lock()
-	s, ok := a.sessions[id]
-	a.mu.Unlock()
-	if !ok {
-		return p, nil, invalidParams(id, "unknown session")
+	s, err := a.sessionOrRefusal(acp.SessionId(sp.SessionID))
+	if err != nil {
+		return p, nil, err
+	}
+	if s.minion != nil && extScopes[method] != scopeRootOrMinion {
+		return p, nil, minionRefusal(s.id)
 	}
 	return p, s, nil
+}
+
+// refuseEnded refuses -32602 a queue method on a minion whose run has ended:
+// its root's tree no longer holds its node, though the minion stays
+// reachable until it is closed (0089-MADR BR38, BR41), so nothing would read
+// its queue. A minion opened with no run has no node and is refused the
+// same. A root is never refused.
+func (a *Agent) refuseEnded(s *liveSession) error {
+	if s.minion == nil {
+		return nil
+	}
+	a.mu.Lock()
+	tree := s.minion.root.runs
+	a.mu.Unlock()
+	if tree != nil {
+		if _, live := tree.Lookup(string(s.id)); live {
+			return nil
+		}
+	}
+	return invalidParams(s.id, "session "+string(s.id)+" is a minion whose run has ended: nothing would read its queue")
 }
 
 // empty is the result of a method that answers nothing: {}.
 type empty struct{}
 
 func (a *Agent) extSteer(_ context.Context, params jsontext.Value) (any, error) {
-	return a.enqueue(params, (*queue).steer)
+	return a.enqueue(acpext.MethodSteer, params, (*queue).steer)
 }
 
 func (a *Agent) extFollowUp(_ context.Context, params jsontext.Value) (any, error) {
-	return a.enqueue(params, (*queue).followUpWith)
+	return a.enqueue(acpext.MethodFollowUp, params, (*queue).followUpWith)
 }
 
 // enqueue queues a message's text, trimmed. gobble's own commands cannot be
 // queued, as Pi refuses its agent-side ones (agent-session.ts:2183-2193):
 // they are prompts.
-func (a *Agent) enqueue(params jsontext.Value, add func(*queue, string)) (any, error) {
-	p, s, err := extSession[acpext.MessageParams](a, params)
+func (a *Agent) enqueue(method string, params jsontext.Value, add func(*queue, string)) (any, error) {
+	p, s, err := extSession[acpext.MessageParams](a, method, params)
 	if err != nil {
+		return nil, err
+	}
+	if err := a.refuseEnded(s); err != nil {
 		return nil, err
 	}
 	text := strings.TrimSpace(p.Message)
@@ -142,8 +208,11 @@ func (a *Agent) enqueue(params jsontext.Value, add func(*queue, string)) (any, e
 }
 
 func (a *Agent) extClearQueue(_ context.Context, params jsontext.Value) (any, error) {
-	_, s, err := extSession[acpext.SessionParams](a, params)
+	_, s, err := extSession[acpext.SessionParams](a, acpext.MethodClearQueue, params)
 	if err != nil {
+		return nil, err
+	}
+	if err := a.refuseEnded(s); err != nil {
 		return nil, err
 	}
 	steering, followUp := s.queue.clear()
@@ -151,18 +220,21 @@ func (a *Agent) extClearQueue(_ context.Context, params jsontext.Value) (any, er
 }
 
 func (a *Agent) extSetSteeringMode(_ context.Context, params jsontext.Value) (any, error) {
-	return a.setQueueMode(params, (*queue).setSteeringMode)
+	return a.setQueueMode(acpext.MethodSetSteeringMode, params, (*queue).setSteeringMode)
 }
 
 func (a *Agent) extSetFollowUpMode(_ context.Context, params jsontext.Value) (any, error) {
-	return a.setQueueMode(params, (*queue).setFollowUpMode)
+	return a.setQueueMode(acpext.MethodSetFollowUpMode, params, (*queue).setFollowUpMode)
 }
 
 // setQueueMode sets a queue's mode for this session; the modes are not
 // persisted before the configuration-surface record.
-func (a *Agent) setQueueMode(params jsontext.Value, set func(*queue, string)) (any, error) {
-	p, s, err := extSession[acpext.ModeParams](a, params)
+func (a *Agent) setQueueMode(method string, params jsontext.Value, set func(*queue, string)) (any, error) {
+	p, s, err := extSession[acpext.ModeParams](a, method, params)
 	if err != nil {
+		return nil, err
+	}
+	if err := a.refuseEnded(s); err != nil {
 		return nil, err
 	}
 	if !validQueueMode(string(p.Mode)) {
@@ -177,12 +249,9 @@ func (a *Agent) setQueueMode(params jsontext.Value, set func(*queue, string)) (a
 // session's turn, so session/cancel stops it, and sends usage_update but no
 // message text, since it is no prompt turn.
 func (a *Agent) extCompact(ctx context.Context, params jsontext.Value) (any, error) {
-	p, s, err := extSession[acpext.CompactParams](a, params)
+	p, s, err := extSession[acpext.CompactParams](a, acpext.MethodCompact, params)
 	if err != nil {
 		return nil, err
-	}
-	if s.minion != nil {
-		return nil, minionRefusal(s.id)
 	}
 	turnCtx, release, err := a.claimTurn(ctx, s)
 	if err != nil {
@@ -221,7 +290,7 @@ func (a *Agent) extCompact(ctx context.Context, params jsontext.Value) (any, err
 
 // extUsage is /usage's text, with the figures it is made from.
 func (a *Agent) extUsage(ctx context.Context, params jsontext.Value) (any, error) {
-	_, s, err := extSession[acpext.SessionParams](a, params)
+	_, s, err := extSession[acpext.SessionParams](a, acpext.MethodUsage, params)
 	if err != nil {
 		return nil, err
 	}
@@ -231,12 +300,9 @@ func (a *Agent) extUsage(ctx context.Context, params jsontext.Value) (any, error
 
 // extSetSessionName is /name's path (setName), for a name that is given.
 func (a *Agent) extSetSessionName(ctx context.Context, params jsontext.Value) (any, error) {
-	p, s, err := extSession[acpext.SetSessionNameParams](a, params)
+	p, s, err := extSession[acpext.SetSessionNameParams](a, acpext.MethodSetSessionName, params)
 	if err != nil {
 		return nil, err
-	}
-	if s.minion != nil {
-		return nil, minionRefusal(s.id)
 	}
 	if oneLine(p.Name) == "" {
 		return nil, invalidParams(s.id, "Session name cannot be empty")
@@ -259,7 +325,7 @@ func (a *Agent) extSetSessionName(ctx context.Context, params jsontext.Value) (a
 // SDK's own retries from the next session's provider (0005-PLAN F5-1
 // decision 6).
 func (a *Agent) extSetAutoRetry(_ context.Context, params jsontext.Value) (any, error) {
-	p, s, err := extSession[acpext.EnabledParams](a, params)
+	p, s, err := extSession[acpext.EnabledParams](a, acpext.MethodSetAutoRetry, params)
 	if err != nil {
 		return nil, err
 	}
@@ -292,7 +358,7 @@ func (a *Agent) extSetAutoRetry(_ context.Context, params jsontext.Value) (any, 
 // on, it also ends a pause of the trigger (0005-PLAN F5-2 decisions 10 and
 // 11).
 func (a *Agent) extSetAutoCompaction(_ context.Context, params jsontext.Value) (any, error) {
-	p, s, err := extSession[acpext.EnabledParams](a, params)
+	p, s, err := extSession[acpext.EnabledParams](a, acpext.MethodSetAutoCompaction, params)
 	if err != nil {
 		return nil, err
 	}
@@ -318,7 +384,7 @@ func (a *Agent) extSetAutoCompaction(_ context.Context, params jsontext.Value) (
 // depth; each turn then ends with the error that caused it (0005-PLAN F5-1
 // decision 6; 0076-MADR R73, R356).
 func (a *Agent) extAbortRetry(_ context.Context, params jsontext.Value) (any, error) {
-	_, s, err := extSession[acpext.SessionParams](a, params)
+	_, s, err := extSession[acpext.SessionParams](a, acpext.MethodAbortRetry, params)
 	if err != nil {
 		return nil, err
 	}
@@ -345,7 +411,7 @@ func (a *Agent) abortRetry(s *liveSession) {
 // written and closed for the caller to load. Its text is the message's,
 // as Pi's RPC fork gives it for the editor.
 func (a *Agent) extFork(ctx context.Context, params jsontext.Value) (any, error) {
-	p, s, err := extSession[acpext.ForkParams](a, params)
+	p, s, err := extSession[acpext.ForkParams](a, acpext.MethodFork, params)
 	if err != nil {
 		return nil, err
 	}
@@ -371,7 +437,7 @@ func (a *Agent) extFork(ctx context.Context, params jsontext.Value) (any, error)
 
 // extClone is /clone's path: a new session holding the whole path.
 func (a *Agent) extClone(ctx context.Context, params jsontext.Value) (any, error) {
-	_, s, err := extSession[acpext.SessionParams](a, params)
+	_, s, err := extSession[acpext.SessionParams](a, acpext.MethodClone, params)
 	if err != nil {
 		return nil, err
 	}
@@ -397,7 +463,7 @@ func (a *Agent) extClone(ctx context.Context, params jsontext.Value) (any, error
 // extGetState is Pi's RpcSessionState, with gobble's mode and cwd; the
 // model is named until 0005-PLAN F4's catalog gives Pi's Model.
 func (a *Agent) extGetState(_ context.Context, params jsontext.Value) (any, error) {
-	_, s, err := extSession[acpext.SessionParams](a, params)
+	_, s, err := extSession[acpext.SessionParams](a, acpext.MethodGetState, params)
 	if err != nil {
 		return nil, err
 	}
@@ -438,7 +504,7 @@ func contextMessages(st state) []*session.Message {
 }
 
 func (a *Agent) extGetMessages(_ context.Context, params jsontext.Value) (any, error) {
-	_, s, err := extSession[acpext.SessionParams](a, params)
+	_, s, err := extSession[acpext.SessionParams](a, acpext.MethodGetMessages, params)
 	if err != nil {
 		return nil, err
 	}
@@ -452,7 +518,7 @@ func (a *Agent) extGetMessages(_ context.Context, params jsontext.Value) (any, e
 // extGetEntries is every entry in file order, or those after since, and
 // the tree's leaf (Pi's getLeafId), null when there is none.
 func (a *Agent) extGetEntries(_ context.Context, params jsontext.Value) (any, error) {
-	p, s, err := extSession[acpext.GetEntriesParams](a, params)
+	p, s, err := extSession[acpext.GetEntriesParams](a, acpext.MethodGetEntries, params)
 	if err != nil {
 		return nil, err
 	}
@@ -492,7 +558,7 @@ func rawEach[T any](vs []T) ([]jsontext.Value, error) {
 // message in context, skipping an aborted one with no content, its text
 // blocks joined and trimmed; null when there is none.
 func (a *Agent) extGetLastAssistantText(_ context.Context, params jsontext.Value) (any, error) {
-	_, s, err := extSession[acpext.SessionParams](a, params)
+	_, s, err := extSession[acpext.SessionParams](a, acpext.MethodGetLastAssistantText, params)
 	if err != nil {
 		return nil, err
 	}
@@ -539,7 +605,7 @@ func (a *Agent) statsOf(s *liveSession, entries []session.Entry) acpext.SessionS
 }
 
 func (a *Agent) extGetSessionStats(_ context.Context, params jsontext.Value) (any, error) {
-	_, s, err := extSession[acpext.SessionParams](a, params)
+	_, s, err := extSession[acpext.SessionParams](a, acpext.MethodGetSessionStats, params)
 	if err != nil {
 		return nil, err
 	}
@@ -548,7 +614,7 @@ func (a *Agent) extGetSessionStats(_ context.Context, params jsontext.Value) (an
 
 // extGetForkMessages are the user messages with text, as /fork lists them.
 func (a *Agent) extGetForkMessages(_ context.Context, params jsontext.Value) (any, error) {
-	_, s, err := extSession[acpext.SessionParams](a, params)
+	_, s, err := extSession[acpext.SessionParams](a, acpext.MethodGetForkMessages, params)
 	if err != nil {
 		return nil, err
 	}

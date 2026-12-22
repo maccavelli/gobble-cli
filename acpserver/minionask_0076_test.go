@@ -503,7 +503,7 @@ func questionLateAlways(t *testing.T) {
 	}
 	f.a.mu.Lock()
 	layers := slices.Clone(f.root.rules.Layers)
-	if m := f.a.sessions["s2"]; m != nil {
+	if m := f.sessionLocked("s2"); m != nil {
 		layers = append(layers, m.rules.Layers...)
 	}
 	f.a.mu.Unlock()

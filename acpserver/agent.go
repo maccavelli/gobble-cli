@@ -282,7 +282,8 @@ type Agent struct {
 	// files and terminals among them (0005-PLAN F1d-3). Another connection
 	// is served by an endpoint with a peer of its own (0076-MADR R88).
 	outer *peer
-	// sessions are every peer's live sessions, one map (0076-MADR R88).
+	// sessions are every peer's live root sessions, one map (0076-MADR R88);
+	// a minion's session is in its root's holder (0089-MADR BR38).
 	sessions map[acp.SessionId]*liveSession
 	// unlisted are the stored sessions session/list leaves out, each
 	// logged once (0019-MADR D5).
@@ -296,10 +297,21 @@ type Agent struct {
 	// limits are Options.Subagents, each zero its default (0076-MADR R325).
 	limits SubagentLimits
 	// links are the root sessions' minion holders, by root (0089-MADR K3,
-	// BR23; 0076-MADR R331); minionIDs every minion session this process
-	// opened, which session/list leaves out (R332).
-	links     map[acp.SessionId]*minionLink
-	minionIDs map[acp.SessionId]bool
+	// BR23; 0076-MADR R331). Each holds its root's minion sessions, which are
+	// not in sessions (0089-MADR BR38), and its root's tree is the root's
+	// runs.
+	links map[acp.SessionId]*minionLink
+	// treeHooks, set only by tests, are the hooks each root's tree is made
+	// with (0089-MADR BR35); nil outside tests.
+	treeHooks *subagent.Hooks
+	// beforeMinionEnd, set only by tests, runs on a run's goroutine at its
+	// Ending entry, after its node's move into Ending and before its end's
+	// writes (0089-MADR BR37).
+	beforeMinionEnd func(*minionRun)
+	// afterMinionSpend, set only by tests, runs on a run's goroutine once its
+	// root's tree has taken the run's final spend, before its node's End, with
+	// the spend taken (0089-MADR BR50).
+	afterMinionSpend func(*minionRun, subagent.Spend)
 	// deferred are closed roots' MCP servers kept open for minion turns
 	// that outlived the close, until they end or the Agent closes (R365);
 	// closed says the Agent has closed, after which none is kept.
@@ -368,9 +380,12 @@ type liveSession struct {
 	// minion's roll-up tells a turn that ended from one never claimed
 	// (0076-MADR R388).
 	claims int
-	mcp    *liveMCP
-	mode   string
-	used   int // the context's tokens, as the last usage_update said
+	// runs is a root's tree of minion runs, made with its holder and nil
+	// before, under Agent.mu; a minion's is nil (0089-MADR BR33).
+	runs *subagent.Tree
+	mcp  *liveMCP
+	mode string
+	used int // the context's tokens, as the last usage_update said
 	// outLimit is the output limit the session's last model call asked for,
 	// under the agent's mu; zero before its first (0071-MADR D4, D10). Once
 	// the call's done event reports what it carried, it is that: the wire's
@@ -521,7 +536,7 @@ func New(opts Options) *Agent {
 		override:    opts.Override, tools: opts.Tools, noGrants: opts.NoRequestPermissions, store: opts.Store, now: opts.Now, mcp: opts.MCP, logger: opts.Logger, prompt: opts.Prompt,
 		settings: opts.Settings, auth: opts.Auth, save: opts.SaveSetting, personalities: opts.Personalities, compactionPrompts: opts.CompactionPrompts, titles: opts.Title,
 		trust: opts.Trust, perms: opts.Permissions, outer: &peer{}, sessions: map[acp.SessionId]*liveSession{},
-		limits: subagentLimits(opts.Subagents), links: map[acp.SessionId]*minionLink{}, minionIDs: map[acp.SessionId]bool{}}
+		limits: subagentLimits(opts.Subagents), links: map[acp.SessionId]*minionLink{}}
 	if a.logger == nil {
 		a.logger = slog.New(slog.DiscardHandler)
 	}
@@ -561,6 +576,11 @@ func (a *Agent) Close() error {
 	sessions, links, deferred := a.sessions, a.links, a.deferred
 	a.sessions, a.links, a.deferred = map[acp.SessionId]*liveSession{}, map[acp.SessionId]*minionLink{}, nil
 	a.closed = true // a root's close still under way closes its servers itself (R365)
+	// The holders' minions close with them (0089-MADR BR38).
+	for _, l := range links {
+		maps.Copy(sessions, l.minions)
+		clear(l.minions)
+	}
 	a.mu.Unlock()
 	// Closed roots' servers still waiting for an abandoned minion turn
 	// close now (0076-MADR R365).
@@ -690,9 +710,12 @@ func (a *Agent) newSessionOn(ctx context.Context, pr *peer, p acp.NewSessionRequ
 // createSession is newSessionOn's body, given its _meta.gobble read; with mo
 // set, it is the minion path the direct open takes, with no wire: the
 // marked header naming the parent, the minion's first entry, a thinking
-// entry for a level not default, the publish only while the parent is live,
-// minionIDs, discovery and the start frames through the minion's peer's
-// conn (0089-MADR BR20; 0076-MADR R18's steps, R124, R328, R331).
+// entry for a level not default, the publish into its root's holder only
+// while the parent is live, discovery and the start frames through the
+// minion's peer's conn (0089-MADR BR20, BR38; 0076-MADR R18's steps, R124,
+// R328, R331). A new session's id is refused while any session or any root's
+// tree holds it (L25); a minion's own run's node holds its id, so the minion
+// path checks the sessions only.
 func (a *Agent) createSession(ctx context.Context, pr *peer, p acp.NewSessionRequest, meta newSessionMeta, mo *minionOpen) (acp.NewSessionResponse, error) {
 	var info *minionInfo
 	if mo != nil {
@@ -735,10 +758,8 @@ func (a *Agent) createSession(ctx context.Context, pr *peer, p acp.NewSessionReq
 		}
 		forked = entries
 	}
-	a.mu.Lock()
-	_, live := a.sessions[acp.SessionId(id)]
-	a.mu.Unlock()
-	if live {
+	held, queued := a.sessionFor(acp.SessionId(id))
+	if held != nil || queued && info == nil {
 		return acp.NewSessionResponse{}, invalidParams(acp.SessionId(id), "a session with this id is open")
 	}
 	log, err := a.store.Create(ctx, h)
@@ -808,13 +829,18 @@ func (a *Agent) createSession(ctx context.Context, pr *peer, p acp.NewSessionReq
 	// root at depth 1 (0076-MADR R331; the Agent's close takes every
 	// session), and a minion closed with its own minions at depth 2, which a
 	// root's close takes too (R335).
-	if info != nil && a.sessions[info.parent.id] != info.parent {
+	var l *minionLink
+	if info != nil {
+		l = a.links[info.root.id]
+	}
+	if info != nil && (l == nil || !a.liveLocked(info.parent)) {
 		a.mu.Unlock()
 		return acp.NewSessionResponse{}, errors.Join(invalidParams(s.id, "minion: parent "+string(info.parent.id)+" closed"), a.closeLive(s))
 	}
-	a.sessions[s.id] = s
-	if info != nil {
-		a.minionIDs[s.id] = true
+	if l != nil {
+		l.minions[s.id] = s // its root's holder keeps it until it is closed (0089-MADR BR38)
+	} else {
+		a.sessions[s.id] = s
 	}
 	a.mu.Unlock()
 	a.discoverModels(ctx, s, startProvider, startModel, true)
@@ -976,11 +1002,9 @@ func (a *Agent) promptOn(ctx context.Context, pr *peer, p acp.PromptRequest) (ac
 	if err := a.refuseMinion(pr, p.SessionId); err != nil {
 		return acp.PromptResponse{}, err
 	}
-	a.mu.Lock()
-	s, ok := a.sessions[p.SessionId]
-	a.mu.Unlock()
-	if !ok {
-		return acp.PromptResponse{}, invalidParams(p.SessionId, "unknown session")
+	s, err := a.sessionOrRefusal(p.SessionId)
+	if err != nil {
+		return acp.PromptResponse{}, err
 	}
 	conn := a.connOf(s) // the session's peer's (0076-MADR R88)
 	turnCtx, release, err := a.claimTurn(ctx, s)
@@ -1662,15 +1686,104 @@ func promptText(blocks []acp.ContentBlock) string {
 	return strings.Join(parts, "\n\n")
 }
 
-// Cancel stops the session's running turn. The SDK also cancels the
-// prompt's context; the turn then ends with the cancelled stop reason.
+// Cancel stops the session's running turn, a root's or an opened minion's,
+// found by sessionFor (0076-MADR R60; 0089-MADR B31). The SDK also cancels
+// the prompt's context; the turn then ends with the cancelled stop reason.
+// An id with a node in a root's tree and no session, a queued or admitted
+// run (L25), is stopped with CauseUser through Tree.Stop, then its run is
+// cancelled through its binding, which ends its slot wait or its open
+// (0089-MADR BR46, B2's outcome).
 func (a *Agent) Cancel(_ context.Context, p acp.CancelNotification) error {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	if s, ok := a.sessions[p.SessionId]; ok && s.cancel != nil {
-		s.cancel()
+	s, queued := a.sessionFor(p.SessionId)
+	if s != nil {
+		a.mu.Lock()
+		if s.cancel != nil {
+			s.cancel()
+		}
+		a.mu.Unlock()
+		return nil
+	}
+	if queued {
+		a.cancelQueued(p.SessionId)
 	}
 	return nil
+}
+
+// cancelQueued stops the run whose node id a root's tree holds with no
+// session: Tree.Stop records CauseUser on its signal and closes it, then the
+// run's own cancel, through its binding, ends its wait (0089-MADR BR46).
+func (a *Agent) cancelQueued(id acp.SessionId) {
+	for _, l := range a.holders() {
+		tree := l.root.runs
+		if _, ok := tree.Lookup(string(id)); !ok {
+			continue
+		}
+		tree.Stop(string(id), subagent.CauseUser)
+		if run := l.client.runOf(id); run != nil {
+			run.Cancel()
+		}
+		return
+	}
+}
+
+// sessionFor is the live session id names: a root, from the sessions map,
+// or a minion, live or ended, from its root's holder, which keeps it from
+// its open until it is closed (0089-MADR BR38, BR43). An id neither holds
+// that a root's tree holds is a run with no session yet, queued or admitted,
+// reported as queued (L25); an id none holds is neither (L9).
+func (a *Agent) sessionFor(id acp.SessionId) (s *liveSession, queued bool) {
+	a.mu.Lock()
+	if s := a.sessions[id]; s != nil {
+		a.mu.Unlock()
+		return s, false
+	}
+	var trees []*subagent.Tree
+	for _, l := range a.links {
+		if m := l.minions[id]; m != nil {
+			a.mu.Unlock()
+			return m, false
+		}
+		trees = append(trees, l.root.runs)
+	}
+	a.mu.Unlock()
+	// Tree.mu is taken with Agent.mu free: the two are never nested.
+	for _, t := range trees {
+		if _, ok := t.Lookup(string(id)); ok {
+			return nil, true
+		}
+	}
+	return nil, false
+}
+
+// sessionOrRefusal is sessionFor's session, or the request's refusal:
+// -32602 "the minion has not started" for a run with no session yet (L25),
+// "unknown session" for an id nothing holds (L9).
+func (a *Agent) sessionOrRefusal(id acp.SessionId) (*liveSession, error) {
+	s, queued := a.sessionFor(id)
+	switch {
+	case s != nil:
+		return s, nil
+	case queued:
+		return nil, invalidParams(id, "the minion has not started")
+	}
+	return nil, invalidParams(id, "unknown session")
+}
+
+// holders are the root's minion holders, read under Agent.mu.
+func (a *Agent) holders() []*minionLink {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return slices.Collect(maps.Values(a.links))
+}
+
+// liveLocked says s is still the live session of its id: a root in the
+// sessions map, a minion in its root's holder. a.mu is held.
+func (a *Agent) liveLocked(s *liveSession) bool {
+	if s.minion == nil {
+		return a.sessions[s.id] == s
+	}
+	l := a.links[s.minion.root.id]
+	return l != nil && l.minions[s.id] == s
 }
 
 // open opens a stored session for writing, rebuilds it, takes the client's
@@ -1685,10 +1798,9 @@ func (a *Agent) open(ctx context.Context, pr *peer, id acp.SessionId, cwd string
 	if err != nil {
 		return nil, err
 	}
-	a.mu.Lock()
-	_, live := a.sessions[id]
-	a.mu.Unlock()
-	if live {
+	// An id any session or any root's tree holds is not opened again: no
+	// session takes a minion's id (0089-MADR L25).
+	if held, queued := a.sessionFor(id); held != nil || queued {
 		return nil, acp.NewInvalidRequest(errData(acpext.ErrorData{SessionID: string(id), Reason: "the session is already open"}))
 	}
 	servers, notes, err := a.mcpServers(id, req)
@@ -1833,10 +1945,9 @@ func (a *Agent) ListSessions(ctx context.Context, p acp.ListSessionsRequest) (ac
 	if p.Cwd != nil {
 		f.Cwd = *p.Cwd
 	}
-	// A minion session this process opened is not listed (0076-MADR R332).
-	a.mu.Lock()
-	hidden := maps.Clone(a.minionIDs)
-	a.mu.Unlock()
+	// A minion session is not listed (0076-MADR R332, R65): its file names
+	// its parent, and a live one is in its root's holder, not in the
+	// sessions map the live loop below reads (0089-MADR F8).
 	seen := map[acp.SessionId]bool{}
 	out := []acp.SessionInfo{}
 	for sum, err := range a.store.List(ctx, f) {
@@ -1844,7 +1955,7 @@ func (a *Agent) ListSessions(ctx context.Context, p acp.ListSessionsRequest) (ac
 			return acp.ListSessionsResponse{}, acp.NewInternalError(errData(acpext.ErrorData{Reason: err.Error()}))
 		}
 		info := sessionInfo(sum)
-		if hidden[info.SessionId] || sum.Parent != "" { // a stored minion's file, from before this process too (R65)
+		if sum.Parent != "" { // a stored minion's file, from before this process too (R65)
 			continue
 		}
 		if err := info.Validate(); err != nil {
@@ -1856,7 +1967,7 @@ func (a *Agent) ListSessions(ctx context.Context, p acp.ListSessionsRequest) (ac
 	}
 	a.mu.Lock()
 	for id, s := range a.sessions {
-		if !seen[id] && !hidden[id] && (f.Cwd == "" || s.cwd == f.Cwd) {
+		if !seen[id] && (f.Cwd == "" || s.cwd == f.Cwd) {
 			out = append(out, acp.SessionInfo{SessionId: id, Cwd: s.cwd, AdditionalDirectories: s.dirs})
 		}
 	}
@@ -1983,16 +2094,25 @@ func (a *Agent) closeSessionID(ctx context.Context, id acp.SessionId) error {
 	return a.closeTaken(ctx, s, idle)
 }
 
-// takeSession takes session id out of the sessions map, with its running
-// turn's idle channel, and says whether it was there; closeMinion takes a
-// minion in the same section as it cancels the minion's turn (0089-MADR
-// BR30). a.mu is held.
+// takeSession takes session id out of the sessions map, or a minion out of
+// its root's holder (0089-MADR BR38), with its running turn's idle channel,
+// and says whether it was there; closeMinion takes a minion in the same
+// section as it cancels the minion's turn (0089-MADR BR30). a.mu is held.
 func (a *Agent) takeSession(id acp.SessionId) (*liveSession, chan struct{}, bool) {
 	s, ok := a.sessions[id]
+	if ok {
+		delete(a.sessions, id)
+	} else {
+		for _, l := range a.links {
+			if s, ok = l.minions[id]; ok {
+				delete(l.minions, id)
+				break
+			}
+		}
+	}
 	if !ok {
 		return nil, nil, false
 	}
-	delete(a.sessions, id)
 	idle := s.idle
 	// A minion's running turn is its root's to wait for before its servers
 	// close, kept on the root as the minion leaves the map, so a root close
@@ -2065,11 +2185,9 @@ func (a *Agent) setConfigOptionOn(ctx context.Context, pr *peer, p acp.SetSessio
 	if err := a.refuseMinion(pr, v.SessionId); err != nil {
 		return acp.SetSessionConfigOptionResponse{}, err
 	}
-	a.mu.Lock()
-	s, ok := a.sessions[v.SessionId]
-	a.mu.Unlock()
-	if !ok {
-		return acp.SetSessionConfigOptionResponse{}, invalidParams(v.SessionId, "unknown session")
+	s, err := a.sessionOrRefusal(v.SessionId)
+	if err != nil {
+		return acp.SetSessionConfigOptionResponse{}, err
 	}
 	opts, err := a.setConfig(ctx, s, string(v.ConfigId), string(v.Value))
 	if se, ok := errors.AsType[*switchError](err); ok {

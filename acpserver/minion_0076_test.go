@@ -140,10 +140,73 @@ func (f *minionFixture) link() *minionLink {
 	return f.a.links[f.root.id]
 }
 
+// session is live session id, a root or a minion, found by sessionFor:
+// a minion through its root's holder (0089-MADR BR38); nil for a run with no
+// session yet and for an unknown id.
 func (f *minionFixture) session(id acp.SessionId) *liveSession {
+	s, _ := f.a.sessionFor(id)
+	return s
+}
+
+// sessionLocked is session that id names, a root in the Agent's sessions or
+// a minion in its root's holder (0089-MADR BR38); f.a.mu is held.
+func (f *minionFixture) sessionLocked(id acp.SessionId) *liveSession {
+	if s := f.a.sessions[id]; s != nil {
+		return s
+	}
+	for _, l := range f.a.links {
+		if m := l.minions[id]; m != nil {
+			return m
+		}
+	}
+	return nil
+}
+
+// hidden says session id is a minion's: not in the Agent's sessions, found
+// by sessionFor through its root's holder (0089-MADR BR36's reading of
+// BR20's and BR22's "hidden").
+func (f *minionFixture) hidden(id acp.SessionId) bool {
 	f.a.mu.Lock()
-	defer f.a.mu.Unlock()
-	return f.a.sessions[id]
+	_, root := f.a.sessions[id]
+	f.a.mu.Unlock()
+	return !root && f.session(id) != nil
+}
+
+// standIn gives depth-1 minion m, opened or ended outside a run, a live node
+// in its root's tree standing for its run, which a depth-2 start under it
+// needs (A8): admitted, committed, waited into Opening and moved to Running.
+// It has no run binding. A node of m's still live is waited out first, since
+// a run's Done closes before its Tree.End. The node ends at the test's
+// cleanup (0089-MADR BR43, BR49).
+func (f *minionFixture) standIn(t *testing.T, row string, m *liveSession) {
+	t.Helper()
+	tree := f.root.runs
+	if tree == nil {
+		t.Fatalf("[%s] the root has no tree: open a minion first", row)
+	}
+	deadline := time.Now().Add(defectBound)
+	for _, live := tree.Lookup(string(m.id)); live; _, live = tree.Lookup(string(m.id)) {
+		if time.Now().After(deadline) {
+			t.Fatalf("[%s] %s's run never ended its node", row, m.id)
+		}
+		time.Sleep(time.Millisecond)
+	}
+	g, err := tree.Admit(subagent.Admission{ID: string(m.id), Depth: 1})
+	if err != nil {
+		t.Fatalf("[%s] stand-in for %s: %v", row, m.id, err)
+	}
+	n := g.Commit()
+	if err := tree.WaitSlot(t.Context(), n); err != nil {
+		t.Fatalf("[%s] stand-in for %s: %v", row, m.id, err)
+	}
+	if err := tree.Move(n, subagent.Opened); err != nil {
+		t.Fatalf("[%s] stand-in for %s: %v", row, m.id, err)
+	}
+	t.Cleanup(func() {
+		if err := errors.Join(tree.Move(n, subagent.Cancelled), tree.End(n, subagent.EndWritten)); err != nil {
+			t.Errorf("[%s] end the stand-in for %s: %v", row, m.id, err)
+		}
+	})
 }
 
 // open opens job's minion, id, under parent, and fails the test, tagged
@@ -999,9 +1062,7 @@ func TestMinionFork_0076(t *testing.T) {
 		t.Fatalf("[R339] fork m1: %v", err)
 	}
 	fork := f.session(resp.SessionId)
-	f.a.mu.Lock()
-	listed := f.a.minionIDs[resp.SessionId]
-	f.a.mu.Unlock()
+	listed := f.hidden(resp.SessionId)
 	if fork == nil || fork.minion != nil || listed {
 		t.Fatalf("[R339] the fork %s is a minion: live %v, minion %v, hidden %v", resp.SessionId, fork != nil, fork != nil && fork.minion != nil, listed)
 	}

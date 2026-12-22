@@ -244,29 +244,3 @@ func TestPoolAdmit_0076(t *testing.T) {
 		}
 	})
 }
-
-func TestTree_0076(t *testing.T) {
-	tree := NewLevels(1)
-	one, two := tree.For(1), tree.For(2)
-	if one == two {
-		t.Fatal("[R85] depths 1 and 2 share one pool")
-	}
-	if err := one.Acquire(context.Background()); err != nil {
-		t.Fatal(err)
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-	if err := two.Acquire(ctx); err != nil {
-		t.Errorf("[R85] depth 2's Acquire with depth 1 full = %v, want a slot of its own", err)
-	}
-	for _, depth := range []int{0, 3} {
-		func() {
-			defer func() {
-				if recover() == nil {
-					t.Errorf("[R85] For(%d) did not panic", depth)
-				}
-			}()
-			tree.For(depth)
-		}()
-	}
-}

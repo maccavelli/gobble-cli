@@ -11,6 +11,7 @@ import (
 
 	"github.com/maccavelli/gobble-cli/jsonx"
 	"github.com/maccavelli/gobble-cli/session"
+	"github.com/maccavelli/gobble-cli/subagent"
 )
 
 // statusUnknown is the status of a minion whose roll-up has no end after it:
@@ -186,10 +187,7 @@ func through(entries []session.Entry, upTo string) []session.Entry {
 // this process and from its file otherwise (R384); a file that cannot be read
 // gives no entries, and a warning.
 func (a *Agent) minionEntries(ctx context.Context, s *liveSession, id string) []session.Entry {
-	a.mu.Lock()
-	ms := a.sessions[acp.SessionId(id)]
-	a.mu.Unlock()
-	if ms != nil {
+	if ms, _ := a.sessionFor(acp.SessionId(id)); ms != nil { // in its root's holder (0089-MADR BR38)
 		return ms.log.Entries()
 	}
 	_, entries, _, err := a.store.Read(ctx, session.ID(id))
@@ -261,27 +259,43 @@ func (m *rolledMinion) write(b *strings.Builder, indent int, models *subtotals, 
 	}
 }
 
-// statusStopping is the state of a run a claimant ended while its minion's turn
-// still runs, until that turn releases (R447).
+// statusStopping is the state of a run that is stopping (R447; 0089-MADR E6).
 const statusStopping = "stopping"
 
-// stateOf is the state minion id's finished line shows: `stopping` while the
-// root's link tracks its run and a claimant marked it, else the status of its
-// end (R447). One function serves /usage, _gobble/usage and the compaction's
-// minions list.
+// stateOf is the state minion id's finished line shows: `stopping` while its
+// run is stopping (runStopping), else the status of its end (R447;
+// 0089-MADR E6). One function serves /usage, _gobble/usage and the
+// compaction's minions list.
 func (a *Agent) stateOf(root *liveSession, id, status string) string {
-	if run := a.trackedRun(root, id); run != nil && run.marked.Load() {
+	if run := a.trackedRun(root, id); run != nil && a.runStopping(root, run) {
 		return statusStopping
 	}
 	return status
 }
 
+// runStopping says run, which its root's tree holds, is stopping, read from
+// the tree (0089-MADR E6, BR34, BR45): its node is Stopping; or its node is
+// in Ending and its end is not yet written; or its mark is set, by R447's
+// claimant or R465's bound. Past its end's write a run shows its end's
+// status.
+func (a *Agent) runStopping(root *liveSession, run *minionRun) bool {
+	if run.marked.Load() {
+		return true
+	}
+	n, ok := root.runs.Lookup(string(run.id))
+	if !ok {
+		return false
+	}
+	return n.Stopping || n.State == subagent.Ending && run.endUnwritten(root.runs)
+}
+
 // unfinishedLines are the lines of s's own minions that have spawned and not
-// rolled up, after the finished ones (R391, R430), and whether any is followed
-// by a link, queued or running. Both states are decided from the link's
-// tracked runs, not from the file: a run opened is `running`, its cost read
-// from its live log so far, one not opened is `queued`; a spawn left unended
-// that no link tracks, as a restart leaves it, is `interrupted (unreconciled)`
+// rolled up, after the finished ones (R391, R430), and whether any is live,
+// queued or running. Both states are decided from the root's tree and its
+// holder's runs, not from the file: a run opened is `running`, or `stopping`
+// as runStopping reads it, its cost read from its live log so far, one not
+// opened is `queued`; a spawn left unended whose run is not live, as a
+// restart leaves it, is `interrupted (unreconciled)`
 // with no cost. A failed or ended run has its end, so it is no line here
 // (R424). None is in the block's first line, its subtotals, or the stats.
 func (a *Agent) unfinishedLines(s *liveSession, entries []session.Entry) (lines []string, tracked bool) {
@@ -317,7 +331,7 @@ func (a *Agent) unfinishedLines(s *liveSession, entries []session.Entry) (lines 
 		var cost spend
 		cost.add(t.cost, !a.modelOf(ms, sp.Provider, sp.Model).Priced || t.costUnknown)
 		state := "running"
-		if run.marked.Load() { // claimed, its end not written yet (R447)
+		if a.runStopping(root, run) { // read from the tree (R447; 0089-MADR E6)
 			state = statusStopping
 		}
 		lines = append(lines, head+state+"  "+cost.String()+" so far\n")

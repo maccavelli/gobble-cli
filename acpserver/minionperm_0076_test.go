@@ -400,7 +400,7 @@ func TestMinionSharedRules_0076(t *testing.T) {
 		f.a.mu.Lock()
 		root := slices.Clone(f.root.rules.Layers[layerSession])
 		var own []permission.Spec
-		if m := f.a.sessions["s2"]; m != nil {
+		if m := f.sessionLocked("s2"); m != nil {
 			own = slices.Clone(m.rules.Layers[layerSession])
 		}
 		f.a.mu.Unlock()
@@ -482,7 +482,7 @@ func TestMinionPlanConsent_0076(t *testing.T) {
 		}
 		f.a.mu.Lock()
 		var kinds []string
-		for _, e := range f.a.sessions[id].tree.Path() {
+		for _, e := range f.sessionLocked(id).tree.Path() {
 			kinds = append(kinds, e.Type)
 		}
 		f.a.mu.Unlock()

@@ -200,25 +200,3 @@ func (p *Pool) Waiters() int {
 	defer p.mu.Unlock()
 	return len(p.queue)
 }
-
-// Levels is one root's pools, one per level (0076-MADR R85, N2), each
-// admitting maxConcurrent running and as many waiting (R140). It was named
-// Tree until 0089-PLAN P1 gave that name to the lifecycle tree, which holds
-// its own pools; the runner's link uses it until 0089-PLAN P4 wires the
-// tree and deletes it.
-type Levels struct{ levels [2]*Pool }
-
-// NewLevels is a pair of levels, each with a pool of perLevel.
-func NewLevels(perLevel int) *Levels {
-	return &Levels{levels: [2]*Pool{NewPool(perLevel), NewPool(perLevel)}}
-}
-
-// For is the pool of depth 1, the root's minions, or 2, theirs. Any other
-// depth is a programming error, since the runner refuses depth above 2
-// (R32), and panics.
-func (l *Levels) For(depth int) *Pool {
-	if depth < 1 || depth > len(l.levels) {
-		panic(fmt.Sprintf("subagent: no pool for depth %d", depth))
-	}
-	return l.levels[depth-1]
-}

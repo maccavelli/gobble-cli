@@ -7,7 +7,6 @@ import (
 	"log/slog"
 	"runtime/debug"
 	"strings"
-	"sync"
 
 	acp "github.com/maccavelli/acp-go-sdk2"
 
@@ -22,24 +21,13 @@ import (
 // recovered run writes only those missing, under one guard that a panic in
 // the writes themselves never gets past (B14, B30, BR14, BR17, BR18, BR29).
 
-// writtenEntry is one of the entries a run's owner writes to its parent's
-// file (0089-MADR B30, BR14); P4 moves the set onto the tree's node.
-type writtenEntry uint8
-
-const (
-	writtenOpened writtenEntry = 1 << iota
-	writtenReport
-	writtenRollUp
-	writtenEnd
-)
-
-// names are the entries of set w, in the run's order, for a warning.
-func (w writtenEntry) names() string {
+// writtenNames are the entries of set w, in the run's order, for a warning.
+func writtenNames(w subagent.Written) string {
 	var out []string
 	for _, e := range []struct {
-		w    writtenEntry
+		w    subagent.Written
 		name string
-	}{{writtenOpened, "opened"}, {writtenReport, "report"}, {writtenRollUp, "roll-up"}, {writtenEnd, "end"}} {
+	}{{subagent.WrittenOpened, "opened"}, {subagent.WrittenReport, "report"}, {subagent.WrittenRollUp, "roll-up"}, {subagent.WrittenEnd, "end"}} {
 		if w&e.w != 0 {
 			out = append(out, e.name)
 		}
@@ -50,35 +38,96 @@ func (w writtenEntry) names() string {
 // errInternal is the error of a run that panicked (0089-MADR B14).
 var errInternal = errors.New("internal error")
 
-// minionTask is one run's owner in P3, before the tree is wired: it holds the
-// run's written set, which its top-level defer reads (0089-MADR BR14).
+// minionTask is one run's owner: its run goroutine, which alone moves its
+// node in its root's tree and ends it (0089-MADR "The run state machine",
+// P4). The run's written set is its node's, read and marked through the
+// tree (B30, BR14, BR33).
 type minionTask struct {
-	a   *Agent
-	run *minionRun
-
-	mu      sync.Mutex
-	written writtenEntry
+	a    *Agent
+	run  *minionRun
+	tree *subagent.Tree
+	node *subagent.Node
 
 	// owns says this task took the run's end claim (0076-MADR R416), so its
 	// top-level recover writes what its normal path left; gaveUp says a panic
 	// in the end's writes was recovered, after which they are never entered
-	// again (0089-MADR BR29). Both are the run goroutine's alone.
-	owns, gaveUp bool
+	// again (0089-MADR BR29); ending says the node has moved into Ending;
+	// spent is the run's roll-up's spend, which the owner reports before the
+	// node's End (BR47). All are the run goroutine's alone.
+	owns, gaveUp, ending bool
+	spent                subagent.Spend
 }
 
-// mark records that w landed.
-func (t *minionTask) mark(w writtenEntry) {
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	t.written |= w
-}
+// mark records in the node's written set that w landed (BR14, BR33).
+func (t *minionTask) mark(w subagent.Written) { t.tree.MarkWritten(t.node, w) }
 
 // has says w has landed.
-func (t *minionTask) has(w writtenEntry) bool {
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	return t.written&w != 0
+func (t *minionTask) has(w subagent.Written) bool { return t.tree.Written(t.node)&w != 0 }
+
+// move is the owner's step of its node on in; a move the machine refuses is
+// logged.
+func (t *minionTask) move(in subagent.Input) {
+	if err := t.tree.Move(t.node, in); err != nil {
+		t.a.logger.Error("minion: its node did not move", slog.String("session", string(t.run.id)), slog.String("error", err.Error()))
+	}
 }
+
+// toEnding moves the node into Ending on in, once, then runs the test hook
+// beforeMinionEnd, before the end's writes (0089-MADR BR37).
+func (t *minionTask) toEnding(in subagent.Input) {
+	if t.ending {
+		return
+	}
+	t.ending = true
+	t.move(in)
+	if hook := t.a.beforeMinionEnd; hook != nil {
+		hook(t.run)
+	}
+}
+
+// openInput is the input of an open that failed: Cancelled when the run was
+// cancelled, OpenFailed otherwise.
+func (t *minionTask) openInput() subagent.Input {
+	if t.run.isCancelled() {
+		return subagent.Cancelled
+	}
+	return subagent.OpenFailed
+}
+
+// endNode is the owner's last step: the run's final spend reported, then its
+// node's End on in, which gives its place back, removes it, cancels its
+// context and closes its done (0089-MADR BR3, BR34, BR47). The spend is its
+// own roll-up's when its task took the run's claim, and the roll-up's of the
+// claimant that took it otherwise, once that claimant has kept it (BR50). The
+// test hook afterMinionSpend runs once the tree has taken the spend, before
+// the End.
+func (t *minionTask) endNode(in subagent.Input) {
+	spent := t.spent
+	if !t.owns && t.run.claimed.Load() {
+		spent = t.run.keptSpend()
+	}
+	if err := t.tree.SetSpent(t.node, spent); err != nil {
+		t.a.logger.Error("minion: its spend was refused", slog.String("session", string(t.run.id)), slog.String("error", err.Error()))
+	} else if hook := t.a.afterMinionSpend; hook != nil {
+		hook(t.run, spent)
+	}
+	if err := t.tree.End(t.node, in); err != nil {
+		t.a.logger.Error("minion: its node did not end", slog.String("session", string(t.run.id)), slog.String("error", err.Error()))
+	}
+}
+
+// spendOf is roll-up r's spend: its cost, or one unpriced run when its model
+// is not priced (0076-MADR R152; 0089-MADR BR47, BR50).
+func spendOf(r rollUp) subagent.Spend {
+	if !r.priced {
+		return subagent.Spend{Unpriced: 1}
+	}
+	e, _ := r.entry()
+	return subagent.Spend{Cost: e.Usage.Cost.Total}
+}
+
+// noteSpend keeps roll-up r's spend for the node's end (0089-MADR BR47).
+func (t *minionTask) noteSpend(r rollUp) { t.spent = spendOf(r) }
 
 // panicAttrs are the log attributes of a recovered panic of the run, with
 // its stack; each panic is logged once, by the recover that caught it
@@ -139,16 +188,14 @@ func (t *minionTask) claimEnd(ctx context.Context) bool {
 // writeRollUp sends after the end, which is not one of the end's writes:
 // then nothing is missing, no warning is written, and the run keeps the
 // status its end entry records (BR29's 2026-12-22 amendment).
-func (t *minionTask) guardEnd(ctx context.Context, want writtenEntry, write func()) (ok bool) {
+func (t *minionTask) guardEnd(ctx context.Context, want subagent.Written, write func()) (ok bool) {
 	if t.gaveUp {
 		return false
 	}
 	defer func() {
 		if v := recover(); v != nil {
 			t.gaveUp = true
-			t.mu.Lock()
-			missing := want &^ t.written
-			t.mu.Unlock()
+			missing := want &^ t.tree.Written(t.node)
 			if missing == 0 {
 				ok = true
 				t.a.logger.ErrorContext(ctx, "minion: a panic after its end's writes was recovered; its end stands as written",
@@ -159,7 +206,7 @@ func (t *minionTask) guardEnd(ctx context.Context, want writtenEntry, write func
 			t.a.logger.ErrorContext(ctx, "minion: a panic in its end's writes was recovered; it ends failed", t.panicAttrs(v, debug.Stack())...)
 			t.a.logger.WarnContext(ctx, "minion: its end's writes were stopped by a panic; a live prompt of its parent after this process ends reconciles them",
 				slog.String("session", string(t.run.id)), slog.String("parent", string(t.run.parent.id)),
-				slog.String("missing", missing.names()))
+				slog.String("missing", writtenNames(missing)))
 		}
 	}()
 	write()
@@ -169,16 +216,20 @@ func (t *minionTask) guardEnd(ctx context.Context, want writtenEntry, write func
 // endForeground writes a foreground run's roll-up and end, through the
 // claim's one writer and under the end's guard, each only when the written
 // set lacks it; its normal path and its top-level recover both end here
-// (0089-MADR B30, BR18, BR29). It returns the run's outcome: o, or failed
-// "internal error" when the writes panicked before every entry landed.
+// (0089-MADR B30, BR18, BR29). A run that never opened, its slot wait or its
+// open ended, is rolled up as nothing (B2, BR32). It returns the run's
+// outcome: o, or failed "internal error" when the writes panicked before
+// every entry landed.
 func (t *minionTask) endForeground(ctx context.Context, ms *liveSession, o subagent.Outcome, estimated bool) subagent.Outcome {
 	a, run := t.a, t.run
 	if !t.claimEnd(ctx) {
 		return o
 	}
-	if !t.guardEnd(ctx, writtenRollUp|writtenEnd, func() {
-		if !t.has(writtenRollUp) {
-			a.writeRollUpThen(ctx, run.parent, a.runRollUp(run.parent, ms, run.job.Spec.Name, estimated), string(o.Status), o.ToolCalls, t.mark)
+	if !t.guardEnd(ctx, subagent.WrittenRollUp|subagent.WrittenEnd, func() {
+		if !t.has(subagent.WrittenRollUp) {
+			r := a.rollUpOf(run, ms, estimated)
+			t.noteSpend(r)
+			a.writeRollUpThen(ctx, run.parent, r, string(o.Status), o.ToolCalls, t.mark)
 		}
 	}) {
 		return t.failed()
@@ -202,24 +253,26 @@ func (t *minionTask) endBackground(ctx context.Context, ms *liveSession, o subag
 	}
 	text := reportTextOf(run, o)
 	delivered := false
-	want := writtenReport | writtenRollUp | writtenEnd
+	want := subagent.WrittenReport | subagent.WrittenRollUp | subagent.WrittenEnd
 	if ms != nil {
-		want |= writtenOpened
+		want |= subagent.WrittenOpened
 	}
 	if !t.guardEnd(ctx, want, func() {
-		if ms != nil && !t.has(writtenOpened) {
+		if ms != nil && !t.has(subagent.WrittenOpened) {
 			if a.writeOpened(ctx, run.parent, ms) == nil {
-				t.mark(writtenOpened)
+				t.mark(subagent.WrittenOpened)
 			}
 		}
-		if !t.has(writtenReport) {
+		if !t.has(subagent.WrittenReport) {
 			id := a.appendReport(ctx, run, o, text)
-			t.mark(writtenReport)
+			t.mark(subagent.WrittenReport)
 			delivered = true
 			a.deliverReport(run, o, text, id)
 		}
-		if !t.has(writtenRollUp) {
-			a.writeRollUpThen(ctx, run.parent, a.rollUpOf(run, ms, estimated), string(o.Status), o.ToolCalls, t.mark)
+		if !t.has(subagent.WrittenRollUp) {
+			r := a.rollUpOf(run, ms, estimated)
+			t.noteSpend(r)
+			a.writeRollUpThen(ctx, run.parent, r, string(o.Status), o.ToolCalls, t.mark)
 		}
 	}) {
 		o = t.failed()
@@ -301,7 +354,7 @@ func (a *Agent) claimMinionTurn(ctx context.Context, ms *liveSession, prompt str
 	a.mu.Lock()
 	var refused error
 	switch {
-	case a.sessions[ms.id] != ms:
+	case !a.liveLocked(ms): // its root's holder keeps it until it is closed (0089-MADR BR38)
 		refused = invalidParams(ms.id, "unknown session")
 	case ctx.Err() != nil:
 		refused = context.Cause(ctx)
@@ -335,10 +388,11 @@ func (a *Agent) claimMinionTurn(ctx context.Context, ms *liveSession, prompt str
 // closeMinion closes minion ms while its root lives, as the link's
 // session/close of it did (0089-MADR BR21): its running turn cancelled first,
 // as the SDK cancelled it before the close's handler ran, then closeSessionID's
-// steps: out of the sessions map, kept in minionIDs, a running turn kept on
-// its root's leftTurns (0076-MADR R365), its terminals released (R21), its log
-// closed with the root's shared MCP servers kept, and its own minions closed
-// (R335). Its cancel and its removal from the sessions map are one section
+// steps: out of its root's holder, after which its id is unknown (0089-MADR
+// BR38, L9), a running turn kept on its root's leftTurns (0076-MADR R365),
+// its terminals released (R21), its log closed with the root's shared MCP
+// servers kept, and its own minions closed (R335). Its cancel and its
+// removal from its root's holder are one section
 // of the Agent's mu, so a claimMinionTurn racing it either claimed first and
 // is cancelled here, or comes after and is refused "unknown session"
 // (0089-MADR BR30); the test hook afterMinionTaken runs right after that

@@ -45,8 +45,9 @@ type minionOpen struct {
 }
 
 // refuseTracked refuses -32602 a fork or clone of a minion session whose run
-// is still followed, queued or running: it is forked or cloned once it ends
-// (0076-MADR R431, Q196). Any other session is served.
+// is still live, queued or running, read from its root's tree (trackedRun):
+// it is forked or cloned once it ends (0076-MADR R431, Q196; 0089-MADR T8).
+// Any other session is served.
 func (a *Agent) refuseTracked(s *liveSession) error {
 	if s.minion == nil || a.trackedRun(s.minion.root, string(s.id)) == nil {
 		return nil
@@ -65,7 +66,7 @@ var errNoTools = errors.New("the minion would run with no tools")
 // -32602 with the same reasons.
 func (a *Agent) minionInfoOf(root, parent *liveSession, job subagent.Job, id acp.SessionId) (*minionInfo, error) {
 	a.mu.Lock()
-	parentLive, rootLive := a.sessions[parent.id] == parent, a.sessions[root.id] == root
+	parentLive, rootLive := a.liveLocked(parent), a.sessions[root.id] == root
 	a.mu.Unlock()
 	// under: root is a live root, and parent is it or one of its minions.
 	under := rootLive && root.minion == nil && (parent == root || parent.minion != nil && parent.minion.root == root)
@@ -146,7 +147,7 @@ func (a *Agent) openMinion(ctx context.Context, parent *liveSession, job subagen
 		return nil, err
 	}
 	a.mu.Lock()
-	s := a.sessions[resp.SessionId]
+	s := l.minions[resp.SessionId] // its root's holder keeps it (0089-MADR BR38)
 	a.mu.Unlock()
 	if s == nil {
 		return nil, fmt.Errorf("minion: session %s closed as it opened", resp.SessionId)

@@ -18,6 +18,7 @@ import (
 	acp "github.com/maccavelli/acp-go-sdk2"
 
 	"github.com/maccavelli/gobble-cli/acpclient/acptest"
+	"github.com/maccavelli/gobble-cli/jsonx"
 	"github.com/maccavelli/gobble-cli/llm"
 	"github.com/maccavelli/gobble-cli/llm/llmtest"
 	"github.com/maccavelli/gobble-cli/llm/provider"
@@ -103,22 +104,51 @@ func TestMinionProviderRefusals_0076(t *testing.T) {
 		}
 	})
 	// The runner given a job its session cannot open (R327, no ProviderFor)
-	// refuses to start it, and gives its slot back.
+	// starts a run that ends failed with R327's reason, and gives its slot
+	// back each time (restated by 0089-MADR BR32: the open is on the run's
+	// goroutine, after the spawn).
 	t.Run("start_refused", func(t *testing.T) {
 		f := minionRoot(t, "R327", Options{Subagents: SubagentLimits{MaxConcurrent: 1}})
 		job := minionJob("read")
 		job.Model.Ref.Provider = "q"
 		r := &minionRunner{a: f.a, parent: f.root}
+		var ids []string
 		for range 3 { // a slot held back would leave the next waiting
 			ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
-			_, err := r.Start(ctx, job, nil)
+			run, err := r.Start(ctx, job, nil)
 			cancel()
-			if err == nil || !strings.Contains(err.Error(), "provider q cannot be built in this run") {
-				t.Fatalf("[R327] start: %v, want R327's refusal", err)
+			if err != nil {
+				t.Fatalf("[R327] start: %v, want a run that ends failed (BR32)", err)
+			}
+			waitClosed(t, "R327", run.Done(), "the run never ended: its slot was not given back")
+			o := run.Outcome()
+			if o.Status != statusFailed || o.Err == nil || !strings.Contains(o.Err.Error(), "provider q cannot be built in this run") {
+				t.Fatalf("[R327] the run's outcome %+v, want failed with R327's refusal (BR32)", o)
+			}
+			if report := subagent.Report(o, job.Spec.Name, "q/m", false); !strings.Contains(report, "provider q cannot be built in this run") {
+				t.Errorf("[R327] the run's report %q does not carry R327's refusal (BR32)", report)
+			}
+			ids = append(ids, run.Session())
+		}
+		ends := map[string]string{}
+		spawns := map[string]int{}
+		for _, e := range f.root.log.Entries() {
+			var sp minionSpawn
+			var end minionEnd
+			switch {
+			case e.CustomType == customMinion && jsonx.Unmarshal(e.Data, &sp) == nil && sp.Session != "":
+				spawns[sp.Session]++
+			case e.CustomType == customMinionEnd && jsonx.Unmarshal(e.Data, &end) == nil:
+				ends[end.Session] = end.Status
 			}
 		}
-		if f.session("s2") != nil {
-			t.Error("[R327] a minion was made")
+		for _, id := range ids {
+			if spawns[id] != 1 || ends[id] != "failed" {
+				t.Errorf("[R327] run %s: %d spawn(s), end %q; want one spawn and one failed end (BR32)", id, spawns[id], ends[id])
+			}
+			if f.session(acp.SessionId(id)) != nil {
+				t.Errorf("[R327] a minion session %s was left (BR32)", id)
+			}
 		}
 	})
 }
@@ -335,9 +365,10 @@ func TestMinionParentSwitch_0076(t *testing.T) {
 		t.Fatalf("[R132] switch the root's model: %v", err)
 	}
 	f.rootPrompt(t, "R132") // the second, after the switch
+	l := f.link()
 	f.a.mu.Lock()
 	var second string
-	for id := range f.a.minionIDs {
+	for id := range l.minions { // the root's holder's minions (0089-MADR BR38)
 		if id != "s2" {
 			second = string(id)
 		}

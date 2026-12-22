@@ -260,9 +260,13 @@ func TestMinionEntries_0076(t *testing.T) {
 			t.Errorf("[R375] the spawn entry of a cancelled call: %v, want it written", err)
 		}
 	})
+	// Restated by 0089-MADR BR32: the spawn is written under the guard before
+	// any session opens, so R375's spawn failure closes nothing ("and the
+	// close's error" retired) and R374's open failure ends the run failed.
 	t.Run("spawn_append_and_close_fail", func(t *testing.T) {
 		st := newRollStore()
 		f := rollRoot(t, "R375", st, &syncBuffer{})
+		f.open(t, "R375", f.root, minionJob("read"), "m0") // the root's holder and tree exist
 		st.set(func(e session.Entry) bool {
 			return e.CustomType == customMinion && strings.Contains(string(e.Data), `"call"`)
 		}, "")
@@ -275,8 +279,17 @@ func TestMinionEntries_0076(t *testing.T) {
 			st.mu.Unlock()
 		})
 		_, err := (&minionRunner{a: f.a, parent: f.root}).Start(t.Context(), minionJob("read"), nil)
-		if err == nil || !strings.Contains(err.Error(), "append refused") || !strings.Contains(err.Error(), "close refused") {
-			t.Errorf("[R375] start = %v, want the append's error and the close's", err)
+		if err == nil || !strings.Contains(err.Error(), "append refused") || strings.Contains(err.Error(), "close refused") {
+			t.Errorf("[R375] start = %v, want the append's error alone (BR32)", err)
+		}
+		next := f.a.newID() // the counter's next: the refused start took the one before
+		if held := heldIDs(f.root, next); len(held) != 0 {
+			t.Errorf("[R375] the tree holds %v after the refused start, its place held (BR32, A9)", held)
+		}
+		for _, id := range []string{"s1", "s2", "s3", next} {
+			if s := f.session(acp.SessionId(id)); s != nil && s.minion != nil && s.id != "m0" {
+				t.Errorf("[R375] a session %s was opened for the refused start (BR32)", id)
+			}
 		}
 	})
 	t.Run("first_entry_append_fails", func(t *testing.T) {
@@ -285,9 +298,30 @@ func TestMinionEntries_0076(t *testing.T) {
 		st.set(func(e session.Entry) bool {
 			return e.CustomType == customMinion && strings.Contains(string(e.Data), `"parentSession"`)
 		}, "")
-		_, err := (&minionRunner{a: f.a, parent: f.root}).Start(t.Context(), minionJob("read"), nil)
-		if err == nil || !strings.Contains(err.Error(), "append refused") {
-			t.Errorf("[R374] start with the minion's first entry refused = %v, want the append's error", err)
+		run, err := (&minionRunner{a: f.a, parent: f.root}).Start(t.Context(), minionJob("read"), nil)
+		if err != nil {
+			t.Fatalf("[R374] start with the minion's first entry refused = %v, want a run that ends failed (BR32)", err)
+		}
+		waitClosed(t, "R374", run.Done(), "the run never ended")
+		if o := run.Outcome(); o.Status != statusFailed || o.Err == nil || !strings.Contains(o.Err.Error(), "append refused") {
+			t.Errorf("[R374] the run's outcome %+v, want failed with the append's error (BR32)", o)
+		}
+		spawns, ends := 0, map[string]string{}
+		for _, e := range f.root.log.Entries() {
+			var sp minionSpawn
+			var end minionEnd
+			switch {
+			case e.CustomType == customMinion && jsonx.Unmarshal(e.Data, &sp) == nil && sp.Session == run.Session():
+				spawns++
+			case e.CustomType == customMinionEnd && jsonx.Unmarshal(e.Data, &end) == nil && end.Session == run.Session():
+				ends[end.Session] = end.Status
+			}
+		}
+		if spawns != 1 || len(ends) != 1 || ends[run.Session()] != "failed" {
+			t.Errorf("[R374] the parent's file holds %d spawn(s) and ends %v, want one spawn and one failed end (BR32)", spawns, ends)
+		}
+		if f.session(acp.SessionId(run.Session())) != nil {
+			t.Error("[R374] a minion session was left open (BR32)")
 		}
 	})
 }
@@ -329,18 +363,21 @@ func entriesSpawnAppendFails(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "append refused") {
 		t.Fatalf("[R375] start = %v, want the append's error", err)
 	}
-	f.a.mu.Lock()
-	open := len(f.a.minionIDs) > 0 && f.a.sessions["s2"] != nil
-	f.a.mu.Unlock()
-	if open {
+	if f.session("s2") != nil {
 		t.Errorf("[R375] the minion's session is still open after its spawn entry failed")
 	}
 	st.set(nil, "")
+	// The slot, read from the tree (0089-PLAN P4, the Files bullet for
+	// l.pools.For): the node removed and its place given back (A9).
 	if l := f.link(); l != nil {
-		if err := l.pools.For(1).Acquire(t.Context()); err != nil {
+		if _, held := f.root.runs.Lookup("s2"); held {
+			t.Errorf("[R375] the slot was not freed: the tree still holds s2's node")
+		}
+		g, err := f.root.runs.Admit(subagent.Admission{ID: "probe", Depth: 1})
+		if err != nil {
 			t.Errorf("[R375] the slot was not freed: %v", err)
 		} else {
-			l.pools.For(1).Release()
+			g.Drop()
 		}
 	}
 }
@@ -738,6 +775,7 @@ func rollUpTree(t *testing.T) {
 	f.scripts["s3"] = llmtest.NewScript(usageTurn("d2", 1000, 100))
 	f.mu.Unlock()
 	d1 := f.open(t, "R68", f.root, minionJob("read"), "s2")
+	f.standIn(t, "R68", d1) // its parent's live node in the tree (0089-MADR BR43)
 	job := minionJob("read")
 	job.Depth = 2
 	runMinion(t, "R68", f, d1, job) // s3, rolled up into s2
@@ -1919,6 +1957,7 @@ func usageNestedLive(t *testing.T) {
 	if err := f.a.writeSpawn(t.Context(), f.root, minionJob("read"), d1); err != nil {
 		t.Fatalf("[R384] spawn entry: %v", err)
 	}
+	f.standIn(t, "R384", d1) // its parent's live node in the tree (0089-MADR BR43)
 	job := minionJob("read")
 	job.Depth = 2
 	runMinion(t, "R384", f, d1, job)

@@ -271,7 +271,7 @@ func (a *Agent) choose(ctx context.Context, t *cmdTurn, v *personality.Voice) er
 // name is invalid params; a declined level-5 question is no error, and the
 // result names the personality that stays (0022-MADR D6).
 func (a *Agent) extSetPersonality(ctx context.Context, params jsontext.Value) (any, error) {
-	p, s, err := extSession[acpext.SetPersonalityParams](a, params)
+	p, s, err := extSession[acpext.SetPersonalityParams](a, acpext.MethodSetPersonality, params)
 	if err != nil {
 		return nil, err
 	}

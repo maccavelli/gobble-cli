@@ -2,6 +2,7 @@ package subagent
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"math"
 	"strings"
@@ -747,6 +748,10 @@ func TestTreeAPI_0089(t *testing.T) {
 	t.Run("move_cancel_held", treeAPIMoveCancelHeld)
 	t.Run("give_back_once", treeAPIGiveBackOnce)
 	t.Run("set_spent_refuses", treeAPISetSpentRefuses)
+	t.Run("lookup", treeAPILookup)
+	t.Run("wait_slot", treeAPIWaitSlot)
+	t.Run("written", treeAPIWritten)
+	t.Run("node_done", treeAPINodeDone)
 }
 
 // setSpent sets n's spend, failing the test, tagged row, on a refusal.
@@ -1169,5 +1174,118 @@ func poolWaiters(t *testing.T) {
 	waiter.Abandon()
 	if w := p.Waiters(); w != 0 {
 		t.Errorf("[BR3] after both left the queue, Waiters = %d, want 0", w)
+	}
+}
+
+// treeAPILookup reads nodes with Tree.Lookup: a copy of an admitted node, a
+// queued one and a stopped one's mark, a depth-2 node's parent; an unknown id
+// and an ended run's id are not found (0089-MADR BR33, L9, L25).
+func treeAPILookup(t *testing.T) {
+	tr := NewRunTree(t.Context(), TreeConfig{Root: testRoot, PerLevel: 1, MaxDepth: 2})
+	m1 := admitted(t, "BR33", tr, Admission{ID: "m1", Depth: 1})
+	admitted(t, "BR33", tr, Admission{ID: "m2", Depth: 1})
+	moveAll(t, "BR33", tr, m1, GoroutineRuns, Opened)
+	admitted(t, "BR33", tr, Admission{Parent: "m1", ID: "c1", Depth: 2})
+	for _, want := range []Node{
+		{ID: "m1", Depth: 1, State: Running},
+		{ID: "m2", Depth: 1, State: Queued},
+		{ID: "c1", Parent: "m1", Depth: 2, State: Admitted},
+	} {
+		got, ok := tr.Lookup(want.ID)
+		if !ok || got.ID != want.ID || got.Parent != want.Parent || got.Depth != want.Depth || got.State != want.State || got.Stopping ||
+			got.Children != nil {
+			t.Errorf("[BR33] Lookup(%s) = %+v, %v; want %+v, true, with no children", want.ID, got, ok, want)
+		}
+	}
+	tr.Stop("m2", CauseUser)
+	if got, ok := tr.Lookup("m2"); !ok || !got.Stopping {
+		t.Errorf("[BR33] Lookup(m2) after its stop = %+v, %v; want it found, Stopping", got, ok)
+	}
+	if got, ok := tr.Lookup("nobody"); ok {
+		t.Errorf("[BR33] Lookup of an unknown id = %+v, true; want not found", got)
+	}
+	endNode(t, "BR33", tr, nodeOf(tr, "m2"))
+	if got, ok := tr.Lookup("m2"); ok {
+		t.Errorf("[BR33] Lookup of an ended run's id = %+v, true; want not found", got)
+	}
+}
+
+// treeAPIWaitSlot waits with Tree.WaitSlot: an admitted node moves to
+// Opening at once; a queued one moves to Opening once its slot is handed
+// over; a wait ended by its context returns the cause, gives the place back
+// once and leaves the node Queued for the owner's Cancelled (0089-MADR BR33,
+// BR8).
+func treeAPIWaitSlot(t *testing.T) {
+	tr := NewRunTree(t.Context(), TreeConfig{Root: testRoot, PerLevel: 1, MaxDepth: 2})
+	m1 := admitted(t, "BR33", tr, Admission{ID: "m1", Depth: 1})
+	m2 := admitted(t, "BR33", tr, Admission{ID: "m2", Depth: 1})
+	if err := tr.WaitSlot(t.Context(), m1); err != nil || stateOf(tr, m1) != Opening {
+		t.Errorf("[BR33] WaitSlot of the admitted m1 = %v, state %s; want nil, Opening", err, stateName(stateOf(tr, m1)))
+	}
+	moveAll(t, "BR33", tr, m1, Opened, TurnReturned)
+	if err := tr.End(m1, EndWritten); err != nil {
+		t.Fatalf("[BR33] m1's end: %v", err)
+	}
+	if err := tr.WaitSlot(t.Context(), m2); err != nil || stateOf(tr, m2) != Opening {
+		t.Errorf("[BR33] WaitSlot of the queued m2 after m1's end = %v, state %s; want nil, Opening", err, stateName(stateOf(tr, m2)))
+	}
+	if r, q := poolCounts(tr.pools[0]); r != 1 || q != 0 {
+		t.Errorf("[BR33] m2 holding the slot: %d running, %d queued; want 1 and 0", r, q)
+	}
+
+	cut := NewRunTree(t.Context(), TreeConfig{Root: testRoot, PerLevel: 1, MaxDepth: 2})
+	admitted(t, "BR33", cut, Admission{ID: "a1", Depth: 1})
+	a2 := admitted(t, "BR33", cut, Admission{ID: "a2", Depth: 1})
+	why := errors.New("the wait's own cause")
+	ctx, cancel := context.WithCancelCause(t.Context())
+	cancel(why)
+	if err := cut.WaitSlot(ctx, a2); !errors.Is(err, why) {
+		t.Errorf("[BR33] a cancelled WaitSlot = %v, want its context's cause %v", err, why)
+	}
+	if s := stateOf(cut, a2); s != Queued {
+		t.Errorf("[BR33] a cancelled WaitSlot left a2 %s, want Queued for the owner's Cancelled", stateName(s))
+	}
+	if r, q := poolCounts(cut.pools[0]); r != 1 || q != 0 {
+		t.Errorf("[BR33] after a2's cancelled wait: %d running, %d queued; want 1 (a1's) and 0", r, q)
+	}
+	endNode(t, "BR33", cut, a2)
+	if r, q := poolCounts(cut.pools[0]); r != 1 || q != 0 {
+		t.Errorf("[BR33] after a2's end: %d running, %d queued; want 1 (a1's) and 0, its place given back once", r, q)
+	}
+}
+
+// treeAPIWritten marks a node's entries with Tree.MarkWritten and reads them
+// back with Tree.Written: each mark adds, in any order (0089-MADR BR33,
+// BR14, B30).
+func treeAPIWritten(t *testing.T) {
+	tr := NewRunTree(t.Context(), TreeConfig{Root: testRoot, PerLevel: 4, MaxDepth: 2})
+	n := admitted(t, "BR33", tr, Admission{ID: "m1", Depth: 1})
+	if w := tr.Written(n); w != 0 {
+		t.Errorf("[BR33] a new node's written set = %b, want none", w)
+	}
+	tr.MarkWritten(n, WrittenReport)
+	tr.MarkWritten(n, WrittenOpened)
+	if w := tr.Written(n); w != WrittenOpened|WrittenReport {
+		t.Errorf("[BR33] after the report, then the opened mark: %b, want both (%b)", w, WrittenOpened|WrittenReport)
+	}
+	tr.MarkWritten(n, WrittenEnd)
+	tr.MarkWritten(n, WrittenRollUp)
+	if w, all := tr.Written(n), WrittenOpened|WrittenReport|WrittenRollUp|WrittenEnd; w != all {
+		t.Errorf("[BR33] after every mark: %b, want %b", w, all)
+	}
+}
+
+// treeAPINodeDone reads a node's done with Node.Done: open until the owner's
+// End, closed after (0089-MADR BR33, A17).
+func treeAPINodeDone(t *testing.T) {
+	tr := NewRunTree(t.Context(), TreeConfig{Root: testRoot, PerLevel: 4, MaxDepth: 2})
+	n := admitted(t, "BR33", tr, Admission{ID: "m1", Depth: 1})
+	done := n.Done()
+	if isClosed(done) {
+		t.Fatal("[BR33] Node.Done is closed before the run ended")
+	}
+	endNode(t, "BR33", tr, n)
+	if !isClosed(done) {
+		t.Error("[BR33] Node.Done is still open after the owner's End")
 	}
 }

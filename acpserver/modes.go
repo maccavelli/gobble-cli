@@ -122,11 +122,9 @@ func (a *Agent) setModeOn(ctx context.Context, pr *peer, p acp.SetSessionModeReq
 	if err := a.refuseMinion(pr, p.SessionId); err != nil {
 		return acp.SetSessionModeResponse{}, err
 	}
-	a.mu.Lock()
-	s, ok := a.sessions[p.SessionId]
-	a.mu.Unlock()
-	if !ok {
-		return acp.SetSessionModeResponse{}, invalidParams(p.SessionId, "unknown session")
+	s, err := a.sessionOrRefusal(p.SessionId)
+	if err != nil {
+		return acp.SetSessionModeResponse{}, err
 	}
 	if err := a.setMode(ctx, s, string(p.ModeId)); err != nil {
 		return acp.SetSessionModeResponse{}, err

@@ -14,6 +14,7 @@ import (
 
 	"github.com/maccavelli/gobble-cli/acpext"
 	"github.com/maccavelli/gobble-cli/jsonx"
+	"github.com/maccavelli/gobble-cli/subagent"
 )
 
 // minionConn is a root's minions' client side: the clientConn every minion
@@ -105,27 +106,30 @@ func (g *askGate) acquire(ctx context.Context) bool {
 
 func (g *askGate) release() { <-g.ch }
 
-// runsOf are the background runs followed for the root that session s started,
-// which have not finished, queued ones included (R429), in id order.
-func (c *minionConn) runsOf(s *liveSession) []*minionRun {
+// runsOf are the background runs bound for the root that session s started,
+// whose node tree holds and which have not finished, queued ones included
+// (R429), in id order (0089-MADR BR33).
+func (c *minionConn) runsOf(s *liveSession, tree *subagent.Tree) []*minionRun {
 	c.mu.Lock()
-	defer c.mu.Unlock()
 	var out []*minionRun
 	for _, r := range c.runs {
-		if r.background && r.parent == s {
-			select {
-			case <-r.done:
-			default:
-				out = append(out, r)
-			}
+		if r.background && r.parent == s && !chanClosed(r.done) {
+			out = append(out, r)
 		}
 	}
+	c.mu.Unlock()
+	out = slices.DeleteFunc(out, func(r *minionRun) bool {
+		_, live := tree.Lookup(string(r.id))
+		return !live
+	})
 	slices.SortFunc(out, func(a, b *minionRun) int { return strings.Compare(string(a.id), string(b.id)) })
 	return out
 }
 
-// runOf is the run of minion id the root's holder follows, queued or running, nil
-// when it follows none (R429).
+// runOf is the run bound to minion id's node in the root's holder, nil when
+// none is (0089-MADR BR33): the binding, entered before the node's commit
+// and left at the run's end. Whether the run is live is its tree's to say
+// (Agent.trackedRun).
 func (c *minionConn) runOf(id acp.SessionId) *minionRun {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -259,12 +263,16 @@ func (c *minionConn) stopped(stop chan struct{}) bool {
 }
 
 // minionOf is id's session when it is a live minion of the client's live
-// root.
+// root, found in the root's holder (0089-MADR BR38).
 func (c *minionConn) minionOf(id acp.SessionId) *liveSession {
 	c.a.mu.Lock()
 	defer c.a.mu.Unlock()
-	m := c.a.sessions[id]
-	if c.a.sessions[c.root.id] != c.root || m == nil || m.minion == nil || m.minion.root != c.root {
+	l := c.a.links[c.root.id]
+	if c.a.sessions[c.root.id] != c.root || l == nil {
+		return nil
+	}
+	m := l.minions[id]
+	if m == nil || m.minion == nil || m.minion.root != c.root {
 		return nil
 	}
 	return m
