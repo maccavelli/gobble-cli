@@ -11,10 +11,24 @@
 // how one is chosen, with no engine: a definition (Spec) and a call
 // (Request), the model a minion runs on (Resolve, by the call, then the
 // definition, then subagents.model, then the parent's), the pools that
-// bound how many run at once at each level (Pool, Tree), the built-in
-// agents general and explore, the minion tool's schema and description
-// (NewTool), and a report's text (Report). acpserver runs minions over an
-// in-process ACP connection, through Runner.
+// bound how many run at once at each level (Pool, with RS7's held places,
+// and Levels), the built-in agents general and explore, the minion tool's
+// schema and description (NewTool), and a report's text (Report). acpserver
+// runs minions over an in-process ACP connection, through Runner.
+//
+// It also holds the lifecycle core of 0089-MADR, which acpserver does not
+// use yet (0089-PLAN P3 to P5 wire it): a run's states and the pure
+// transition function (State, Input, Next), its one stop signal
+// (StopSignal, with its ranked Cause), and Tree, one root session's runs
+// behind one fence: Admit with its Guard, Stop, Shutdown, BeginTurn and
+// EndTurn, Wait, the budget's check (CheckBudget) and the drain hook. The
+// run's owner, which lives in acpserver, makes a tree with NewRunTree and a
+// TreeConfig (with test Hooks), moves its run with Tree.Move, which also
+// makes a replacement's held place ready or gives it back and never ends a
+// run, ends it with Tree.End, which keeps its spend in the budget, and
+// reports its spend with Tree.SetSpent, which refuses a negative, NaN or
+// infinite one; a place is given back once at most; Pool.Waiters is a
+// level's queued count.
 //
 // The minion tool is hidden until the coordinator section is built
 // (0076-MADR R142); until the runner lands, a call that passes every check

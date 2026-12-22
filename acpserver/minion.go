@@ -30,7 +30,7 @@ type minionLink struct {
 	conn   *acp.ClientSideConnection // proc.Conn(): the parent's side
 	peer   *peer                     // the agent side's peer, internal
 	client *minionClient             // the parent's side's client, which follows each run
-	pools  *subagent.Tree            // one pool per level (O10)
+	pools  *subagent.Levels          // one pool per level (O10)
 	// ctx is the context of the call that made the link, without its cancel: the
 	// entries of the runs a close ends are written under it (R137).
 	ctx context.Context
@@ -54,7 +54,7 @@ func (a *Agent) linkFor(ctx context.Context, root *liveSession) (*minionLink, er
 		return l, nil
 	}
 	l = &minionLink{root: root, peer: &peer{internal: true}, client: newMinionClient(a, root),
-		pools: subagent.NewTree(a.limits.MaxConcurrent), ctx: context.WithoutCancel(ctx)}
+		pools: subagent.NewLevels(a.limits.MaxConcurrent), ctx: context.WithoutCancel(ctx)}
 	run := &agentproc.InProcess{Grace: a.linkGrace, Serve: func(ctx context.Context, in io.Reader, out io.Writer) error {
 		return acp.ServeAgent(ctx, &endpoint{a: a, p: l.peer}, in, out, acp.WithLogger(a.logger),
 			acp.WithPromptOverlapPolicy(acp.PromptOverlapConcurrent))

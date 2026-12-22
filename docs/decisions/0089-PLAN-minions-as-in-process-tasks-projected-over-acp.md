@@ -17,6 +17,19 @@ with the MADR's acceptance (MR15). As the 2026-12-19 note below says, the front 
 that P0 runs. P0 pass 1 is in the execution record; go-shared is pinned at its P3d commit `f415f1c` (the pin's dated note, "Base and
 pins").)*
 
+*(2026-12-21, amendment, before P1 pass 2: the owner ruled P1 pass 1's three deviations, written in the MADR as rows BR1 to BR3.
+**"Stand-in now, PLL4 in P5 (Recommended)"** (BR1): P1's L4 plant is the stand-in PLL4x, and PLL4 is P5's. **"Move spec.go to P5
+(Recommended)"** (BR2): `subagent/spec.go` leaves P1's Files and joins P5's. **"Export them now"** (BR3): P1 exports the tree's
+owner-side API and `Pool.Waiters`, tested by `TestTreeAPI_0089` with plants PLBR3a to PLBR3e. P1's and P5's Files, Rows and tables
+below carry each with a dated note.)*
+
+*(2026-12-21, amendment, before P1 pass 3: the `code-reviewer` pass (g15) over P1 pass 2 found a blocker (A6: an ended run's spend left
+the budget), an important finding (`Tree.Move` into `Ended`), a design gap (the place effects) and three minor ones. The owner ruled,
+quoted: **"Pass 3: blocker, Move, minors (Recommended)"**, **"Move performs place effects (Recommended)"** and **"Refuse
+negative/NaN/Inf (Recommended)"**, written in the MADR as rows BR4 to BR9. A third build pass of P1 is a record failure under "Passes"
+unless ruled; this one is owner-ruled, and its execution entry carries the deviation. P1's Rows and table below gain BR4 to BR9 and A6's
+leg; P1's Files are unchanged, since every change is in `subagent/tree.go`, `subagent/pool.go` and P1's tests.)*
+
 *(2026-12-17, the coordinator: approved with the MADR's acceptance under the owner's ruling MR15, **"Fix these, my check, then accept (Recommended)"**, after the coordinator's check of record pass 5's six items. Not started: P0 waits for go-shared's P3d commit (Amendment R accepted, go-shared `313ca28`). B16's wired depth-2 leg runs in P6, where depth 2 is built.)*
 
 *(2026-12-19, the status, checked at the coordinator's request during 0087's record pass 8: the front matter's `proposed` and the
@@ -282,18 +295,21 @@ calls `l.pools.For`, which the rename keeps):
 
 * `subagent/state.go` (new), `subagent/tree.go` (new; from record pass 4 it also holds `StopSignal` and `Tree.BeginTurn`,
   `Tree.EndTurn`; from record pass 5 it starts the drain hook on a goroutine of its own after releasing `Tree.mu`, with the hooks
-  `atEnding` and `onDrain`), `subagent/budget.go` (from the branch), `subagent/pool.go` (the old `Tree` renamed
-  `Levels`, `NewTree` renamed `NewLevels`; queued counts exported; the held place of RS7, added at record pass 3: `Pool.AdmitHeld`,
-  `Place.Ready`, and `Pool.Admit` and `Pool.Release` passing over held places), `subagent/spec.go` (`Runner`'s doc comment),
+  `atEnding` and `onDrain`; from 2026-12-21, BR3, the owner-side API `NewRunTree`, `TreeConfig`, `Hooks`, `Tree.Move`, `Tree.End`
+  and `Tree.SetSpent`), `subagent/budget.go` (from the branch), `subagent/pool.go` (the old `Tree` renamed
+  `Levels`, `NewTree` renamed `NewLevels`; queued counts exported *(2026-12-21, BR3: as `Pool.Waiters`)*; the held place of RS7, added at record pass 3: `Pool.AdmitHeld`,
+  `Place.Ready`, and `Pool.Admit` and `Pool.Release` passing over held places), ~~`subagent/spec.go` (`Runner`'s doc comment),~~
+  *(2026-12-21, BR2, "Move spec.go to P5 (Recommended)": `subagent/spec.go` is P5's)*
   `subagent/doc.go`
 * `acpserver/minion.go`, `acpserver/minionbg.go` (the rename's call sites only; they call `Pool.Admit` and `Pool.Release` unchanged in
   signature, and hold no held place)
 * `subagent/state_0089_test.go`, `subagent/tree_0089_test.go`, `subagent/budget_0089_test.go`, `subagent/pool_0089_test.go` (new),
-  `subagent/pool_test.go` (the rename)
+  `subagent/pool_test.go` (the rename; from 2026-12-21, BR3, its calls of `Pool.Waiters`)
 
 **Rows.** A1, A2, A3, A5, A6 (core); A7, A8, A14, H9; A17 and MR5 (core); B1, B2, B3, B12, B16, B21 (core); RS6 and MR12 (core:
 `AwaitingPredecessor` and `PredecessorEnded`); RS7 (core: the held place); MR13 (its P1 half: RS6, RS7); B32 and MR14 (core: the stop
-signal, record pass 4); L4 (core); W3 (core); MR15 (its P1 half: W3's `drain_off_lock`, record pass 5); S5.
+signal, record pass 4); L4 (core); W3 (core); MR15 (its P1 half: W3's `drain_off_lock`, record pass 5); S5. From 2026-12-21: BR1 (its
+P1 half: the stand-in PLL4x), BR2 (its P1 half: `subagent/spec.go` out of P1's Files), BR3. From 2026-12-21, pass 3: BR4 to BR9.
 
 | Row | Test | Red at base because | Plant |
 | :--- | :--- | :--- | :--- |
@@ -306,7 +322,7 @@ signal, record pass 4); L4 (core); W3 (core); MR15 (its P1 half: W3's `drain_off
 | A2 | `TestAdmit_0089/queued` | as above | PLA2 |
 | A3 | `TestAdmit_0089/queue_full_refused` | as above | PLA3 |
 | A5 | `TestAdmit_0089/depth_refused` | as above | PLA5 |
-| A6 | `TestAdmit_0089/budget_refused` | as above | PLA6 |
+| A6 | `TestAdmit_0089/budget_refused`; *(2026-12-21, BR4)* `TestAdmit_0089/budget_ended_counted` (leg "ended run still counted") | as above; *(pass 3)* the new leg fails at pass 2's tree: m3 admitted after m1 ends | PLA6; *(BR4)* PLA6b |
 | A7 | `TestAdmit_0089/closing_refused` | as above | PLA7 (`Admit` does not check `closing`; replaces pass 1's plant, which this sequential test could not catch) |
 | A8 | `TestAdmit_0089/parent_stopping_refused` | as above | PLA8 |
 | A14 | `TestAdmit_0089/concurrent_parents` (the count invariant at each hook) | as above | PLA14 (the node left registered when `Pool.Admit` refuses; replaces pass 1's plant, which `Pool.mu` alone defeated) |
@@ -317,13 +333,20 @@ signal, record pass 4); L4 (core); W3 (core); MR15 (its P1 half: W3's `drain_off
 | B12 | `TestNext_0089/running_cancel` | as above | PLB12 |
 | B16 | `TestNext_0089/ending_joins` | as above | PLB16 |
 | B21 | `TestNext_0089/cause_precedence` | as above | PLB21 |
-| L4 | `TestTree_0089/shutdown_fence` (a start admitted before `Shutdown` is in its snapshot; one after is refused; `-race -count=50`) | `Shutdown` does not exist | PLL4 |
+| L4, BR1 | `TestTree_0089/shutdown_fence` (a start admitted before `Shutdown` is in its snapshot; one after is refused; `-race -count=50`) | `Shutdown` does not exist | ~~PLL4~~ *(2026-12-21, BR1, "Stand-in now, PLL4 in P5 (Recommended)": PLL4 moves to P5's wired test)* PLL4x, the stand-in: `Admit` reads `closing` before it takes `Tree.mu`, caught by this leg under `-race` |
+| BR3 | `TestTreeAPI_0089` (2026-12-21; legs `constructor`: `NewRunTree` with every `TreeConfig` field set, each seen to act, `Hooks.AfterAdmit` included; `move`: `Tree.Move` through the machine, a refused input returning an error that names both and leaving the state, the signal frozen at `Ending`'s entry; `end`: `Tree.End` from `Ending` gives the place to the queued run, removes the node, cancels its context and closes `done`, and from `Running` is refused with the node untouched; `set_spent`: `Tree.SetSpent` replaces the run's spend, read by the budget; `pool_waiters`: `Pool.Waiters` counts the queued places, held ones included) | `NewRunTree`, `TreeConfig`, `Hooks`, `Tree.Move`, `Tree.End`, `Tree.SetSpent` and `Pool.Waiters` do not exist (a compile red, as for P1's other new names) | PLBR3a (`NewRunTree` drops `TreeConfig.Hooks`), PLBR3b (`Tree.Move` does not freeze the signal at `Ending`'s entry), PLBR3c (`Tree.End` skips the removal, so the node stays registered and keeps its place), PLBR3d (`Tree.SetSpent` adds to the spend), PLBR3e (`Pool.Waiters` counts only places not held) |
 | W3 | `TestTree_0089/hooks_table` (every hook × `Stop`, `Shutdown`, a second `Shutdown`; `onStop` records each signal closed and its cause; record pass 4: pass 3's "`Tree.Closing` is closed by the first `Shutdown` only" becomes "each signal is closed once, by the first `Stop` or `Shutdown` that reaches it", since `Tree.Closing` is retired by MR14; record pass 5, MR15: leg `drain_off_lock`, the drain hook held at `onDrain` finds `Tree.mu` free by a `TryLock` through the test's accessor, and the `Shutdown` or the last owner's end that started it has returned) | the hooks do not exist | one plant per leg, each a single transition; PLW3a: `Shutdown` calls the drain hook inline under `Tree.mu` |
 | MR15 | as W3's `drain_off_lock` | as W3 | PLW3a |
+| BR4 | `TestAdmit_0089/budget_ended_counted` (2026-12-21, pass 3) | at pass 2's tree m3 is admitted after m1, which spent $1.50 of $1.00, ends | PLA6b (`Tree.End` does not add the spend to `rolled`) |
+| BR5 | `TestTreeAPI_0089/move_refuses_end`; `TestTreeAPI_0089/state_table` | at pass 2's tree `Tree.Move(Ending, EndWritten)` sets `Ended` | PLBR5 (`Tree.Move` takes a move into `Ended`) |
+| BR6 | `TestTreeAPI_0089/end_names_input`; `TestTreeAPI_0089/state_table` | at pass 2's tree the refusal reads "cannot end from state Ending" | PLBR6 (`Tree.End` blames the state for a wrong input) |
+| BR7 | `TestNext_0089/table` (70 pairs through `Next`, a guard of pass 2's machine); `TestTreeAPI_0089/state_table` (70 pairs through `Tree.Move` and `Tree.End`) | `table`: a guard, its red from its plants; `state_table`: as BR5 | PLBR7a (`Opening` + `TurnReturned` taken), PLBR7b (`Ending` + `Panicked` dropped) |
+| BR8 | `TestTreeAPI_0089/move_ready`, `…/move_cancel_held`, `…/give_back_once` | at pass 2's tree the move does not make the place ready, the held place stays queued after the cancel's move, and a place given back by its wait is given back again at the end | PLBR8a (no `Place.Ready` at the move), PLBR8b (no give-back at the cancel's move), PLBR8c (`Place.Abandon` ignores the given-back mark) |
+| BR9 | `TestTreeAPI_0089/set_spent_refuses` | `Tree.SetSpent` returns no error at pass 2's tree (a compile red); its assertion red from its plants | PLBR9a (negative cost), PLBR9b (NaN), PLBR9c (infinite cost) |
 | S5 | g4 over the P1 tests | — | none: a rule |
 
 **Gates.** g1, g2, g4, g7, g10, g11, g13, g15, g16. **Docs rows.** `subagent/doc.go`; `docs/architecture.md` (the `subagent` package's
-line). **Reuse from the branch.** `subagent/budget.go` `CheckBudget` (its text unchanged); `refuseStart`'s depth check, moved into
+line); *(2026-12-21, BR2)* `subagent/spec.go` — open: moved to P5. **Reuse from the branch.** `subagent/budget.go` `CheckBudget` (its text unchanged); `refuseStart`'s depth check, moved into
 `Tree.Admit`. **Exit.** The criterion above. **Size.** M.
 
 ### P2. The turn over `clientConn`
@@ -529,6 +552,8 @@ are deleted.
 * added by MR2: `acpclient/conn.go` (`Start`, `closeTimeout`: read for the runner's `Grace`; its doc comment names `exitWait`; no
   behaviour change), `internal/cli/print.go` (`closeWait`: read; its doc comment states the server-side wait now ends at the input's
   end; no behaviour change)
+* added 2026-12-21 by BR2, "Move spec.go to P5 (Recommended)": `subagent/spec.go` (`Runner`'s doc comment, which loses the link and
+  R408 once P3 and this phase have deleted them; step 0's Files mode runs over `subagent/spec.go:Runner` against this list)
 * tests: `acpserver/minionclose_0089_test.go`, `acpserver/minionreconcile_0089_test.go`, `acpserver/sealedlog_0089_test.go`,
   `acpserver/minionlifecycle_0089_test.go`, `acpserver/stoppaths_0089_test.go` (record pass 4, T14), `internal/cli/exit_0089_test.go`
   (new); `acpserver/minionbg_0076_test.go`,
@@ -540,6 +565,7 @@ are deleted.
 B30 (its `Ending` half), T4, T5, T9, T10, T11, T12, T13, L1 to L6, L10 to L18, L20 to L24, L26, E1 to E5, E8, E9, E10, MR10 and RS5 (the seal), W1,
 W2, W3, W5, DF3, DF4, DF7, DF9, DF10, G11, MR13 (its P5 half: T4, T5, L5, L22, L26), T14 (all legs but `cascade_depth2` and `halt`),
 MR14 (its P5 half: T4, T5, T14, L26), MR15 (its P5 half: T14's seven legs, L26's `drain_off_reader`, B16's PLB16b), M8 (its P5 half).
+From 2026-12-21: BR1 (its P5 half: PLL4 on L4's wired test), BR2 (its P5 half: `Runner`'s comment).
 
 | Row | Test | Red at base because | Plant |
 | :--- | :--- | :--- | :--- |
@@ -572,7 +598,7 @@ MR14 (its P5 half: T4, T5, T14, L26), MR15 (its P5 half: T14's seven legs, L26's
 | T13, MR4 | `TestMinionLifecycle_0089/new_prompt_ignores_stopping` | at the base the turn waits on every run of its inbox (the review's case 3) | PLT13 |
 | L1 | `TestMinionClose_0089/idle` | a guard | PLL1 |
 | L2 | `TestMinionClose_0089/within_deadline` | a guard on the entries; new on the writer | PLL2 |
-| L4, DF10 | `TestMinionClose_0089/spawn_races_close` (`-race -count=50`) | R469 and R472's windows at the base | PLL4 |
+| L4, DF10, BR1 | `TestMinionClose_0089/spawn_races_close` (`-race -count=50`) | R469 and R472's windows at the base | PLL4 *(2026-12-21, BR1, "Stand-in now, PLL4 in P5 (Recommended)": moved here from P1's core leg, which could not catch it and holds the stand-in PLL4x; caught here, where `Shutdown` has hooks)* |
 | L5, W2, DF9, MR13 | `TestMinionClose_0089/two_closers` (legs at `beforeClose`, `afterRemove`, during the wait and after it) | new legs | PLL5, PLL5b |
 | L6 | `TestAgentClose_0089/many_roots_one_deadline` | new name | PLL6 |
 | L10 | `TestMinionReconcile_0089/after_crash` | a guard on the outcome; new on the recursion | PLL10 |
@@ -1134,3 +1160,404 @@ directory, written here as `<scratch>/gobble-0089-p0/`.
   test, plant or Go file of gobble-cli changed.
 * **Docs rows.** `docs/README.md` — fixed (the 0089 PLAN row's status).
 * **Review.** Not run by this pass (above).
+
+### P1, pass 1 (2026-12-21)
+
+The owner, 2026-12-21: **"resume and focus on: 0089 P0/P5 and 0087 P2–P4 in gobble-cli"**. Built and gated on this macOS machine
+under the owner's ruling of 2026-12-20 (a phase gates on one host; the three-host, Linux and Windows-native runs come once before a
+push); every run the rules call heavy went through `run-heavy` there. Logs are in the session's scratch directory, written here as
+`<scratch>/gobble-0089-p1/`.
+
+* **Base.** gobble-cli `main` at `a55786d` (P0's record commit; its code is `5cc4f77`'s, as P0's entry shows). The work tree also
+  holds 0090's uncommitted pair and its `docs/README.md` rows, which this pass did not touch. go-shared at `f415f1c`. Built phases:
+  P0, so `--built P0`.
+  * Step 0's symbol mode: exit 0, first line `check_claims.py: go-shared f415f1c`; the MADR 54 of 88 cites pass, 0 skipped, 34
+    `OTHER` (the 23 distinct acp-go-sdk2 and go-llmprovider-sdk cites P0 read); this PLAN 19 of 22 pass, 3 skipped (`CheckBudget`,
+    built in P1; `Config.MaxToolCalls` and `canNest`, built in P6), 0 `OTHER`; no `FAIL` line (`step0-g10.log`).
+  * Step 0's Files mode, gopls v0.23.0, over the symbols P1 was read to change: `subagent/pool.go`'s `Tree`, `NewTree`, `For`,
+    `Admit`, `Release`, `Place`, `Abandon` and `waiters`, and `subagent/spec.go:Runner`: exit 1, "files: 8 files from 9 symbols, 2
+    not in P1's Files list", the two `FAIL` lines naming `subagent/run_0076_test.go` and `subagent/tool.go`, each "(from
+    subagent/spec.go:Runner)" (`step0-files.log`). This pass changes no part of `Runner` (Deviations, the first). Over the eight
+    symbols it changes: exit 0, files `acpserver/minion.go`, `acpserver/minionbg.go`, `acpserver/minionentries_0076_test.go`,
+    `subagent/pool.go` and `subagent/pool_test.go`, "files: 5 files from 8 symbols, 0 not in P1's Files list"
+    (`step0-files-norunner.log`). The new names have no referrers at the base.
+  * The Files block's cites, read at the base: `acpserver/minion.go` `minionLink.pools` and `linkFor` (its `subagent.NewTree`),
+    `acpserver/minionbg.go` `minionRunner.startBackground` and `runBackground` (each `l.pools.For`), `subagent/pool_test.go`
+    `TestTree_0076`, and `acpserver/minionentries_0076_test.go`'s `l.pools.For`, which the rename keeps. Each holds.
+* **Built.** In P1's Files list:
+  * `subagent/state.go` (new): `State`, `Cause`, `Input`; `Next`, a table of the machine's cells, an input a state does not take
+    being an error naming both; `StopSignal` with `Close`, `Stopped`, `Cause` and `Freeze`, its channel made on first use, so the
+    zero value is an open signal.
+  * `subagent/tree.go` (new): `Spend`, `Admission`, `Written`, `Node`, `Tree`, `Guard` with `Commit` and `Drop`, `Tree.Admit`,
+    `Tree.Stop`, `Tree.Shutdown`, `Tree.BeginTurn`, `Tree.EndTurn` and `Tree.Wait`. The drain hook starts with a `go` statement after
+    `Tree.mu` is released; the hooks `afterAdmit`, `beforeCommit`, `afterCommit` and `onDrain` run with `Tree.mu` free, and `onStop`
+    runs under it as a recorder of each signal `Stop` and `Shutdown` reach, with the cause given and whether that call closed it.
+  * `subagent/budget.go` (new): the branch's `CheckBudget`, its text unchanged (`git show 938fd19:subagent/budget.go`); called from
+    `Tree.Admit` with the ended runs' roll-ups and the live nodes' spend. `refuseStart`'s depth check is `Tree.Admit`'s, with its
+    text.
+  * `subagent/pool.go`: `Tree` renamed `Levels`, `NewTree` renamed `NewLevels`; RS7's held places (`Pool.AdmitHeld`, `Place.Ready`;
+    `Pool.Admit` and `Pool.Release` pass over held places; `Place.Abandon` gives one back).
+  * `subagent/doc.go`: the package comment (the docs step).
+  * `acpserver/minion.go`: `minionLink.pools`' type and `linkFor`'s `subagent.NewLevels`, the rename only. `acpserver/minionbg.go`
+    compiles unchanged: its `l.pools.For` is kept by the rename.
+  * Tests: `subagent/state_0089_test.go`, `subagent/tree_0089_test.go`, `subagent/budget_0089_test.go` and
+    `subagent/pool_0089_test.go` (new); `subagent/pool_test.go` (`TestTree_0076` calls `NewLevels`).
+  * Not changed: `subagent/spec.go` (Deviations, the first).
+  * Outside the Files list, as P1's docs row: `docs/architecture.md`'s `subagent` row.
+* **Rows.** Every P1 test is of a new name: at the base the package's tests do not compile (`red-at-base-all.log`), and each takes
+  its assertion's red from its plant (Plants). Quoted from the base: `subagent/state_0089_test.go:11:14: undefined: Next`;
+  `subagent/tree_0089_test.go:24:9: undefined: newTree`; `subagent/tree_0089_test.go:127:9: undefined: StopSignal`;
+  `subagent/pool_0089_test.go:26:15: p.AdmitHeld undefined (type *Pool has no field or method AdmitHeld)`;
+  `subagent/budget_0089_test.go:16:5: tr.spend undefined (type *Tree has no field or method spend)`;
+  `subagent/pool_test.go:249:10: undefined: NewLevels`. Green after, every leg (`green-rows-v.log`: 64 passes with the carried pool
+  tests, 0 failures; `go test ./subagent/` again green after the lint fixes, `green-subagent-2.log`):
+  * RS6, MR12, MR13: `TestNext_0089/awaiting_predecessor`.
+  * RS7, MR13: `TestPool_0089/held_place` (`admit_skips_held`, `release_skips_held`, `ready_takes_free_slot`,
+    `held_counts_toward_queue` with every slot of the level taken first, `abandon_held`); `TestAdmit_0089/with_predecessor`.
+  * B32, MR14: `TestStopSignal_0089` (`first_close_wins`, `ranked_cause`, `frozen_at_ending`, `cascade_to_children`,
+    `root_stop_closes_turn`, `shutdown_closes_first`, `begin_turn_after_shutdown`).
+  * A17 and MR5 `TestAdmit_0089/drop_after_commit_noop`; A1 `…/slot_free`; A2 `…/queued`; A3 `…/queue_full_refused`; A5
+    `…/depth_refused`; A6 `…/budget_refused`; A7 `…/closing_refused`; A8 `…/parent_stopping_refused`; A14 `…/concurrent_parents`
+    (50 starts at once from the root and four depth-1 parents over full queues, the count invariant at every hook and at the end);
+    H9 `…/budget_concurrent`.
+  * B1 `TestNext_0089/queued_slot`; B2 `…/queued_cancel`; B3 `…/opening_ok`; B12 `…/running_cancel`; B16 `…/ending_joins`; B21
+    `…/cause_precedence`.
+  * L4: `TestTree_0089/shutdown_fence` (200 races of one admitter against `Shutdown` per run). W3 and MR15:
+    `TestTree_0089/hooks_table` (each of `afterAdmit`, `beforeCommit` and `afterCommit` × `Stop`, `Shutdown` and a second
+    `Shutdown`, run from inside the hook; `on_stop`; `drain_off_lock`, the drain hook started by the first `Shutdown` and by the
+    last owner's end, under `testing/synctest`).
+  * One leg beyond P1's table: `TestTree_0089/wait_abandons`, tagged `[L5]`, the core of `Tree.Wait` (two closers past one
+    deadline: the node not done abandoned, `abandon` closed once). L5's own test stays P5's.
+  * S5: g4's leg on this macOS machine, below.
+* **Plants.** Each applied on a scratch clone by go-shared's `plant.py` at `f415f1c`, never in the tree, as a command plant running
+  only its row's own test (`go test -run '<its leg>'`), caught when that test fails with its row's tag (S4); the edits are in
+  `make_plants.py`. Final run, after every test and code change of this pass: 27 run, 27 caught (`g11-plants-final.log`); PLL4 from
+  the first run, its plant and test unchanged since (`g11-plants-own.log`):
+  * PLRS6a (RS6): `state_0089_test.go:61: [RS6] Next(AwaitingPredecessor, SlotGranted) = Opening, want an error`
+  * PLRS7a (RS7): `pool_0089_test.go:62: [RS7] Release handed its slot to the held place ahead of the waiter`
+  * PLRS7b (RS7): `tree_0089_test.go:412: [RS7] the replacement is Admitted, want AwaitingPredecessor`
+  * PLB32a (B32): `tree_0089_test.go:252: [B32] after Stop of d1: d2's signal closed false, cause none, want closed with user`
+  * PLB32b (B32): `tree_0089_test.go:295: [B32] a context ended before Shutdown closed every signal: [the tree's at root m1's at root m2's at root the tree's at m1 m1's at m1 m2's at m1 the tree's at m2 m1's at m2 m2's at m2]`
+  * PLB32c (B32): `tree_0089_test.go:215: [B32] BeginTurn on a closing tree returned an open signal`
+  * PLA17a (A17): `tree_0089_test.go:399: [A17] Drop after Commit closed the run's done`
+  * PLA1 (A1): `tree_0089_test.go:318: [A1] the admitted m1 is not registered before Commit`
+  * PLA2 (A2): `tree_0089_test.go:338: [A2] m2 with every slot taken is Admitted, want Queued`
+  * PLA3 (A3): `tree_0089_test.go:348: [A3] Admit({Parent: ID:m3 Depth:1 Predecessor:}) admitted, want "Minion limit reached: 1 running and 1 waiting at this level. Use the reports you have, wait for one, or do the task yourself."`
+  * PLA5 (A5): `tree_0089_test.go:358: [A5] Admit({Parent:m1 ID:c1 Depth:2 Predecessor:}) admitted, want "Minion depth limit reached. Do the task yourself."`
+  * PLA6 (A6): `budget_0089_test.go:19: [A6] Admit({Parent: ID:m3 Depth:1 Predecessor:}) admitted, want "Minion budget ($1.00) reached: this session's minions have cost $1.00. Do the task yourself."`
+  * PLA7 (A7): `tree_0089_test.go:369: [A7] Admit({Parent: ID:m1 Depth:1 Predecessor:}) admitted, want "The session is closing; no minion can start."`
+  * PLA8 (A8): `tree_0089_test.go:379: [A8] Admit({Parent:m1 ID:c1 Depth:2 Predecessor:}) admitted, want "This minion is stopping; it cannot start minions."`
+  * PLA14 (A14): `tree_0089_test.go:491: [A14] afterAdmit k15: level 2 has 9 nodes, its pool 4 running and 4 queued`
+  * PLH9 (H9): `WARNING: DATA RACE`
+  * PLB1 (B1): `state_0089_test.go:41: [B1] Next(Queued, SlotGranted) = Running, want Opening`
+  * PLB2 (B2): `state_0089_test.go:44: [B2] Next(Queued, Cancelled) = Opening, want Ending`
+  * PLB3 (B3): `state_0089_test.go:47: [B3] Next(Opening, Opened) = Opening, want Running`
+  * PLB12 (B12): `state_0089_test.go:50: [B12] Next(Running, Cancelled) = Running, want Ending`
+  * PLB16 (B16): `state_0089_test.go:55: [B16] Next(Ending, ChildrenJoined) = Ended, want Ending`
+  * PLB21 (B21): `state_0089_test.go:96: [B21] turn then close: cause turn, want close`
+  * PLW3b (W3): `tree_0089_test.go:599: [W3] hook after_admit ran with Tree.mu held`
+  * PLW3c (W3): `tree_0089_test.go:599: [W3] hook before_commit ran with Tree.mu held`
+  * PLW3d (W3): `tree_0089_test.go:599: [W3] hook after_commit ran with Tree.mu held`
+  * PLW3e (W3): `tree_0089_test.go:664: [W3] closes per signal at onStop = map[m1:3 m2:3 root:2], want m1, m2 and the root's turn once each`
+  * PLW3a (W3): `tree_0089_test.go:719: [W3] [MR15] the starter has not returned while onDrain holds`
+  * **PLL4 not caught** ("closing set after the snapshot": `Shutdown` takes its snapshot in one section of `Tree.mu` and sets
+    `closing` in a second): "FAIL PLL4 [L4]: nothing failed". See Deviations, the second.
+  * Other failures, from the same plants run over the whole package (`g11-plants-pkg.log`; `plant.py`'s stricter judgement names
+    the first failure of another row): PLB32a also fails W3's `on_stop`; PLA1 A14's; PLA3 RS7's `held_counts_toward_queue`; PLA6
+    H9's; PLA7 L4's; PLA14 A3's; PLB21 B32's `ranked_cause`; PLL4 W3's `drain_off_lock/first_shutdown`, whose drain hook never
+    starts; PLW3b, PLW3c and PLW3d time out in A14's hooks, which take `Tree.mu`. PLB3's listed failure was an untagged
+    `t.Fatal(err)` in A8's leg, since tagged `[A8]`.
+* **Gates.**
+  * g1, this macOS machine through `run-heavy`: `go test -count=1 ./subagent/ ./acpserver/`, exit 0 (`g1.log`); `./subagent/` again
+    after the lint fixes, exit 0 (`green-subagent-2.log`; the fixes change no exported name `acpserver` uses).
+  * g2, this macOS machine: `run-heavy -- make pre-add-check FILES="<the 11 Go files>"`: first exit 2 on four findings, none needing
+    a suppression (`g2.log`: revive's confusing-naming of `Tree.admit` beside `Tree.Admit`, the doc comments of `Tree.Stop` and
+    `Tree.Shutdown` not opening with their names, unparam on `Tree.move`'s unused result); fixed (`admit` renamed `register`, the
+    two comments reworded, `move` returning only its error); then exit 0, "go-precheck: 11 file(s) clean (gofmt, golangci-lint,
+    govulncheck)", "No vulnerabilities found." (`g2-rerun.log`).
+  * g4, this macOS machine through `run-heavy`: `env CGO_ENABLED=1 GOMAXPROCS=2 go test -race -count=50 -run
+    'TestNext_0089|TestStopSignal_0089|TestAdmit_0089|TestTree_0089|TestPool_0089|TestPool_0076|TestPoolAdmit_0076|TestTree_0076'
+    ./subagent/`, exit 0 (`g4-mac-race.log`). The Linux leg and `make race` wait for the pre-push host run (the owner's ruling of
+    2026-12-20).
+  * g7, this macOS machine: `python3 scripts/check_records.py --check-all` after this entry, exit 0 (`g7-check-records.log`); `make
+    markdownlint`, exit 0, "Linting: 67 files", "0 issues in 0 files" (`g7-markdownlint.log`); this PLAN linted on scratch copies
+    with the record excludes removed, `HEAD` against the edited file: 116 findings before, 186 after, the 70 new all MD004 (the `*`
+    list markers the records and this template use), no new rule (`lint-plan/`, `lint-plan.log`). `docs/README.md` is linted by
+    `make markdownlint` itself.
+  * g10, this macOS machine through `run-heavy`, over the edited records with `--built P0,P1`: exit 0, first line `check_claims.py: go-shared f415f1c`, the MADR 54 of
+    88 pass, 0 skipped, 34 `OTHER`, this PLAN 23 of 25 pass, 2 skipped (`Config.MaxToolCalls` and `canNest`, P6), 0 `OTHER`:
+    `CheckBudget`, skipped at step 0, now passes at the working tree (`g10.log`).
+  * g11: above.
+  * g13, this macOS machine through `run-heavy`: `make archtest check-acpext-deps`, exit 0, `internal/archtest`'s
+    test "ok", "check-acpext-deps: ok" (`g13.log`).
+  * g15: not run by this pass (Not done). g16: not run, by the owner's ruling of 2026-12-20; the Windows laptop's suite comes in the
+    pre-push host run.
+* **Deviations.**
+  * *(2026-12-21, step 0's Files mode and `Runner`.)* P1's Files list names `subagent/spec.go` for "`Runner`'s doc comment", and
+    the MADR's "What happens to the built code" says that comment "loses R408". Run with `subagent/spec.go:Runner`, the Files mode
+    gives two `FAIL` lines, `subagent/run_0076_test.go` and `subagent/tool.go`, which name the interface; a doc comment's change
+    needs neither to change. And the comment's two claims, that `acpserver` runs minions over an in-process ACP connection and that
+    a background run's context is its parent turn's (R408), stay true until P3 deletes the link and P5 the claims, so this pass
+    left `subagent/spec.go` unchanged and `Runner` is not among the symbols it changes. Resolution: ~~open, for the owner~~ *ruled
+    2026-12-21, owner verbatim "Move spec.go to P5 (Recommended)" (the MADR's BR2): `subagent/spec.go` leaves P1's Files and joins
+    P5's.*
+  * *(2026-12-21, PLL4 not caught by L4's core test.)* In the core `closing` and the snapshot are set under one lock, so the plant
+    must split `Shutdown` into two sections of `Tree.mu`; the window between them is a few instructions with no hook of P1's inside
+    it, and `Shutdown` takes the lock again before the admitter it woke can run. `TestTree_0089/shutdown_fence`, 200 races per
+    run, did not fail: "FAIL PLL4 [L4]: nothing failed". The test is unchanged since: no deterministic leg of the core can hold an
+    `Admit` inside that window without a hook in `Shutdown` that would itself release the lock. A diagnostic plant, not one of
+    P1's, `PLL4x` (`Admit` reading `closing` before it takes `Tree.mu`, the race L4's row names for A7's pass-1 plant), was caught
+    by the same leg under `-race`: "CAUGHT PLL4x [L4]: WARNING: DATA RACE" (`plants-diag.log`). Resolution: ~~open, for the owner~~
+    *ruled 2026-12-21, owner verbatim "Stand-in now, PLL4 in P5 (Recommended)" (the MADR's BR1): PLL4x is P1's L4 plant, PLL4 is
+    P5's.*
+  * *(2026-12-21, names the core needs that the names table lacks.)* P1 builds every name of the table's P1 row. The core also needs
+    the owner's steps, which have no row: the node's state moves (`move`), its end (`end`: place, removal, context, `done`, the drain
+    hook), its spend (`spend`), the tree's constructor (`newTree`, since the table deletes `NewTree` in P1) and the hooks
+    (`treeHooks`). Exporting them would add names this PLAN does not name (a stop), so they are unexported and used by the core's
+    tests; P3 and P4, whose run goroutine lives in `acpserver`, need exported forms, and `acpserver`'s tests need the hooks.
+    Likewise P1's Files note "queued counts exported" names no symbol, so none is exported (P6's `Queued` progress needs one). Two
+    smaller points: `Node.written` (B30) is not added yet, since an unexported field with no reader fails the `unused` lint, and it
+    lands with the owner's writes in P3; and `Next(Running, Cancelled)` is `Ending`, the cell B12's core leg needs, which "The run
+    state machine" table does not list (it gives `Running` only `TurnReturned` and `Panicked`). Resolution: ~~open, for the owner~~
+    *ruled 2026-12-21, owner verbatim "Export them now" (the MADR's BR3): the names table gains the owner-side API and
+    `Pool.Waiters`, the machine table the cell, and P1 pass 2 exports them.*
+  * *(2026-12-21, a hook leg that hung, fixed in the pass.)* The first plants run did not catch PLW3b, PLW3c and PLW3d: "want '[W3]'
+    not in the output". With a hook under `Tree.mu` the leg rightly skipped its action, then waited for a drain that action would
+    have started, so the run hit its 120 s timeout and the test binary dropped the leg's buffered `[W3]` lines. The leg now stops
+    with `t.Fatalf` when the action did not run; re-run, all three caught (`g11-plants-own-w3-rerun.log`), and again in the final
+    run. No assertion was loosened.
+* **Not done.** `code-reviewer` (g15) on the staged diff: nothing is staged by this pass; the coordinator stages, reviews and
+  commits. g16, g4's Linux leg and `make race`: the pre-push host run. `subagent/spec.go`'s `Runner` comment (Deviations).
+* **Docs rows.** `subagent/doc.go` — fixed (the package comment names the lifecycle core, not yet wired, and `Levels`);
+  `docs/architecture.md` — fixed (the `subagent` row: held places, `Levels`, the core); `subagent/spec.go` — open: `Runner`'s
+  comment describes the link and R408, true until P3 and P5; `docs/README.md` — fixed (the 0089 PLAN row).
+* **Review.** Not run by this pass (above).
+
+### P1, pass 2 (2026-12-21)
+
+The owner's rulings of 2026-12-21 on pass 1's three deviations, quoted: **"Stand-in now, PLL4 in P5 (Recommended)"**, **"Move spec.go
+to P5 (Recommended)"** and **"Export them now"**. Each was written into the records before any code (the MADR's rows BR1 to BR3, its
+dated notes on L4's plant cell, the names table and "The run state machine"; this PLAN's dated note at its head, P1's and P5's Files,
+Rows and tables, and pass 1's three deviations marked ruled). Built and gated on this macOS machine under the owner's ruling of
+2026-12-20 (a phase gates on one host); every run the rules call heavy went through `run-heavy` there. Logs are in the session's
+scratch directory, written here as `<scratch>/gobble-0089-p1b/`.
+
+* **Base.** gobble-cli `main` at `a55786d`, with pass 1's work uncommitted in the tree, kept; 0090's uncommitted pair and its
+  `docs/README.md` rows untouched. go-shared at `f415f1c`. Built phases: P0 (P1's last pass had not passed its exit), so `--built P0`.
+  * Step 0's symbol mode, over the amended records: exit 0, first line `check_claims.py: go-shared f415f1c`; the MADR 55 of 89 cites
+    pass, 0 skipped, 34 `OTHER` (BR2's cite of `subagent/spec.go` `Runner` is the one new cite, and passes); this PLAN 22 of 25 pass,
+    3 skipped (`CheckBudget`, built in P1; `Config.MaxToolCalls` and `canNest`, P6), 0 `OTHER`; no `FAIL` line (`step0-g10.log`).
+  * Step 0's Files mode, gopls v0.23.0, over the symbols this pass changes, `subagent/tree.go`'s `NewRunTree`, `TreeConfig`, `Hooks`,
+    `Move`, `End` and `SetSpent` and `subagent/pool.go`'s `Waiters`: exit 0, files `subagent/budget_0089_test.go`,
+    `subagent/pool.go`, `subagent/pool_test.go`, `subagent/tree.go` and `subagent/tree_0089_test.go`, "files: 5 files from 7
+    symbols, 0 not in P1's Files list" (`step0-files.log`). `Runner` is no longer P1's (BR2).
+* **Built.** In P1's Files list:
+  * `subagent/tree.go`: BR3's exports, and no other name: `treeConfig` is `TreeConfig`, with a field `Hooks`; `treeHooks` is `Hooks`,
+    its fields `AfterAdmit`, `BeforeCommit`, `AfterCommit`, `OnStop` and `OnDrain`; `newTree` is `NewRunTree`, which takes the hooks
+    from its config; `move`, `end` and `spend` are `Tree.Move`, `Tree.End` and `Tree.SetSpent`. Behaviour unchanged.
+  * `subagent/pool.go`: `waiters` is `Pool.Waiters`, the queued count, held places included.
+  * `subagent/doc.go`: the package comment names the owner's API (the docs step).
+  * Tests: `subagent/tree_0089_test.go` gains `TestTreeAPI_0089`; it, `subagent/budget_0089_test.go` and `subagent/pool_test.go` call
+    the exported names (a rename of their calls, by `rename_tests.py`; no assertion changed).
+  * Not changed: `subagent/spec.go` (BR2: P5's), `subagent/state.go`, `acpserver/minion.go` (pass 1's rename stands).
+  * Outside the Files list, as P1's docs row: `docs/architecture.md`'s `subagent` row.
+* **Rows.** Red first for the new names, a compile red as in pass 1: `TestTreeAPI_0089` was written before the exports and failed to
+  build, "`subagent/tree_0089_test.go:751:8: undefined: NewRunTree`", "`subagent/tree_0089_test.go:753:13: undefined: Hooks`",
+  "`subagent/tree_0089_test.go:888:12: p.Waiters undefined (type *Pool has no field or method Waiters, but does have method waiters)`"
+  (`red-api.log`); each leg's assertion red is its plant's (Plants). Green after, every P1 leg (`green-rows-v.log`: 70 passes, pass
+  1's 64 with the carried pool tests and `TestTreeAPI_0089`'s 6, 0 failures):
+  * Every row of pass 1, unchanged: RS6, MR12, MR13, RS7, B32, MR14, A17, MR5, A1, A2, A3, A5, A6, A7, A8, A14, H9, B1, B2, B3, B12,
+    B16, B21, L4, W3, MR15, the `[L5]` leg `wait_abandons`.
+  * BR1: L4's `TestTree_0089/shutdown_fence`, with the stand-in PLL4x (Plants).
+  * BR3: `TestTreeAPI_0089` (`constructor`, `move`, `end`, `set_spent`, `pool_waiters`); B12's `TestNext_0089/running_cancel` holds the
+    machine's new cell.
+  * S5: g4, below.
+* **Plants.** Applied by go-shared's `plant.py` at `f415f1c` on scratch clones, never in the tree, as command plants running only their
+  row's own test, caught when it fails with the row's tag (S4); edits in `make_plants.py`; pass 1's hook plants' anchors follow BR3's
+  names. 33 run, 33 caught (`g11-plants-own.log`). Pass 1's 27, each caught again with the same line (shifted by two lines in
+  `tree_0089_test.go` for the new imports): PLRS6a, PLRS7a, PLRS7b, PLB32a, PLB32b, PLB32c, PLA17a, PLA1, PLA2, PLA3, PLA5, PLA6, PLA7,
+  PLA8, PLA14 ("afterAdmit k36: level 2 has 10 nodes, its pool 4 running and 4 queued"), PLH9 ("WARNING: DATA RACE"), PLB1, PLB2,
+  PLB3, PLB12, PLB16, PLB21, PLW3b, PLW3c, PLW3d, PLW3e, PLW3a. New:
+  * PLL4x (L4, BR1's stand-in): `CAUGHT PLL4x [L4]: WARNING: DATA RACE`, under `-race` with `GOMAXPROCS=2`.
+  * PLBR3a (BR3): `tree_0089_test.go:767: [BR3] Hooks.AfterAdmit saw [], want [m1 m2]`
+  * PLBR3b (BR3): `tree_0089_test.go:819: [BR3] the signal was not frozen at Ending's entry: cause exit after a later Shutdown, want user`
+  * PLBR3c (BR3): `tree_0089_test.go:852: [BR3] after End m1 is still in the tree`
+  * PLBR3d (BR3): `tree_0089_test.go:873: [BR3] with m1's spend set to $0.50 of $1.00, Admit refused: Minion budget ($1.00) reached: this session's minions have cost $1.10. Do the task yourself.`
+  * PLBR3e (BR3): `tree_0089_test.go:894: [BR3] with a waiter and a held place queued, Waiters = 1, want 2`
+  * PLL4 is no longer P1's (BR1); it is P5's, on `TestMinionClose_0089/spawn_races_close`.
+  * Other failures, from the 31 plants not under `-race` run over the whole package (`g11-plants-pkg.log`; `plant.py`'s stricter
+    judgement names the first failure of another row, 13 judged caught there, 18 not): PLB32a fails W3's `on_stop`; PLA1 A14's; PLA2
+    BR3's `constructor`; PLA3 RS7's `held_counts_toward_queue`; PLA5 BR3's `constructor`; PLA6 H9's; PLA7 L4's; PLA14 A3's; PLB2 BR3's
+    `constructor` (its end refused from `Opening`); PLB3 A8's; PLB12 BR3's `move`; PLB21 B32's `ranked_cause`; PLBR3b B32's
+    `frozen_at_ending`; PLBR3d A6's; PLW3b, PLW3c and PLW3d time out in A14's hooks, which take `Tree.mu`, as in pass 1; PLBR3c times
+    out in `TestTree_0089`, whose hook legs wait for a drain that a node left in the tree never starts.
+* **Gates.**
+  * g1, this macOS machine through `run-heavy`: `go test -count=1 ./subagent/ ./acpserver/`, exit 0 (`g1.log`).
+  * g2, this macOS machine: `run-heavy -- make pre-add-check FILES="<the 11 Go files>"`, exit 0, "go-precheck: 11 file(s) clean
+    (gofmt, golangci-lint, govulncheck)", "No vulnerabilities found." (`g2.log`).
+  * g4, this macOS machine through `run-heavy`: `env CGO_ENABLED=1 GOMAXPROCS=2 go test -race -count=50 -run
+    'TestNext_0089|TestStopSignal_0089|TestAdmit_0089|TestTree_0089|TestPool_0089|TestTreeAPI_0089|TestPool_0076|TestPoolAdmit_0076|TestTree_0076'
+    ./subagent/`, exit 0 (`g4-mac-race.log`). The Linux leg and `make race` wait for the pre-push host run (the owner's ruling of
+    2026-12-20).
+  * g7, this macOS machine: `python3 scripts/check_records.py --check-all`, exit 0 (`g7-check-records.log`); `make markdownlint`,
+    exit 0, "Linting: 67 files", "0 issues in 0 files" (`g7-markdownlint.log`); both records linted on scratch copies with the record
+    excludes removed, `HEAD` against the edited files (`lint_records.py`, whose parser was first seen to read no finding from this
+    markdownlint's output and now stops with a `FAIL` line when it parses none): 205 findings before, 313 after, the 108 new all MD004
+    (the `*` list markers the records use; pass 1's and this pass's lines together, since `HEAD` holds neither), no new rule
+    (`lint-records.log`). `docs/README.md` is linted by `make markdownlint` itself.
+  * g10, this macOS machine through `run-heavy`, over the amended records with `--built P0,P1`: exit 0, first line `check_claims.py:
+    go-shared f415f1c`, the MADR 55 of 89 pass, 0 skipped, 34 `OTHER`, this PLAN 23 of 25 pass, 2 skipped (`Config.MaxToolCalls` and
+    `canNest`, P6), 0 `OTHER` (`g10.log`); again after this entry was written, exit 0, the MADR as before, this PLAN 24 of 26 pass, 2
+    skipped, 0 `OTHER`: this entry's cite of `subagent/spec.go` `Runner` passes (`g10-final.log`).
+  * g11: above.
+  * g13, this macOS machine through `run-heavy`: `make archtest check-acpext-deps`, exit 0, `internal/archtest` "ok",
+    "check-acpext-deps: ok" (`g13.log`).
+  * g15: not run by this pass (Not done). g16: not run, by the owner's ruling of 2026-12-20.
+* **Deviations.** None in this pass. The three of pass 1 are ruled (their entries above, and the MADR's BR1 to BR3).
+* **Not done.** `code-reviewer` (g15) on the staged diff: nothing is staged by this pass; the coordinator stages, reviews and commits.
+  g16, g4's Linux leg and `make race`: the pre-push host run. `Node.written` (B30): P3's, as recorded.
+* **Docs rows.** `subagent/doc.go` — fixed (the owner's API named); `docs/architecture.md` — fixed (the `subagent` row: the owner's
+  API and `Pool.Waiters`); `subagent/spec.go` — open: moved to P5 (BR2); `docs/README.md` — fixed (the 0089 MADR and PLAN rows).
+* **Review.** Not run by this pass (above).
+
+### P1, pass 3 (2026-12-21)
+
+The `code-reviewer` pass (g15) over pass 2 found a blocker, an important finding, a design gap and three minor ones, each shown by a
+probe on a scratch copy. The owner's rulings of 2026-12-21, quoted: **"Pass 3: blocker, Move, minors (Recommended)"**, **"Move
+performs place effects (Recommended)"** and **"Refuse negative/NaN/Inf (Recommended)"**. Each was written into the records before any
+code: the MADR's rows BR4 to BR9 (section "BR, continued"), dated notes on A6, B2, H9, BR3, "The run state machine" (its cells and a
+paragraph after it), the `Tree` sketch's `rolled` and the names table, and a note at the MADR's head; this PLAN's dated note at its
+head, P1's Rows line and table (A6's leg, BR4 to BR9). Logs are in the session's scratch directory, written here as
+`<scratch>/gobble-0089-p1c/`. Built on this macOS machine; the heavy gates ran on this macOS machine through `run-heavy` until the
+coordinator, at the owner's word, moved them to idle hosts through `run-on-host` (Gates names each run's host).
+
+* **Base.** gobble-cli `main` at `a55786d`, with passes 1 and 2 uncommitted in the tree, kept; 0090's uncommitted pair and its
+  `docs/README.md` rows untouched. go-shared at `f415f1c`. Built phases: P0, so `--built P0`.
+  * Step 0's symbol mode, run before the records were amended: exit 0, first line `check_claims.py: go-shared f415f1c`; the
+    MADR 55 of 89 pass, 0 skipped, 34 `OTHER`; this PLAN 24 of 27 pass, 3 skipped (`CheckBudget`, built in P1; `Config.MaxToolCalls`
+    and `canNest`, P6), 0 `OTHER`; no `FAIL` line (`step0-g10.log`).
+  * Step 0's Files mode, gopls v0.23.0, over the symbols this pass was read to change, `subagent/tree.go`'s `Move`, `End`, `SetSpent`,
+    `remove` and `TreeConfig`, `subagent/pool.go`'s `Place`, `Wait`, `Abandon`, `giveBack`, `Ready` and `Release`, and
+    `subagent/state.go`'s `Next`: exit 0, "files: 11 files from 12 symbols, 0 not in P1's Files list" (`step0-files.log`). Again after
+    the change, over the same names less `giveBack` (deleted) and `Next` (unchanged), plus `releaseLocked`: exit 0, "files: 9 files
+    from 11 symbols, 0 not in P1's Files list" (`files-after.log`).
+* **Built.** In P1's Files list, no file added:
+  * `subagent/tree.go`: `Tree.End` adds the node's spend to `rolled` under `Tree.mu`, in the section that removes it (BR4); `Tree.Move`
+    refuses a move whose target is `Ended`, "subagent: run m1: Move(Ending, EndWritten) would end the run; Tree.End makes that move"
+    (BR5), and calls `Place.Ready` on `AwaitingPredecessor` + `PredecessorEnded` and `Place.Abandon` on `AwaitingPredecessor` +
+    `Cancelled` (BR8); `Tree.End` from `Ending` on another input refuses with "cannot end on input <input>; End takes EndWritten or
+    Panicked", from any other state "cannot end from state <state>; it ends from Ending" (BR6); `Tree.SetSpent(n, s) error` refuses a
+    negative, NaN or infinite cost or a negative unpriced count, the spend unchanged (BR9). Doc comments of `TreeConfig`, `rolled`,
+    `Move`, `End`, `remove` and `SetSpent` follow.
+  * `subagent/pool.go`: `Place.gone`, set under `Pool.mu` when the place is given back; `Place.Abandon` does the give-back in one
+    section of `Pool.mu` and does nothing when `gone` is set; `Place.Wait`'s three give-back paths call `Place.Abandon`, and
+    `giveBack` is folded into it; `Place.Ready` ignores a place given back; `Pool.Release`'s body is `Pool.releaseLocked`, called with
+    `Pool.mu` held (BR8). `Pool.Release`, `Place.Wait` and `Place.Abandon` keep their signatures, so `acpserver/minionbg.go` is
+    unchanged.
+  * `subagent/doc.go`: the owner's API sentence names BR4, BR5, BR8 and BR9's outcomes (the docs step).
+  * Tests: `subagent/state_0089_test.go` gains `TestNext_0089/table` and the MADR's table written out (`madrMoves`, `madrOutcome`,
+    `forEachPair`); `subagent/tree_0089_test.go` gains `TestAdmit_0089/budget_ended_counted` and `TestTreeAPI_0089`'s
+    `move_refuses_end`, `end_names_input`, `state_table`, `move_ready`, `move_cancel_held`, `give_back_once` and
+    `set_spent_refuses`, with helpers `moveAll`, `heldNow`, `nodeIn`, `setSpent` and `spentOf`; `subagent/budget_0089_test.go` gains
+    `budgetEndedCounted`. The review's four probe scenarios are legs: its budget probe is `budget_ended_counted`, its wait-then-end
+    probe `give_back_once`, its move-into-`Ended` probe `move_refuses_end`, its ready-on-move probe `move_ready`.
+  * BR9's signature: of the eleven bare `SetSpent` statements in `subagent/budget_0089_test.go` and `subagent/tree_0089_test.go`, ten
+    now call `setSpent`, which fails its test on a refusal, and the one inside `budgetConcurrent`'s goroutine reports with `t.Errorf`
+    (`setspent_calls.py`, which counts each file's rewrites before writing). No assertion changed.
+  * Outside the Files list, as P1's docs row: `docs/architecture.md`'s `subagent` row.
+* **Rows.** Red first, at pass 2's tree with the new tests in place (`red.log`, exit 1), each failing line quoted:
+  * BR4 (A6): `budget_0089_test.go:41: [A6] Admit({Parent: ID:m3 Depth:1 Predecessor:}) admitted, want "Minion budget ($1.00)
+    reached: this session's minions have cost $1.50. Do the task yourself."`
+  * BR5: `tree_0089_test.go:778: [BR5] Move(Ending, EndWritten) was taken; only Tree.End makes that move`
+  * BR6: `tree_0089_test.go:807: [BR6] End(Ending, ChildrenJoined)'s refusal "subagent: run m1 cannot end from state Ending" blames
+    the state, want the input named`
+  * BR7: `TestTreeAPI_0089/state_table`, `tree_0089_test.go:856: [BR7] Move(Ending, EndWritten) = Ended, <nil>; want refused, the node
+    left Ending` and `tree_0089_test.go:874: [BR6] End(Ending, ChildrenJoined)'s refusal "subagent: run e59 cannot end from state
+    Ending" does not name the input`. `TestNext_0089/table` passed at pass 2's tree: a guard of the machine, its red from PLBR7a and
+    PLBR7b.
+  * BR8: `tree_0089_test.go:892: [BR8] Move(AwaitingPredecessor, PredecessorEnded) on a free level: Queued, granted false, 0 running,
+    1 queued; want Queued, true, 1, 0`; `tree_0089_test.go:918: [BR8] after Move(AwaitingPredecessor, Cancelled) 1 places are queued,
+    want the held place given back`; `tree_0089_test.go:950: [BR8] after m2's wait gave its place back and m2 ended: 0 running, 0
+    queued; want 1 (m1's) and 0`, and `tree_0089_test.go:953: [BR8] m3 is Admitted while m1 (Admitted) holds the level's one slot,
+    want Queued`.
+  * BR9: a compile red, as for a new name: `vet: subagent/tree_0089_test.go:755:12: tr.SetSpent(n, s) (no value) used as value`
+    (`red-br9.log`); its assertion red from PLBR9a to PLBR9c.
+  * The first `state_table` run named its nodes by their pair ("end-Ending+ChildrenJoined"), so a refusal naming the run passed for
+    one naming the input and the BR6 cell did not fail; the ids are now `m<k>` and `e<k>`, and the re-run failed as quoted above. No
+    assertion was loosened.
+  * Green after, every P1 leg: `go test -count=1 -v ./subagent/`, exit 0, 149 `--- PASS` lines, no `--- FAIL` (`green-v.log`), the
+    nine new legs among them; again after the lint fix, `go test -count=1 ./subagent/`, exit 0 (`green-subagent-2.log`).
+* **Plants.** Applied by go-shared's `plant.py` on scratch clones, never in the tree, as command plants running only their row's own
+  test (S4); edits in `make_plants.py`, pass 2's 33 with PLBR3c's anchor moved to the removal alone (pass 3's `End` adds the spend
+  between the state and the removal) and 11 new. First run, this macOS machine through `run-heavy`: 44 run, 44 caught
+  (`g11-plants-own.log`). After the lint fix (a rename, below), all 44 again through `run-on-host --need any --no-wsl --with-git`, on
+  the native Windows laptop, with `plant.py` and the plants file shipped as `--extra` files: 44 run, 44 caught, the two race
+  plants by "WARNING: DATA RACE" there too (`g11-plants-own-final.log`; its first line reads `plant.py: go-shared unversioned`,
+  since the shipped copy is not in a checkout: it is go-shared's file at `f415f1c`, whose tree was clean). Pass 2's 33 each caught with its row's line; PLBR3c now `tree_0089_test.go:1124: [BR3] after End m1 is still in the tree`.
+  New:
+  * PLA6b (A6, BR4): `budget_0089_test.go:41: [A6] Admit({Parent: ID:m3 Depth:1 Predecessor:}) admitted, want "Minion budget ($1.00)
+    reached: this session's minions have cost $1.50. Do the task yourself."`
+  * PLBR5: `tree_0089_test.go:820: [BR5] Move(Ending, EndWritten) was taken; only Tree.End makes that move`
+  * PLBR6: `tree_0089_test.go:849: [BR6] End(Ending, ChildrenJoined)'s refusal "subagent: run m1 cannot end from state Ending" blames
+    the state, want the input named`
+  * PLBR7a: `state_0089_test.go:73: [BR7] Next(Opening, TurnReturned) = Ending, want an error`
+  * PLBR7b: `state_0089_test.go:71: [BR7] Next(Ending, Panicked): subagent: a run in state Ending does not take input Panicked, want
+    Ended`
+  * PLBR8a: `tree_0089_test.go:935: [BR8] Move(AwaitingPredecessor, PredecessorEnded) on a free level: Queued, granted false, 0
+    running, 1 queued; want Queued, true, 1, 0`
+  * PLBR8b: `tree_0089_test.go:961: [BR8] after Move(AwaitingPredecessor, Cancelled) 1 places are queued, want the held place given
+    back`
+  * PLBR8c (BR8, B2): `tree_0089_test.go:993: [BR8] after m2's wait gave its place back and m2 ended: 0 running, 0 queued; want 1
+    (m1's) and 0`
+  * PLBR9a: `tree_0089_test.go:777: [BR9] SetSpent({Cost:-0.01 Unpriced:0}) was taken, want an error`; PLBR9b: `… SetSpent({Cost:NaN
+    Unpriced:0}) was taken, want an error`; PLBR9c: `… SetSpent({Cost:+Inf Unpriced:0}) was taken, want an error`
+  * Other failures, from the 42 plants not under `-race` run over the whole package (`g11-plants-pkg.log`; `plant.py`'s stricter
+    judgement, 18 judged caught there, 24 not): pass 2's list (PLB32a W3's `on_stop`; PLA1 A14's; PLA2 and PLA5 BR3's `constructor`;
+    PLA3 RS7's `held_counts_toward_queue`; PLA6 H9's; PLA7 L4's; PLA14 A3's; PLB21 B32's `ranked_cause`; PLBR3b B32's
+    `frozen_at_ending`; PLBR3d A6's; PLW3b, PLW3c and PLW3d time out in A14's hooks), and now also: PLRS6a, PLB1, PLB2, PLB3, PLB12
+    and PLB16 fail BR7's `TestNext_0089/table`, as every changed cell must; PLRS7b fails BR8's `move_ready` (the replacement is not
+    `AwaitingPredecessor`); PLBR3c fails A6's `budget_ended_counted` (the node left in the tree is counted live and ended, $3.00);
+    PLBR5 fails BR7's `state_table`; PLBR7b fails BR5's `move_refuses_end`.
+* **Gates.**
+  * g1, this macOS machine through `run-heavy`: `go test -count=1 ./subagent/ ./acpserver/`, exit 0 (`g1.log`), before the lint fix;
+    `./subagent/` again after it, exit 0 (`green-subagent-2.log`; the rename is inside `subagent` and unexported).
+  * g2: first on this macOS machine through `run-heavy`, exit 2 on one finding, no suppression needed (`g2.log`: revive's
+    confusing-naming, "Method 'release' differs only by capitalization to method 'Release'"); fixed by naming it `releaseLocked`; then
+    `run-on-host --need any --no-wsl -- make pre-add-check FILES="<the 11 Go files>"`, on the Linux machine, exit 0, "go-precheck: 11 file(s)
+    clean (gofmt, golangci-lint, govulncheck)", "No vulnerabilities found." (`g2-rerun.log`).
+  * g4: `env CGO_ENABLED=1 GOMAXPROCS=2 go test -race -count=50 -run
+    'TestNext_0089|TestStopSignal_0089|TestAdmit_0089|TestTree_0089|TestPool_0089|TestTreeAPI_0089|TestPool_0076|TestPoolAdmit_0076|TestTree_0076'
+    ./subagent/` on this macOS machine through `run-heavy`, exit 0, before the lint fix (`g4-mac-race.log`); after it, through
+    `run-on-host --need linux --no-wsl --race`, on the Linux machine, exit 0 (`g4-linux-race.log`). This pass's new legs start no goroutine and
+    arm no timer.
+  * g7, this macOS machine (light, not queued): `python3 scripts/check_records.py --check-all`, exit 0 (`g7-check-records.log`); `make
+    markdownlint`, exit 0, "Linting: 67 files", "0 issues in 0 files" (`g7-markdownlint.log`); both records linted on scratch copies
+    with the record excludes removed, `HEAD` against the edited files (pass 2's `lint_records.py`): 205 findings before, 358 after, the
+    153 new all MD004 (the `*` list markers the records use; passes 1 to 3 together, since `HEAD` holds none of them), no new rule
+    (`lint-records.log`).
+  * g10, this macOS machine through `run-heavy` (it reads go-shared's pinned checkout and gopls here), over the amended records with
+    `--built P0,P1`: exit 0, first line `check_claims.py: go-shared f415f1c`, the MADR 55 of 89 pass, 0 skipped, 34 `OTHER`, this PLAN
+    25 of 27 pass, 2 skipped (`Config.MaxToolCalls` and `canNest`, P6), 0 `OTHER`, no `FAIL` line (`g10.log`).
+  * g11: above.
+  * g13: `make archtest check-acpext-deps`, on this macOS machine through `run-heavy`, exit 0, before the lint fix (`g13.log`); after
+    it, `run-on-host --need any --no-wsl`, on a second Windows laptop, exit 0, `internal/archtest` "ok", "check-acpext-deps: ok"
+    (`g13-rerun.log`).
+  * g15: not run by this pass (Not done). g16: not run, by the owner's ruling of 2026-12-20.
+* **Deviations.**
+  * *(2026-12-21, a third build pass of P1.)* "Passes" makes a third build pass a record failure: stop and prompt. The g15 review of
+    pass 2 found a blocker (BR4) and five more findings (BR5 to BR9); the coordinator prompted the owner with evidence and
+    resolutions, and the owner ruled the third pass, quoted above: **"Pass 3: blocker, Move, minors (Recommended)"**. Resolution:
+    third build pass, owner-ruled; the MADR's BR4 to BR9 record the rulings. No file was added to scope.
+  * *(2026-12-21, heavy runs moved to idle hosts mid-pass.)* The coordinator relayed the owner's word, "find a queue slot on an idle
+    host, there are 4 now": every heavy gate after the lint fix ran through `run-on-host` (g2 and g4 on the Linux machine, g13 on a second Windows laptop,
+    the plants' final run on the native Windows laptop), not this macOS machine's queue. Gates run before the word stayed on this macOS
+    machine and are recorded as run. The pass's own brief named this macOS machine; the owner's later word governs.
+* **Not done.** `code-reviewer` (g15) on the staged diff: nothing is staged by this pass; the coordinator stages, reviews and commits.
+  g16, the full three-host run and `make race`: the pre-push host run. The owner's wait for its slot has no exported route yet (the
+  names table's dated note): P3's and P4's, which wire the run goroutine.
+* **Docs rows.** `subagent/doc.go` — fixed (the owner's API: the move's place effects, an ended run's spend kept, the spend's
+  refusal, one give-back); `docs/architecture.md` — fixed (the `subagent` row, the same); `subagent/spec.go` — open: moved to P5
+  (BR2); `docs/README.md` — fixed (the 0089 MADR and PLAN rows).
+* **Review.** Not run by this pass (above).
+
+*g15 delta review of P1 pass 3, 2026-12-21 (`code-reviewer`): READY, no blocker; BR4 to BR9 hold, the double-release and ended-spend probes re-run clean, the only lock order is `Tree.mu` then `Pool.mu`, and the exported API differs from pass 2 only by `SetSpent`'s error result. Open for P3, not a blocker: a `SetSpent` after `End` changes the spend of a node already removed, which never reaches `rolled`; P3's owner reports the final spend before `End`.*

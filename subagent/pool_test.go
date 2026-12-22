@@ -44,7 +44,7 @@ func neverAboveN(t *testing.T) {
 			p.Release()
 		})
 	}
-	waitFor(t, "R33", "eight minions running or waiting", func() bool { return int(running.Load())+p.waiters() == 8 })
+	waitFor(t, "R33", "eight minions running or waiting", func() bool { return int(running.Load())+p.Waiters() == 8 })
 	close(hold)
 	wg.Wait()
 	if got := peak.Load(); got != 4 {
@@ -68,7 +68,7 @@ func handOverInOrder(t *testing.T) {
 				order <- i
 			}
 		}()
-		waitFor(t, "R33", "the waiter", func() bool { return p.waiters() == i+1 })
+		waitFor(t, "R33", "the waiter", func() bool { return p.Waiters() == i+1 })
 	}
 	p.Release()
 	if first := <-order; first != 0 {
@@ -140,12 +140,12 @@ func TestPool_0076(t *testing.T) {
 		ctx, cancel := context.WithCancel(context.Background())
 		done := make(chan error, 1)
 		go func() { done <- p.Acquire(ctx) }()
-		waitFor(t, "R33", "the waiter", func() bool { return p.waiters() == 1 })
+		waitFor(t, "R33", "the waiter", func() bool { return p.Waiters() == 1 })
 		cancel()
 		if err := <-done; !errors.Is(err, context.Canceled) {
 			t.Errorf("[R33] a cancelled waiter's Acquire = %v, want context.Canceled", err)
 		}
-		if w := p.waiters(); w != 0 {
+		if w := p.Waiters(); w != 0 {
 			t.Errorf("[R33] %d still waiting after the cancel, want 0", w)
 		}
 		p.Release()
@@ -166,7 +166,7 @@ func TestPool_0076(t *testing.T) {
 		for range 2 {
 			wg.Go(func() { _ = p.Acquire(ctx) })
 		}
-		waitFor(t, "R33", "two waiters", func() bool { return p.waiters() == 2 })
+		waitFor(t, "R33", "two waiters", func() bool { return p.Waiters() == 2 })
 		timed, stop := context.WithTimeout(context.Background(), 5*time.Second)
 		err := p.Acquire(timed)
 		stop()
@@ -221,8 +221,8 @@ func TestPoolAdmit_0076(t *testing.T) {
 		}
 		queued.Abandon() // out of the queue
 		held.Abandon()   // its slot given back
-		if p.waiters() != 0 {
-			t.Errorf("[R124] %d waiter(s) after the queued place was abandoned", p.waiters())
+		if p.Waiters() != 0 {
+			t.Errorf("[R124] %d waiter(s) after the queued place was abandoned", p.Waiters())
 		}
 		if err := p.Acquire(t.Context()); err != nil {
 			t.Errorf("[R124] Acquire after both places were abandoned: %v, want a free slot", err)
@@ -246,7 +246,7 @@ func TestPoolAdmit_0076(t *testing.T) {
 }
 
 func TestTree_0076(t *testing.T) {
-	tree := NewTree(1)
+	tree := NewLevels(1)
 	one, two := tree.For(1), tree.For(2)
 	if one == two {
 		t.Fatal("[R85] depths 1 and 2 share one pool")
