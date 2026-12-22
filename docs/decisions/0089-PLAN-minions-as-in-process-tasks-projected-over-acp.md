@@ -1,6 +1,6 @@
 ---
 status: in-progress
-date: 2026-12-21
+date: 2026-12-22
 associated-madr: "0089-MADR-minions-as-in-process-tasks-projected-over-acp.md"
 ---
 <!-- markdownlint-disable MD013 MD024 MD033 MD036 MD060 -->
@@ -35,6 +35,27 @@ ruled its three findings, quoted: **"Note them read-only (Recommended)"**, **"Sc
 **"Plant an extra method (Recommended)"**, written in the MADR as rows BR10 to BR12. P2's Files parenthetical gains
 `acpserver/extensions.go`, `acpserver/minionroll.go`, `acpserver/minionsession.go` and `acpserver/title.go`, read and unchanged
 (BR10); P2's Rows and table carry CC3's scope (BR11) and PLCC2's new wording (BR12). P2's Files list itself is unchanged.)*
+
+*(2026-12-21, amendment, before P3 pass 1's code: P3's first attempt stopped at step 0 before any code, the tree unchanged. The owner
+ruled its three findings, quoted: **"Note them read-only (Recommended)"**, **"On minionTask now, Node in P4 (Recommended)"** and
+**"option 1"**, written in the MADR as rows BR13 to BR15. P3's Files parenthetical gains `acpserver/minionbg_0076_test.go`,
+`acpserver/minionbg2_0076_test.go`, `acpserver/minionbg6_0076_test.go`, `acpserver/minionbg7_0076_test.go` and `subagent/tool.go`, read
+and unchanged (BR13); P3's Rows and table carry B30's written set on `minionTask` (BR14) and the minion's peer and negotiation (BR15).
+Two items of that read move to P4, which makes each run a node: the owner's `Tree.SetSpent` with the final spend before `Tree.End`, and
+the owner's slot wait; P4's text carries both. P3's Files list itself is unchanged.)*
+
+*(2026-12-21, amendment, before P3 pass 1's code: P3's second attempt stopped at step 0 again, the tree unchanged, and step 0's full
+re-scan (the owner's "Full re-scan first") named four more files. The owner approved its Files amendment, quoted: **"Approve as written
+(Recommended)"**, written in the MADR as row BR16. P3's Files list gains one last bullet: `acpserver/minionbg4_0076_test.go` rewritten,
+assertions kept, and `acpserver/mcp.go`, `acpserver/minionusage.go` and `acpserver/rules.go` read and unchanged; P3's Rows and table
+carry BR16.)*
+
+*(2026-12-21, amendment, before P3 pass 1's code: P3 stopped a third time before any code, the tree unchanged. The owner ruled, quoted:
+**"Turn on a short goroutine (Recommended)"**, **"Delete them, citing X1 (Recommended)"** and **"Yes, one focused review first
+(Recommended)"**; the review found twelve conflicts, F1 to F12, and the owner ruled, quoted: **"Apply all 12 recommended
+(Recommended)"**, written in the MADR as rows BR17 to BR28. P3's Goal carries a dated note; its Files gain `acpserver/turn_0089_test.go`
+for BR27's leg; its Rows and table gain BR17 to BR28 and amend K3, A1, A3, B4, B14, B31, E7, DF2 and DF8; P4 gains BR19's foreground
+half of B4, E7 and DF2. P3 is built next, as pass 1.)*
 
 *(2026-12-17, the coordinator: approved with the MADR's acceptance under the owner's ruling MR15, **"Fix these, my check, then accept (Recommended)"**, after the coordinator's check of record pass 5's six items. Not started: P0 waits for go-shared's P3d commit (Amendment R accepted, go-shared `313ca28`). B16's wired depth-2 leg runs in P6, where depth 2 is built.)*
 
@@ -397,9 +418,33 @@ until P5 replaces them (here and through P4, which reads their set of runs from 
 phase"), retargeted from the link to a per-root holder without a connection (`minionLink` keeps its name and loses `proc`, `conn` and
 `peer`); minion sessions stay in `Agent.sessions` with `minionIDs`, so only the transport changes and the `_0076` suite is the net.
 
+*(2026-12-21, the owner's rulings BR17 to BR28, before pass 1's code. A foreground run's turn runs on a short-lived turn goroutine, and
+the run waits for its return or for its cancel plus `closeWait` (R375's bound, R465 kept); every direct turn is claimed through
+`Agent.claimMinionTurn`, which checks the minion's liveness and the run's context first, and released when `runTurn` returns (BR17); a
+panic on the turn goroutine is recovered there and handed to the run (BR18). A foreground start keeps the base's open-then-spawn order
+and its synchronous refusal; B4, E7 and DF2 hold for background runs here and for the foreground in P4 (BR19). The direct open is
+`openMinion`, `newSessionOn`'s minion path without the wire, `readMinion`'s checks kept as a guard (BR20); a minion is closed while its
+root lives by `Agent.closeMinion` (BR21); the holder is made only for a live root (BR23). X1 is narrowed row by row and its legs deleted
+(BR22). `minionConn.NotifyExtension` drops and the elicitation methods answer -32601 (BR24); `endpoint` stays (BR26).)*
+
+*(2026-12-22, before pass 2's code: the code review of pass 1 returned FIX REQUIRED, and the owner ruled its further points, written in
+as the MADR's rows BR29 to BR31. A panic on the foreground turn goroutine is logged there, once, so one after the run's cancel is not
+lost (BR18's dated note); a run's end writes are panic-safe, recovered once, logged once and never re-entered, on both paths (BR29);
+`Agent.closeMinion`'s cancel and removal are one section of `Agent.mu` (BR30); `Agent.minionInfoOf`'s parent, root, depth and tools
+refusals each regain a leg (BR31). Every file pass 2 changes is in the Files list below; none joins it.)*
+
+*(2026-12-22, deviation, before pass 3's code: the delta review of pass 2 returned FIX REQUIRED on one test gap (BR29's "never entered
+again" had no test) and three small gaps against BR29 and BR18. A third build pass on one phase is a deviation; the owner ruled it,
+quoted: **"Pass 3: gap plus the 3 minors (Recommended)"**. The MADR's BR29 carries three dated amendments and BR18 one; the table
+below maps each to its leg and plant. The test hook `Agent.afterForegroundEnd` is added to `acpserver/agent.go` and called in
+`acpserver/minion.go`, both in the Files list; no file joins it.)*
+
 **Files** (checked by a search at `5cc4f77` for `linkFor`, `taps`, `linkGrace`, `afterRunEnd`, `minionIDs`, `a.links`, `closeLink`,
 `minionClient`, `openMinion`, `readMinion`, `minionNewMeta`, `askRoot`, `askGate`, `refuseMinion` and `agentproc`; each file below names
-one of them):
+one of them; *(2026-12-21, BR13, "Note them read-only (Recommended)")* `acpserver/minionbg_0076_test.go`,
+`acpserver/minionbg2_0076_test.go`, `acpserver/minionbg6_0076_test.go` and `acpserver/minionbg7_0076_test.go`, which build
+`&minionRunner{a, parent}` and call its `Start`, and `subagent/tool.go`, which calls `Start` through `subagent.Runner`, are read and
+unchanged: P3 keeps `minionRunner{a, parent}` and `Start`'s signature until P5):
 
 * `acpserver/minion.go` (`linkFor`, `minionLink`, `minionRunner.Start`), `acpserver/miniontask.go` (new: the run goroutine and its
   top-level `defer`), `acpserver/minionsession.go` (`openMinion` direct; `readMinion`, `minionNewMeta` deleted),
@@ -416,32 +461,50 @@ one of them):
   `acpserver/minionrun_0076_test.go`, `acpserver/minionshare_0076_test.go`, `acpserver/minionperm_0076_test.go`, `acpserver/minionask_0076_test.go`, `acpserver/peer_0076_test.go`
   (`peer.internal`) (each names a deleted symbol: rewritten against the new path, assertions kept); `acpserver/miniontask_0089_test.go`
   (new); `subagent/report_test.go`
+* *(2026-12-21, BR16, "Approve as written (Recommended)": step 0's full re-scan, the owner's "Full re-scan first". go-shared `f415f1c`'s Files mode
+  over 152 symbols, every member of `minionLink`, `minionTaps`, `minionRunner`, `minionRun`, `minionClient`, `askGate`, `minionNewMeta`
+  and `minionInfo` and every name this phase deletes, renames or changes, names 31 files: the 27 listed above and the four here. The
+  build's step 0 re-runs that set less `minionTaps.in` and `minionTaps.out`, whose one-line struct go-shared's declaration search does not
+  read; `git grep` finds them only in `acpserver/minion.go` and `acpserver/minion_0076_test.go`, both listed.)* Rewritten, assertions
+  kept: `acpserver/minionbg4_0076_test.go` (`persistedAtExit`'s running leg, near line 198, prompts minion `s2` through
+  `b.link().conn.Prompt`, which this phase deletes; it prompts through the same direct path the rewritten `minionFixture` gives
+  `acpserver/minion_0076_test.go`'s link prompts). Read and unchanged, since this phase keeps `minionInfo`, `minionRun` and their
+  members: `acpserver/mcp.go` (`mcpFor` takes `*minionInfo` and reads `info.root`), `acpserver/rules.go` (reads `s.minion.root` and
+  `s.minion.agent`) and `acpserver/minionusage.go` (reads `minionRun.marked` and `minionRun.opened` and calls `trackedRun`, whose
+  signature this phase keeps; P4 changes it). `acpserver/minionbg7_0076_test.go` (BR13) also reads `b.link().client.gate`, and
+  `acpserver/minionbg5_0076_test.go` the same: `minionLink.client` is the root's one `minionConn`, which keeps `minionClient`'s gate,
+  run set, stops and terminals until P4 moves the run set to the tree, and each minion's peer's `conn` is that `minionConn` (BR15), so
+  the read compiles unchanged.
+* *(2026-12-21, BR27, "Apply all 12 recommended (Recommended)")* `acpserver/turn_0089_test.go` (`TestRunTurn_0089` gains the leg
+  `minion_sends_through_its_conn`; P2's legs unchanged)
 
 **Rows.** K3, K4, A1, A3 (wired), A4, A10, A15, A16, B3 (wired), B4, B6, B7, B9, B10, B11, B14, B22, B30 (its `Opening` half), B31,
 MR6 (its P3 half), E7, DF2, DF8, F1, G1, G3, G4, G6, G7, G8 (fallback), G9, G10, T1, T2, T3, T7, H6, H11, M8 (its P3 half). A9 moved to
-P4 at record pass 2: it needs the wired tree's `Guard.Drop`.
+P4 at record pass 2: it needs the wired tree's `Guard.Drop`. From 2026-12-21: BR13, BR14 (its P3 half), BR15, BR16; BR17, BR18, BR19
+(its P3 half: B4, E7 and DF2 on the background path), BR20 to BR28. From 2026-12-22: BR29, BR30, BR31; at pass 3, BR29's three dated
+amendments and BR18's one.
 
 | Row | Test | Red at base because | Plant |
 | :--- | :--- | :--- | :--- |
-| K3 | `TestMinionRunsBesideParent_0089`; `TestNoMinionWire_0089` | at the base the minion's frames cross the link | PLK3 |
+| K3 | `TestMinionRunsBesideParent_0089`; `TestNoMinionWire_0089` | at the base the minion's frames cross the link *(2026-12-21, BR25: `TestMinionRunsBesideParent_0089` is a guard at the base, a background minion's turn already running beside the parent, held by PLK3; `TestNoMinionWire_0089`'s outer-recorder assertion is a guard, its `go list` import assertion red at the base)* | PLK3 |
 | K4 | `TestMinionTool_0089/unbuilt_fields_refused` | a guard | PLK4 |
-| A1 | `TestMinionSpawn_0089/background_start_text` | a guard | PLA1 |
-| A3 | `TestPoolAdmit_0076/admit_refuses_at_once`; `TestMinionPool_0089/queue_full_refused` | a guard on the text; new on nothing written | PLA3 |
+| A1 | `TestMinionSpawn_0089/background_start_text` | a guard | ~~PLA1~~ *(2026-12-21, BR25: PLA1 needs a node, which P3 does not make; it stays P1's)* PLA1w: the background start text without the id |
+| A3 | `TestPoolAdmit_0076/admit_refuses_at_once`; `TestMinionPool_0089/queue_full_refused` *(2026-12-21, BR25: in P3 it asserts no spawn entry and no inbox ticket; "no node" moves to P4)* | a guard on the text; new on nothing written | PLA3 |
 | A4 | `TestMinionTool_0076/unknown_agent`; `TestMinionTool_0089/unbuilt_fields_refused` | a guard | PLA4 |
 | A10 | `TestMinionSpawn_0089/ctx_done_refused` | new name | PLA10 |
 | A15 | `TestMinionBackground_0076/queued_start_has_id` | a guard | as 0076 PLB3 |
 | A16 | `TestResolve_0076/unknown`, `…/unusable`, `…/not_allowed`, `…/no_tools_model` | a guard | as 0076 PL6 to PL9 |
 | B3 | `TestMinionRun_0089/opened_entry` | a guard on the entry; new on the direct open | PLB3 |
-| B4 | `TestMinionRun_0089/open_fails` | at the base `done` is not closed (D2) | PLB4 |
+| B4 | `TestMinionRun_0089/open_fails` *(2026-12-21, BR19: the background path in P3; the `foreground` leg in P4)* | at the base `done` is not closed (D2) *(2026-12-21, BR19: on the background path the base already ends `failed` and closes `done`: a guard, held by PLB4)* | PLB4 (background path) |
 | B6, B7, B10, B11 | `TestMinionResult_0076/completed`, `…/cut_at_output_limit`, `…/refused`, `…/failed` | a guard | as 0076 |
 | B9, H6 | `TestMinionRun_0089/max_calls_limited` | new name: no `_0076` test pins `MaxCalls`' status | PLB9 |
-| B14 | `TestMinionRun_0089/panic_recovered` | at the base a panic in the handler is not recovered | PLB14 |
+| B14 | `TestMinionRun_0089/panic_recovered` *(2026-12-21, BR18: legs `foreground_turn` and `background_turn`)* | at the base a panic in the handler is not recovered | PLB14 *(2026-12-21, BR18: and PLB14b, no `recover` on the turn goroutine)* |
 | B22 | `TestReport_0089/empty_completed` | at the base no line is written | PLB22 |
-| B30, MR6 | `TestMinionRun_0089/panic_per_step`, the leg after the opened entry | new name | PLB30 |
-| B31 | `TestMinionRun_0089/claims_its_turn` | a guard: at the base the minion's `session/prompt` over the link claims its turn; the direct call must keep that, held by its plant | PLB31 |
-| E7 | `TestMinionRun_0089/open_fails` (the spawn entry and `failed` end asserted) | at the base the spawn follows the open | PLE7 |
-| DF2 | `TestMinionRun_0089/open_fails` (a close returns at once) | D2 | as B4 |
-| DF8 | `TestNoMinionWire_0089` | the link exists | as K3 |
+| B30, MR6, BR14 | `TestMinionRun_0089/panic_per_step`, the leg after the opened entry *(2026-12-21, BR14: the written set is the run's `minionTask`'s in P3, `Node.written` from P4)* | new name | PLB30 |
+| B31 | `TestMinionRun_0089/claims_its_turn` *(2026-12-21, BR25: legs `outer_cancel_reaches_turn`, an outer `session/cancel` naming the minion's id ends its turn `cancelled`, and `second_turn_refused`, a second direct turn refused "a prompt is already running")* | a guard: at the base the minion's `session/prompt` over the link claims its turn; the direct call must keep that, held by its plant | PLB31 |
+| E7 | `TestMinionRun_0089/open_fails` (the spawn entry and `failed` end asserted) | at the base the spawn follows the open *(2026-12-21, BR19: only for a foreground start, whose half moves to P4; on the background path the spawn already precedes the open: a guard, held by PLE7)* | PLE7 (background path) |
+| DF2 | `TestMinionRun_0089/open_fails` (a close returns at once) | D2 *(2026-12-21, BR19: a guard on the background path; the foreground half in P4)* | as B4 |
+| DF8 | `TestNoMinionWire_0089` | the link exists (the `go list` import assertion) | ~~as K3~~ *(2026-12-21, BR25: PLK3 cannot fail this test)* PLDF8: the minion opened through an `agentproc.InProcess` again |
 | F1 | `TestMinionFallback_0076`, `…/background_call_open` | a guard | as 0076 PL58, PL91 |
 | G1, G8 (fallback) | `TestMinionQuestion_0076/fallback`, `…/fallback_one_at_a_time` | a guard | as 0076 PL48, PL86b |
 | G3 | `TestMinionSharedRules_0076` | a guard | as 0076 PL47 |
@@ -456,6 +519,24 @@ P4 at record pass 2: it needs the wired tree's `Guard.Drop`.
 | T7 | `TestMinionCompactionKeepsIDs_0076` | a guard | as 0076 PL28 |
 | H11 | as A3 | as A3 | as A3 |
 | M8 | the `_0076` suite, before and after | a guard | their 0076 plants where re-run |
+| BR13 | step 0's Files mode over the symbols P3 changes or deletes, against the amended Files list | a placement: the first attempt's run named the five files | none |
+| BR15 | `TestMinionConn_0089/negotiated` (in `acpserver/miniontask_0089_test.go`); the `_0076` forwarding tests (M8) | new name | PLBR15 |
+| BR16 | step 0's Files mode over the re-scan's symbol set less `minionTaps.in` and `minionTaps.out`, against the amended Files list; `TestMinionReportPersisted_0076/running_at_exit_reported` (`persistedAtExit(true)`) in `acpserver/minionbg4_0076_test.go`, its assertions kept (M8) | a placement: the re-scan named the four files; the rewritten leg is a guard | none: a placement |
+| BR17 | `TestMinionRun_0089/claim_released_at_turn_end`, `…/cancel_before_claim`, `…/closed_before_claim` (in `acpserver/miniontask_0089_test.go`; *(2026-12-21, P3 pass 1: its sub-legs `root_closed` and `minion_closed`, the second PLBR17c's, "P3, pass 1", Deviations)*); the BR16 fixture's turn through `Agent.claimMinionTurn`; `TestMinionRollUp_0076/past_closewait_stopping`, `…/past_closewait_close_one_end`, `…/turn_never_claimed`, unchanged (M8) | new names: `claimMinionTurn` does not exist at the base; the `_0076` legs are guards | PLBR17a, PLBR17b, PLBR17c |
+| BR18 | `TestMinionRun_0089/panic_recovered`'s legs `foreground_turn` and `background_turn`; `TestMinionRun_0089/panic_per_step`'s P3 leg and its leg `claimed_before_panic`; *(2026-12-22, the review's finding)* `panic_recovered`'s leg `foreground_turn_after_cancel` | at the base a panic in a minion's turn is not recovered by the run; *(2026-12-22)* at pass 1 a panic on the turn goroutine after the run's cancel is never logged; *(2026-12-22, pass 3)* the counts in `foreground_turn` and `background_turn` are guards at pass 2's tree, their red from PLB14d and PLB14e | PLB14, PLB14b, PLB30c; *(2026-12-22)* PLB14c; *(2026-12-22, pass 3)* PLB14d, PLB14e |
+| BR19 | `TestMinionRun_0089/open_fails` (background); `TestMinionProviderRefusals_0076/start_refused`, `TestMinionEntries_0076/first_entry_append_fails`, `…/spawn_append_and_close_fail`, unchanged (M8) | a guard: the base already orders the background spawn first and the foreground open first | PLE7, PLB4 (background path) |
+| BR20 | `TestMinionRun_0089/open_steps`; `TestMinionMetaChecked_0076/unknown_mode`, `TestMinionMeta_0076/fields`, `…/parent_is_a_minion`, ported to `openMinion` with the job, assertions kept | `open_steps`: a guard on the link's open, new on the direct one; the ported legs are guards | PLBR20a, PLBR20b, PLBR20c |
+| BR21 | `TestMinionSharesMCP_0076/minion_close`, `…/abandoned_turn`'s four legs, `fsTerminalForeignID`'s and `fsTerminalReleased`'s close in `acpserver/minionask_0076_test.go`, `TestMinionListHidden_0076/closed`, `TestMinionLinkClosed_0076`'s `child_opening_as_parent_closes` and `children_closed`, each ported to `Agent.closeMinion`, assertions kept; the read-only `acpserver/minionbg6_0076_test.go` leg `opened_append_fails` | guards: each held at the base by the link's `session/close` | PLBR21 |
+| BR22 | `TestMinionTool_0089/outer_minion_meta_ignored`; the deleted legs named in the execution record with X1 | at the base an outer `_meta.gobble.minion` is refused (R19) | PLBR22 |
+| BR23 | the read-only `acpserver/minionbg6_0076_test.go` leg `root_closed`; `TestMinionLinkClosed_0076`'s `root_closed_while_opening` and `link_after_root_closed`, ported against the holder, assertions kept | guards: at the base `linkFor` refuses a closed root | PLBR23 |
+| BR24 | `TestMinionConn_0089/extension_dropped`; `TestMinionCompacts_0076`, unchanged | new name: `minionConn` does not exist at the base | PLBR24a, PLBR24b |
+| BR25 | as K3, DF8, A1, A3 and B31 above, as amended | as those rows | PLK3, PLDF8, PLA1w, PLA3, PLB31 |
+| BR26 | `TestTwoPeersKeepTheirCapabilities_0076`, `internal: true` dropped, assertions kept | a guard | as 0076 PL88a |
+| BR27 | `TestRunTurn_0089/minion_sends_through_its_conn` (in `acpserver/turn_0089_test.go`) | new name: no minion's direct turn at the base | PLCC3m |
+| BR28 | `TestMinionResult_0076/failed`, unchanged; `TestMinionRun_0089/failed_line_names_reason` | new name | PLBR28 |
+| BR29 | `TestMinionRun_0089/end_write_panics`, legs `foreground_normal`, `foreground_recover`, `background` (in `acpserver/miniontask_0089_test.go`); *(2026-12-22, pass 3)* legs `foreground_reentered`, `background_opened`, `usage_update_after_end` | at pass 1: `foreground_normal` on its warning (no end, no warning), `foreground_recover` and `background` by the test process's death (the second panic in a deferred function); *(2026-12-22, pass 3, at pass 2's tree)* `foreground_reentered` a compile red (the hook `afterForegroundEnd` is new), its assertion red from PLBR29e; `background_opened` on its warning (the opened mark not named); `usage_update_after_end` on its outcome (`failed` "internal error") and its warning (nothing missing) | PLBR29a, PLBR29b, PLBR29c, PLBR29d; *(2026-12-22, pass 3)* PLBR29e, PLBR29f, PLBR29g |
+| BR30 | `TestMinionClose_0089`, legs `claim_in_close`, `claimed_first_cancelled` (in `acpserver/miniontask_0089_test.go`) | new name (the hook `Agent.afterMinionTaken`), its assertion red from PLBR30a; `claimed_first_cancelled` a guard, held by PLBR30b | PLBR30a, PLBR30b |
+| BR31 | `TestMinionInfo_0089`, legs `unknown_parent`, `not_under_root` (`other_root`, `root_is_a_minion`), `bad_depth`, `no_tools` (in `acpserver/miniontask_0089_test.go`) | guards: the refusals exist at pass 1, untested; each held by its plant | PLBR31p, PLBR31r, PLBR31d, PLBR31t |
 
 **Gates.** g1, g2, g3, g4, g5, g6, g7, g10, g11, g13, g15, g16. **Docs rows.** `docs/architecture.md` (the engine: no link);
 `acpserver` doc comments that name the link. **Reuse from the branch.** None. **Exit.** The criterion above; the `_0076` suite green with
@@ -469,6 +550,14 @@ tree and every request naming one is found by `Agent.sessionFor`; ids are guarde
 the fork and clone refusal and `/usage` read the tree; the two-level `Levels` is deleted. The closes keep P3's mechanism (the per-root
 holder, `endRuns`, `endTurns`, the claims) for one more phase, with their set of runs read from the tree instead of `Agent.sessions` and
 `minionClient.runs`; P5 replaces them.
+
+*(2026-12-21, carried from P3's step 0 under the owner's rulings BR13 to BR15: three items land here, where each run is a node. (1)
+BR14, "On minionTask now, Node in P4 (Recommended)": the run's written set moves from P3's `minionTask` onto `Node.written`. (2) The
+owner reports the run's final spend with `Tree.SetSpent` before `Tree.End`, since a `SetSpent` after `End` changes the spend of a node
+already removed, which never reaches `rolled` (P1's g15 delta review, "P3's owner reports the final spend before `End`": P3 calls
+neither, so it is P4's owner). (3) The owner's wait for its slot, which has no exported route yet (the MADR's names-table notes): P3's
+runs keep `subagent.Levels`' `Pool.Acquire` and `Pool.Admit`, so the route, and any name it exports, is P4's, and P4's step 0 names it
+against the names table before code.)*
 
 **Files** (checked by a search at `5cc4f77` for `a.sessions[`, `minionIDs`, `takeMinions`, `descendants`, `refuseTracked`, `runsOf`,
 `trackedRun`, `tracked()`, `stateOf`, `newSessionOn`, `Levels`, `NewTree` and `.For(`; step 0's Files mode over these symbols confirms
@@ -505,7 +594,10 @@ it):
   `acpserver/minionbg3_0076_test.go`, `acpserver/minionbg5_0076_test.go`, `acpserver/minionentries_0076_test.go`,
   `acpserver/minionsession.go` and `acpserver/minionusage.go`, are already in this list or P3's
 
-**Rows.** A9, A17 and MR5 (wired), L8, L9, L25, F8, T8, E6, MR13 (its P4 half: these Files), M8 (its P4 half).
+**Rows.** A9, A17 and MR5 (wired), L8, L9, L25, F8, T8, E6, MR13 (its P4 half: these Files), M8 (its P4 half). *(2026-12-21, BR19,
+"Apply all 12 recommended (Recommended)": B4, E7 and DF2's foreground half lands here with A9 and A17, tested by
+`TestMinionRun_0089/open_fails`'s leg `foreground` and held by PLE7 and PLB4 on the foreground path; P4's step 0 re-reads R327's,
+R374's and R375's `_0076` legs, whose foreground order this changes, and names their change for a ruling before code.)*
 
 | Row | Test | Red at base because | Plant |
 | :--- | :--- | :--- | :--- |
@@ -1681,3 +1773,440 @@ here); every other heavy gate went through `run-on-host` to the host `pick-host`
 * **Review.** Not run by this pass (above).
 
 *g15 code review of P2, 2026-12-21 (`code-reviewer`): READY, no finding; a behaviour-preserving refactor (the two `ctx` to `turnCtx` edits are seen only through `context.WithoutCancel`; defer order unchanged; no existing test edited; the 13 `clientConn` methods each have a production call site). Follow-ups for P3, not P2 blockers: (1) inside `runTurn` the capability checks still read the session's peer, not the given `cc` (`queueNotice` through `offers` and `connOf(s).Negotiated()` at notice.go:12-16, reached from mcp.go, sysprompt.go:230 and compactreport.go:46/125; the file and terminal checks through `a.clientOf(s)` at agent.go:1151); reads, so CC3 holds, but for P3's direct minion run notices and file/terminal routing would follow the root peer's negotiation; P3's step 0 states whether that is intended; (2) optional: a plant of a typed nil in `bind`, caught by turn_0089_test.go:244-249.*
+
+### P3, pass 1 (2026-12-21)
+
+P3 stopped four times before any code, each tree unchanged (Deviations); the owner ruled each stop, and every ruling was written into
+the records before any code: the MADR's rows BR13 to BR16 (section "BR, continued. The owner's rulings on P3's step 0") and BR17 to
+BR28 (section "BR, continued. The owner's rulings on P3's design review"), dated notes on B4, B14, B31, E7, DF2, DF8, X1, BR11, the
+`runTurn` and `minionConn` bullets and the names table, and this PLAN's head notes, P3's Goal note, Files, Rows and table and P4's
+Rows. Logs are in the session's scratch directory, written here as `<scratch>/gobble-0089-p3f/`. Built on this macOS machine; step 0,
+g10 and the post-build Files scan ran on this macOS machine through `run-heavy` (they read go-shared's pinned checkout and gopls here);
+every other heavy gate went through `run-on-host` to the host `pick-host` chose, named under Gates.
+
+* **Base.** gobble-cli `main` at `da376b9` (code at `15865bc`, P2); 0090's uncommitted pair and its `docs/README.md` rows untouched.
+  go-shared at `f415f1c`, gopls v0.23.0. Built phases: P0, P1 and P2, so `--built P0,P1,P2`.
+  * g7 after the records' amendment, before any code: `python3 scripts/check_records.py --check-all`, exit 0; `make markdownlint`,
+    exit 0, "Linting: 67 files", "0 issues in 0 files"; both records linted on scratch copies with the record excludes removed
+    (`lint_records.py`): the MADR 89 findings before and after, none new; this PLAN 306 before, 308 after, the two new both MD004
+    (the `*` list markers the record uses, BR16's bullet and BR27's) (`lint-records.log`).
+  * Step 0's Files mode over the full re-scan's set less `minionTaps.in` and `minionTaps.out` (BR16; `files_mode.py`, the set read
+    from `<scratch>/gobble-0089-p3c/syms.py`): exit 0, "files: 31 files from 150 symbols, 0 not in P3's Files list", 1,016 s
+    (`step0-files.log`). The brief's three new helper names were not in that run: `Agent.openMinion`, the direct open, is in the set;
+    the turn helper `Agent.claimMinionTurn` and the close helper `Agent.closeMinion` have no declaration at the base, where the mode
+    can only FAIL "no declaration", so the same mode ran over them on the built tree (Gates, "post-build Files").
+  * Step 0's symbol mode (g10): exit 0, first line `check_claims.py: go-shared f415f1c`; the MADR 62 of 97 pass, 1 skipped
+    (`acpserver/miniontask.go` `Agent.closeMinion`, built in P3), 34 `OTHER`; this PLAN 25 of 27 pass, 2 skipped (P6's), 0 `OTHER`; no
+    `FAIL` line (`step0-g10.log`).
+* **Built.** In P3's Files list, as amended; no file outside it:
+  * `acpserver/miniontask.go` (new): `minionTask` with its written set (`writtenOpened`, `writtenReport`, `writtenRollUp`, BR14);
+    `claimMinionTurn`, the one entry point of a direct turn: the hook `beforeMinionClaim`, then under `Agent.mu` the minion's
+    liveness, the context and the claim, the turn running `runTurn` over the minion's peer's conn and releasing the claim when it
+    returns (BR17, B31); `foregroundTurn`, the short turn goroutine with its own `recover`, which hands a panic back as `turnPanic`
+    (BR17, BR18); `panicked`, `setOutcome` and `endBackground`, the background run's end through `minionRun.claim`, writing only the
+    entries the set lacks (B30, BR14, BR18); `closeMinion`, the direct close (BR21).
+  * `acpserver/minionconn.go` (new, from `acpserver/minionclient.go`, deleted): `minionConn`, the forwarding byte-identical
+    (`make_minionconn.py`), `acp.ClientRefusals` no longer embedded, `Negotiated` (BR15), `NotifyExtension` dropping with nil and the
+    elicitation pair answering as `acp.ClientRefusals` does (BR24), `var _ clientConn = (*minionConn)(nil)`.
+  * `acpserver/minion.go`: `minionLink` without `proc`, `conn` and `peer`, its `client` the root's `minionConn`; `minionTaps` deleted;
+    `linkFor` makes the holder, with its negotiation from `initializeOn`, only while the root is live (BR23); `closeLinkBy` closes no
+    agent; `closeLink` deleted (Deviations); `minionRunner.Start` refuses an ended context first (A10), keeps the foreground order and
+    refusal, closing the minion directly on a failed spawn entry (BR19, BR21), and runs the turn through `foregroundTurn` with a
+    `recover` at the run goroutine's top (B14, BR18).
+  * `acpserver/minionbg.go`: `runBackground` claims through `claimMinionTurn` and runs the turn inline, recovers a panic at its top and
+    ends through `endBackground`; the opened mark's failure closes the minion directly (BR21); `endRun` folded into
+    `endBackground`; `minionConn.tracked`.
+  * `acpserver/minionsession.go`: `metaMinion`, `minionNewMeta` and `readMinion` deleted; their checks the guard of the job (BR20);
+    `asMinion` takes the job; `openMinion` opens directly on a peer of the minion's own (BR15, BR20); `minionOpen`.
+  * `acpserver/agent.go`: `linkMu`, `taps` and `linkGrace` deleted, `beforeMinionClaim` added; `newSessionOn` is
+    `readNewSessionMeta` plus `createSession`, its body, whose minion path the direct open takes (BR20); a client's
+    `_meta.gobble.minion` ignored (BR22); `open` refuses every marked file; `closeSessionOn` is the refusal plus `closeSessionID`, its
+    body, which `closeMinion` shares (BR21); `Agent.Close` closes no link's agent.
+  * `acpserver/peer.go`: `peer.internal` deleted; `refuseMinion` refuses a minion's id from every peer; `endpoint` kept (BR26).
+  * `acpserver/config.go`: `minionMember` deleted. `acpserver/minionroll.go` and `acpserver/modes.go`: doc comments only.
+  * `subagent/report.go`: the status line "The minion ended without a reply." for a completed minion with no text (B22).
+  * Tests, assertions kept but where a row X1 retires is named (Deviations): `acpserver/miniontask_0089_test.go` (new);
+    `subagent/report_test.go` (`TestReport_0089`); `acpserver/turn_0089_test.go` (BR27's leg); `acpserver/minion_0076_test.go`,
+    `acpserver/minionask_0076_test.go`, `acpserver/minionbg3_0076_test.go`, `acpserver/minionbg4_0076_test.go`,
+    `acpserver/minionbg5_0076_test.go`, `acpserver/minionperm_0076_test.go`, `acpserver/minionshare_0076_test.go` and
+    `acpserver/peer_0076_test.go` ported (`port_minion_test.py`, `port_other_tests.py`): the link's prompts become the fixture's direct
+    turn, `minionFixture.directTurn`, through `claimMinionTurn` (BR16); the link's `session/close` of a minion becomes `closeMinion`
+    (BR21); `rawNew`'s R368 leg opens with the job (BR20); `waitAsked` reads the gate's waiters, as bg5's R420 leg does; bg5's closed
+    link becomes a store that refuses `s2`'s file; `internal: true` dropped (BR26). Read and unchanged, as listed:
+    `acpserver/minionbg_0076_test.go`, `acpserver/minionbg2_0076_test.go`, `acpserver/minionbg6_0076_test.go`,
+    `acpserver/minionbg7_0076_test.go`, `acpserver/minionentries_0076_test.go`, `acpserver/minionrun_0076_test.go`,
+    `acpserver/export_test.go`, `acpserver/question.go`, `acpserver/grants.go`, `acpserver/mcp.go`, `acpserver/minionusage.go`,
+    `acpserver/rules.go`, `subagent/tool.go`.
+  * Outside the Files list, as P3's docs rows: `docs/architecture.md`'s `subagent` and `acpserver` rows.
+* **Rows.** Red first, the final tests on a scratch clone at `da376b9` (`base_red.py`, `red-base.log`, each leg run alone since a
+  panic ends the test binary; the legs that name a new symbol are a compile red there, `red-base-compile.log`):
+  * Compile red, as for a new name, their assertion red from their plants: `acpserver/miniontask_0089_test.go:453:19:
+    b.a.claimMinionTurn undefined` (B31's `second_turn_refused`, and `directTurn`), `:495:6: b.a.beforeMinionClaim undefined`
+    (BR17's `cancel_before_claim`, `closed_before_claim`), `:638:52: cannot convert l.client (variable of type *minionClient) to type
+    clientConn: *minionClient does not implement clientConn (missing method Negotiated)` (BR15's `negotiated`; BR24's
+    `extension_dropped` through `directTurn`), and `acpserver/turn_0089_test.go:251:62` the same (BR27).
+  * Assertion red at the base: B22, `report_test.go:29: [B22] a completed minion with text "" reports … want the status line "The
+    minion ended without a reply."`; DF8, `miniontask_0089_test.go:127: [DF8] acpserver's non-test files import
+    github.com/maccavelli/acp-go-sdk2/agentproc: a minion has no process or pipe`; BR22, `:156: [BR22] an outer session/new with
+    _meta.gobble.minion: {"code":-32602,…"reason":"_meta.gobble.minion is gobble's own: only a minion link opens a minion"}`; A10,
+    `:196: [A10] background true: a start with an ended context gave run s3, want it refused` and `:199: … wrote 3 entries and left 1
+    outstanding, want none`; B14 and BR18, `panic: boom [recovered, repanicked]` (both `panic_recovered` legs and
+    `claimed_before_panic`); B30, `panic: the store failed after the opened mark [recovered, repanicked]`.
+  * Guards, passing at the base and held by their plants: K3 (`TestMinionRunsBesideParent_0089`, BR25), K3's outer-recorder
+    assertion (`no_outer_frames`), K4 and A4, A1, A3 and H11, B3, B4, E7 and DF2 on the background path (BR19), B9 and H6, B31's
+    `outer_cancel_reaches_turn`, BR17's `claim_released_at_turn_end`, BR20's `open_steps`, BR28's `failed_line_names_reason`, G4.
+    K4's leg first failed at the base on the test's own inputs (`tasks` as a list where the schema takes a boolean): the inputs were
+    corrected to the schema's shapes, as `subagent/tool_test.go`'s R231 legs send them, before the run recorded here; no assertion
+    changed.
+  * M8 and the rows carried "as 0076": the `_0076` suite, green before (g1 at `15865bc`, P2's) and after (g1, g3 below) with the X1
+    legs deleted; their 0076 plants were not re-run (M8, "where re-run").
+  * Green after: `go test -count=1 -v -run '_0089$' ./acpserver/ ./subagent/`, exit 0, 112 `--- PASS`, no `--- FAIL`
+    (`green-new.log`, after the last change).
+* **Plants.** Applied by go-shared's `plant.py` (its file at `f415f1c`, shipped as an `--extra`, so its first line reads `plant.py:
+  go-shared unversioned`) on scratch clones, never in the tree, through `run-on-host --need any --no-wsl --with-git` on the native
+  Windows laptop, as command plants each running only its row's own leg with `-v` (S4); edits in `make_plants.py`, each anchor checked
+  to occur once. 32 run, 32 caught, over two runs (`g11-plants.log`: 30 of 32; `g11-plants-rerun.log`: the other 2):
+  * PLK3 (K3, the background turn waits for the parent's turn to release): `[K3] the minion's first model call never began while its
+    parent's next one was in flight`.
+  * PLDF8 (DF8, `agentproc` imported again by `acpserver/minion.go`): `[DF8] acpserver's non-test files import
+    github.com/maccavelli/acp-go-sdk2/agentproc`.
+  * PLK4 (K4, `tasks` not refused): `[K4] a minion call with ,"tasks":true answered "<minion_report …`.
+  * PLA4 (A4, an unknown agent falls back to general): `tool_test.go:105: [R12] result "running a minion is not built yet" …`.
+  * PLA1w (A1, the start text without the id): `[A1] the background start text "Started minion  (general: look). …`.
+  * PLA3 (A3, the spawn entry before admission): `[A3] the refused start wrote a spawn entry: 3, want 2`.
+  * PLA10 (A10, the ended context not checked): `[A10] background true: a start with an ended context gave run s3, want it refused`.
+  * PLB3 (B3, the opened mark before the open): `[B3] 1 opened mark(s), written before the session opened true; want one, after`.
+  * PLB4 (B4, `done` left open when the open failed): `[B4] done was never closed after the open failed`.
+  * PLE7 (E7, the background spawn written after the open): `[E7] the spawn entry at -1, the end at 2; want the spawn first`.
+  * PLB9 (B9, `MaxTurnRequests` mapped to completed): `[B9] a minion at MaxCalls ended "completed", want limited`.
+  * PLB14 (B14, no `recover` on the run goroutine) and PLB14b (BR18, none on the turn goroutine): the test binary dies, `panic: boom`.
+  * PLB22 (B22, the line omitted): `report_test.go:29: [B22] a completed minion with text "" reports`.
+  * PLB30 (B30, BR14, the written set ignored): `[B30] 2 opened mark(s), 1 end(s), 1 report(s), 1 roll-up(s); want each once`.
+  * PLB30c (BR18, the deferred writes skip the claim): `[BR18] 2 end(s), the last "failed"; want the close's one interrupted end`.
+  * PLB31 (B31, BR25, the claim skipped): `[B31] the run never ended`.
+  * PLG4 (G4, a deny cancels the run): `[G4] after a deny the minion ended "cancelled" with "", want completed, its own reply`.
+  * PLBR15 (BR15, `Negotiated` the root peer's own): `[BR15] Negotiated true: request {…}`.
+  * PLBR17a (BR17, the claim released at the run's end): `[BR17] the turn's claim was released at the run's end, while its turn
+    still ran`.
+  * PLBR17b (BR17, no context check): `[BR17] the cancelled run claimed 1 turn(s), want none`.
+  * PLBR17c (BR17, no liveness check): `[BR17] 3 entries appended to the closed minion's log, want none`.
+  * PLBR20a (the thinking entry dropped): `[BR20] the minion's entries [custom:gobble.minion], want its first entry then a thinking level
+    of low`; PLBR20b (`startFrames` skipped): `[BR20] hidden true, the context's use 0 …`; PLBR20c (R327's check dropped):
+    `minion_0076_test.go:536: [R327] err = <nil>, want a JSON-RPC error`.
+  * PLBR21 (BR21, the direct close does nothing): `minionbg6_0076_test.go:101: [R424] the minion's session stays open after its
+    opened mark failed`.
+  * PLBR22 (BR22, the outer member read as a minion): `[BR22] the session s2: live true, minion true, hidden false; want an ordinary
+    session with its own id`.
+  * PLBR23 (BR23, the holder made for a closed root): `minionbg6_0076_test.go:60: [R331] a background start under a closed root
+    succeeded`.
+  * PLBR24a (BR24, `NotifyExtension` errors): `[BR24] the minion that retried ended "failed" (planted), want completed`; PLBR24b
+    (forwarded to the root's connection): `[BR24] the outer client received _gobble/retry naming the minion: {"sessionId":"s2",…`.
+  * PLCC3m (BR27, the reconciled roll-up's update through the root's connection): `turn_0089_test.go:255: [BR27] the root's
+    connection was sent [SessionUpdate] during the minion's turn; want nothing`.
+  * PLBR28 (BR28, the line a constant): `[BR28] the report's line does not name the error's reason:`.
+  * The first run's two not caught, each fixed with no assertion loosened: PLBR17a, "want '[BR17]' not in the output", was a
+    plant that did not compile (its `context.AfterFunc` named `release` before its declaration); re-anchored after it. PLBR17c,
+    "nothing failed": in the leg as first written the root's close also cancels the run, so the context check refused the claim
+    before the liveness check mattered. The leg `closed_before_claim` now has two sub-legs, `root_closed` (as before) and
+    `minion_closed` (the minion closed directly with `closeMinion` while its root lives and its run's context is live, so the
+    liveness check alone holds it), which caught PLBR17c in the second run (Deviations).
+  * Other failing tests under a plant: none was listed by `plant.py` (each command runs its own leg only).
+* **Gates.**
+  * g1, this macOS machine (two packages, not queued): `go test -count=1 ./acpserver/ ./subagent/`, exit 0, `acpserver` 65 s
+    (`g1-final.log`, after the last change; `g1-first.log` before g2's fix, exit 0).
+  * g2: `run-on-host --need any --no-wsl -- make pre-add-check FILES="<the 22 Go files>"`, on the native Windows laptop, exit 2 on
+    four findings: `acpserver/agent.go:1967:17: confusing-naming: Method 'closeSession' differs only by capitalization to method
+    'CloseSession'` and `acpserver/miniontask_0089_test.go:73:6: … 'entriesOf' … 'EntriesOf'` (revive), `acpserver/minion.go:78:17:
+    func (*Agent).closeLink is unused` and `acpserver/minion_0076_test.go:54:20: func (*frameLog).frames is unused` (unused). Fixed
+    with no suppression (`lint_fix.py`): `closeSessionID` and `logEntries`; `closeLink` and `frameLog.frames`, each dead once its
+    last caller, an X1 leg, was deleted, removed (Deviations). Re-run on the same host, exit 0, "go-precheck: 22 file(s) clean
+    (gofmt, golangci-lint, govulncheck)", "No vulnerabilities found." (`g2.log`, `g2-rerun.log`).
+  * g3: `run-on-host --need any --no-wsl -- go test -count=1 ./...`, on the native Windows laptop, exit 0, 41 packages `ok`
+    (`g3.log`), after g2's fix.
+  * g4: `run-on-host --need linux --no-wsl --race -- env GOMAXPROCS=2 go test -race -count=50 -timeout 3600s -run
+    '_0089$|^TestMinionLinkClosed_0076$|^TestMinionSharesMCP_0076$|^TestMinionRollUp_0076$' ./acpserver/`, on the Linux machine, exit
+    0, `ok … 781.493s`, no `DATA RACE` (`g4-race.log`): the short turn goroutine, the claim and its release, the panic hand-off, the
+    direct close and the R375 and R465 legs. It ran before g2's fix, which renamed two functions and removed two dead ones and changed
+    no goroutine or lock. Re-run for the reworked leg (Deviations): `-race -count=50 -run
+    '^TestMinionRun_0089$/^closed_before_claim$'` with `GOMAXPROCS=2`, on the Linux machine, exit 0, `ok … 8.284s`
+    (`g4-race-rerun.log`).
+  * g2 for the reworked leg's file: `run-on-host --need any --no-wsl -- make pre-add-check FILES="acpserver/miniontask_0089_test.go"`,
+    on the Linux machine, exit 0, "go-precheck: 1 file(s) clean" (`g2-final.log`); g1 re-run after it, exit 0 (`g1-final.log`), and
+    the `_0089` run, 112 `--- PASS`, no `--- FAIL` (`green-new.log`).
+  * g5: `run-on-host --need any --no-wsl -- make check-test-isolation`, on a second Windows laptop, exit 0, "check-test-isolation: ok"
+    (`g5.log`).
+  * g7, this macOS machine, after this entry: `python3 scripts/check_records.py --check-all`, exit 0 (`g7-check-records.log`);
+    `make markdownlint`, exit 0, "Linting: 67 files", "0 issues in 0 files" (`g7-markdownlint.log`); both records linted on scratch
+    copies with the record excludes removed, `HEAD` (`da376b9`) against the edited files (`lint_records.py`): the MADR 89 before and
+    after, none new; this PLAN 306 before, 387 after, the 81 new all MD004 (the `*` list markers the records use), no new rule
+    (`lint-records.log`). The README patch, applied to a scratch copy, adds no markdownlint finding (`lint_readme.py`).
+  * g10, this macOS machine through `run-heavy`, after this entry. With `--built P0,P1,P2`, exit 1 on two `FAIL` lines, each a name
+    P3 deletes cited in a record and now gone from the working tree, where S7 checks it until P3 is among the built phases:
+    `acpserver/minionclient.go minionClient.minionOf` (P4's Files text) and `acpserver/minionsession.go Agent.readMinion` (BR20's own
+    text, this pass's) (`g10.log`). With P3's code built, `--built P0,P1,P2,P3` is the check: exit 1 on the second alone, since the
+    names table's row reads `readMinion` and the cite named the member `Agent.readMinion`, which follows no row
+    (`g10-built-p3.log`); BR20's text now names `readMinion` with its file in brackets, not as a cite. Re-run, exit 0, first line
+    `check_claims.py: go-shared f415f1c`, the MADR 62 of 96 pass, 0 skipped, 34 `OTHER`; this PLAN 26 of 28 pass, 2 skipped (P6's), 0
+    `OTHER`; no `FAIL` line (`g10-final.log`). The coordinator's own g10 after its review reads `--built` from this record: P3 is built
+    here but not yet passed its exit.
+  * g11: above.
+  * g13, this macOS machine: `make archtest`, exit 0; `make check-acpext-deps`, exit 0, "check-acpext-deps: ok" (`g13-archtest.log`,
+    `g13-acpext.log`).
+  * Post-build Files, this macOS machine through `run-heavy`: go-shared's Files mode over the 13 names P3 built
+    (`post_build_files.py`: `Agent.claimMinionTurn`, `Agent.closeMinion`, `minionTask` and two of its methods,
+    `Agent.beforeMinionClaim`, `Agent.createSession`, `Agent.closeSessionID`, `Agent.openMinion`, `Agent.minionInfoOf`, `minionOpen`,
+    `minionConn`, `newMinionConn`) against P3's Files list: exit 0, "files: 11 files from 13 symbols, 0 not in P3's Files list"
+    (`post-build-files.log`).
+  * g6, g16: not run, by the owner's ruling of 2026-12-20 (the three-host run before a push). g15: not run by this pass (below).
+* **Deviations.**
+  * *(2026-12-21, the first attempt's stop at step 0.)* The Files mode over P3's symbols named five files outside P3's Files list, each
+    from `minionRunner.Start`; the step 0 read found two more points (the written set with no node; the minion's peer and
+    negotiation). The attempt stopped before any code and changed nothing. The owner ruled the three, quoted in the MADR's BR13 to
+    BR15: "Note them read-only (Recommended)", "On minionTask now, Node in P4 (Recommended)", "option 1". Five files noted read-only;
+    none added to the Files list.
+  * *(2026-12-21, the second attempt's stop at step 0.)* The owner's "Full re-scan first" ran the Files mode over 152 symbols, which
+    named four more files. The attempt stopped before any code. The owner ruled, quoted in BR16: "Approve as written
+    (Recommended)". Added to P3's Files: `acpserver/minionbg4_0076_test.go` (rewritten, assertions kept); noted read-only:
+    `acpserver/mcp.go`, `acpserver/minionusage.go`, `acpserver/rules.go`.
+  * *(2026-12-21, the third attempt's stop at the build's design read.)* A direct `runTurn` returns only when the turn does, so a
+    turn deaf to its cancel would hold a foreground run past R375's bound and R465, which M8 keeps; and `_0076` legs pinned what X1
+    retires. The attempt stopped before any code. The owner ruled, quoted: "Turn on a short goroutine (Recommended)" and "Delete
+    them, citing X1 (Recommended)", and asked for one focused review first, "Yes, one focused review first (Recommended)".
+  * *(2026-12-21, the fourth stop, the focused review before the next attempt.)* The review (read-only, at `da376b9`) found twelve
+    conflicts between P3's design and still-standing 0076 rulings and tests, F1 to F12, five of which would have stopped or failed
+    the build. The owner ruled, quoted: "Apply all 12 recommended (Recommended)", written in as BR17 to BR28. Added to P3's Files:
+    `acpserver/turn_0089_test.go` (BR27's leg, which the review names in `TestRunTurn_0089`).
+  * *(2026-12-21, records, before code.)* BR24's text said `CompleteElicitation` answers -32601 "as `acp.ClientRefusals` did";
+    acp-go-sdk2 `v1.38.0`'s `ClientRefusals.CompleteElicitation` returns nil (a notification). The outcome "as `acp.ClientRefusals`
+    did" stands, and `minionConn` delegates both methods to it; BR24 and the `minionConn` bullet carry a dated correction of fact.
+  * *(2026-12-21, the legs X1 retires, BR22.)* Deleted, each naming X1: `TestMinionOverACP_0076` (`frames`, `initialize`: R18, R21's
+    advertisement), `TestMinionMetaRefusedOutside_0076` (R19), `TestMinionMeta_0076`'s eight `rawNew` refusal legs (R328's wire
+    input), `TestMinionStartFrames_0076` (R329), `TestMinionLinkClosed_0076/initialize_failed` (R331's link clause),
+    `TestMinionStoredRefused_0076/marked_refused`'s load over a link (R336's served clause), `TestMinionClientLimits_0076`'s link half
+    (R369's refusal and R148's served `set_config_option` over the link), and bg3's `close_answers_while_held`
+    (`lifecycleCloseAnswersWhileHeld`, R460's only test: R460 is untested until P5's L3 and B26). One assertion each dropped from
+    `TestMinionLinkClosed_0076`'s `root_closed` and `agent_closed`, "the link's agent ended" (R331's `Process` clause), every other
+    assertion of both kept. With them went the helpers only they used: `frameMethods`, `waitFrames`, `rawNew`, `linkDone`,
+    `frameLog.frames` and the fixture's taps.
+  * *(2026-12-21, g2.)* `closeLink`, which the names table deletes in P5, lost its last caller with `TestMinionStartFrames_0076` and
+    failed `unused`; deleted here, its doc folded into `closeLinkBy`'s, with no suppression; the names table carries a dated note.
+    The other three findings were renames and a dead test helper.
+  * *(2026-12-21, g11, a leg that could not fail on its own plant.)* PLBR17c (no liveness check) was not caught by
+    `closed_before_claim` as first written: the root's close cancels the run as well, so `claimMinionTurn`'s context check refused
+    the claim first. The leg was split, with no assertion loosened: `root_closed` keeps the recorded case (BR17's "the root closed at
+    that hook"); `minion_closed` closes the minion directly while its root lives, BR21's close, so only the liveness check holds it,
+    and asserts the same (no claim, no append) and that the run ends `failed` "unknown session". It is a concurrency window below
+    BR17's stated outcome, caught by a red-first test under the PLAN's rule for such windows (MR15), not a new row; both sub-legs ran
+    `-race -count=50` (g4's re-run).
+  * *(2026-12-21, an index change undone.)* Moving `acpserver/minionclient.go` ran `git rm --cached` once, which staged its
+    deletion; it was unstaged at once (`git reset -q HEAD -- acpserver/minionclient.go`) and the file deleted in the working tree
+    only. Nothing is staged by this pass.
+* **Not done.** `code-reviewer` (g15) on the staged diff: nothing is staged by this pass; the coordinator stages, reviews and commits.
+  g6, g16 and `make race`: the pre-push host run. The "as 0076" plants of the guard rows (B6, B7, B10, B11, A15, A16, F1, G1, G3, G6,
+  G7, G8, G9, G10, T1, T2, T3, T7): not re-run, their `_0076` tests green (M8). B30's legs past the opened entry, B16's join, and the
+  Ending half of B30 are P5's and P6's, as the table places them.
+* **Docs rows.** `docs/architecture.md` — fixed (the `subagent` row's `Levels`, the `acpserver` row's minion paragraphs: no link,
+  the holder, `openMinion`, `claimMinionTurn` and the short turn goroutine, `minionConn`, `_meta.gobble.minion` ignored); `acpserver`
+  doc comments that name the link — fixed (`acpserver/minion.go`, `acpserver/minionbg.go`, `acpserver/minionroll.go`,
+  `acpserver/agent.go`, `acpserver/modes.go`, `acpserver/peer.go`, `acpserver/minionsession.go`, `acpserver/minionconn.go`);
+  `docs/README.md` — fixed (the 0089 MADR and PLAN rows, as a patch beside 0090's uncommitted rows).
+* **Review.** Not run by this pass (above).
+
+### P3, pass 2 (2026-12-22)
+
+The coordinator's `code-reviewer` pass over pass 1 (uncommitted, over `da376b9`) returned FIX REQUIRED (Deviations). Its finding
+and the owner's three rulings were written into the records before any code: BR18's dated note, the MADR's rows BR29 to BR31
+(section "BR, continued. The owner's rulings on P3's code review"), dated notes on B14, B30 and BR21, a names-table row for
+`Agent.afterMinionTaken`, and this PLAN's P3 note, Rows and table. Logs are in `<scratch>/gobble-0089-p3g/`. Built on this macOS
+machine; every heavy gate went through `run-on-host` to the host `pick-host` chose, or to the host named.
+
+* **Base.** Pass 1's uncommitted tree over `da376b9`, copied to a scratch directory before any pass-2 edit (`snapshot.py`, `base/`)
+  for the red runs. go-shared at `f415f1c`. 0090's, 0091's and 0085's uncommitted records and their `docs/README.md` rows are another
+  session's and untouched.
+* **Built.** In P3's Files list; no file outside it (go-shared's Files mode over the 17 names pass 2 built or changed,
+  `post_build_files.py`: exit 0, "files: 9 files from 17 symbols, 0 not in P3's Files list", `post-build-files.log`):
+  * `acpserver/miniontask.go`: the turn goroutine's `recover` logs the panic's value and stack, once, and hands only the value over
+    (BR18's note); `writtenEnd` joins the written set; `minionTask.claimEnd` (the task keeps the claim it took), `guardEnd` (one
+    `recover` over the end writes: logged once, never re-entered, a warning naming the missing entries), `endForeground` (the normal
+    path's and the top-level recover's end) and `endBackground` under the guard, its report text made first and delivered from memory
+    whatever the writes did (BR29); `closeMinion` cancels and takes the minion in one section of `Agent.mu`, then the hook
+    `afterMinionTaken` (BR30).
+  * `acpserver/agent.go`: `closeSessionID` is `takeSession` (the locked step) plus `closeTaken` (its body), which `closeMinion`
+    shares; the hook field `afterMinionTaken`.
+  * `acpserver/minionroll.go`: `writeRollUpThen`, `writeRollUp` with a callback marking the roll-up and the end as each lands;
+    `writeEnd` says whether it landed. `acpserver/minionbg.go`: `reportRun` split into `reportTextOf`, `appendReport` and
+    `deliverReport`; `rollUpOf` out of `rollRun`. `acpserver/minion.go`: the foreground goroutine ends through `endForeground` on
+    both paths; `closeChildren`'s doc names `closeLinkBy`.
+  * Tests in `acpserver/miniontask_0089_test.go`: `TestMinionRun_0089/panic_recovered/foreground_turn_after_cancel` (BR18),
+    `…/end_write_panics` with legs `foreground_normal`, `foreground_recover`, `background` (BR29), `TestMinionClose_0089` (BR30),
+    `TestMinionInfo_0089` (BR31). The stale `closeLink` comments in `acpserver/minion_0076_test.go` and
+    `acpserver/minionshare_0076_test.go` name `closeLinkBy`.
+  * Docs row: `docs/architecture.md`'s `acpserver` row (BR18's log, BR29).
+* **Rows.** Red first at the base copy (`base_red.py`, `red-base.log`, each leg alone):
+  * BR18: `miniontask_0089_test.go:396: [BR18] the panic on the turn goroutine after the run's cancel was logged 0 time(s), want
+    once with its stack: []`.
+  * BR29: `foreground_normal`, `miniontask_0089_test.go:473: [BR29] 0 warning(s) that the end was not written, want one naming the
+    roll-up and the end: []`; `foreground_recover`, the test process dies, `panic: the claim's hook failed [recovered]` then
+    `panic: the store failed at the roll-up`; `background`, the test process dies, `panic: the store failed at the roll-up`.
+  * BR30: a compile red (`afterMinionTaken` is new); its assertion red from PLBR30a; `claimed_first_cancelled` a guard, held by
+    PLBR30b.
+  * BR31: the five legs pass at the base (guards: the refusals exist, untested), each held by its plant.
+  * Green after the last change: `go test -count=1 -v -run '_0089$' ./acpserver/ ./subagent/`, exit 0, 127 `--- PASS`, no
+    `--- FAIL` (`green-new.log`).
+* **Plants.** go-shared's `plant.py` (shipped as an `--extra`) on a scratch clone through `run-on-host --with-git`, the 43 plants
+  of `make_plants.py`: pass 1's 32, re-anchored where pass 2 moved their lines (PLB14b, PLB30, PLB30c, PLBR21), and pass 2's 11:
+  PLB14c (BR18, the turn goroutine logs nothing), PLBR29a (the foreground end writes outside the guard), PLBR29b (the background's),
+  PLBR29c (the foreground recover writes as pass 1 did), PLBR29d (no warning), PLBR30a (pass 1's two sections, the hook between),
+  PLBR30b (the section's cancel dropped), PLBR31p, PLBR31r, PLBR31d, PLBR31t (each refusal dropped). On the final tree, on the
+  native Windows laptop: exit 0, "plants: 43 run, 43 caught, 0 not caught" (`g11-plants.log`; the run after g2's first fix,
+  `g11-plants-fix1.log`, on a second Windows laptop, also 43 of 43). Pass 2's own:
+  * PLB14c: `[BR18] the panic on the turn goroutine after the run's cancel was logged 0 time(s), want once with its stack: []`.
+  * PLBR29a: the test process dies, `panic: the store failed at the roll-up [recovered, repanicked]`; PLBR29b and PLBR29c: the
+    test process dies, `panic: the store failed at the roll-up`; PLBR29d: `[BR29] 0 warning(s) that the end was not written, want
+    one naming the roll-up and the end: []`.
+  * PLBR30a: `[BR30] a claim made as the minion closed: claimed true, <nil>; want refused, unknown session`; PLBR30b: `[BR30] the
+    turn claimed before the close was never cancelled`.
+  * PLBR31p, PLBR31r, PLBR31d, PLBR31t: `[BR31] the guard made a minion {…}, want it refused with …`.
+  * Other failing tests under a plant: none listed (each command runs its own leg only).
+* **Gates.**
+  * g1, this macOS machine: `go test -count=1 ./acpserver/ ./subagent/`, exit 0 (`g1-final.log`, after the last change).
+  * g2: `run-on-host -- make pre-add-check FILES="<the 22 Go files of pass 1's list>"`, on the native Windows laptop, exit 2 twice
+    (Deviations; `g2-first.log`, `g2-second.log`), then, after both fixes, on the same host (`--host`), exit 0, "go-precheck: 22
+    file(s) clean (gofmt, golangci-lint, govulncheck)", "No vulnerabilities found." (`g2.log`).
+  * g3: `run-on-host --need any --no-wsl -- go test -count=1 ./...`, on the native Windows laptop, exit 0, 41 packages `ok`, after
+    the last change (`g3.log`; the run before g2's fixes, on this macOS machine, also exit 0, `g3-first.log`).
+  * g4: `run-on-host --need linux --no-wsl --race -- env GOMAXPROCS=2 go test -race -count=50 -timeout 3600s -run
+    '_0089$|^TestMinionLinkClosed_0076$|^TestMinionSharesMCP_0076$|^TestMinionRollUp_0076$' ./acpserver/`, on the Linux machine,
+    exit 0, `ok … 827.303s`, no `DATA RACE` (`g4-race.log`): the new legs, the one-section close, the guarded end writes. It ran
+    before g2's two fixes, which change only the shape of three log calls and no goroutine or lock; not repeated (the coordinator's
+    ruling).
+  * g5: `run-on-host --need any --no-wsl -- make check-test-isolation`, on this macOS machine (`pick-host`'s choice), exit 0,
+    "check-test-isolation: ok" (`g5.log`).
+  * g7, this macOS machine, after this entry: `python3 scripts/check_records.py --check-all`, exit 0; `make markdownlint`, exit 0,
+    "Linting: 67 files", "0 issues in 0 files"; both records linted on scratch copies with the record excludes removed, `HEAD`
+    against the edited files (`lint_records.py`): the MADR 89 before and after, none new; this PLAN 306 before, 423 after, the 117
+    new all MD004 (the `*` list markers the records use), no new rule; the README
+    patch, applied to a scratch copy, adds no markdownlint finding (`lint_readme.py`: before 0, after 0, new 0) (`g7-*.log`,
+    `lint-records.log`, `lint-readme.log`).
+  * g10, this macOS machine through `run-heavy`, after this entry: `--symbols --built P0,P1,P2,P3 --deleted-at 5cc4f77` over both
+    records, exit 0, first line `check_claims.py: go-shared f415f1c`; the MADR 62 of 96 pass, 0 skipped, 34 `OTHER`; this PLAN 26 of
+    28 pass, 2 skipped (P6's), 0 `OTHER`; no `FAIL` line (`g10.log`).
+  * g13, this macOS machine: `make archtest`, exit 0; `make check-acpext-deps`, exit 0 (`g13-archtest.log`, `g13-acpext.log`).
+  * g6, g16, `make race`: the pre-push host run. g15: the coordinator's.
+* **Deviations.**
+  * *(2026-12-22, the review of pass 1.)* `code-reviewer` returned FIX REQUIRED on one finding against B14 and BR18: a panic on the
+    foreground turn goroutine after the run's cancel was dropped unlogged (`foregroundTurn`'s `default:` returned the cancel and no one
+    read the result); fixed under BR18's dated note. It also named the stale `closeLink` comments (fixed), and raised three points the
+    owner ruled, quoted: "Fix it in P3 pass 2 (Recommended)" (BR29) and "Both in P3 pass 2" (BR30, BR31). Its minor on
+    `waitAsked`'s unused `id` (`acpserver/minionask_0076_test.go`) stays a follow-up, not built here.
+  * *(2026-12-22, a stale cite in the brief.)* The brief placed `Agent.minionInfoOf`'s refusals at `acpserver/minionsession.go`
+    lines 836 to 853; that file has 210 lines, and the refusals are at its lines 74 to 86. The symbol was found by name; line numbers
+    are never re-grounded (Rules).
+  * *(2026-12-22, g2's first failure.)* On the native Windows laptop, exit 2: `acpserver/miniontask.go:87:19: message should be a
+    string literal or a constant (sloglint)`, the helper that took the log message as a parameter. Fixed with no suppression: the
+    helper became `minionTask.panicAttrs`, which returns the attributes, and each caller logs its own literal message. PLB14b and
+    PLB14c were re-anchored, and the plant run started before the fix was stopped (`g11-plants-stopped.log`).
+  * *(2026-12-22, g2's second failure.)* Same host, exit 2: `acpserver/miniontask.go:144:15` and `:248:16`, `ErrorContext should be
+    used instead (sloglint)`. The builder stopped under the same-step rule; the coordinator ruled the fix inside this pass, a lint fix
+    in P3's Files with no change to scope or rows. Fixed with no suppression: the guard logs through `ErrorContext(ctx, …)` and the
+    turn goroutine through `ErrorContext(context.WithoutCancel(ctx), …)`; the run goroutine's own log has no context in scope and
+    `sloglint` did not flag it. `WithoutCancel` changes nothing that is logged: the Agent's handlers read no context, and
+    `WithoutCancel` keeps the context's values. PLB14b and PLB14c were re-anchored again, and the 43 plants re-run on the final tree.
+* **Not done.** `code-reviewer` (g15) on the staged diff: nothing is staged by this pass. The `waitAsked` minor (above).
+* **Docs rows.** `docs/architecture.md` — fixed (the `acpserver` row: BR18's log, BR29); `acpserver` doc comments — fixed
+  (`closeChildren`, the `minionTask` and `closeMinion` comments); `docs/README.md` — fixed (the 0089 MADR and PLAN rows, as a patch
+  beside the other sessions' uncommitted rows).
+
+### P3, pass 3 (2026-12-22)
+
+A third build pass on P3, a deviation the owner ruled before any code. The coordinator's delta review of pass 2 (uncommitted, over
+`12112ba`) returned FIX REQUIRED on one test gap: deleting the guard's given-up check (`acpserver/miniontask.go`, `minionTask.guardEnd`'s
+`gaveUp` test) failed no test, so BR29's "never entered again" was untested. It named three small gaps: the background guard's wanted
+entries omitted the opened mark, so a panic while writing it went unnamed in the warning (BR29); the parent's usage update, sent inside
+the guard after the roll-up and the end landed, turned a panic there into a `failed` "internal error" outcome with an empty `missing`
+while the parent's file recorded the run's real status (BR29); and the normal-path panic legs captured no log, so a second log of the
+same panic failed no test (BR18, "logged once"). Logs are in `<scratch>/gobble-0089-p3h/`. Built on this macOS machine; every heavy
+gate went through `run-on-host` to the host `pick-host` chose, or to the host named.
+
+* **Base.** Pass 2's uncommitted tree over `12112ba`, copied to a scratch directory before any pass-3 edit (`snapshot.py`, `base/`)
+  for the red runs. go-shared at `f415f1c`. 0090's uncommitted records and the other sessions' `docs/README.md` rows are untouched;
+  0091's and 0085's records are committed and untouched.
+* **Records first.** The MADR's 2026-12-22 pass-3 amendment paragraph; BR29's three dated amendments and BR18's one (each with its
+  leg and plant); a dated line under "BR, continued. The owner's rulings on P3's code review"; the names table's row and note for
+  `Agent.afterForegroundEnd`. This PLAN: the P3 deviation note, the Rows line, and the BR18 and BR29 table rows.
+* **Built.** In P3's Files list; no file outside it (go-shared's Files mode over the 6 names pass 3 built or changed,
+  `post_build_files.py`: exit 0, "files: 15 files from 6 symbols, 0 not in P3's Files list", `post-build-files.log`):
+  * `acpserver/miniontask.go`: `guardEnd` decides by what landed. A panic after every wanted entry landed is logged once with its
+    stack ("a panic after its end's writes was recovered; its end stands as written"), the guard gives up, no warning is written and
+    it reports the end as standing, so the run keeps its end entry's status (BR29 amendment 3, chosen from BR29's own list of the
+    end writes, which does not name the usage update, and BR18's note, "the run's end stands as written"). A panic before that is
+    handled as pass 2 built it. `endBackground` wants the opened mark too when its session opened (amendment 2).
+  * `acpserver/agent.go`: the test hook `afterForegroundEnd`. `acpserver/minion.go`: the foreground goroutine calls it right after
+    its normal path's end, before `giveBack`, `run.finish` and the unbounded `waitTurn` (amendment 1's seam).
+  * `acpserver/minionroll.go`: `writeRollUpThen`'s doc says the usage update it sends is not one of the end's writes.
+  * Tests in `acpserver/miniontask_0089_test.go`: `TestMinionRun_0089/end_write_panics`' legs `foreground_reentered`,
+    `background_opened` and `usage_update_after_end` (BR29); `panic_recovered`'s legs `foreground_turn` and `background_turn` log to
+    a buffer and count the panic's lines through `loggedOnce` (BR18).
+* **Rows.** Red first at the base copy (`base_red.py`, `red-base.log`, each leg alone; `foreground_reentered` left out there, a compile
+  red, since `afterForegroundEnd` is new):
+  * BR29 `background_opened`: `miniontask_0089_test.go:560: [BR29] 1 warning(s) that the end was not written, want one naming the
+    opened mark, the report, the roll-up and the end: [… missing="report, roll-up, end"]`.
+  * BR29 `usage_update_after_end`: `miniontask_0089_test.go:622: [BR29] the outcome "failed" (internal error), end(s) ["completed"],
+    1 roll-up(s); want completed, as the one end entry records, and one roll-up` and `:629: [BR29] 1 warning(s) that the end was not
+    written, want none: every entry landed: [… missing=""]`.
+  * BR29 `foreground_reentered`: a compile red at the base; its assertion red from PLBR29e.
+  * BR18 `foreground_turn` and `background_turn`: pass at the base (guards: pass 2 logs once); each held by its plant.
+  * Green after the last change: `go test -count=1 -v -run '_0089$' ./acpserver/ ./subagent/`, exit 0, 130 `--- PASS`, no
+    `--- FAIL` (`green-new.log`).
+* **Plants.** go-shared's `plant.py` (shipped as an `--extra`) on a scratch clone through `run-on-host --with-git`, the 48 plants of
+  `make_plants.py`: passes 1 and 2's 43, PLBR29b re-anchored on `endBackground`'s `want`, and pass 3's 5. On the native Windows
+  laptop: exit 0, "plants: 48 run, 48 caught, 0 not caught" (`g11-plants.log`; the five new ones first on this macOS machine,
+  `plants-new.log`, 5 of 5). Pass 3's own:
+  * PLB14d (the foreground run goroutine logs the turn's panic again when it reads it): `[BR18] the panic was logged 2 time(s), want
+    once with its stack`.
+  * PLB14e (the background `recover` logs its panic twice): `[BR18] the panic was logged 2 time(s), want once with its stack`.
+  * PLBR29e (the given-up check deleted): `[BR29] the roll-up was asked of the store 2 time(s), want once: the end's writes are never
+    entered again`.
+  * PLBR29f (the opened mark out of the wanted entries): `[BR29] 1 warning(s) that the end was not written, want one naming the opened
+    mark, the report, the roll-up and the end`.
+  * PLBR29g (the decision by what landed dropped): `[BR29] the outcome "failed" (internal error), end(s) ["completed"], 1 roll-up(s);
+    want completed, as the one end entry records, and one roll-up`.
+* **Gates.**
+  * g1, this macOS machine: `go test -count=1 ./acpserver/ ./subagent/`, exit 0 (`g1.log`).
+  * g2: `run-on-host --need windows -- make pre-add-check FILES="<the 22 Go files of the staging list>"`, on the native Windows laptop,
+    exit 0, "go-precheck: 22 file(s) clean (gofmt, golangci-lint, govulncheck)", "No vulnerabilities found." (`g2.log`).
+  * g3: `run-on-host --need any --no-wsl -- go test -count=1 ./...`, on a second native Windows laptop (`pick-host`'s choice), exit
+    0, 41 packages `ok` (`g3.log`).
+  * g4: `run-on-host --need linux --no-wsl --race -- env GOMAXPROCS=2 go test -race -count=50 -timeout 3600s -run
+    '_0089$|^TestMinionLinkClosed_0076$|^TestMinionSharesMCP_0076$|^TestMinionRollUp_0076$' ./acpserver/`, on the Linux machine,
+    exit 0, `ok … 833.174s`, no `DATA RACE` (`g4-race.log`): the changed turn and end paths, after the last code change.
+  * g5: `run-on-host --need any --no-wsl -- make check-test-isolation`, on the second Windows laptop (`pick-host`'s choice), exit 0,
+    "check-test-isolation: ok" (`g5.log`).
+  * g7, this macOS machine, after this entry: `python3 scripts/check_records.py --check-all`, exit 0; `make markdownlint`, exit 0,
+    "Linting: 67 files", "0 issues in 0 files"; both records linted on scratch copies with the record excludes removed, `HEAD`
+    against the edited files (`lint_records.py`): the MADR 89 before and after, none new; this PLAN 306 before, 457 after, the 151
+    new all MD004 (the `*` list markers the records use), no new rule; the README patch, applied to a scratch copy of `12112ba`'s
+    README, adds no markdownlint finding (`lint_readme.py`: before 0, after 0, new 0); `git apply --cached --check`, exit 0
+    (`g7-*.log`, `lint-records.log`, `lint-readme.log`).
+  * g10, this macOS machine through `run-heavy`, after this entry: `--symbols --built P0,P1,P2,P3 --deleted-at 5cc4f77` over both
+    records, exit 0, first line `check_claims.py: go-shared f415f1c`; the MADR 62 of 96 pass, 0 skipped, 34 `OTHER`; this PLAN 26 of
+    28 pass, 2 skipped (P6's), 0 `OTHER`; no `FAIL` line (`g10.log`).
+  * g13, this macOS machine: `make archtest`, exit 0; `make check-acpext-deps`, exit 0 (`g13-archtest.log`, `g13-acpext.log`).
+  * g6, g16, `make race`: the pre-push host run. g15: the coordinator's.
+* **Deviations.**
+  * *(2026-12-22, a third build pass, owner-ruled.)* The delta review of pass 2 returned FIX REQUIRED (above). A third pass on one
+    phase is a deviation; the coordinator prompted the owner with the evidence, and the owner ruled, quoted: **"Pass 3: gap plus the
+    3 minors (Recommended)"**. Recorded in the MADR as BR29's three dated amendments and BR18's one before any code.
+  * *(2026-12-22, amendment 3's choice.)* The brief offered moving the usage update out of the guard or deciding its outcome. Moving
+    it out needs a second `recover` of its own on both paths (on the background path the end runs inside a deferred function, where
+    an unguarded panic ends the process), and a panic there on the foreground normal path would still reach the top-level `recover`
+    and fail a run whose end says `completed`. Deciding by what landed keeps one guard and makes the warning and the outcome agree
+    with the parent's file; it is grounded in BR29's list of the end writes, which omits the update.
+* **Not done.** `code-reviewer` (g15) on the staged diff: nothing is staged by this pass. Follow-up, outside the rows: a panic on the
+  foreground run goroutine *after* its normal path's end landed in full (no panic in the guard) reaches the top-level `recover`,
+  whose `endForeground` writes nothing more and returns `failed` "internal error", while the parent's file keeps the end's status;
+  `foreground_reentered` does not cover it, since its guard gave up first. BR18's note ("the run's end stands as written") suggests
+  the outcome should follow the file; not built here, for the coordinator to route. The `waitAsked` minor stays a follow-up.
+* **Docs rows.** `docs/architecture.md` — checked, no change (its `acpserver` row names BR29's guard, whose shape is unchanged);
+  `acpserver` doc comments — fixed (`guardEnd`, `endForeground`, `endBackground`, `writeRollUpThen`, the hook's field);
+  `docs/README.md` — fixed (the 0089 MADR and PLAN rows, as a patch against `12112ba` beside the other sessions' uncommitted rows).

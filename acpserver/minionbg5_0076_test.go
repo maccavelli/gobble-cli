@@ -2,6 +2,7 @@ package acpserver
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -77,15 +78,13 @@ func backgroundOutlivesCall(t *testing.T) {
 	}
 }
 
-// A run that returns early, here for want of a link, still finishes its
-// ticket: Outstanding returns to zero and the turn ends (R425).
+// A run that returns early, here for want of its session's file, still
+// finishes its ticket: Outstanding returns to zero and the turn ends (R425).
 func backgroundEarlyReturnFinishes(t *testing.T) {
-	b := newBG(t, "R425", Options{}, bgCall("c1"), llmtest.Text("ok"), llmtest.Text("done"))
-	l, err := b.a.linkFor(t.Context(), b.root)
-	if err != nil {
-		t.Fatal(err)
-	}
-	_ = l.proc.Close() //nolint:errcheck // the link is closed for the test: its run's session/new fails at once
+	// The store refuses s2's file: its run's open fails at once (0089-MADR
+	// BR16, in place of the link closed for the test).
+	b := newBG(t, "R425", Options{Store: refuseCreate{Store: session.NewMemoryStore(), id: "s2"}}, bgCall("c1"), llmtest.Text("ok"),
+		llmtest.Text("done"))
 	done := b.promptAsync(t, "go")
 	b.untracked(t, "s2")
 	if n := b.root.inbox.Outstanding(); n != 0 {
@@ -95,6 +94,19 @@ func backgroundEarlyReturnFinishes(t *testing.T) {
 	if rep, ok := b.reportOf("s2"); !ok || rep.Status != "failed" {
 		t.Errorf("[R424] the report is %+v, want failed", rep)
 	}
+}
+
+// refuseCreate is a store that refuses to make session id's file.
+type refuseCreate struct {
+	session.Store
+	id session.ID
+}
+
+func (s refuseCreate) Create(ctx context.Context, h session.Header) (session.Log, error) {
+	if h.ID == s.id {
+		return nil, errors.New("create refused")
+	}
+	return s.Store.Create(ctx, h)
 }
 
 // A background start that fails after the call returned ends failed at once,

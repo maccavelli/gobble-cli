@@ -224,6 +224,37 @@ func TestRunTurn_0089(t *testing.T) {
 			t.Errorf("[CC3] the given conn's updates: tool_call %v, the reply \"done\" %v, usage_update %v; want all three", toolCall, reply, usage)
 		}
 	})
+	// A minion's turn is given its own peer's conn, its root's minionConn, so
+	// reconcileMinions' roll-up, which sends through Agent.connOf, sends
+	// through it too, never the root's connection (0089-MADR BR27, BR15,
+	// BR16).
+	t.Run("minion_sends_through_its_conn", func(t *testing.T) {
+		f := startMinions(t, "BR27", Options{}, acp.ClientCapabilities{}, acp.NewSessionRequest{})
+		ms := f.open(t, "BR27", f.root, minionJob("read"), "m1")
+		e, err := customEntry(customMinion, minionSpawn{Call: "c9", Parent: "m1", Session: "m2", Agent: "general", Model: "m"})
+		if err == nil {
+			err = ms.append(t.Context(), f.a.now(), e) // m1's own run, left unended as by a restart
+		}
+		if err != nil {
+			t.Fatalf("[BR27] the minion's spawn entry: %v", err)
+		}
+		rootConn := &recordingConn{}
+		f.a.mu.Lock()
+		f.root.peer.conn = asClientConn(t, "BR27", rootConn)
+		f.a.mu.Unlock()
+		if _, err := f.directTurn(t.Context(), "m1", "go on"); err != nil {
+			t.Fatalf("[BR27] the minion's turn: %v", err)
+		}
+		if n := len(customs[minionEnd](ms.log.Entries(), customMinionEnd)); n != 1 {
+			t.Fatalf("[BR27] the minion's unended run was reconciled %d time(s), want once", n)
+		}
+		if l := f.link(); l == nil || f.a.connOf(ms) != clientConn(l.client) {
+			t.Error("[BR27] the minion's conn is not its root's minionConn")
+		}
+		if got := rootConn.sent(); len(got) != 0 {
+			t.Errorf("[BR27] the root's connection was sent %v during the minion's turn; want nothing", got)
+		}
+	})
 }
 
 // With no connection, bind and Agent.connOf hold an untyped nil clientConn,

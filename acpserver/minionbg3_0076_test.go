@@ -780,24 +780,6 @@ func lifecycleReloadAfterClose(t *testing.T) {
 	}
 }
 
-// A close answers within its bounds while a minion's turn is held past its
-// cancel: it does not wait for the held call, which is let go only afterwards
-// (R460).
-func lifecycleCloseAnswersWhileHeld(t *testing.T) {
-	setCloseWait(t, 1)
-	b := newBG(t, "R460", Options{}, llmtest.Text("ok"))
-	b.a.linkGrace = 20 * time.Millisecond // the link's close gives a held turn two of these, not two of 5 s
-	s2 := b.minion("s2", llmtest.Text("late"))
-	release, bounded := deafBound(t, s2, 1)
-	b.startRun(t, b.root, 1)
-	<-s2.reached(1)
-	b.closeRoot(t, "R460")
-	if bounded() {
-		t.Error("[R460] the close answered only once the held call was let go")
-	}
-	release()
-}
-
 // A minion's update after its run ended is dropped, and its question after its
 // root closed is answered cancelled, unsent (R409).
 func lifecycleLateUpdateDropped(t *testing.T) {
@@ -938,7 +920,6 @@ func TestMinionLifecycle_0076(t *testing.T) {
 	t.Run("held_error_marks_first", lifecycleHeldErrorMarksFirst)
 	t.Run("append_failure_holds", lifecycleAppendFailureHolds)
 	// P6b's: the close as a claimant, its order, and the turn's own expiry.
-	t.Run("close_answers_while_held", lifecycleCloseAnswersWhileHeld)
 	t.Run("close_wait_expired_entries", func(t *testing.T) {
 		t.Run("background_deaf", lifecycleCloseWaitExpired(false))
 		t.Run("foreground_deaf", lifecycleCloseWaitExpired(true))

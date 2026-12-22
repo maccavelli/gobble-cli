@@ -91,7 +91,7 @@ func twoPeers(t *testing.T, outerFs, endpointFs bool) []*peerSide {
 	// endpoint.SetAgentConnection.
 	sides[0].conn = acptest.Connect(t, ag, sides[0].client)
 	ag.SetConnection(sides[0].conn.Agent)
-	sides[1].conn = acptest.Connect(t, &endpoint{a: ag, p: &peer{internal: true}}, sides[1].client)
+	sides[1].conn = acptest.Connect(t, &endpoint{a: ag, p: &peer{}}, sides[1].client)
 	for _, sd := range sides {
 		caps := acp.ClientCapabilities{}
 		if sd.fs {

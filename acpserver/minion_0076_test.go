@@ -1,7 +1,6 @@
 package acpserver
 
 import (
-	"bufio"
 	"bytes"
 	"context"
 	"encoding/json/jsontext"
@@ -11,7 +10,6 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
-	"reflect"
 	"slices"
 	"strings"
 	"sync"
@@ -33,8 +31,8 @@ import (
 	"github.com/maccavelli/gobble-cli/tool/builtin"
 )
 
-// frameLog is one direction of a minion link's frames, as its tap copies
-// them (K23): JSON-RPC messages, one a line.
+// frameLog is a writer a test reads back, such as a logger's: one
+// JSON-RPC message, or one log line, a line.
 type frameLog struct {
 	mu  sync.Mutex
 	buf bytes.Buffer
@@ -52,54 +50,13 @@ type wireFrame struct {
 	Params map[string]any `json:"params"`
 }
 
-func (f *frameLog) frames() []wireFrame {
-	f.mu.Lock()
-	text := f.buf.String()
-	f.mu.Unlock()
-	var out []wireFrame
-	sc := bufio.NewScanner(strings.NewReader(text))
-	sc.Buffer(nil, 1<<24)
-	for sc.Scan() {
-		var fr wireFrame
-		if jsonx.Unmarshal(sc.Bytes(), &fr) == nil {
-			out = append(out, fr)
-		}
-	}
-	return out
-}
-
-// methods are the methods of the frames that have one, in order.
-func frameMethods(frames []wireFrame) []string {
-	var out []string
-	for _, fr := range frames {
-		if fr.Method != "" {
-			out = append(out, fr.Method)
-		}
-	}
-	return out
-}
-
-// waitFrames waits up to 5 s for the tap to hold a frame ok accepts, since
-// a tap's copy runs behind the connection, and returns every frame.
-func waitFrames(f *frameLog, ok func(wireFrame) bool) []wireFrame {
-	deadline := time.Now().Add(5 * time.Second)
-	for {
-		frames := f.frames()
-		if slices.ContainsFunc(frames, ok) || time.Now().After(deadline) {
-			return frames
-		}
-		time.Sleep(10 * time.Millisecond)
-	}
-}
-
-// minionFixture is an Agent with an outer client and a root session, its
-// links' frames tapped, and a script per session id.
+// minionFixture is an Agent with an outer client and a root session, and a
+// script per session id.
 type minionFixture struct {
-	a       *Agent
-	c       *acptest.Conn
-	outer   *acptest.Client // the outer client: its updates and permission requests
-	root    *liveSession
-	in, out *frameLog
+	a     *Agent
+	c     *acptest.Conn
+	outer *acptest.Client // the outer client: its updates and permission requests
+	root  *liveSession
 
 	mu      sync.Mutex
 	scripts map[string]*llmtest.Script
@@ -125,7 +82,7 @@ func startMinionsWith(t *testing.T, row string, opts Options, caps acp.ClientCap
 	wrap func(*acptest.Client) acp.Client,
 ) *minionFixture {
 	t.Helper()
-	f := &minionFixture{in: &frameLog{}, out: &frameLog{}, scripts: map[string]*llmtest.Script{}}
+	f := &minionFixture{scripts: map[string]*llmtest.Script{}}
 	if opts.NewID == nil {
 		opts.NewID = counterIDs()
 	}
@@ -136,7 +93,6 @@ func startMinionsWith(t *testing.T, row string, opts Options, caps acp.ClientCap
 		opts.Provider = func(_ *provider.ModelData, sid string, _ llm.Retry) (llm.Provider, error) { return f.script(sid), nil }
 	}
 	f.a = New(opts)
-	f.a.taps = &minionTaps{in: f.in, out: f.out}
 	t.Cleanup(func() {
 		if err := f.a.Close(); err != nil {
 			t.Errorf("[%s] close: %v", row, err)
@@ -177,7 +133,7 @@ func (f *minionFixture) script(sid string) *llmtest.Script {
 	return f.scripts[sid]
 }
 
-// link is the root's link, nil before its first minion.
+// link is the root's minion holder, nil before its first minion.
 func (f *minionFixture) link() *minionLink {
 	f.a.mu.Lock()
 	defer f.a.mu.Unlock()
@@ -201,15 +157,12 @@ func (f *minionFixture) open(t *testing.T, row string, parent *liveSession, job 
 	return s
 }
 
-// prompt sends text to minion id over the root's link, as P5b's runner
-// will (0076-MADR R330), and returns the minion's first model request.
+// prompt runs a direct turn of minion id on "the task", through the run's
+// own entry point (0076-MADR R330; 0089-MADR BR16, BR17), and returns the
+// minion's first model request.
 func (f *minionFixture) prompt(t *testing.T, row string, id acp.SessionId) *llm.Request {
 	t.Helper()
-	l := f.link()
-	if l == nil {
-		t.Fatalf("[%s] the root has no link", row)
-	}
-	if _, err := l.conn.Prompt(t.Context(), acp.PromptRequest{SessionId: id, Prompt: []acp.ContentBlock{acp.TextBlock("the task")}}); err != nil {
+	if _, err := f.directTurn(t.Context(), id, "the task"); err != nil {
 		t.Fatalf("[%s] prompt minion %s: %v", row, id, err)
 	}
 	reqs := f.script(string(id)).Requests()
@@ -217,19 +170,6 @@ func (f *minionFixture) prompt(t *testing.T, row string, id acp.SessionId) *llm.
 		t.Fatalf("[%s] minion %s made no model request", row, id)
 	}
 	return reqs[0]
-}
-
-// rawNew sends a session/new over the root's link with _meta.gobble.minion
-// set to minion.
-func (f *minionFixture) rawNew(t *testing.T, minion any) error {
-	t.Helper()
-	l, err := f.a.linkFor(t.Context(), f.root)
-	if err != nil {
-		t.Fatalf("[R328] link: %v", err)
-	}
-	_, err = l.conn.NewSession(t.Context(), acp.NewSessionRequest{Cwd: f.root.cwd, McpServers: []acp.McpServer{},
-		Meta: map[string]any{gobble: map[string]any{metaMinion: minion}}})
-	return err
 }
 
 // minionJob is a depth-1 job of the general agent on model m with tools.
@@ -288,61 +228,6 @@ func rpcRefusal(t *testing.T, row string, err error) (int, string) {
 	}
 	reason, _ := data[keyReason].(string)
 	return re.Code, reason
-}
-
-// A minion is opened by session/new and prompted by session/prompt on the
-// root's in-process link, whose initialize offers exactly the outer
-// client's files and terminals (0076-MADR R18, R21's advertisement, R330).
-func TestMinionOverACP_0076(t *testing.T) {
-	t.Run("frames", func(t *testing.T) {
-		f := startMinions(t, "R18", Options{}, acp.ClientCapabilities{}, acp.NewSessionRequest{})
-		f.open(t, "R18", f.root, minionJob("read"), "m1")
-		f.open(t, "R18", f.root, minionJob("read"), "m2") // the root's one link
-		f.prompt(t, "R18", "m1")
-		frames := waitFrames(f.in, func(fr wireFrame) bool { return fr.Method == "session/prompt" })
-		if got, want := frameMethods(frames), []string{"initialize", "session/new", "session/new", "session/prompt"}; !slices.Equal(got, want) {
-			t.Fatalf("[R18] the link's requests %q, want %q", got, want)
-		}
-		meta, _ := frames[1].Params["_meta"].(map[string]any)
-		g, _ := meta[gobble].(map[string]any)
-		if _, ok := g[metaMinion]; !ok {
-			t.Errorf("[R18] session/new's _meta %v, want _meta.gobble.minion", frames[1].Params["_meta"])
-		}
-	})
-	t.Run("initialize", func(t *testing.T) {
-		caps := acp.ClientCapabilities{Fs: acp.FileSystemCapabilities{ReadTextFile: true, WriteTextFile: true}, Terminal: true,
-			Auth: acp.AuthCapabilities{Terminal: true}, Meta: map[string]any{"x": 1.0}}
-		f := startMinions(t, "R21", Options{}, caps, acp.NewSessionRequest{})
-		f.open(t, "R21", f.root, minionJob("read"), "m1")
-		frames := waitFrames(f.in, func(fr wireFrame) bool { return fr.Method == "initialize" })
-		i := slices.IndexFunc(frames, func(fr wireFrame) bool { return fr.Method == "initialize" })
-		if i < 0 {
-			t.Fatal("[R21] no initialize on the link")
-		}
-		var got acp.ClientCapabilities
-		b, _ := jsonx.Marshal(frames[i].Params["clientCapabilities"])
-		if err := jsonx.Unmarshal(b, &got); err != nil {
-			t.Fatalf("[R21] clientCapabilities: %v", err)
-		}
-		want := acp.ClientCapabilities{Fs: caps.Fs, Terminal: true}
-		if !reflect.DeepEqual(got, want) {
-			t.Errorf("[R21] the link offers %+v, want exactly %+v", got, want)
-		}
-	})
-}
-
-// A session/new from the outer client carrying _meta.gobble.minion is
-// refused -32602, and no session is made (0076-MADR R19).
-func TestMinionMetaRefusedOutside_0076(t *testing.T) {
-	f := startMinions(t, "R19", Options{}, acp.ClientCapabilities{}, acp.NewSessionRequest{})
-	_, err := f.c.Client.NewSession(t.Context(), acp.NewSessionRequest{Cwd: f.root.cwd, McpServers: []acp.McpServer{}, Meta: map[string]any{
-		gobble: map[string]any{metaMinion: minionNewMeta{Session: "m1", Root: string(f.root.id), Parent: string(f.root.id), Depth: 1, Tools: []string{"read"}}}}})
-	if code, _ := rpcRefusal(t, "R19", err); code != -32602 {
-		t.Errorf("[R19] code %d, want -32602", code)
-	}
-	if f.session("m1") != nil {
-		t.Error("[R19] a minion session was made from the outer peer")
-	}
 }
 
 // A minion's tools are the parent's offered ones less todo, exit_plan_mode
@@ -675,7 +560,7 @@ func TestMinionModel_0076(t *testing.T) {
 		job := minionJob("read")
 		job.Model.Ref.Provider = "q"
 		f.open(t, "R327", f.root, job, "m1")
-		if _, err := f.link().conn.Prompt(t.Context(), acp.PromptRequest{SessionId: "m1", Prompt: []acp.ContentBlock{acp.TextBlock("the task")}}); err != nil {
+		if _, err := f.directTurn(t.Context(), "m1", "the task"); err != nil {
 			t.Fatalf("[R327] prompt: %v", err)
 		}
 		mu.Lock()
@@ -686,9 +571,9 @@ func TestMinionModel_0076(t *testing.T) {
 	})
 }
 
-// _meta.gobble.minion's fields reach the session, and a malformed member,
-// an unknown parent, a parent outside its root, a bad depth or no tools is
-// refused -32602 with no session made (0076-MADR R328).
+// The job's fields reach the minion's session, at depth 1 under the root
+// and at depth 2 under a minion (0076-MADR R328; 0089-MADR BR20: the open is
+// direct, and its wire-input refusals are X1's, BR22).
 func TestMinionMeta_0076(t *testing.T) {
 	t.Run("fields", func(t *testing.T) {
 		f := startMinions(t, "R328", Options{Settings: func(string) SessionSettings {
@@ -719,105 +604,14 @@ func TestMinionMeta_0076(t *testing.T) {
 			t.Errorf("[R328] the depth-2 minion's root %s, parent %s, depth %d; want %s, m0, 2", s.minion.root.id, s.minion.parent.id, s.minion.depth, f.root.id)
 		}
 	})
-	ok := func(f *minionFixture) minionNewMeta {
-		return minionNewMeta{Session: "m1", Root: string(f.root.id), Parent: string(f.root.id), Depth: 1, Tools: []string{"read"}}
-	}
-	for _, tc := range []struct {
-		name, want string
-		meta       func(t *testing.T, f *minionFixture) any
-	}{
-		{"malformed", "not a minion's description", func(*testing.T, *minionFixture) any { return "a string" }},
-		{"unknown_parent", "unknown parent session", func(_ *testing.T, f *minionFixture) any {
-			m := ok(f)
-			m.Parent = "nope"
-			return m
-		}},
-		{"parent_not_under_root", "neither root", func(t *testing.T, f *minionFixture) any {
-			other := newSession(t, f.c, t.TempDir(), nil).SessionId
-			m := ok(f)
-			m.Parent = string(other)
-			return m
-		}},
-		{"unknown_root", "neither root", func(_ *testing.T, f *minionFixture) any {
-			m := ok(f)
-			m.Root = "nope"
-			return m
-		}},
-		{"parent_minion_of_other_root", "neither root", func(t *testing.T, f *minionFixture) any {
-			other := f.session(newSession(t, f.c, t.TempDir(), nil).SessionId)
-			f.open(t, "R328", other, minionJob("read"), "m0")
-			m := ok(f)
-			m.Parent, m.Depth = "m0", 2
-			return m
-		}},
-		{"root_is_a_minion", "neither root", func(t *testing.T, f *minionFixture) any {
-			f.open(t, "R328", f.root, minionJob("read"), "m0")
-			m := ok(f)
-			m.Root, m.Parent = "m0", "m0"
-			return m
-		}},
-		{"bad_depth", "depth must be 1 or 2", func(_ *testing.T, f *minionFixture) any {
-			m := ok(f)
-			m.Depth = 3
-			return m
-		}},
-		{"empty_tools", "no tools", func(_ *testing.T, f *minionFixture) any {
-			m := ok(f)
-			m.Tools = []string{}
-			return m
-		}},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			f := startMinions(t, "R328", Options{}, acp.ClientCapabilities{}, acp.NewSessionRequest{})
-			err := f.rawNew(t, tc.meta(t, f))
-			if code, reason := rpcRefusal(t, "R328", err); code != -32602 || !strings.Contains(reason, tc.want) {
-				t.Errorf("[R328] refused %d %q, want -32602 with %q", code, reason, tc.want)
-			}
-			if f.session("m1") != nil {
-				t.Error("[R328] the refused minion's session was made")
-			}
-		})
-	}
 }
 
-// A minion's start frames are the mode, the context's use and the notices:
-// no commands and no personality (0076-MADR R329).
-func TestMinionStartFrames_0076(t *testing.T) {
-	f := startMinions(t, "R329", Options{}, acp.ClientCapabilities{}, acp.NewSessionRequest{})
-	f.open(t, "R329", f.root, minionJob("read"), "m1")
-	if _, err := f.a.closeLink(t.Context(), f.root); err != nil { // drains the taps
-		t.Fatalf("[R329] %v", err)
-	}
-	var kinds []string
-	for _, fr := range f.out.frames() {
-		if fr.Params["sessionId"] != "m1" {
-			continue
-		}
-		if fr.Method != "session/update" {
-			kinds = append(kinds, fr.Method)
-			continue
-		}
-		u, _ := fr.Params["update"].(map[string]any)
-		kind, _ := u["sessionUpdate"].(string)
-		kinds = append(kinds, kind)
-	}
-	if !slices.Contains(kinds, "current_mode_update") || !slices.Contains(kinds, "usage_update") {
-		t.Errorf("[R329] the minion's start frames %q lack the mode or the context's use", kinds)
-	}
-	if slices.Contains(kinds, "available_commands_update") {
-		t.Errorf("[R329] the minion's start frames %q hold the commands", kinds)
-	}
-	if slices.Contains(kinds, "_gobble/personality") {
-		t.Errorf("[R329] the minion's start frames %q hold the personality", kinds)
-	}
-}
-
-// Closing the root, or the Agent, closes its link's in-process agent and its
-// minion sessions (0076-MADR R331).
+// Closing the root, or the Agent, closes its minion sessions and drops its
+// holder (0076-MADR R331; 0089-MADR BR22, BR23: the link's agent and its
+// initialize are X1's).
 func TestMinionLinkClosed_0076(t *testing.T) {
 	t.Run("root_closed", linkClosedRootClosed)
 	t.Run("agent_closed", linkClosedAgentClosed)
-	t.Run("initialize_failed", linkClosedInitializeFailed)
 	t.Run("root_closed_while_opening", linkClosedRootClosedWhileOpening)
 	t.Run("turn_ended_before_log", linkClosedTurnEndedBeforeLog)
 	t.Run("ordinary_turn_left", linkClosedOrdinaryTurnLeft)
@@ -827,27 +621,16 @@ func TestMinionLinkClosed_0076(t *testing.T) {
 	t.Run("link_after_root_closed", linkClosedLinkAfterRootClosed)
 }
 
-// linkDone says l's in-process agent has ended.
-func linkDone(l *minionLink) bool {
-	select {
-	case <-l.proc.Done():
-		return true
-	default:
-		return false
-	}
-}
-
 func linkClosedRootClosed(t *testing.T) {
 	f := startMinions(t, "R331", Options{}, acp.ClientCapabilities{}, acp.NewSessionRequest{})
 	f.open(t, "R331", f.root, minionJob("read"), "m1")
-	l := f.link()
 	other := f.session(newSession(t, f.c, t.TempDir(), nil).SessionId)
 	f.open(t, "R331", other, minionJob("read"), "m2")
 	if _, err := f.c.Client.CloseSession(t.Context(), acp.CloseSessionRequest{SessionId: f.root.id}); err != nil {
 		t.Fatalf("[R331] %v", err)
 	}
-	if !linkDone(l) || f.session("m1") != nil {
-		t.Errorf("[R331] after the root's close: link closed %v, minion live %v; want closed, gone", linkDone(l), f.session("m1") != nil)
+	if f.session("m1") != nil {
+		t.Errorf("[R331] after the root's close: minion live %v; want gone", f.session("m1") != nil)
 	}
 	if f.session("m2") == nil {
 		t.Error("[R331] another root's minion closed with this root")
@@ -858,11 +641,9 @@ func linkClosedAgentClosed(t *testing.T) {
 	held := &heldModel{entered: make(chan struct{}), ended: make(chan struct{})}
 	f := startMinions(t, "R331", Options{Provider: func(*provider.ModelData, string, llm.Retry) (llm.Provider, error) { return held, nil }},
 		acp.ClientCapabilities{}, acp.NewSessionRequest{})
-	f.a.taps = nil // a link with no taps, as outside tests
 	f.open(t, "R331", f.root, minionJob("read"), "m1")
-	l := f.link()
 	go func() {
-		_, _ = l.conn.Prompt(context.WithoutCancel(t.Context()), acp.PromptRequest{SessionId: "m1", Prompt: []acp.ContentBlock{acp.TextBlock("the task")}})
+		_, _ = f.directTurn(context.WithoutCancel(t.Context()), "m1", "the task")
 	}()
 	<-held.entered // a minion turn running as the Agent closes
 	start := time.Now()
@@ -872,25 +653,10 @@ func linkClosedAgentClosed(t *testing.T) {
 	if took := time.Since(start); err != nil || took > 2*time.Second {
 		t.Fatalf("[R331] the Agent's close took %v and gave %v, want nil at once", took, err)
 	}
-	if !linkDone(l) {
-		t.Error("[R331] after the Agent's close the link is open")
-	}
 	select {
 	case <-held.ended:
 	default:
 		t.Error("[R331] the Agent's close returned with a minion's turn still running")
-	}
-}
-
-func linkClosedInitializeFailed(t *testing.T) {
-	f := startMinions(t, "R331", Options{}, acp.ClientCapabilities{}, acp.NewSessionRequest{})
-	ctx, cancel := context.WithCancel(t.Context())
-	cancel()
-	if _, err := f.a.openMinion(ctx, f.root, minionJob("read"), "m1"); err == nil {
-		t.Fatal("[R331] a link initialized under a cancelled context")
-	}
-	if f.link() != nil {
-		t.Error("[R331] a link that failed to initialize was kept")
 	}
 }
 
@@ -902,13 +668,13 @@ func linkClosedRootClosedWhileOpening(t *testing.T) {
 		_, err := f.a.openMinion(context.WithoutCancel(t.Context()), f.root, minionJob("read"), "m1")
 		opened <- err
 	}()
-	<-store.entered // m1's session/new is past its checks, making its file
+	<-store.entered // m1's open is past its checks, making its file
 	closed := make(chan error, 1)
 	go func() {
 		_, err := f.c.Client.CloseSession(context.WithoutCancel(t.Context()), acp.CloseSessionRequest{SessionId: f.root.id})
 		closed <- err
 	}()
-	// The root leaves the map, then closeLink's sweep takes its link and
+	// The root leaves the map, then closeLinkBy's sweep takes its holder and
 	// minions: the held file is released only after both.
 	for deadline := time.Now().Add(5 * time.Second); (f.session(f.root.id) != nil || f.link() != nil) && time.Now().Before(deadline); {
 		time.Sleep(10 * time.Millisecond)
@@ -929,7 +695,7 @@ func linkClosedTurnEndedBeforeLog(t *testing.T) {
 	}}, acp.ClientCapabilities{}, acp.NewSessionRequest{})
 	f.open(t, "R331", f.root, minionJob("read"), "m1")
 	go func() {
-		_, _ = f.link().conn.Prompt(context.WithoutCancel(t.Context()), acp.PromptRequest{SessionId: "m1", Prompt: []acp.ContentBlock{acp.TextBlock("the task")}})
+		_, _ = f.directTurn(context.WithoutCancel(t.Context()), "m1", "the task")
 	}()
 	<-held.entered // the minion's turn is in its model call, which only a cancel ends
 	start := time.Now()
@@ -986,7 +752,7 @@ func linkClosedTurnNotReleased(t *testing.T) {
 	f.open(t, "R331", f.root, minionJob("read"), "m2")
 	for _, id := range []acp.SessionId{"m1", "m2"} {
 		go func() {
-			_, _ = f.link().conn.Prompt(context.WithoutCancel(t.Context()), acp.PromptRequest{SessionId: id, Prompt: []acp.ContentBlock{acp.TextBlock("x")}})
+			_, _ = f.directTurn(context.WithoutCancel(t.Context()), id, "x")
 		}()
 	}
 	<-stuck.entered // a turn that does not heed its cancel
@@ -1007,7 +773,7 @@ func linkClosedTurnNotReleased(t *testing.T) {
 	case <-time.After(30 * time.Second):
 		t.Fatal("[R331] the root's close waited for ever on a minion's turn that ignores its cancel")
 	}
-	// R331's own work came first: the link is gone and m2's turn, which
+	// R331's own work came first: the holder is gone and m2's turn, which
 	// heeds its cancel, was cancelled at once, not by the SDK 5 s later.
 	// R337's warnings are read only then.
 	select {
@@ -1043,8 +809,8 @@ func linkClosedChildOpeningAsParentCloses(t *testing.T) {
 		_, err := f.a.openMinion(context.WithoutCancel(t.Context()), m0, deep, "m1")
 		opened <- err
 	}()
-	<-store.entered // m1's session/new is past its checks, making its file
-	if _, err := f.link().conn.CloseSession(t.Context(), acp.CloseSessionRequest{SessionId: "m0"}); err != nil {
+	<-store.entered // m1's open is past its checks, making its file
+	if err := f.a.closeMinion(t.Context(), m0); err != nil {
 		t.Fatalf("[R335] close m0: %v", err)
 	}
 	close(store.release)
@@ -1067,10 +833,10 @@ func linkClosedChildrenClosed(t *testing.T) {
 	f.open(t, "R335", m0, deep, "m1")
 	f.open(t, "R335", f.root, minionJob("read"), "m2")
 	go func() {
-		_, _ = f.link().conn.Prompt(context.WithoutCancel(t.Context()), acp.PromptRequest{SessionId: "m1", Prompt: []acp.ContentBlock{acp.TextBlock("x")}})
+		_, _ = f.directTurn(context.WithoutCancel(t.Context()), "m1", "x")
 	}()
 	<-held.entered // m1's turn runs as its parent closes
-	if _, err := f.link().conn.CloseSession(t.Context(), acp.CloseSessionRequest{SessionId: "m0"}); err != nil {
+	if err := f.a.closeMinion(t.Context(), m0); err != nil {
 		t.Fatalf("[R335] close m0: %v", err)
 	}
 	if f.session("m0") != nil || f.session("m1") != nil {
@@ -1152,9 +918,10 @@ func (g *gateStore) Create(ctx context.Context, h session.Header) (session.Log, 
 	return g.Store.Create(ctx, h)
 }
 
-// A client names a minion's id only through its parent: from any peer but
-// the minion link, the six session/* methods gobble serves are refused
-// -32602 and do nothing, and _gobble/* is served (0076-MADR R148, R59, R333).
+// A client names a minion's id only through its parent: the six session/*
+// methods gobble serves are refused -32602 and do nothing, and _gobble/* is
+// served (0076-MADR R148, R59, R333; the link's own requests are X1's,
+// 0089-MADR BR22).
 func TestMinionClientLimits_0076(t *testing.T) {
 	f := startMinions(t, "R148", Options{}, acp.ClientCapabilities{}, acp.NewSessionRequest{})
 	f.open(t, "R148", f.root, minionJob("read"), "m1")
@@ -1204,20 +971,6 @@ func TestMinionClientLimits_0076(t *testing.T) {
 	}
 	if _, err := c.CallExtension(ctx, "_gobble/get_state", map[string]any{"sessionId": "m1"}); err != nil {
 		t.Errorf("[R148] _gobble/get_state on a minion's id: %v, want served", err)
-	}
-	// The minion link itself is served, but for set_mode: a minion's mode is
-	// fixed at its spawn (R369, amending R333).
-	link := f.link().conn
-	_, err := link.SetSessionMode(ctx, acp.SetSessionModeRequest{SessionId: "m1", ModeId: modePlan})
-	if code, reason := rpcRefusal(t, "R369", err); code != -32602 || !strings.Contains(reason, "fixed at spawn") {
-		t.Errorf("[R369] session/set_mode over the link: %d %q, want -32602, its mode fixed at spawn", code, reason)
-	}
-	if s := f.session("m1"); s == nil || f.a.modeOf(s) == modePlan {
-		t.Errorf("[R369] set_mode over the link changed the minion: live %v", s != nil)
-	}
-	if _, err := link.SetSessionConfigOption(ctx, acp.SetSessionConfigOptionRequest{ValueId: &acp.SetSessionConfigOptionValueId{
-		SessionId: "m1", ConfigId: configThinking, Value: "low"}}); err != nil {
-		t.Errorf("[R148] session/set_config_option over the link: %v, want served", err)
 	}
 	// P6a's refusals of requests on a minion's session (R431).
 	t.Run("prompt_refused", func(t *testing.T) {
@@ -1295,14 +1048,6 @@ func TestMinionStoredRefused_0076(t *testing.T) {
 		if second.session("m1") != nil {
 			t.Error("[R336] the refused minion was opened")
 		}
-		// A minion link is served: its parent reaches it.
-		l, err := second.a.linkFor(t.Context(), second.root)
-		if err != nil {
-			t.Fatalf("[R336] link: %v", err)
-		}
-		if _, err := l.conn.LoadSession(t.Context(), acp.LoadSessionRequest{SessionId: "m1", Cwd: cwd, McpServers: []acp.McpServer{}}); err != nil {
-			t.Errorf("[R336] session/load of a stored minion over a link: %v, want served", err)
-		}
 	})
 	t.Run("unmarked_loads", func(t *testing.T) {
 		if _, err := c.LoadSession(t.Context(), acp.LoadSessionRequest{SessionId: rootID, Cwd: cwd, McpServers: []acp.McpServer{}}); err != nil {
@@ -1356,8 +1101,8 @@ func TestMinionListHidden_0076(t *testing.T) {
 		f := startMinions(t, "R332", Options{}, acp.ClientCapabilities{}, acp.NewSessionRequest{})
 		f.open(t, "R332", f.root, minionJob("read"), "m1")
 		f.prompt(t, "R332", "m1")
-		// Over the link: the outer client cannot close a minion (R333).
-		if _, err := f.link().conn.CloseSession(t.Context(), acp.CloseSessionRequest{SessionId: "m1"}); err != nil {
+		// Directly: the outer client cannot close a minion (R333; 0089-MADR BR21).
+		if err := f.a.closeMinion(t.Context(), f.session("m1")); err != nil {
 			t.Fatalf("[R332] %v", err)
 		}
 		if got := ids(t, f); !slices.Equal(got, []acp.SessionId{f.root.id}) {

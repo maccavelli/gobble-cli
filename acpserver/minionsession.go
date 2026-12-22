@@ -10,41 +10,13 @@ import (
 
 	acp "github.com/maccavelli/acp-go-sdk2"
 
-	"github.com/maccavelli/gobble-cli/jsonx"
 	sysprompt "github.com/maccavelli/gobble-cli/prompt"
 	"github.com/maccavelli/gobble-cli/subagent"
 	"github.com/maccavelli/gobble-cli/tool"
 )
 
-// metaMinion is minionNewMeta's member of _meta.gobble on the internal
-// session/new (0076-MADR R18), the name acpext's MinionMeta takes on the
-// wire to a client.
-const metaMinion = "minion"
-
-// minionNewMeta is _meta.gobble.minion on a minion link's session/new: the
-// minion's session id, chosen by the runner (R124), where it sits, and the
-// job it runs (0076-MADR R18, R328). It never leaves the process: the outer
-// peer's is refused (R19). background, placement and task arrive with P6,
-// P7c and P7f.
-type minionNewMeta struct {
-	Session     string   `json:"session,omitzero"`
-	Root        string   `json:"root"`
-	Parent      string   `json:"parent"`
-	ParentCall  string   `json:"parentCall,omitzero"`
-	Depth       int      `json:"depth"`
-	Agent       string   `json:"agent,omitzero"`
-	Description string   `json:"description,omitzero"`
-	Provider    string   `json:"provider,omitzero"`
-	Model       string   `json:"model,omitzero"`
-	Thinking    string   `json:"thinking,omitzero"`
-	Tools       []string `json:"tools"`
-	Mode        string   `json:"mode,omitzero"`
-	OmitContext bool     `json:"omitContext,omitzero"`
-	Body        string   `json:"body,omitzero"`
-}
-
 // minionInfo is what makes a session a minion, fixed when it opens
-// (0076-MADR R18, R328).
+// (0076-MADR R328; 0089-MADR BR20).
 type minionInfo struct {
 	root, parent *liveSession
 	call         string // the parent's minion tool call
@@ -58,10 +30,18 @@ type minionInfo struct {
 	maxToolCalls int    // subagents.maxToolCalls, for the preamble
 }
 
-// minionRefusal is the refusal of a request naming minion id from any peer
-// but a minion link (0076-MADR R148, R333, R336).
+// minionRefusal is the refusal of a request naming minion id from a client:
+// a client reaches a minion only through its parent (0076-MADR R148, R333,
+// R336).
 func minionRefusal(id acp.SessionId) error {
 	return invalidParams(id, "session "+string(id)+" is a minion: reach it through its parent")
+}
+
+// minionOpen is what newSessionOn's minion path is given by the direct open:
+// the job and its checked minion (0089-MADR BR20).
+type minionOpen struct {
+	job  subagent.Job
+	info *minionInfo
 }
 
 // refuseTracked refuses -32602 a fork or clone of a minion session whose run
@@ -77,52 +57,54 @@ func (a *Agent) refuseTracked(s *liveSession) error {
 // errNoTools is R13's refusal.
 var errNoTools = errors.New("the minion would run with no tools")
 
-// readMinion reads and checks the internal session/new's minion member: it
-// must decode, name a live parent that is the live root it names or one of
-// that root's minions, at depth 1 or 2, with tools; a job on a provider
-// other than the run's needs ProviderFor (0076-MADR R327, R328). Its error
-// is the refusal's reason.
-func (a *Agent) readMinion(v any) (minionNewMeta, *minionInfo, error) {
-	m, ok := jsonx.Member[minionNewMeta](map[string]any{metaMinion: v}, metaMinion)
-	if !ok {
-		return m, nil, errors.New("minion: _meta.gobble.minion is not a minion's description")
-	}
+// minionInfoOf is job's minion, id, under parent, checked as the link's
+// session/new checked it, now an internal guard of the job (0089-MADR BR20):
+// a live parent that is root, a live root, or one of its minions, at depth 1
+// or 2, with tools; a job on a provider other than the run's needs
+// ProviderFor; a known ceiling (0076-MADR R327, R328, R368). A refusal is
+// -32602 with the same reasons.
+func (a *Agent) minionInfoOf(root, parent *liveSession, job subagent.Job, id acp.SessionId) (*minionInfo, error) {
 	a.mu.Lock()
-	root, parent := a.sessions[acp.SessionId(m.Root)], a.sessions[acp.SessionId(m.Parent)]
+	parentLive, rootLive := a.sessions[parent.id] == parent, a.sessions[root.id] == root
 	a.mu.Unlock()
 	// under: root is a live root, and parent is it or one of its minions.
-	under := root != nil && root.minion == nil && parent != nil && (parent == root || parent.minion != nil && parent.minion.root == root)
-	switch {
-	case parent == nil:
-		return m, nil, fmt.Errorf("minion: unknown parent session %s", m.Parent)
+	under := rootLive && root.minion == nil && (parent == root || parent.minion != nil && parent.minion.root == root)
+	var err error
+	switch provider := job.Model.Ref.Provider; {
+	case !parentLive:
+		err = fmt.Errorf("minion: unknown parent session %s", parent.id)
 	case !under:
-		return m, nil, fmt.Errorf("minion: parent %s is neither root %s nor one of its minions", m.Parent, m.Root)
-	case m.Depth != 1 && m.Depth != 2:
-		return m, nil, fmt.Errorf("minion: depth must be 1 or 2, have %d", m.Depth)
-	case len(m.Tools) == 0:
-		return m, nil, fmt.Errorf("minion: %w", errNoTools)
-	case m.Provider != "" && m.Provider != a.models().Provider && a.providerFor == nil:
-		return m, nil, fmt.Errorf("minion: provider %s cannot be built in this run: no provider switch is offered", m.Provider)
-	case !knownCeiling(m.Mode):
-		return m, nil, fmt.Errorf("minion: unknown mode %q", m.Mode)
+		err = fmt.Errorf("minion: parent %s is neither root %s nor one of its minions", parent.id, root.id)
+	case job.Depth != 1 && job.Depth != 2:
+		err = fmt.Errorf("minion: depth must be 1 or 2, have %d", job.Depth)
+	case len(job.Tools) == 0:
+		err = fmt.Errorf("minion: %w", errNoTools)
+	case provider != "" && provider != a.models().Provider && a.providerFor == nil:
+		err = fmt.Errorf("minion: provider %s cannot be built in this run: no provider switch is offered", provider)
+	case !knownCeiling(job.Mode):
+		err = fmt.Errorf("minion: unknown mode %q", job.Mode)
 	}
-	return m, &minionInfo{root: root, parent: parent, call: m.ParentCall, depth: m.Depth, agent: m.Agent, description: m.Description,
-		ceiling: m.Mode, tools: m.Tools, omitContext: m.OmitContext, body: m.Body}, nil
+	if err != nil {
+		return nil, invalidParams(id, err.Error())
+	}
+	return &minionInfo{root: root, parent: parent, call: job.ParentCall, depth: job.Depth, agent: job.Spec.Name,
+		description: job.Request.Description, ceiling: job.Mode, tools: job.Tools, omitContext: job.Spec.OmitContext,
+		body: job.Spec.Prompt}, nil
 }
 
-// asMinion makes s, a new session, the minion m describes: the job's model
-// and level, never the run's override (R326), on the job's provider (R327),
+// asMinion makes s, a new session, the minion of job: the job's model and
+// level, never the run's override (R326), on the job's provider (R327),
 // with no voice (R23) and the preamble's tool-call cap. It takes its
 // parent's document, which a parent with none takes then too (R88, R355),
 // and its parent's live retry (R358) and compaction (R357) settings. Its
 // mode is fixed now, from its parent's and its ceiling, never the run's
 // start mode (R94, R368).
-func (a *Agent) asMinion(s *liveSession, m minionNewMeta, info *minionInfo, ss SessionSettings) {
+func (a *Agent) asMinion(s *liveSession, job subagent.Job, info *minionInfo, ss SessionSettings) {
 	info.maxToolCalls = ss.Subagents.MaxToolCalls
 	s.minion, s.voice = info, nil
-	s.model, s.think = m.Model, cmp.Or(m.Thinking, thinkingDefault)
-	if m.Provider != a.models().Provider {
-		s.providerID = m.Provider
+	s.model, s.think = job.Model.Ref.Model, cmp.Or(job.Model.Thinking, thinkingDefault)
+	if job.Model.Ref.Provider != a.models().Provider {
+		s.providerID = job.Model.Ref.Provider
 	}
 	if d := a.dataOf(info.parent); d != nil {
 		s.data.Store(d)
@@ -135,10 +117,14 @@ func (a *Agent) asMinion(s *liveSession, m minionNewMeta, info *minionInfo, ss S
 	s.mode = minionMode(p.mode, info.ceiling)
 }
 
-// openMinion opens job's minion session, id, under parent, through the
-// root's link: a session/new whose _meta.gobble.minion describes it, with
-// the parent's cwd and additional directories and no system prompt
-// (0076-MADR R18, R126, R328). It returns the session.
+// openMinion opens job's minion session, id, under parent, directly: what
+// the link's session/new did, with no wire (0089-MADR BR20). The root's
+// holder is made first, only for a live root (BR23); the job is checked
+// (minionInfoOf); the session is made by newSessionOn's minion path, with
+// the parent's cwd and additional directories, no system prompt and no
+// name (0076-MADR R126, R328), on a peer of its own whose conn is the root's
+// minionConn and whose client offers the root's files and terminal alone,
+// read now (0089-MADR BR15, BR16). It returns the session.
 func (a *Agent) openMinion(ctx context.Context, parent *liveSession, job subagent.Job, id acp.SessionId) (*liveSession, error) {
 	root := parent
 	if parent.minion != nil {
@@ -148,13 +134,14 @@ func (a *Agent) openMinion(ctx context.Context, parent *liveSession, job subagen
 	if err != nil {
 		return nil, err
 	}
-	m := minionNewMeta{Session: string(id), Root: string(root.id), Parent: string(parent.id), ParentCall: job.ParentCall,
-		Depth: job.Depth, Agent: job.Spec.Name, Description: job.Request.Description, Provider: job.Model.Ref.Provider,
-		Model: job.Model.Ref.Model, Thinking: job.Model.Thinking, Tools: job.Tools, Mode: job.Mode,
-		OmitContext: job.Spec.OmitContext, Body: job.Spec.Prompt}
-	req := acp.NewSessionRequest{Cwd: parent.cwd, AdditionalDirectories: parent.dirs, McpServers: []acp.McpServer{},
-		Meta: map[string]any{gobble: map[string]any{metaMinion: m}}}
-	resp, err := l.conn.NewSession(ctx, req)
+	info, err := a.minionInfoOf(root, parent, job, id)
+	if err != nil {
+		return nil, err
+	}
+	caps := a.clientOf(root)
+	pr := &peer{conn: l.client, client: acp.ClientCapabilities{Fs: caps.Fs, Terminal: caps.Terminal}}
+	req := acp.NewSessionRequest{Cwd: parent.cwd, AdditionalDirectories: parent.dirs, McpServers: []acp.McpServer{}}
+	resp, err := a.createSession(ctx, pr, req, newSessionMeta{SessionID: string(id)}, &minionOpen{job: job, info: info})
 	if err != nil {
 		return nil, err
 	}

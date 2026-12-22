@@ -295,19 +295,16 @@ type Agent struct {
 	insultsAccepted bool
 	// limits are Options.Subagents, each zero its default (0076-MADR R325).
 	limits SubagentLimits
-	// links are the root sessions' minion links, by root (0076-MADR R18,
-	// R331); minionIDs every minion session this process opened, which
-	// session/list leaves out (R332). linkMu makes one link at a time.
+	// links are the root sessions' minion holders, by root (0089-MADR K3,
+	// BR23; 0076-MADR R331); minionIDs every minion session this process
+	// opened, which session/list leaves out (R332).
 	links     map[acp.SessionId]*minionLink
 	minionIDs map[acp.SessionId]bool
-	linkMu    sync.Mutex
 	// deferred are closed roots' MCP servers kept open for minion turns
 	// that outlived the close, until they end or the Agent closes (R365);
 	// closed says the Agent has closed, after which none is kept.
 	deferred map[*deferredMCP]bool
 	closed   bool
-	// taps, set by a test, copy every link's frames (K23).
-	taps *minionTaps
 	// offerMinions, set only by tests, offers a root session's minion tool,
 	// which production keeps out of every turn until P12 (0076-MADR R341,
 	// R142).
@@ -316,10 +313,19 @@ type Agent struct {
 	// after its end was written and before it stops being tracked (0076-MADR
 	// R447).
 	afterRunEnd func(*minionRun)
-	// linkGrace, set only by tests, is how long each step of a minion link's close
-	// waits for its agent, 5 s when zero: a turn held past its cancel makes the
-	// close take two of them.
-	linkGrace time.Duration
+	// beforeMinionClaim, set only by tests, runs as a direct minion turn
+	// begins its claim, between the minion's open and the claim (0089-MADR
+	// BR17).
+	beforeMinionClaim func(*liveSession)
+	// afterMinionTaken, set only by tests, runs on closeMinion's goroutine
+	// right after the one section that cancels the minion's turn and takes it
+	// out of the sessions map (0089-MADR BR30).
+	afterMinionTaken func(*liveSession)
+	// afterForegroundEnd, set only by tests, runs on a foreground run's
+	// goroutine right after its normal path's end and before its slot is
+	// given back, so a panic there re-enters the end through the top-level
+	// recover (0089-MADR BR29's 2026-12-22 amendment).
+	afterForegroundEnd func(*minionRun)
 }
 
 // liveSession is one open session: its log, the context rebuilt from it, the
@@ -562,10 +568,9 @@ func (a *Agent) Close() error {
 		a.closeDeferred(d)
 	}
 	var errs []error
-	// The sessions and the links are taken in one step, so a minion or a
-	// link made meanwhile finds its root gone and is not published; the
-	// minions' turns end, then the links' agents close, so no request
-	// reaches a closed session (0076-MADR R331).
+	// The sessions and the holders are taken in one step, so a minion or a
+	// holder made meanwhile finds its root gone and is not published; the
+	// minions' turns end before their sessions close (0076-MADR R331).
 	// Each run still going gets its end and its roll-up so far before its
 	// parent's file closes, as a session/close gives it (R137, R417), within
 	// one deadline.
@@ -575,9 +580,6 @@ func (a *Agent) Close() error {
 		a.endRuns(l.ctx, l, dl)
 	}
 	a.endTurns(slices.Collect(maps.Values(sessions)), dl)
-	for _, l := range links {
-		errs = append(errs, l.proc.Close())
-	}
 	for _, s := range sessions {
 		errs = append(errs, a.closeLive(s))
 	}
@@ -679,23 +681,22 @@ func (a *Agent) NewSession(ctx context.Context, p acp.NewSessionRequest) (acp.Ne
 }
 
 // newSessionOn is NewSession on peer pr's connection: the session is pr's
-// (0076-MADR R88).
+// (0076-MADR R88). A client's _meta.gobble.minion is an unknown member,
+// ignored: the session is ordinary (0089-MADR BR22, R19's outcome now).
 func (a *Agent) newSessionOn(ctx context.Context, pr *peer, p acp.NewSessionRequest) (acp.NewSessionResponse, error) {
-	meta := readNewSessionMeta(p.Meta)
-	// A minion is opened only over a minion link: its description, checked,
-	// gives its id (0076-MADR R19, R124, R328).
-	raw, isMinion := minionMember(p.Meta)
-	var mm minionNewMeta
+	return a.createSession(ctx, pr, p, readNewSessionMeta(p.Meta), nil)
+}
+
+// createSession is newSessionOn's body, given its _meta.gobble read; with mo
+// set, it is the minion path the direct open takes, with no wire: the
+// marked header naming the parent, the minion's first entry, a thinking
+// entry for a level not default, the publish only while the parent is live,
+// minionIDs, discovery and the start frames through the minion's peer's
+// conn (0089-MADR BR20; 0076-MADR R18's steps, R124, R328, R331).
+func (a *Agent) createSession(ctx context.Context, pr *peer, p acp.NewSessionRequest, meta newSessionMeta, mo *minionOpen) (acp.NewSessionResponse, error) {
 	var info *minionInfo
-	if isMinion {
-		if !pr.internal {
-			return acp.NewSessionResponse{}, invalidParams("", "_meta.gobble.minion is gobble's own: only a minion link opens a minion")
-		}
-		var err error
-		if mm, info, err = a.readMinion(raw); err != nil {
-			return acp.NewSessionResponse{}, invalidParams(acp.SessionId(mm.Session), err.Error())
-		}
-		meta.SessionID = mm.Session
+	if mo != nil {
+		info = mo.info
 	}
 	id := session.ID(a.newID())
 	if meta.SessionID != "" {
@@ -720,8 +721,8 @@ func (a *Agent) newSessionOn(ctx context.Context, pr *peer, p acp.NewSessionRequ
 	var forked []session.Entry
 	h := session.Header{Type: session.TypeHeader, Version: session.Version, ID: id, Timestamp: session.Timestamp(a.now()), Cwd: p.Cwd}
 	if info != nil {
-		h.Unknown = session.MinionMark // a minion's file is marked (0076-MADR R336)
-		h.ParentSession = mm.Parent    // its parent's id, never a path (R133)
+		h.Unknown = session.MinionMark           // a minion's file is marked (0076-MADR R336)
+		h.ParentSession = string(info.parent.id) // its parent's id, never a path (R133)
 	}
 	if meta.ForkFrom != "" {
 		src, entries, _, err := a.store.Read(ctx, session.ID(meta.ForkFrom))
@@ -758,10 +759,10 @@ func (a *Agent) newSessionOn(ctx context.Context, pr *peer, p acp.NewSessionRequ
 		root: ss.ProjectRoot, trust: ss.Trust, project: projectOf(ss.Project),
 		rules: engineOf(ss, p.Cwd, a.storedRules(cmp.Or(ss.ProjectRoot, p.Cwd)))}
 	if info != nil {
-		a.asMinion(s, mm, info, ss) // its parent's document among the rest (0076-MADR R355)
+		a.asMinion(s, mo.job, info, ss) // its parent's document among the rest (0076-MADR R355)
 		// Its first entry, before any other (R64, R374).
-		e, err := customEntry(customMinion, minionFirst{ParentSession: mm.Parent, ParentCall: mm.ParentCall, Agent: mm.Agent,
-			Depth: mm.Depth, Provider: a.provOf(s), Model: s.model})
+		e, err := customEntry(customMinion, minionFirst{ParentSession: string(info.parent.id), ParentCall: mo.job.ParentCall,
+			Agent: mo.job.Spec.Name, Depth: mo.job.Depth, Provider: a.provOf(s), Model: s.model})
 		if err == nil {
 			err = s.append(ctx, a.now(), e)
 		}
@@ -968,7 +969,7 @@ func (a *Agent) parsePrompt(s *liveSession, text string) promptParts {
 }
 
 // promptOn is Prompt asked by peer pr: a minion's id is refused from any
-// peer but a minion link (0076-MADR R148, R333). It is the session lookup,
+// peer (0076-MADR R148, R333; 0089-MADR K3). It is the session lookup,
 // the turn's claim, and runTurn over the session's peer's connection
 // (0076-MADR R88; 0089-MADR CC1).
 func (a *Agent) promptOn(ctx context.Context, pr *peer, p acp.PromptRequest) (acp.PromptResponse, error) {
@@ -1703,7 +1704,7 @@ func (a *Agent) open(ctx context.Context, pr *peer, id acp.SessionId, cwd string
 	}
 	// A minion's file, marked when it was made, is reached only through its
 	// parent, whichever process made it (0076-MADR R336).
-	if !pr.internal && log.Header().Minion() {
+	if log.Header().Minion() {
 		return nil, errors.Join(minionRefusal(id), log.Close())
 	}
 	ss := a.sessionSettings(cwd)
@@ -1740,7 +1741,7 @@ func (a *Agent) LoadSession(ctx context.Context, p acp.LoadSessionRequest) (acp.
 }
 
 // loadSessionOn is LoadSession on peer pr's connection: the session is pr's
-// (0076-MADR R88); a minion's id from any peer but a minion link is refused
+// (0076-MADR R88); a minion's id from any peer is refused
 // (R148, R333).
 func (a *Agent) loadSessionOn(ctx context.Context, pr *peer, p acp.LoadSessionRequest) (acp.LoadSessionResponse, error) {
 	if err := a.refuseMinion(pr, p.SessionId); err != nil {
@@ -1801,7 +1802,7 @@ func (a *Agent) ResumeSession(ctx context.Context, p acp.ResumeSessionRequest) (
 }
 
 // resumeSessionOn is ResumeSession on peer pr's connection: the session is
-// pr's (0076-MADR R88); a minion's id from any peer but a minion link is
+// pr's (0076-MADR R88); a minion's id from any peer is
 // refused (R148, R333).
 func (a *Agent) resumeSessionOn(ctx context.Context, pr *peer, p acp.ResumeSessionRequest) (acp.ResumeSessionResponse, error) {
 	if err := a.refuseMinion(pr, p.SessionId); err != nil {
@@ -1957,32 +1958,62 @@ func (a *Agent) CloseSession(ctx context.Context, p acp.CloseSessionRequest) (ac
 }
 
 // closeSessionOn is CloseSession asked by peer pr: a minion's id is refused
-// from any peer but a minion link (0076-MADR R148, R333).
+// from a client (0076-MADR R148, R333); a minion is closed directly by
+// closeMinion (0089-MADR BR21).
 func (a *Agent) closeSessionOn(ctx context.Context, pr *peer, p acp.CloseSessionRequest) (acp.CloseSessionResponse, error) {
 	if err := a.refuseMinion(pr, p.SessionId); err != nil {
 		return acp.CloseSessionResponse{}, err
 	}
-	a.mu.Lock()
-	s, ok := a.sessions[p.SessionId]
-	delete(a.sessions, p.SessionId)
-	var idle chan struct{}
-	if ok {
-		idle = s.idle
-		// A minion's running turn is its root's to wait for before its
-		// servers close, kept on the root as the minion leaves the map, so a
-		// root close during the wait below sees it; one that ends is
-		// dropped at the root's close (R365, MADR Amendment 36).
-		if s.minion != nil && idle != nil {
-			s.minion.root.leftTurns = append(running(s.minion.root.leftTurns), leftTurn{s.id, idle})
-		}
+	if err := a.closeSessionID(ctx, p.SessionId); err != nil {
+		return acp.CloseSessionResponse{}, err
 	}
+	return acp.CloseSessionResponse{}, nil
+}
+
+// closeSessionID closes session id, a root's or a minion's: out of the
+// sessions map, its running turn waited for within closeWait, its root's
+// minions or its own closed with it (0076-MADR R331, R335, R365).
+func (a *Agent) closeSessionID(ctx context.Context, id acp.SessionId) error {
+	a.mu.Lock()
+	s, idle, ok := a.takeSession(id)
 	a.mu.Unlock()
 	if !ok {
-		return acp.CloseSessionResponse{}, invalidParams(p.SessionId, "unknown session")
+		return invalidParams(id, "unknown session")
 	}
-	// The SDK has cancelled a running prompt; its last entries are written
-	// before the log closes (0016-MADR A1). The wait here and the link's waits
-	// for the minions below share one deadline (0076-MADR R421).
+	return a.closeTaken(ctx, s, idle)
+}
+
+// takeSession takes session id out of the sessions map, with its running
+// turn's idle channel, and says whether it was there; closeMinion takes a
+// minion in the same section as it cancels the minion's turn (0089-MADR
+// BR30). a.mu is held.
+func (a *Agent) takeSession(id acp.SessionId) (*liveSession, chan struct{}, bool) {
+	s, ok := a.sessions[id]
+	if !ok {
+		return nil, nil, false
+	}
+	delete(a.sessions, id)
+	idle := s.idle
+	// A minion's running turn is its root's to wait for before its servers
+	// close, kept on the root as the minion leaves the map, so a root close
+	// during the wait in closeTaken sees it; one that ends is dropped at the
+	// root's close (R365, MADR Amendment 36).
+	if s.minion != nil && idle != nil {
+		s.minion.root.leftTurns = append(running(s.minion.root.leftTurns), leftTurn{s.id, idle})
+	}
+	return s, idle, true
+}
+
+// closeTaken closes session s, which takeSession took out of the sessions
+// map with idle, its running turn's: the turn waited for within closeWait,
+// its root's minions or its own closed with it (0076-MADR R331, R335,
+// R365).
+func (a *Agent) closeTaken(ctx context.Context, s *liveSession, idle chan struct{}) error {
+	id := s.id
+	// The SDK has cancelled a running prompt, as closeMinion cancels a
+	// minion's; its last entries are written before the log closes (0016-MADR
+	// A1). The wait here and the waits for the minions below share one
+	// deadline (0076-MADR R421).
 	dl := newDeadline(closeWait)
 	defer dl.stop()
 	if idle != nil {
@@ -1990,21 +2021,21 @@ func (a *Agent) closeSessionOn(ctx context.Context, pr *peer, p acp.CloseSession
 		case <-idle:
 		case <-dl.c:
 			a.logger.WarnContext(ctx, "session/close: the running turn did not release in time; closing its log",
-				slog.String("session", string(p.SessionId)), slog.Duration("waited", closeWait))
+				slog.String("session", string(id)), slog.Duration("waited", closeWait))
 		}
 	}
 	a.releaseMinionTerminals(ctx, s) // R21
-	// A root's minions and its link close with it, first, so their turns
+	// A root's minions and its holder close with it, first, so their turns
 	// end before the MCP servers they share with the root close with it
-	// (R331, R362). The close has happened whatever the link's agent says,
-	// such as a minion turn past closeWait: its error is a warning, the
-	// minions named by endTurns (R337).
+	// (R331, R362). The close has happened whatever its minions' closes say:
+	// an error is a warning, the minions past closeWait named by endTurns
+	// (R337).
 	left, lerr := a.closeLinkBy(ctx, s, dl)
 	if lerr != nil {
-		a.logger.WarnContext(ctx, "minion: the root's minion link closed with an error",
+		a.logger.WarnContext(ctx, "minion: the root's minions closed with an error",
 			slog.String("session", string(s.id)), slog.String("error", lerr.Error()))
 	}
-	// The root's servers outlive it while a minion turn the link left still
+	// The root's servers outlive it while a minion turn its close left still
 	// runs (R365).
 	err := a.closeLiveKeep(s, a.deferMCP(s, left))
 	// A minion's own minions close with it (0076-MADR R335).
@@ -2012,9 +2043,9 @@ func (a *Agent) closeSessionOn(ctx context.Context, pr *peer, p acp.CloseSession
 		err = errors.Join(err, a.closeChildren(ctx, s))
 	}
 	if err != nil {
-		return acp.CloseSessionResponse{}, acp.NewInternalError(errData(acpext.ErrorData{Reason: err.Error()}))
+		return acp.NewInternalError(errData(acpext.ErrorData{Reason: err.Error()}))
 	}
-	return acp.CloseSessionResponse{}, nil
+	return nil
 }
 
 // SetSessionConfigOption sets the model or the thinking level for the
@@ -2025,7 +2056,7 @@ func (a *Agent) SetSessionConfigOption(ctx context.Context, p acp.SetSessionConf
 }
 
 // setConfigOptionOn is SetSessionConfigOption asked by peer pr: a minion's
-// id is refused from any peer but a minion link (0076-MADR R148, R333).
+// id is refused from any peer (0076-MADR R148, R333; 0089-MADR K3).
 func (a *Agent) setConfigOptionOn(ctx context.Context, pr *peer, p acp.SetSessionConfigOptionRequest) (acp.SetSessionConfigOptionResponse, error) {
 	v := p.ValueId
 	if v == nil {

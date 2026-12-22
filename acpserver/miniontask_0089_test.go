@@ -1,0 +1,1145 @@
+package acpserver
+
+import (
+	"context"
+	"encoding/json/jsontext"
+	"errors"
+	"log/slog"
+	"os/exec"
+	"reflect"
+	"slices"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	acp "github.com/maccavelli/acp-go-sdk2"
+
+	"github.com/maccavelli/gobble-cli/compaction"
+	"github.com/maccavelli/gobble-cli/jsonx"
+	"github.com/maccavelli/gobble-cli/llm"
+	"github.com/maccavelli/gobble-cli/llm/llmtest"
+	"github.com/maccavelli/gobble-cli/llm/provider"
+	"github.com/maccavelli/gobble-cli/session"
+	"github.com/maccavelli/gobble-cli/subagent"
+	"github.com/maccavelli/gobble-cli/tool"
+)
+
+// 0089 P3's tests: a minion opened and run directly, with no wire
+// (0089-MADR K3, B3, B4, B9, B14, B30, B31, A1, A3, A10, G4, BR14 to BR28).
+// Every wait is on an event; a bound of the test's own only turns a defect's
+// hang into a FAIL naming its row, and decides no passing run.
+
+// defectBound is how long a test waits for an event that only a defect
+// withholds; waitClosed's own bound does the same for a channel.
+const defectBound = 20 * time.Second
+
+// panicTool is a read-only tool whose Run panics, once release closes when it
+// is set.
+type panicTool struct {
+	entered, release chan struct{}
+	once             sync.Once
+}
+
+func (*panicTool) Spec() tool.Spec {
+	return tool.Spec{Name: "boom", InputSchema: jsontext.Value(`{"type":"object"}`), Annotations: tool.Annotations{ReadOnlyHint: true}}
+}
+
+func (p *panicTool) Run(context.Context, tool.Call, tool.Env) (tool.Result, error) {
+	if p.entered != nil {
+		p.once.Do(func() { close(p.entered) })
+	}
+	if p.release != nil {
+		<-p.release // deaf to its context, as a stuck tool is
+	}
+	panic("boom")
+}
+
+// boomCall is a model turn that calls the panicking tool.
+func boomCall() llmtest.Turn { return llmtest.ToolCall("b1", "boom", `{}`) }
+
+// claimsOfID is minion id's claimed turns and whether a turn is claimed now.
+func (f *minionFixture) claimsOfID(id acp.SessionId) (n int, claimed bool) {
+	f.a.mu.Lock()
+	defer f.a.mu.Unlock()
+	s := f.a.sessions[id]
+	if s == nil {
+		return -1, false
+	}
+	return s.claims, s.cancel != nil
+}
+
+// logEntries is session s's entries.
+func logEntries(s *liveSession) []session.Entry { return s.log.Entries() }
+
+// estimatedRoll says roll-up entry e is marked estimated.
+func estimatedRoll(e session.Entry) bool {
+	return e.Usage != nil && strings.Contains(string(e.Usage.Unknown), `"estimated":true`)
+}
+
+// TestMinionRunsBesideParent_0089: a background minion's first model call and
+// its parent's next one are in flight together (0089-MADR K3, BR25: a guard
+// at the base, held by PLK3).
+func TestMinionRunsBesideParent_0089(t *testing.T) {
+	b := newBG(t, "K3", Options{}, bgCall("c1"), llmtest.Text("started"), llmtest.Text("done"))
+	releaseRoot := b.rootModel().holdCall(2)
+	s2 := b.minion("s2", llmtest.Text("found"))
+	releaseMinion := s2.holdCall(1)
+	done := b.promptAsync(t, "go")
+	t.Cleanup(func() { releaseRoot(); releaseMinion() })
+	waitClosed(t, "K3", b.rootModel().reached(2), "the parent's next model call never began")
+	waitClosed(t, "K3", s2.reached(1), "the minion's first model call never began while its parent's next one was in flight")
+	releaseMinion()
+	releaseRoot()
+	answered(t, "K3", done)
+}
+
+// TestNoMinionWire_0089: no ACP connection, pipe or agentproc for a minion
+// (0089-MADR K3, DF8, BR25).
+func TestNoMinionWire_0089(t *testing.T) {
+	t.Run("no_outer_frames", func(t *testing.T) { // a guard: the link's frames never reached the outer connection
+		f := minionRoot(t, "K3", Options{}, minionCall("c1", ""), llmtest.Text("ok"))
+		f.rootPrompt(t, "K3")
+		var inits, news int
+		for _, raw := range f.c.Recorder.Frames() {
+			var fr wireFrame
+			if jsonx.Unmarshal(raw, &fr) != nil {
+				continue
+			}
+			switch fr.Method {
+			case "initialize":
+				inits++
+			case "session/new":
+				news++
+			}
+		}
+		if inits != 1 || news != 1 {
+			t.Errorf("[K3] the outer connection carried %d initialize and %d session/new, want the root's one each", inits, news)
+		}
+	})
+	t.Run("no_agentproc_import", func(t *testing.T) {
+		out, err := exec.CommandContext(t.Context(), "go", "list", "-f", `{{join .Imports "\n"}}`, ".").Output()
+		if err != nil {
+			t.Fatalf("[DF8] go list: %v", err)
+		}
+		for imp := range strings.SplitSeq(string(out), "\n") {
+			if strings.HasSuffix(imp, "/agentproc") {
+				t.Errorf("[DF8] acpserver's non-test files import %s: a minion has no process or pipe", imp)
+			}
+		}
+	})
+}
+
+// TestMinionTool_0089: fields that are not built are refused, and an outer
+// client's _meta.gobble.minion is an unknown member, ignored (0089-MADR K4,
+// A4, BR22).
+func TestMinionTool_0089(t *testing.T) {
+	t.Run("unbuilt_fields_refused", func(t *testing.T) {
+		for _, field := range []string{`,"tasks":true`, `,"isolation":"shared"`, `,"paths":["a/**"]`, `,"schema":{"type":"object"}`} {
+			f := minionRoot(t, "K4", Options{}, minionCall("c1", field), llmtest.Text("ok"))
+			f.rootPrompt(t, "K4")
+			reqs := f.script(string(f.root.id)).Requests()
+			if got := lastToolResult(reqs[len(reqs)-1]); !strings.Contains(got, "not built yet") {
+				t.Errorf("[K4] a minion call with %s answered %q, want it refused as not built yet", field, got)
+			}
+			if f.session("s2") != nil {
+				t.Errorf("[K4] a minion call with %s opened a minion", field)
+			}
+		}
+	})
+	t.Run("outer_minion_meta_ignored", func(t *testing.T) {
+		f := startMinions(t, "BR22", Options{}, acp.ClientCapabilities{}, acp.NewSessionRequest{})
+		resp, err := f.c.Client.NewSession(t.Context(), acp.NewSessionRequest{Cwd: f.root.cwd, McpServers: []acp.McpServer{}, Meta: map[string]any{
+			gobble: map[string]any{"minion": map[string]any{"session": "m1", "root": string(f.root.id), "parent": string(f.root.id),
+				"depth": 1, "tools": []string{"read"}}}}})
+		if err != nil {
+			t.Fatalf("[BR22] an outer session/new with _meta.gobble.minion: %v, want an ordinary session", err)
+		}
+		s := f.session(resp.SessionId)
+		f.a.mu.Lock()
+		hidden := f.a.minionIDs[resp.SessionId]
+		f.a.mu.Unlock()
+		if s == nil || s.minion != nil || hidden || resp.SessionId == "m1" {
+			t.Fatalf("[BR22] the session %s: live %v, minion %v, hidden %v; want an ordinary session with its own id",
+				resp.SessionId, s != nil, s != nil && s.minion != nil, hidden)
+		}
+		if h, _, _, err := f.a.store.Read(t.Context(), session.ID(resp.SessionId)); err == nil && h.Minion() {
+			t.Error("[BR22] the session's header is marked a minion's")
+		}
+		if got := listIDs(t, "BR22", f.c); !slices.Contains(got, resp.SessionId) {
+			t.Errorf("[BR22] session/list gives %q, want the ordinary session %s listed", got, resp.SessionId)
+		}
+	})
+}
+
+// TestMinionSpawn_0089: the background start text names the minion's id, and
+// a call whose context has ended is refused with nothing written (0089-MADR
+// A1, A10).
+func TestMinionSpawn_0089(t *testing.T) {
+	t.Run("background_start_text", func(t *testing.T) {
+		b := newBG(t, "A1", Options{}, bgCall("c1"), llmtest.Text("started"), llmtest.Text("done"))
+		answered(t, "A1", b.promptAsync(t, "go"))
+		if got := lastToolResult(b.request(t, "A1", string(b.root.id), 2)); !strings.Contains(got, "s2") {
+			t.Errorf("[A1] the background start text %q does not name the minion s2", got)
+		}
+	})
+	t.Run("ctx_done_refused", func(t *testing.T) {
+		for _, background := range []bool{false, true} {
+			f := startMinions(t, "A10", Options{}, acp.ClientCapabilities{}, acp.NewSessionRequest{})
+			f.open(t, "A10", f.root, minionJob("read"), "m0") // the root's holder exists
+			before := len(logEntries(f.root))
+			ctx, cancel := context.WithCancel(t.Context())
+			cancel()
+			job := bgJob()
+			job.Background = background
+			if run, err := (&minionRunner{a: f.a, parent: f.root}).Start(ctx, job, nil); err == nil {
+				t.Errorf("[A10] background %v: a start with an ended context gave run %s, want it refused", background, run.Session())
+			}
+			if after := len(logEntries(f.root)); after != before || f.root.inbox.Outstanding() != 0 {
+				t.Errorf("[A10] background %v: a refused start wrote %d entries and left %d outstanding, want none", background,
+					after-before, f.root.inbox.Outstanding())
+			}
+		}
+	})
+}
+
+// TestMinionPool_0089: a call past the level's running and waiting places is
+// refused with nothing written and no inbox ticket (0089-MADR A3, H11, BR25).
+func TestMinionPool_0089(t *testing.T) {
+	t.Run("queue_full_refused", func(t *testing.T) {
+		b := newBG(t, "A3", Options{Subagents: SubagentLimits{MaxConcurrent: 1}}, llmtest.Text("ok"))
+		s2 := b.minion("s2", llmtest.Text("found"))
+		release := s2.holdCall(1)
+		t.Cleanup(release)
+		r := &minionRunner{a: b.a, parent: b.root}
+		for range 2 { // one running, one waiting
+			if _, err := r.Start(t.Context(), bgJob(), nil); err != nil {
+				t.Fatalf("[A3] start: %v", err)
+			}
+		}
+		spawns, outstanding := len(customs[minionSpawn](b.root.log.Entries(), customMinion)), b.root.inbox.Outstanding()
+		if _, err := r.Start(t.Context(), bgJob(), nil); err == nil || !strings.Contains(err.Error(), "Minion limit reached") {
+			t.Errorf("[A3] a start past the queue gave %v, want R140's refusal", err)
+		}
+		if n := len(customs[minionSpawn](b.root.log.Entries(), customMinion)); n != spawns {
+			t.Errorf("[A3] the refused start wrote a spawn entry: %d, want %d", n, spawns)
+		}
+		if n := b.root.inbox.Outstanding(); n != outstanding {
+			t.Errorf("[A3] the refused start took an inbox ticket: %d outstanding, want %d", n, outstanding)
+		}
+	})
+}
+
+// TestMinionRun_0089 holds the run goroutine's rows that P3 builds or keeps.
+func TestMinionRun_0089(t *testing.T) {
+	t.Run("opened_entry", runOpenedEntry)
+	t.Run("open_fails", runOpenFails)
+	t.Run("max_calls_limited", runMaxCallsLimited)
+	t.Run("panic_recovered", func(t *testing.T) {
+		t.Run("foreground_turn", runPanicForeground)
+		t.Run("background_turn", runPanicBackground)
+		t.Run("foreground_turn_after_cancel", runPanicAfterCancel)
+	})
+	t.Run("end_write_panics", func(t *testing.T) {
+		t.Run("foreground_normal", runEndPanicForeground)
+		t.Run("foreground_recover", runEndPanicRecover)
+		t.Run("background", runEndPanicBackground)
+		t.Run("foreground_reentered", runEndPanicReentered)
+		t.Run("background_opened", runEndPanicOpened)
+		t.Run("usage_update_after_end", runEndPanicUsageUpdate)
+	})
+	t.Run("panic_per_step", func(t *testing.T) {
+		t.Run("after_opened", runPanicAfterOpened)
+		t.Run("claimed_before_panic", runPanicClaimedFirst)
+	})
+	t.Run("claims_its_turn", func(t *testing.T) {
+		t.Run("outer_cancel_reaches_turn", runOuterCancelReachesTurn)
+		t.Run("second_turn_refused", runSecondTurnRefused)
+	})
+	t.Run("claim_released_at_turn_end", runClaimReleasedAtTurnEnd)
+	t.Run("cancel_before_claim", runCancelBeforeClaim)
+	t.Run("closed_before_claim", runClosedBeforeClaim)
+	t.Run("open_steps", runOpenSteps)
+	t.Run("failed_line_names_reason", runFailedLineNamesReason)
+}
+
+// runOpenedEntry: a background run's opened mark follows its session's open
+// (B3).
+func runOpenedEntry(t *testing.T) {
+	st := newRollStore()
+	b := newBG(t, "B3", Options{Store: st})
+	var openedFirst atomic.Bool
+	st.mu.Lock()
+	st.before = func(e session.Entry) {
+		if e.CustomType == customMinionOpened && b.session("s2") == nil {
+			openedFirst.Store(true)
+		}
+	}
+	st.mu.Unlock()
+	run := b.startRun(t, b.root, 1)
+	waitClosed(t, "B3", run.Done(), "the run never ended")
+	if n := len(customs[minionOpened](b.root.log.Entries(), customMinionOpened)); n != 1 || openedFirst.Load() {
+		t.Errorf("[B3] %d opened mark(s), written before the session opened %v; want one, after", n, openedFirst.Load())
+	}
+}
+
+// runOpenFails: a background run whose open fails writes its spawn first,
+// ends failed with its report, and closes done, so a close returns at once
+// (B4, E7, DF2, BR19).
+func runOpenFails(t *testing.T) {
+	setCloseWait(t, time.Hour) // a close that waited for this run would hang, not pass
+	b := newBG(t, "B4", Options{ModelInfo: pricedInfo})
+	job := bgJob()
+	job.Model.Ref.Provider = "q" // R327: this run cannot build it
+	run, err := (&minionRunner{a: b.a, parent: b.root}).Start(t.Context(), job, nil)
+	if err != nil {
+		t.Fatalf("[B4] start: %v", err)
+	}
+	waitClosed(t, "B4", run.Done(), "done was never closed after the open failed")
+	if o := run.Outcome(); o.Status != statusFailed || o.Err == nil {
+		t.Errorf("[B4] the outcome %+v, want failed with the open's error", o)
+	}
+	entries := b.root.log.Entries()
+	spawnAt, endAt := -1, -1
+	for i, e := range entries {
+		var sp minionSpawn
+		var end minionEnd
+		switch {
+		case e.CustomType == customMinion && jsonx.Unmarshal(e.Data, &sp) == nil && sp.Session == "s2":
+			spawnAt = i
+		case e.CustomType == customMinionEnd && jsonx.Unmarshal(e.Data, &end) == nil && end.Session == "s2":
+			endAt = i
+		}
+	}
+	if spawnAt < 0 || endAt < spawnAt {
+		t.Errorf("[E7] the spawn entry at %d, the end at %d; want the spawn first", spawnAt, endAt)
+	}
+	if ends, reports, rolls := b.countsOf("s2"); ends != 1 || reports != 1 || rolls != 1 || b.ends()["s2"] != "failed" {
+		t.Errorf("[B4] %d end(s) %v, %d report(s), %d roll-up(s); want one failed end, one report, one roll-up", ends, b.ends(), reports, rolls)
+	}
+	b.closeRoot(t, "DF2") // returns at once: the run is done
+}
+
+// runMaxCallsLimited: a minion that reaches MaxCalls ends limited (B9, H6).
+func runMaxCallsLimited(t *testing.T) {
+	f := minionRoot(t, "B9", Options{})
+	turns := make([]llmtest.Turn, 0, 101)
+	for range 101 {
+		turns = append(turns, llmtest.ToolCall("r", "read", `{"path":"none.txt"}`))
+	}
+	f.mu.Lock()
+	f.scripts["s2"] = llmtest.NewScript(turns...)
+	f.mu.Unlock()
+	run := startMinion(t, "B9", f, minionJob("read"))
+	if o := run.Outcome(); o.Status != "limited" {
+		t.Errorf("[B9] a minion at MaxCalls ended %q, want limited", o.Status)
+	}
+}
+
+// runPanicForeground: a panic in a foreground minion's turn is recovered on
+// its turn goroutine; the run ends failed "internal error", the panic is
+// logged once with its stack, and the process lives (B14, BR18).
+func runPanicForeground(t *testing.T) {
+	logs := &syncBuffer{}
+	f := minionRoot(t, "B14", Options{Tools: append(minionTestTools(), &panicTool{}), Logger: slog.New(slog.NewTextHandler(logs, nil))})
+	f.mu.Lock()
+	f.scripts["s2"] = llmtest.NewScript(boomCall(), llmtest.Text("never"))
+	f.mu.Unlock()
+	run := startMinion(t, "B14", f, minionJob("boom"))
+	if o := run.Outcome(); o.Status != statusFailed || o.Err == nil || o.Err.Error() != "internal error" {
+		t.Errorf("[B14] the outcome %+v, want failed internal error", o)
+	}
+	if n, claimed := f.claimsOfID("s2"); n != 1 || claimed {
+		t.Errorf("[BR18] the minion claimed %d turn(s), one still claimed %v; want one, released", n, claimed)
+	}
+	if n := len(customs[minionEnd](f.root.log.Entries(), customMinionEnd)); n != 1 {
+		t.Errorf("[B14] %d end(s), want one", n)
+	}
+	loggedOnce(t, logs, "panic=boom")
+}
+
+// loggedOnce asserts that logs hold exactly one line with the panic value
+// want, and that it carries the panic's stack (BR18: "the stack logged once").
+func loggedOnce(t *testing.T, logs *syncBuffer, want string) {
+	t.Helper()
+	if lines := logLines(logs, want); len(lines) != 1 || !strings.Contains(lines[0], "goroutine ") {
+		t.Errorf("[BR18] the panic was logged %d time(s), want once with its stack: %q", len(lines), lines)
+	}
+}
+
+// runPanicBackground: a panic in a background minion's turn, run inline on its
+// run goroutine, is recovered there and logged once with its stack (B14,
+// BR18).
+func runPanicBackground(t *testing.T) {
+	logs := &syncBuffer{}
+	b := newBG(t, "B14", Options{Tools: append(minionTestTools(), &panicTool{}), Logger: slog.New(slog.NewTextHandler(logs, nil))})
+	b.minion("s2", boomCall(), llmtest.Text("never"))
+	job := bgJob()
+	job.Tools = []string{"boom"}
+	run, err := (&minionRunner{a: b.a, parent: b.root}).Start(t.Context(), job, nil)
+	if err != nil {
+		t.Fatalf("[B14] start: %v", err)
+	}
+	waitClosed(t, "B14", run.Done(), "the run never ended")
+	if o := run.Outcome(); o.Status != statusFailed || o.Err == nil || o.Err.Error() != "internal error" {
+		t.Errorf("[B14] the outcome %+v, want failed internal error", o)
+	}
+	if ends, reports, rolls := b.countsOf("s2"); ends != 1 || reports != 1 || rolls != 1 {
+		t.Errorf("[B14] %d end(s), %d report(s), %d roll-up(s); want one each", ends, reports, rolls)
+	}
+	loggedOnce(t, logs, "panic=boom")
+}
+
+// runPanicAfterCancel: a deaf tool on a foreground minion's turn panics only
+// after the run's cancel and R375's bound, when the run no longer reads its
+// turn's result: the turn goroutine logs the panic's value and stack itself,
+// once (B14, BR18's dated note: the review of P3 pass 1).
+func runPanicAfterCancel(t *testing.T) {
+	setCloseWait(t, 50*time.Millisecond)
+	logs := &syncBuffer{}
+	p := &panicTool{entered: make(chan struct{}), release: make(chan struct{})}
+	f := minionRoot(t, "BR18", Options{Tools: append(minionTestTools(), p), Logger: slog.New(slog.NewTextHandler(logs, nil))})
+	f.mu.Lock()
+	f.scripts["s2"] = llmtest.NewScript(boomCall(), llmtest.Text("never"))
+	f.mu.Unlock()
+	run := spawnMinion(t, "BR18", f, f.root, minionJob("boom"))
+	waitClosed(t, "BR18", p.entered, "the tool never started")
+	run.Cancel()
+	waitClosed(t, "BR18", run.Done(), "the run never ended at R375's bound")
+	close(p.release) // the tool panics now, on the turn goroutine
+	end := time.Now().Add(defectBound)
+	spin(func() bool { return len(logLines(logs, "panic=boom")) > 0 || time.Now().After(end) })
+	if lines := logLines(logs, "panic=boom"); len(lines) != 1 || !strings.Contains(lines[0], "goroutine ") {
+		t.Errorf("[BR18] the panic on the turn goroutine after the run's cancel was logged %d time(s), want once with its stack: %q",
+			len(lines), lines)
+	}
+}
+
+// logLines are the lines of logs that contain want.
+func logLines(logs *syncBuffer, want string) []string {
+	var out []string
+	for line := range strings.SplitSeq(logs.String(), "\n") {
+		if strings.Contains(line, want) {
+			out = append(out, line)
+		}
+	}
+	return out
+}
+
+// storePanic is the value the store panics with at a minion's roll-up.
+const storePanic = "the store failed at the roll-up"
+
+// rollUpPanics makes st panic at every append of minion id's roll-up, a store
+// that keeps panicking, and counts how often the roll-up was asked of it
+// (BR29).
+func rollUpPanics(st *rollStore, id string) *atomic.Int32 {
+	var asked atomic.Int32
+	st.mu.Lock()
+	st.before = func(e session.Entry) {
+		if m, ok := markOf(e); ok && m.Session == id {
+			asked.Add(1)
+			panic(storePanic)
+		}
+	}
+	st.mu.Unlock()
+	return &asked
+}
+
+// endPanicked asserts what a store that panics at minion id's roll-up leaves
+// once run is done: the run failed "internal error"; the roll-up asked of the
+// store once, the end's writes never entered again; no roll-up and no end in
+// parent's file; the store's panic logged once with its stack; and one warning
+// that names the roll-up and the end as missing (BR29).
+func endPanicked(t *testing.T, run subagent.Run, asked *atomic.Int32, logs *syncBuffer, parent *liveSession, id string) {
+	t.Helper()
+	if o := run.Outcome(); o.Status != statusFailed || o.Err == nil || o.Err.Error() != "internal error" {
+		t.Errorf("[BR29] the outcome %+v, want failed internal error", o)
+	}
+	if n := asked.Load(); n != 1 {
+		t.Errorf("[BR29] the roll-up was asked of the store %d time(s), want once: the end's writes are never entered again", n)
+	}
+	entries := parent.log.Entries()
+	ends := 0
+	for _, e := range customs[minionEnd](entries, customMinionEnd) {
+		if e.Session == id {
+			ends++
+		}
+	}
+	if rolls := len(rollUpsOf(entries, id)); rolls != 0 || ends != 0 {
+		t.Errorf("[BR29] %d roll-up(s), %d end(s) in the parent's file, want none", rolls, ends)
+	}
+	if lines := logLines(logs, `panic="`+storePanic+`"`); len(lines) != 1 || !strings.Contains(lines[0], "goroutine ") {
+		t.Errorf("[BR29] the store's panic was logged %d time(s), want once with its stack: %q", len(lines), lines)
+	}
+	if lines := logLines(logs, "its end's writes were stopped by a panic"); len(lines) != 1 || !strings.Contains(lines[0], `missing="roll-up, end"`) {
+		t.Errorf("[BR29] %d warning(s) that the end was not written, want one naming the roll-up and the end: %q", len(lines), lines)
+	}
+}
+
+// runEndPanicForeground: a foreground minion completes, and the store panics
+// at every append of its roll-up, after the run's own claim: the guard of the
+// end's writes recovers it once and warns (BR29).
+func runEndPanicForeground(t *testing.T) {
+	st, logs := newRollStore(), &syncBuffer{}
+	f := rollRoot(t, "BR29", st, logs)
+	asked := rollUpPanics(st, "s2")
+	f.mu.Lock()
+	f.scripts["s2"] = llmtest.NewScript(llmtest.Text("done"))
+	f.mu.Unlock()
+	run := startMinion(t, "BR29", f, minionJob("read"))
+	endPanicked(t, run, asked, logs, f.root, "s2")
+}
+
+// runEndPanicRecover: the run goroutine panics before its claim, and its
+// top-level recover's end writes meet a store that keeps panicking: the
+// second panic is recovered by the guard, not inside the deferred function,
+// and the process lives (BR29).
+func runEndPanicRecover(t *testing.T) {
+	st, logs := newRollStore(), &syncBuffer{}
+	f := rollRoot(t, "BR29", st, logs)
+	asked := rollUpPanics(st, "s2")
+	f.a.beforeMinionClaim = func(*liveSession) { panic("the claim's hook failed") }
+	f.mu.Lock()
+	f.scripts["s2"] = llmtest.NewScript(llmtest.Text("never"))
+	f.mu.Unlock()
+	run := startMinion(t, "BR29", f, minionJob("read"))
+	endPanicked(t, run, asked, logs, f.root, "s2")
+	if lines := logLines(logs, `panic="the claim's hook failed"`); len(lines) != 1 || !strings.Contains(lines[0], "goroutine ") {
+		t.Errorf("[BR29] the run goroutine's panic was logged %d time(s), want once with its stack: %q", len(lines), lines)
+	}
+}
+
+// runEndPanicBackground: a background minion completes, and the store panics
+// at its roll-up inside the run's end: the report is written once and
+// delivered, its ticket finished, and the guard recovers the panic (BR29).
+func runEndPanicBackground(t *testing.T) {
+	st, logs := newRollStore(), &syncBuffer{}
+	b := newBG(t, "BR29", Options{Store: st, Logger: slog.New(slog.NewTextHandler(logs, nil))})
+	asked := rollUpPanics(st, "s2")
+	run := b.startRun(t, b.root, 1)
+	waitClosed(t, "BR29", run.Done(), "the run never ended")
+	endPanicked(t, run, asked, logs, b.root, "s2")
+	if _, reports, _ := b.countsOf("s2"); reports != 1 || b.root.inbox.Outstanding() != 0 {
+		t.Errorf("[BR29] %d report(s), %d ticket(s) outstanding; want the report once, its ticket finished", reports,
+			b.root.inbox.Outstanding())
+	}
+}
+
+// runEndPanicReentered: as foreground_normal, the guard of the end's writes
+// gives up on the normal path; then a panic after it, at the test hook
+// afterForegroundEnd, reaches the top-level recover, which re-enters the end:
+// the store is still asked for the roll-up once, since the writes are never
+// entered again (BR29's first dated amendment).
+func runEndPanicReentered(t *testing.T) {
+	st, logs := newRollStore(), &syncBuffer{}
+	f := rollRoot(t, "BR29", st, logs)
+	asked := rollUpPanics(st, "s2")
+	const hookPanic = "the hook after the end failed"
+	var hooked atomic.Int32
+	f.a.afterForegroundEnd = func(*minionRun) {
+		hooked.Add(1)
+		panic(hookPanic)
+	}
+	f.mu.Lock()
+	f.scripts["s2"] = llmtest.NewScript(llmtest.Text("done"))
+	f.mu.Unlock()
+	run := startMinion(t, "BR29", f, minionJob("read"))
+	if n := hooked.Load(); n != 1 {
+		t.Fatalf("[BR29] the hook after the normal path's end ran %d time(s), want once", n)
+	}
+	endPanicked(t, run, asked, logs, f.root, "s2")
+	if lines := logLines(logs, `panic="`+hookPanic+`"`); len(lines) != 1 || !strings.Contains(lines[0], "goroutine ") {
+		t.Errorf("[BR29] the hook's panic was logged %d time(s), want once with its stack: %q", len(lines), lines)
+	}
+}
+
+// openedPanic is the value the store panics with at a minion's opened mark.
+const openedPanic = "the store failed at the opened mark"
+
+// runEndPanicOpened: a background minion opens, and the store panics at
+// every append of its opened mark, on the normal path and again inside the
+// end's guard: the one warning names the opened mark with the report, the
+// roll-up and the end, the report is delivered from memory and its ticket
+// finished (BR29's second dated amendment).
+func runEndPanicOpened(t *testing.T) {
+	st, logs := newRollStore(), &syncBuffer{}
+	b := newBG(t, "BR29", Options{Store: st, Logger: slog.New(slog.NewTextHandler(logs, nil))})
+	var asked atomic.Int32
+	st.mu.Lock()
+	st.before = func(e session.Entry) {
+		var m minionOpened
+		if e.CustomType == customMinionOpened && jsonx.Unmarshal(e.Data, &m) == nil && m.Session == "s2" {
+			asked.Add(1)
+			panic(openedPanic)
+		}
+	}
+	st.mu.Unlock()
+	run := b.startRun(t, b.root, 1)
+	waitClosed(t, "BR29", run.Done(), "the run never ended")
+	if o := run.Outcome(); o.Status != statusFailed || o.Err == nil || o.Err.Error() != "internal error" {
+		t.Errorf("[BR29] the outcome %+v, want failed internal error", o)
+	}
+	if n := asked.Load(); n != 2 {
+		t.Errorf("[BR29] the opened mark was asked of the store %d time(s), want twice: the normal path, then the guard once", n)
+	}
+	if lines := logLines(logs, "its end's writes were stopped by a panic"); len(lines) != 1 ||
+		!strings.Contains(lines[0], `missing="opened, report, roll-up, end"`) {
+		t.Errorf("[BR29] %d warning(s) that the end was not written, want one naming the opened mark, the report, the roll-up and the end: %q",
+			len(lines), lines)
+	}
+	b.a.mu.Lock()
+	var refs []reportRef
+	for _, r := range b.root.reports {
+		if r.session == "s2" {
+			refs = append(refs, r)
+		}
+	}
+	b.a.mu.Unlock()
+	if ends, reports, rolls := b.countsOf("s2"); ends != 0 || reports != 0 || rolls != 0 || len(refs) != 1 || refs[0].entry != "" ||
+		b.root.inbox.Outstanding() != 0 {
+		t.Errorf("[BR29] %d end(s), %d report(s), %d roll-up(s) written, %d report(s) delivered %+v, %d ticket(s) outstanding; "+
+			"want none written, the report delivered once from memory, its ticket finished", ends, reports, rolls, len(refs), refs,
+			b.root.inbox.Outstanding())
+	}
+}
+
+// updatePanic is the value the catalog panics with at the parent's usage
+// update.
+const updatePanic = "the catalog failed at the usage update"
+
+// runEndPanicUsageUpdate: a foreground minion completes, and the catalog
+// panics at its first lookup after the minion's end entry was appended, inside
+// the parent's usage update: every entry the guard wants has landed, so the
+// run's outcome is the status its end entry records, the panic is logged once
+// and no warning is written (BR29's third dated amendment).
+func runEndPanicUsageUpdate(t *testing.T) {
+	st, logs := newRollStore(), &syncBuffer{}
+	var endSeen, fired atomic.Bool
+	st.mu.Lock()
+	st.before = func(e session.Entry) {
+		var end minionEnd
+		if e.CustomType == customMinionEnd && jsonx.Unmarshal(e.Data, &end) == nil && end.Session == "s2" {
+			endSeen.Store(true)
+		}
+	}
+	st.mu.Unlock()
+	info := func(d *provider.ModelData, prov, model string) llm.Model {
+		if endSeen.Load() && fired.CompareAndSwap(false, true) {
+			panic(updatePanic)
+		}
+		return pricedInfo(d, prov, model)
+	}
+	f := minionRoot(t, "BR29", Options{ModelInfo: info, Store: st, Logger: slog.New(slog.NewTextHandler(logs, nil))})
+	f.mu.Lock()
+	f.scripts["s2"] = llmtest.NewScript(llmtest.Text("done"))
+	f.mu.Unlock()
+	run := startMinion(t, "BR29", f, minionJob("read"))
+	if !fired.Load() {
+		t.Fatal("[BR29] the planted panic never fired")
+	}
+	o := run.Outcome()
+	entries := f.root.log.Entries()
+	var ends []string
+	for _, e := range customs[minionEnd](entries, customMinionEnd) {
+		if e.Session == "s2" {
+			ends = append(ends, e.Status)
+		}
+	}
+	if o.Status != "completed" || o.Err != nil || len(ends) != 1 || ends[0] != string(o.Status) || len(rollUpsOf(entries, "s2")) != 1 {
+		t.Errorf("[BR29] the outcome %q (%v), end(s) %q, %d roll-up(s); want completed, as the one end entry records, and one roll-up",
+			o.Status, o.Err, ends, len(rollUpsOf(entries, "s2")))
+	}
+	if lines := logLines(logs, `panic="`+updatePanic+`"`); len(lines) != 1 || !strings.Contains(lines[0], "goroutine ") {
+		t.Errorf("[BR29] the update's panic was logged %d time(s), want once with its stack: %q", len(lines), lines)
+	}
+	if lines := logLines(logs, "its end's writes were stopped by a panic"); len(lines) != 0 {
+		t.Errorf("[BR29] %d warning(s) that the end was not written, want none: every entry landed: %q", len(lines), lines)
+	}
+}
+
+// runPanicAfterOpened: a panic after the opened mark landed writes only the
+// entries the written set lacks: one opened mark, one report, one roll-up,
+// one end (B30, MR6, BR14).
+func runPanicAfterOpened(t *testing.T) {
+	st := newRollStore()
+	b := newBG(t, "B30", Options{Store: st})
+	var seen, fired atomic.Bool
+	st.mu.Lock()
+	st.before = func(e session.Entry) {
+		if e.CustomType == customMinionOpened {
+			seen.Store(true)
+			return
+		}
+		if seen.Load() && fired.CompareAndSwap(false, true) {
+			panic("the store failed after the opened mark")
+		}
+	}
+	st.mu.Unlock()
+	run := b.startRun(t, b.root, 1)
+	waitClosed(t, "B30", run.Done(), "the run never ended")
+	if !fired.Load() {
+		t.Fatal("[B30] the planted panic never fired")
+	}
+	if o := run.Outcome(); o.Status != statusFailed || o.Err == nil || o.Err.Error() != "internal error" {
+		t.Errorf("[B30] the outcome %+v, want failed internal error", o)
+	}
+	opened := len(customs[minionOpened](b.root.log.Entries(), customMinionOpened))
+	if ends, reports, rolls := b.countsOf("s2"); opened != 1 || ends != 1 || reports != 1 || rolls != 1 {
+		t.Errorf("[B30] %d opened mark(s), %d end(s), %d report(s), %d roll-up(s); want each once", opened, ends, reports, rolls)
+	}
+}
+
+// runPanicClaimedFirst: a close's claim wrote the run's end before its turn
+// panicked; the recovered run writes nothing more (BR18, R416).
+func runPanicClaimedFirst(t *testing.T) {
+	setCloseWait(t, 50*time.Millisecond)
+	p := &panicTool{entered: make(chan struct{}), release: make(chan struct{})}
+	b := newBG(t, "BR18", Options{Tools: append(minionTestTools(), p)})
+	b.minion("s2", boomCall(), llmtest.Text("never"))
+	ended := make(chan struct{})
+	b.a.afterRunEnd = func(*minionRun) { close(ended) }
+	job := bgJob()
+	job.Tools, job.ParentCall = []string{"boom"}, ""
+	if _, err := (&minionRunner{a: b.a, parent: b.root}).Start(t.Context(), job, nil); err != nil {
+		t.Fatalf("[BR18] start: %v", err)
+	}
+	waitClosed(t, "BR18", p.entered, "the tool never started")
+	b.closeRoot(t, "BR18") // its claim writes the end interrupted
+	close(p.release)
+	waitClosed(t, "BR18", ended, "the panicking run never ended")
+	if n, status := b.endsOf("s2"); n != 1 || status != statusInterrupted {
+		t.Errorf("[BR18] %d end(s), the last %q; want the close's one interrupted end", n, status)
+	}
+}
+
+// runOuterCancelReachesTurn: the minion's claimed turn is what an outer
+// session/cancel naming its id cancels (B31, BR25).
+func runOuterCancelReachesTurn(t *testing.T) {
+	b := newBG(t, "B31", Options{})
+	s2 := b.minion("s2", llmtest.Text("never"))
+	release := s2.holdCall(1)
+	timer := time.AfterFunc(defectBound, release) // only a defect leaves the call held this long
+	t.Cleanup(func() { timer.Stop(); release() })
+	run := spawnMinion(t, "B31", b.minionFixture, b.root, minionJob("read"))
+	waitClosed(t, "B31", s2.reached(1), "the minion's model call never began")
+	if err := b.c.Client.Cancel(t.Context(), acp.CancelNotification{SessionId: "s2"}); err != nil {
+		t.Fatalf("[B31] session/cancel: %v", err)
+	}
+	waitClosed(t, "B31", run.Done(), "the run never ended")
+	if o := run.Outcome(); o.Status != statusCancelled {
+		t.Errorf("[B31] after an outer session/cancel of its id the minion ended %q, want cancelled", o.Status)
+	}
+}
+
+// runSecondTurnRefused: a second direct turn on a minion whose turn runs is
+// refused as a second prompt on a root is (B31, BR25).
+func runSecondTurnRefused(t *testing.T) {
+	b := newBG(t, "B31", Options{})
+	s2 := b.minion("s2", llmtest.Text("done"))
+	release := s2.holdCall(1)
+	t.Cleanup(release)
+	run := spawnMinion(t, "B31", b.minionFixture, b.root, minionJob("read"))
+	waitClosed(t, "B31", s2.reached(1), "the minion's model call never began")
+	turn, err := b.a.claimMinionTurn(t.Context(), b.session("s2"), "again")
+	if turn != nil || err == nil || !strings.Contains(err.Error(), "a prompt is already running") {
+		t.Errorf("[B31] a second direct turn while the first runs: claimed %v, %v; want refused, a prompt is already running", turn != nil, err)
+	}
+	release()
+	waitClosed(t, "B31", run.Done(), "the run never ended")
+}
+
+// runClaimReleasedAtTurnEnd: a foreground run past R375's bound ends while its
+// deaf turn runs on; the turn's claim is released only when that turn
+// returns, and the run shows stopping until then (BR17, R465).
+func runClaimReleasedAtTurnEnd(t *testing.T) {
+	setCloseWait(t, 50*time.Millisecond)
+	b := newBG(t, "BR17", Options{})
+	s2 := b.minion("s2", llmtest.Text("late"))
+	release, _ := deafBound(t, s2, 1)
+	run := spawnMinion(t, "BR17", b.minionFixture, b.root, minionJob("read"))
+	waitClosed(t, "BR17", s2.reached(1), "the minion's model call never began")
+	run.Cancel()
+	waitClosed(t, "BR17", run.Done(), "the run never ended at R375's bound")
+	ms := b.session("s2")
+	b.a.mu.Lock()
+	idle := ms.idle
+	b.a.mu.Unlock()
+	if idle == nil || chanClosed(idle) {
+		t.Error("[BR17] the turn's claim was released at the run's end, while its turn still ran")
+	}
+	if mr := b.a.trackedRun(b.root, "s2"); mr == nil || !mr.marked.Load() {
+		t.Error("[BR17] the run past its bound is not followed as stopping while its turn runs")
+	}
+	release()
+	waitClosed(t, "BR17", idle, "the turn's claim was never released after its turn returned")
+	b.untracked(t, "s2")
+}
+
+// runCancelBeforeClaim: a run cancelled between its open and its claim claims
+// no turn and writes nothing to the minion's file; its roll-up is estimated
+// (BR17, R388).
+func runCancelBeforeClaim(t *testing.T) {
+	setCloseWait(t, 50*time.Millisecond)
+	b := newBG(t, "BR17", Options{})
+	at, proceed := make(chan *liveSession, 1), make(chan struct{})
+	b.a.beforeMinionClaim = func(ms *liveSession) { at <- ms; <-proceed }
+	run := spawnMinion(t, "BR17", b.minionFixture, b.root, minionJob("read"))
+	var ms *liveSession
+	select {
+	case ms = <-at:
+	case <-time.After(defectBound):
+		t.Fatal("[BR17] the run never reached its claim")
+	}
+	before := len(logEntries(ms))
+	run.Cancel()
+	close(proceed)
+	waitClosed(t, "BR17", run.Done(), "the run never ended")
+	if n, _ := b.claimsOfID("s2"); n != 0 {
+		t.Errorf("[BR17] the cancelled run claimed %d turn(s), want none", n)
+	}
+	if after := len(logEntries(ms)); after != before {
+		t.Errorf("[BR17] the minion's file gained %d entries after the run's cancel, want none", after-before)
+	}
+	if rolls := rollUpsOf(b.root.log.Entries(), "s2"); len(rolls) != 1 || !estimatedRoll(rolls[0]) {
+		t.Errorf("[BR17] the roll-ups %+v, want one, estimated", rolls)
+	}
+}
+
+// runClosedBeforeClaim: a minion closed between its open and its claim, by
+// its root's close or by its own: the claim is refused, and nothing is
+// appended to the minion's closed log (BR17, PR1). The root's close also
+// cancels the run, so its leg holds the context check as well; the minion's
+// own close leaves the run's context live, so its leg holds the liveness
+// check alone (PLBR17c).
+func runClosedBeforeClaim(t *testing.T) {
+	t.Run("root_closed", func(t *testing.T) {
+		setCloseWait(t, 50*time.Millisecond)
+		logs := &syncBuffer{}
+		b := newBG(t, "BR17", Options{Logger: slog.New(slog.NewTextHandler(logs, nil))})
+		ms, proceed := heldBeforeClaim(t, b)
+		before := len(logEntries(ms))
+		b.closeRoot(t, "BR17") // its sweep closes the minion, and claims the run past closeWait
+		close(proceed)
+		end := time.Now().Add(defectBound)
+		spin(func() bool { return strings.Contains(logs.String(), "earlier claimant") || time.Now().After(end) })
+		if !strings.Contains(logs.String(), "earlier claimant") {
+			t.Fatal("[BR17] the run never ended after its root closed")
+		}
+		if after := len(logEntries(ms)); after != before {
+			t.Errorf("[BR17] %d entries appended to the closed minion's log, want none", after-before)
+		}
+		if n := b.a.claimsOf(ms); n != 0 {
+			t.Errorf("[BR17] the closed minion claimed %d turn(s), want none", n)
+		}
+	})
+	t.Run("minion_closed", func(t *testing.T) {
+		b := newBG(t, "BR17", Options{})
+		ms, proceed := heldBeforeClaim(t, b)
+		run := b.a.trackedRun(b.root, string(ms.id))
+		before := len(logEntries(ms))
+		if err := b.a.closeMinion(t.Context(), ms); err != nil { // the root lives; the run's context is not cancelled
+			t.Fatalf("[BR17] close the minion: %v", err)
+		}
+		close(proceed)
+		waitClosed(t, "BR17", run.Done(), "the run never ended after its minion closed")
+		if after := len(logEntries(ms)); after != before {
+			t.Errorf("[BR17] %d entries appended to the closed minion's log, want none", after-before)
+		}
+		if n := b.a.claimsOf(ms); n != 0 {
+			t.Errorf("[BR17] the closed minion claimed %d turn(s), want none", n)
+		}
+		if o := run.Outcome(); o.Status != statusFailed || o.Err == nil || !strings.Contains(o.Err.Error(), "unknown session") {
+			t.Errorf("[BR17] the run ended %+v, want failed, its claim refused as an unknown session", o)
+		}
+	})
+}
+
+// heldBeforeClaim starts a foreground run of the general agent under the
+// root and holds it at hook beforeMinionClaim, after its open; it returns
+// the minion and the hold's release.
+func heldBeforeClaim(t *testing.T, b *bgFixture) (*liveSession, chan struct{}) {
+	t.Helper()
+	at, proceed := make(chan *liveSession, 1), make(chan struct{})
+	b.a.beforeMinionClaim = func(ms *liveSession) { at <- ms; <-proceed }
+	spawnMinion(t, "BR17", b.minionFixture, b.root, minionJob("read"))
+	select {
+	case ms := <-at:
+		return ms, proceed
+	case <-time.After(defectBound):
+		t.Fatal("[BR17] the run never reached its claim")
+		return nil, nil
+	}
+}
+
+// runOpenSteps: the direct open does what the link's session/new did: the
+// marked header naming the parent, the first entry, the thinking entry, its
+// id hidden, its start frames' use (BR20).
+func runOpenSteps(t *testing.T) {
+	f := startMinions(t, "BR20", Options{}, acp.ClientCapabilities{}, acp.NewSessionRequest{})
+	job := minionJob("read")
+	job.Model.Thinking = "low"
+	ms := f.open(t, "BR20", f.root, job, "m1")
+	h, entries, _, err := f.a.store.Read(t.Context(), "m1")
+	if err != nil {
+		t.Fatalf("[BR20] read the minion's file: %v", err)
+	}
+	if !h.Minion() || h.ParentSession != string(f.root.id) {
+		t.Errorf("[BR20] the header: marked %v, parent %q; want marked, %s", h.Minion(), h.ParentSession, f.root.id)
+	}
+	if len(entries) < 2 || entries[0].CustomType != customMinion || entries[1].Type != session.TypeThinkingLevelChange ||
+		entries[1].ThinkingLevel != "low" {
+		t.Errorf("[BR20] the minion's entries %v, want its first entry then a thinking level of low", entryKinds(entries))
+	}
+	f.a.mu.Lock()
+	hidden, used, templates := f.a.minionIDs["m1"], ms.used, ms.templates != nil
+	f.a.mu.Unlock()
+	if !hidden || used == 0 {
+		t.Errorf("[BR20] hidden %v, the context's use %d (templates read %v); want hidden and the start frames' use", hidden, used, templates)
+	}
+}
+
+// entryKinds are entries' types, a custom one by its custom type.
+func entryKinds(entries []session.Entry) []string {
+	var out []string
+	for _, e := range entries {
+		out = append(out, e.Type+":"+e.CustomType)
+	}
+	return out
+}
+
+// runFailedLineNamesReason: a failed minion's report line names its error's
+// reason (BR28).
+func runFailedLineNamesReason(t *testing.T) {
+	f := minionRoot(t, "BR28", Options{})
+	f.mu.Lock()
+	f.scripts["s2"] = llmtest.NewScript(llmtest.Turn{Err: errBadRequest})
+	f.mu.Unlock()
+	run := startMinion(t, "BR28", f, minionJob("read"))
+	o := run.Outcome()
+	if o.Status != statusFailed || o.Err == nil {
+		t.Fatalf("[BR28] the outcome %+v, want failed", o)
+	}
+	if report := subagent.Report(o, "general", "p/m", false); !strings.Contains(report, "scripted bad request") {
+		t.Errorf("[BR28] the report's line does not name the error's reason:\n%s", report)
+	}
+}
+
+// TestMinionClose_0089: closeMinion cancels a minion's running turn and takes
+// it out of the sessions map in one section, so a claim racing the close is
+// either cancelled or refused (0089-MADR BR30). The race is driven by the
+// hook afterMinionTaken, never by a sleep.
+func TestMinionClose_0089(t *testing.T) {
+	t.Run("claim_in_close", func(t *testing.T) {
+		setCloseWait(t, 50*time.Millisecond) // a defect's claimed turn is waited for no longer
+		f := startMinions(t, "BR30", Options{}, acp.ClientCapabilities{}, acp.NewSessionRequest{})
+		ms := f.open(t, "BR30", f.root, minionJob("read"), "m1")
+		before := len(logEntries(ms))
+		var (
+			ran      bool
+			claimed  bool
+			claimErr error
+		)
+		f.a.afterMinionTaken = func(s *liveSession) {
+			ran = true
+			turn, err := f.a.claimMinionTurn(context.WithoutCancel(t.Context()), s, "raced")
+			claimed, claimErr = turn != nil, err
+			if turn != nil {
+				go func() { _, _ = turn() }() // only a defect claims it: it ends on its own
+			}
+		}
+		if err := f.a.closeMinion(t.Context(), ms); err != nil {
+			t.Fatalf("[BR30] close the minion: %v", err)
+		}
+		if !ran {
+			t.Fatal("[BR30] the hook afterMinionTaken never ran")
+		}
+		if claimed || claimErr == nil || !strings.Contains(claimErr.Error(), "unknown session") {
+			t.Errorf("[BR30] a claim made as the minion closed: claimed %v, %v; want refused, unknown session", claimed, claimErr)
+		}
+		if after := len(logEntries(ms)); after != before {
+			t.Errorf("[BR30] %d entries appended to the closed minion's log, want none", after-before)
+		}
+	})
+	t.Run("claimed_first_cancelled", func(t *testing.T) {
+		setCloseWait(t, 50*time.Millisecond) // a turn the close did not cancel is waited for no longer
+		b := newBG(t, "BR30", Options{})
+		s2 := b.minion("s2", llmtest.Text("never"))
+		release := s2.holdCall(1)
+		t.Cleanup(release)
+		ms := b.open(t, "BR30", b.root, minionJob("read"), "s2")
+		type answer struct {
+			resp acp.PromptResponse
+			err  error
+		}
+		done := make(chan answer, 1)
+		go func() {
+			resp, err := b.directTurn(context.WithoutCancel(t.Context()), "s2", "go")
+			done <- answer{resp, err}
+		}()
+		waitClosed(t, "BR30", s2.reached(1), "the minion's model call never began")
+		if err := b.a.closeMinion(t.Context(), ms); err != nil {
+			t.Fatalf("[BR30] close the minion: %v", err)
+		}
+		select {
+		case r := <-done:
+			if r.err == nil && r.resp.StopReason != acp.StopReasonCancelled {
+				t.Errorf("[BR30] the turn claimed before the close answered %q, want cancelled", r.resp.StopReason)
+			}
+		case <-time.After(defectBound):
+			t.Fatal("[BR30] the turn claimed before the close was never cancelled")
+		}
+		select {
+		case <-s2.cancelled(1):
+		default:
+			t.Error("[BR30] the turn's model call was not ended by its context")
+		}
+	})
+}
+
+// TestMinionInfo_0089: the guard of a minion's job refuses an unknown parent,
+// a parent outside its root, a depth other than 1 or 2, and no tools, each
+// -32602 with R328's reason and no minion (0089-MADR BR31). It is called
+// directly: openMinion derives the root from the parent, so the root's
+// refusal is not reachable through it.
+func TestMinionInfo_0089(t *testing.T) {
+	refused := func(t *testing.T, f *minionFixture, root, parent *liveSession, job subagent.Job, want string) {
+		t.Helper()
+		info, err := f.a.minionInfoOf(root, parent, job, "m1")
+		if info != nil {
+			t.Errorf("[BR31] the guard made a minion %+v, want it refused with %q", *info, want)
+		}
+		if code, reason := rpcRefusal(t, "BR31", err); code != -32602 || !strings.Contains(reason, want) {
+			t.Errorf("[BR31] refused %d %q, want -32602 with %q", code, reason, want)
+		}
+	}
+	t.Run("unknown_parent", func(t *testing.T) {
+		f := startMinions(t, "BR31", Options{}, acp.ClientCapabilities{}, acp.NewSessionRequest{})
+		m0 := f.open(t, "BR31", f.root, minionJob("read"), "m0")
+		if err := f.a.closeMinion(t.Context(), m0); err != nil {
+			t.Fatalf("[BR31] close m0: %v", err)
+		}
+		job := minionJob("read")
+		job.Depth = 2
+		refused(t, f, f.root, m0, job, "unknown parent session")
+	})
+	t.Run("not_under_root", func(t *testing.T) {
+		t.Run("other_root", func(t *testing.T) {
+			f := startMinions(t, "BR31", Options{}, acp.ClientCapabilities{}, acp.NewSessionRequest{})
+			other := f.session(newSession(t, f.c, t.TempDir(), nil).SessionId)
+			refused(t, f, other, f.root, minionJob("read"), "neither root")
+		})
+		t.Run("root_is_a_minion", func(t *testing.T) {
+			f := startMinions(t, "BR31", Options{}, acp.ClientCapabilities{}, acp.NewSessionRequest{})
+			m0 := f.open(t, "BR31", f.root, minionJob("read"), "m0")
+			refused(t, f, m0, m0, minionJob("read"), "neither root")
+		})
+	})
+	t.Run("bad_depth", func(t *testing.T) {
+		f := startMinions(t, "BR31", Options{}, acp.ClientCapabilities{}, acp.NewSessionRequest{})
+		for _, depth := range []int{0, 3} {
+			job := minionJob("read")
+			job.Depth = depth
+			refused(t, f, f.root, f.root, job, "depth must be 1 or 2")
+		}
+	})
+	t.Run("no_tools", func(t *testing.T) {
+		f := startMinions(t, "BR31", Options{}, acp.ClientCapabilities{}, acp.NewSessionRequest{})
+		refused(t, f, f.root, f.root, minionJob(), "no tools")
+	})
+}
+
+// TestMinionQuestion_0089: a denied permission fails the minion's tool call
+// only; the minion goes on and decides (0089-MADR G4).
+func TestMinionQuestion_0089(t *testing.T) {
+	t.Run("deny_fails_call_only", func(t *testing.T) {
+		ask := &askClient{ask: func(context.Context, acp.RequestPermissionRequest) (acp.RequestPermissionResponse, error) {
+			return selected("reject_once"), nil
+		}}
+		f := askRoot(t, "G4", Options{}, acp.ClientCapabilities{}, ask)
+		f.mu.Lock()
+		f.scripts["s2"] = llmtest.NewScript(llmtest.ToolCall("w1", "write", `{"path":"s2.txt","content":"x"}`), llmtest.Text("decided"))
+		f.mu.Unlock()
+		run := startMinion(t, "G4", f, writeJob(""))
+		if o := run.Outcome(); o.Status != "completed" || !strings.Contains(o.Text, "decided") {
+			t.Errorf("[G4] after a deny the minion ended %q with %q, want completed, its own reply", o.Status, o.Text)
+		}
+		if n := len(f.script("s2").Requests()); n != 2 {
+			t.Errorf("[G4] the minion made %d model request(s) after its denied call, want it to go on to a second", n)
+		}
+	})
+}
+
+// TestMinionConn_0089: the minion's client side (0089-MADR BR15, BR24).
+func TestMinionConn_0089(t *testing.T) {
+	t.Run("negotiated", func(t *testing.T) {
+		caps := acp.ClientCapabilities{Fs: acp.FileSystemCapabilities{ReadTextFile: true, WriteTextFile: true}, Terminal: true,
+			Session: offersNotices.Session}
+		f := startMinions(t, "BR15", Options{}, caps, acp.NewSessionRequest{})
+		ms := f.open(t, "BR15", f.root, minionJob("read"), "m1")
+		want := acp.ClientCapabilities{Fs: caps.Fs, Terminal: true}
+		f.a.mu.Lock()
+		got, conn := ms.peer.client, ms.peer.conn
+		f.a.mu.Unlock()
+		if !reflect.DeepEqual(got, want) || ms.peer == f.root.peer {
+			t.Errorf("[BR15] the minion's peer's client %+v (the root's peer %v), want its own with exactly %+v", got, ms.peer == f.root.peer, want)
+		}
+		if l := f.link(); l == nil || conn != clientConn(l.client) {
+			t.Error("[BR15] the minion's peer's conn is not its root's minionConn")
+		}
+		n, ok := conn.Negotiated()
+		answer, err := f.a.initializeOn(t.Context(), &peer{}, n.Request)
+		if !ok || err != nil || n.Request.ProtocolVersion != acp.ProtocolVersionNumber || !reflect.DeepEqual(n.Request.ClientCapabilities, want) ||
+			!reflect.DeepEqual(n.Response, answer) {
+			t.Errorf("[BR15] Negotiated %v: request %+v, response %+v; want the root's files and terminal and initializeOn's answer %+v",
+				ok, n.Request, n.Response, answer)
+		}
+		notice := acp.UpdateNotice(acp.NoticeSeverityInfo, "x")
+		if f.a.offers(ms, notice) || !f.a.offers(f.root, notice) {
+			t.Errorf("[BR15] a notice offered to the minion %v and to the root %v, want false and true", f.a.offers(ms, notice), f.a.offers(f.root, notice))
+		}
+	})
+	t.Run("extension_dropped", func(t *testing.T) {
+		f := minionRoot(t, "BR24", Options{ModelInfo: minionModels, Settings: func(string) SessionSettings {
+			return SessionSettings{Subagents: SubagentSettings{Enabled: true}, Compaction: compaction.Settings{KeepRecentTokens: 50}}
+		}})
+		retry := llmtest.Turn{Events: []llm.Event{llm.ProviderRetry{Attempt: 1, MaxAttempts: 3, Kind: "rate_limited"},
+			llm.Usage{InputTokens: 70000, OutputTokens: 10}, llm.TextDelta{Text: "first " + p1}, llm.Done{StopReason: llm.StopEndTurn}}}
+		f.mu.Lock()
+		f.scripts["s2"] = llmtest.NewScript(retry, llmtest.Text("SUMMARY"), llmtest.Text("second"))
+		f.mu.Unlock()
+		run := startMinion(t, "BR24", f, m2Job("read"))
+		if o := run.Outcome(); o.Status != "completed" {
+			t.Fatalf("[BR24] the minion that retried ended %q (%v), want completed", o.Status, o.Err)
+		}
+		if _, err := f.directTurn(t.Context(), "s2", "again "+p2); err != nil {
+			t.Fatalf("[BR24] the minion's second turn, which compacts: %v", err)
+		}
+		var kinds []string
+		for _, e := range f.session("s2").tree.Path() {
+			kinds = append(kinds, e.Type)
+		}
+		if !slices.Contains(kinds, session.TypeCompaction) {
+			t.Fatalf("[BR24] the minion did not compact: %v", kinds)
+		}
+		for _, n := range f.outer.Notices() {
+			if strings.Contains(string(n.Params), `"s2"`) {
+				t.Errorf("[BR24] the outer client received %s naming the minion: %s", n.Method, n.Params)
+			}
+		}
+	})
+}
+
+// directTurn runs a direct turn on minion id, as a run does: the fixture's
+// direct turn, through the run's own entry point (0089-MADR BR16, BR17).
+func (f *minionFixture) directTurn(ctx context.Context, id acp.SessionId, text string) (acp.PromptResponse, error) {
+	ms := f.session(id)
+	if ms == nil {
+		return acp.PromptResponse{}, errors.New("minion " + string(id) + " is not live")
+	}
+	turn, err := f.a.claimMinionTurn(ctx, ms, text)
+	if err != nil {
+		return acp.PromptResponse{}, err
+	}
+	return turn()
+}

@@ -131,10 +131,7 @@ func TestMinionSharesMCP_0076(t *testing.T) {
 		f.scripts["s2"] = llmtest.NewScript(llmtest.ToolCall("e1", "mcp__web__echo", `{"text":"from the minion"}`), llmtest.Text("echoed"))
 		f.mu.Unlock()
 		f.rootPrompt(t, "R354")
-		f.a.mu.Lock()
-		l := f.a.links[f.root.id]
-		f.a.mu.Unlock()
-		if _, err := l.conn.CloseSession(t.Context(), acp.CloseSessionRequest{SessionId: "s2"}); err != nil {
+		if err := f.a.closeMinion(t.Context(), f.session("s2")); err != nil {
 			t.Fatalf("[R354] closing the minion: %v", err)
 		}
 		f.rootPrompt(t, "R354")
@@ -146,7 +143,7 @@ func TestMinionSharesMCP_0076(t *testing.T) {
 	// A root closed while its minion's MCP call is under way: the minion's
 	// turn ends first (R362). The order is read on the server: when the
 	// root's manager ends its MCP session (the client's DELETE), the minion
-	// is already out of the sessions map, which closeLink takes it from
+	// is already out of the sessions map, which closeLinkBy takes it from
 	// before it ends its turn; closed first, the root's manager would end
 	// the session with the minion still in it, mid-call.
 	t.Run("root_close", func(t *testing.T) {
@@ -295,10 +292,7 @@ func abandonedTurn(t *testing.T, end abandonEnd) {
 		return
 	}
 	if end == endLeftEarlier || end == endLeftEarlierEnded {
-		f.a.mu.Lock()
-		l := f.a.links[f.root.id]
-		f.a.mu.Unlock()
-		if _, err := l.conn.CloseSession(t.Context(), acp.CloseSessionRequest{SessionId: "s2"}); err != nil {
+		if err := f.a.closeMinion(t.Context(), f.session("s2")); err != nil {
 			t.Fatalf("[R365] closing the minion: %v", err)
 		}
 	}
@@ -380,11 +374,10 @@ func leftDuringClose(t *testing.T, f *minionFixture, logs *syncBuffer, deletes *
 	stuckID string,
 ) {
 	t.Helper()
-	l := f.link()
+	ms := f.session(closing)
 	minionClosed := make(chan error, 1)
 	go func() {
-		_, err := l.conn.CloseSession(t.Context(), acp.CloseSessionRequest{SessionId: closing})
-		minionClosed <- err
+		minionClosed <- f.a.closeMinion(t.Context(), ms)
 	}()
 	waitR365(t, "the minion's close never took it out of the sessions", func() bool { return f.session(acp.SessionId(stuckID)) == nil })
 	if _, err := f.c.Client.CloseSession(t.Context(), acp.CloseSessionRequest{SessionId: f.root.id}); err != nil {
@@ -687,11 +680,8 @@ func TestMinionCompacts_0076(t *testing.T) {
 	f.scripts["s2"] = llmtest.NewScript(full("first "+p1, 70000), llmtest.Text("SUMMARY"), llmtest.Text("second"))
 	f.mu.Unlock()
 	run := startMinion(t, "R71", f, m2Job("read"))
-	f.a.mu.Lock()
-	l := f.a.links[f.root.id]
-	f.a.mu.Unlock()
 	id := acp.SessionId(run.Session())
-	if _, err := l.conn.Prompt(t.Context(), acp.PromptRequest{SessionId: id, Prompt: []acp.ContentBlock{acp.TextBlock("again " + p2)}}); err != nil {
+	if _, err := f.directTurn(t.Context(), id, "again "+p2); err != nil {
 		t.Fatalf("[R71] the minion's second prompt: %v", err)
 	}
 	// The minion's entries are read from its session, not by _gobble/*

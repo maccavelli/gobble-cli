@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log/slog"
 	"maps"
+	"runtime/debug"
 	"slices"
 	"strings"
 	"sync"
@@ -89,8 +90,8 @@ type reportRef struct {
 
 // minionLines are the lines of the minions list a compaction keeps (R28): one
 // per minion s spawned on its path, with its agent, description and state, the
-// status of its end or, with none, queued, running or interrupted as the link
-// tracks it.
+// status of its end or, with none, queued, running or interrupted as the
+// root's holder tracks it.
 func (a *Agent) minionLines(s *liveSession) []string {
 	path := s.tree.Path()
 	root := s
@@ -294,9 +295,13 @@ func (r *minionRun) outcomeOf(err error) subagent.Outcome {
 }
 
 // runBackground is a background run's goroutine: its slot, its session, its
-// prompt, then its end, which every path out of it makes (R425).
+// turn, run inline, then its end, which every path out of it makes (R425). A
+// panic on it, its turn's included, is recovered at its top: the run ends
+// failed "internal error", and its end writes only the entries the written
+// set lacks, through the claim (0089-MADR B14, B30, BR14, BR18).
 func (a *Agent) runBackground(ctx context.Context, stop context.CancelFunc, l *minionLink, run *minionRun, place *subagent.Place) {
 	parent, job := run.parent, run.job
+	t := &minionTask{a: a, run: run}
 	var (
 		ms        *liveSession
 		o         = subagent.Outcome{Session: string(run.id), Status: statusFailed, Err: errors.New("the minion's run ended before it reported")}
@@ -309,7 +314,12 @@ func (a *Agent) runBackground(ctx context.Context, stop context.CancelFunc, l *m
 			a.afterRunEnd(run)
 		}
 	}()
-	defer func() { a.endRun(context.WithoutCancel(ctx), run, ms, o, estimated) }()
+	defer func() {
+		if v := recover(); v != nil {
+			o, estimated = t.panicked(v, debug.Stack()), false
+		}
+		t.endBackground(context.WithoutCancel(ctx), ms, o, estimated)
+	}()
 	if err := place.Wait(ctx); err != nil {
 		o = run.outcomeOf(err) // a queued minion's turn was cancelled: it never starts (R402)
 		return
@@ -319,9 +329,10 @@ func (a *Agent) runBackground(ctx context.Context, stop context.CancelFunc, l *m
 	ms, err := a.openMinion(ctx, parent, job, run.id)
 	if err == nil {
 		err = a.writeOpened(ctx, parent, ms)
-		if err != nil {
-			_, cerr := l.conn.CloseSession(context.WithoutCancel(ctx), acp.CloseSessionRequest{SessionId: run.id})
-			err = errors.Join(err, cerr)
+		if err == nil {
+			t.mark(writtenOpened)
+		} else {
+			err = errors.Join(err, a.closeMinion(context.WithoutCancel(ctx), ms)) // 0089-MADR BR21
 			ms = nil
 		}
 	}
@@ -333,7 +344,13 @@ func (a *Agent) runBackground(ctx context.Context, stop context.CancelFunc, l *m
 	run.session = ms
 	run.mu.Unlock()
 	claims := a.claimsOf(ms)
-	resp, err := l.conn.Prompt(ctx, acp.PromptRequest{SessionId: run.id, Prompt: []acp.ContentBlock{acp.TextBlock(job.Request.Prompt)}})
+	// Its turn, claimed through the one entry point and run inline here
+	// (0089-MADR BR17); a refused claim runs nothing.
+	var resp acp.PromptResponse
+	turn, err := a.claimMinionTurn(ctx, ms, job.Request.Prompt)
+	if err == nil {
+		resp, err = turn()
+	}
 	if ctx.Err() != nil {
 		run.mu.Lock()
 		run.cancelled = true // the parent's turn ended it
@@ -386,18 +403,6 @@ func (r *minionRun) opened() *liveSession {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	return r.session
-}
-
-// endRun is the run's goroutine's end of it: when it wins the claim it writes
-// the end, and when an expiry's claimant has it already, its end is dropped
-// with one warning (R416, R419).
-func (a *Agent) endRun(ctx context.Context, run *minionRun, ms *liveSession, o subagent.Outcome, estimated bool) {
-	if !run.claim() {
-		a.logger.WarnContext(ctx, "minion: its end came after an earlier claimant wrote it; dropped",
-			slog.String("session", string(run.id)), slog.String("parent", string(run.parent.id)))
-		return
-	}
-	a.settleRun(ctx, run, ms, o, estimated)
 }
 
 // expireRun ends a run still going when its parent's cancelled turn has waited
@@ -456,34 +461,55 @@ func (a *Agent) settleRun(ctx context.Context, run *minionRun, ms *liveSession, 
 // returns the report's text. A report whose append fails is logged and still
 // delivered, from memory; after a restart the run reads as R415 says (R423).
 func (a *Agent) reportRun(ctx context.Context, run *minionRun, o subagent.Outcome) string {
-	parent, job := run.parent, run.job
-	text := fmt.Sprintf("<minion_report session=%q status=%q>\n</minion_report>", run.id, o.Status)
-	if job.Report != nil {
-		text = job.Report(o)
+	text := reportTextOf(run, o)
+	a.deliverReport(run, o, text, a.appendReport(ctx, run, o, text))
+	return text
+}
+
+// reportTextOf is the text of o's report of run.
+func reportTextOf(run *minionRun, o subagent.Outcome) string {
+	if run.job.Report != nil {
+		return run.job.Report(o)
 	}
+	return fmt.Sprintf("<minion_report session=%q status=%q>\n</minion_report>", run.id, o.Status)
+}
+
+// appendReport writes run's report, text, to the parent's file and returns
+// its entry's id; a failed append is logged, and the report is delivered
+// from memory all the same (R423).
+func (a *Agent) appendReport(ctx context.Context, run *minionRun, o subagent.Outcome, text string) string {
+	parent := run.parent
 	id, err := a.writeReport(ctx, parent, minionReport{Session: string(run.id), Parent: string(parent.id), Status: string(o.Status), Text: text})
 	if err != nil {
 		a.logger.WarnContext(ctx, "minion: its report was not written; it is delivered from memory",
 			slog.String("session", string(run.id)), slog.String("parent", string(parent.id)), slog.String("error", err.Error()))
 	}
-	a.noteReport(parent, text, string(run.id), id)
-	run.completeCall(o, text, job.Request.Description)
-	return text
+	return id
 }
 
-// rollRun writes the run's roll-up and end to the parent's file (R375): the
-// opened session's usage, or a roll-up of nothing for a run that never opened.
+// deliverReport makes run's report, text, known to the turn as undelivered,
+// its entry id when it was written, and completes the parent's open call with
+// it (R91).
+func (a *Agent) deliverReport(run *minionRun, o subagent.Outcome, text, id string) {
+	a.noteReport(run.parent, text, string(run.id), id)
+	run.completeCall(o, text, run.job.Request.Description)
+}
+
+// rollRun writes the run's roll-up and end to the parent's file (R375).
 func (a *Agent) rollRun(ctx context.Context, run *minionRun, ms *liveSession, o subagent.Outcome, estimated bool) {
+	a.writeRollUp(ctx, run.parent, a.rollUpOf(run, ms, estimated), string(o.Status), o.ToolCalls)
+}
+
+// rollUpOf is run's roll-up: the opened session's usage, or a roll-up of
+// nothing for a run that never opened (R375).
+func (a *Agent) rollUpOf(run *minionRun, ms *liveSession, estimated bool) rollUp {
 	parent, job := run.parent, run.job
-	var r rollUp
 	if ms != nil {
-		r = a.runRollUp(parent, ms, job.Spec.Name, estimated)
-	} else {
-		prov := cmp.Or(job.Model.Ref.Provider, a.models().Provider)
-		r = rollUp{id: string(run.id), agent: job.Spec.Name, provider: prov, model: job.Model.Ref.Model,
-			priced: a.modelOf(parent, prov, job.Model.Ref.Model).Priced}
+		return a.runRollUp(parent, ms, job.Spec.Name, estimated)
 	}
-	a.writeRollUp(ctx, parent, r, string(o.Status), o.ToolCalls)
+	prov := cmp.Or(job.Model.Ref.Provider, a.models().Provider)
+	return rollUp{id: string(run.id), agent: job.Spec.Name, provider: prov, model: job.Model.Ref.Model,
+		priced: a.modelOf(parent, prov, job.Model.Ref.Model).Priced}
 }
 
 // writeReport appends a report entry to parent's file and returns its id
@@ -519,7 +545,7 @@ func (r *minionRun) completeCall(o subagent.Outcome, text, description string) {
 }
 
 // askRoot asks conn the question req, which session s itself asks (not a
-// minion). A root with a minion link takes the link's gate, as its minions'
+// minion). A root with a minion holder takes its gate, as its minions'
 // questions do, first come first served; interim, until the schema-driven live
 // prompt queue's record supersedes this (0076-MADR R420, Q182).
 func (a *Agent) askRoot(ctx context.Context, s *liveSession, conn clientConn, req acp.RequestPermissionRequest) (acp.RequestPermissionResponse, error) {
@@ -538,7 +564,7 @@ func (a *Agent) askRoot(ctx context.Context, s *liveSession, conn clientConn, re
 }
 
 // runsOf are the background runs s started that have not ended, queued ones
-// included (R429), read from its root's link.
+// included (R429), read from its root's holder.
 func (a *Agent) runsOf(s *liveSession) []*minionRun {
 	root := s
 	if s.minion != nil {
@@ -553,7 +579,7 @@ func (a *Agent) runsOf(s *liveSession) []*minionRun {
 	return l.client.runsOf(s)
 }
 
-// trackedRun is minion id's run, when its root's link follows it: queued or
+// trackedRun is minion id's run, when its root's holder follows it: queued or
 // running (R429).
 func (a *Agent) trackedRun(root *liveSession, id string) *minionRun {
 	a.mu.Lock()
@@ -716,9 +742,9 @@ func (e *turnExpiry) stop() {
 	e.begun = true
 }
 
-// tracked are every run this link follows, either mode, queued ones included
-// (R429), in id order: a close's set (R137).
-func (c *minionClient) tracked() []*minionRun {
+// tracked are every run the root's holder follows, either mode, queued ones
+// included (R429), in id order: a close's set (R137).
+func (c *minionConn) tracked() []*minionRun {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	out := slices.Collect(maps.Values(c.runs))
@@ -727,7 +753,7 @@ func (c *minionClient) tracked() []*minionRun {
 }
 
 // deadline is a close's one closeWait: c closes when it runs out. The root's
-// turn's wait and the link's waits for the minions share it, with no second
+// turn's wait and the waits for its minions share it, with no second
 // wait racing an equal one (R421).
 type deadline struct {
 	c chan struct{}
@@ -742,13 +768,13 @@ func newDeadline(d time.Duration) *deadline {
 
 func (d *deadline) stop() { d.t.Stop() }
 
-// endRuns is the close's side of R137 for link l, before the link's agent and
+// endRuns is the close's side of R137 for holder l, before its minions and
 // the parents' logs close, for `session/close` and `Agent.Close` alike (R417):
-// every run the link tracks, queued ones included (R429), is cancelled and
+// every run the holder tracks, queued ones included (R429), is cancelled and
 // waited for until dl; each that has not ended is then claimed, deepest first
 // (R421), so that its end `interrupted` and its roll-up so far, estimated, are
 // in its parent's file, a depth-2 run's before its depth-1 parent's roll-up
-// reads that file. The link is gone from its map by then, so no run of it is
+// reads that file. The holder is gone from its map by then, so no run of it is
 // followed after the claim: a minion's line reads `interrupted`, never
 // `stopping`, as it does after a reload in the same process (R447). A
 // run whose own goroutine holds the claim is writing its end, and is waited for.

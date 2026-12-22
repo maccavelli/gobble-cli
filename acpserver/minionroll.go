@@ -208,6 +208,15 @@ func unended(entries []session.Entry) []openSpawn {
 // has ended reconciles the run (R381). A failed end is logged, and that
 // reconciliation then writes the end alone (R387).
 func (a *Agent) writeRollUp(ctx context.Context, parent *liveSession, r rollUp, status string, toolCalls int) {
+	a.writeRollUpThen(ctx, parent, r, status, toolCalls, nil)
+}
+
+// writeRollUpThen is writeRollUp that calls landed, when it is set, with
+// each of the roll-up and the end as it lands, so a run's owner marks them
+// in its written set (0089-MADR B30, BR14, BR29). The usage update it sends
+// after them is not one of the end's writes: a panic there leaves the end as
+// written (BR29's 2026-12-22 amendment).
+func (a *Agent) writeRollUpThen(ctx context.Context, parent *liveSession, r rollUp, status string, toolCalls int, landed func(writtenEntry)) {
 	_, counted := r.entry()
 	if toolCalls < 0 {
 		toolCalls = counted
@@ -219,13 +228,19 @@ func (a *Agent) writeRollUp(ctx context.Context, parent *liveSession, r rollUp, 
 			slog.String("session", r.id), slog.String("parent", string(parent.id)), slog.String("error", err.Error()))
 		return
 	}
-	a.writeEnd(ctx, parent, r.id, status, toolCalls)
+	if landed != nil {
+		landed(writtenRollUp)
+	}
+	if a.writeEnd(ctx, parent, r.id, status, toolCalls) && landed != nil {
+		landed(writtenEnd)
+	}
 	out := newUpdates(ctx, a.connOf(parent), parent.id)
 	out.send(a.contextUpdate(parent, a.usedOf(parent)))
 }
 
-// writeEnd appends minion id's end to parent's file; a failure is logged.
-func (a *Agent) writeEnd(ctx context.Context, parent *liveSession, id, status string, toolCalls int) {
+// writeEnd appends minion id's end to parent's file and says whether it
+// landed; a failure is logged.
+func (a *Agent) writeEnd(ctx context.Context, parent *liveSession, id, status string, toolCalls int) bool {
 	end, err := customEntry(customMinionEnd, minionEnd{Session: id, Status: status, ToolCalls: toolCalls})
 	if err == nil {
 		err = parent.append(ctx, a.now(), end)
@@ -233,7 +248,9 @@ func (a *Agent) writeEnd(ctx context.Context, parent *liveSession, id, status st
 	if err != nil {
 		a.logger.WarnContext(ctx, "minion: its end was not written", slog.String("session", id),
 			slog.String("parent", string(parent.id)), slog.String("error", err.Error()))
+		return false
 	}
+	return true
 }
 
 // rolledAfter is the mark of the last roll-up of minion id after entry at,
@@ -327,7 +344,7 @@ func (a *Agent) reconcileMinions(ctx context.Context, s *liveSession) {
 		live := a.sessions[acp.SessionId(sp.Session)] != nil
 		links := slices.Collect(maps.Values(a.links))
 		a.mu.Unlock()
-		// A run any link tracks, queued ones included, is not left unended by a
+		// A run any holder tracks, queued ones included, is not left unended by a
 		// restart (R429).
 		live = live || slices.ContainsFunc(links, func(l *minionLink) bool { return l.client.runOf(acp.SessionId(sp.Session)) != nil })
 		if live {

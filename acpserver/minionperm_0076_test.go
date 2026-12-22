@@ -219,8 +219,9 @@ var rank = map[string]int{modePlan: 0, modeDefault: 1, modeAcceptEdits: 2, modeB
 func TestMinionMetaChecked_0076(t *testing.T) {
 	t.Run("unknown_mode", func(t *testing.T) {
 		f := startMinions(t, "R368", Options{}, acp.ClientCapabilities{}, acp.NewSessionRequest{})
-		err := f.rawNew(t, minionNewMeta{Session: "m1", Root: string(f.root.id), Parent: string(f.root.id), Depth: 1,
-			Tools: []string{"read"}, Mode: "sideways"})
+		job := minionJob("read")
+		job.Mode = "sideways"
+		_, err := f.a.openMinion(t.Context(), f.root, job, "m1")
 		if code, reason := rpcRefusal(t, "R368", err); code != -32602 || !strings.Contains(reason, "sideways") {
 			t.Errorf("[R368] an unknown mode: %d %q, want -32602 naming it", code, reason)
 		}
@@ -476,7 +477,7 @@ func TestMinionPlanConsent_0076(t *testing.T) {
 		f.mu.Unlock()
 		run := startMinion(t, "R93", f, m2Job("read"))
 		id := acp.SessionId(run.Session())
-		if _, err := f.link().conn.Prompt(t.Context(), acp.PromptRequest{SessionId: id, Prompt: []acp.ContentBlock{acp.TextBlock("again " + p2)}}); err != nil {
+		if _, err := f.directTurn(t.Context(), id, "again "+p2); err != nil {
 			t.Fatalf("[R93] the minion's second prompt: %v", err)
 		}
 		f.a.mu.Lock()

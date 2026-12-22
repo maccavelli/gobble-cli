@@ -29,6 +29,10 @@ var statusLines = map[Status]string{
 	"interrupted": "The minion's run ended with the process.",
 }
 
+// noReply is the status line of a minion that completed with no reply text
+// (0089-MADR B22).
+const noReply = "The minion ended without a reply."
+
 // attr escapes an attribute's value in the report's opening tag.
 var attr = strings.NewReplacer("&", "&amp;", `"`, "&quot;", "<", "&lt;")
 
@@ -56,8 +60,11 @@ func Report(o Outcome, agent, model string, spec bool) string {
 		b.WriteString(tags.ReplaceAllString(strings.TrimRight(kept, "\n"), "&lt;$1") + "\n")
 	}
 	line := statusLines[o.Status]
-	if o.Status == "failed" && o.Err != nil {
+	switch {
+	case o.Status == "failed" && o.Err != nil:
 		line = o.Err.Error()
+	case o.Status == "completed" && strings.TrimRight(o.Text, "\n") == "":
+		line = noReply // 0089-MADR B22
 	}
 	if line != "" {
 		b.WriteString(line + "\n")

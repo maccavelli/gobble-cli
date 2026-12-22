@@ -195,7 +195,7 @@ func persistedAtExit(running bool) func(*testing.T) {
 		if running {
 			b.minion("s2", llmtest.ToolCall("r1", "read", `{"path":"x"}`), llmtest.Text("part"))
 			ms := b.open(t, "R415", b.root, minionJob("read"), "s2")
-			if _, err := b.link().conn.Prompt(t.Context(), acp.PromptRequest{SessionId: "s2", Prompt: []acp.ContentBlock{acp.TextBlock("the task")}}); err != nil {
+			if _, err := b.directTurn(t.Context(), "s2", "the task"); err != nil {
 				t.Fatalf("[R415] prompt the minion: %v", err)
 			}
 			putAll(t, b.root, bgSpawn(t, "s1", "s2", "general"))

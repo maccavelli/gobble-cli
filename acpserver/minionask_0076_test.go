@@ -248,14 +248,16 @@ func (f *minionFixture) spawnSecond(t *testing.T, row string, job subagent.Job) 
 	return run
 }
 
-// waitAsked waits for minion id's question on its link, before the gate.
+// waitAsked waits for minion id's question to wait at the root's gate,
+// behind the question the client holds (0089-MADR BR16: no link's frames to
+// read; the gate's waiters, as bg5's R420 leg reads them).
 func (f *minionFixture) waitAsked(t *testing.T, row, id string) {
 	t.Helper()
-	asked := func(fr wireFrame) bool {
-		return fr.Method == string(acp.ClientMethodSessionRequestPermission) && fr.Params["sessionId"] == id
-	}
-	if !slices.ContainsFunc(waitFrames(f.out, asked), asked) {
-		t.Fatalf("[%s] minion %s never asked", row, id)
+	gate := f.link().client.gate
+	for end := time.Now().Add(5 * time.Second); gate.waiting.Load() == 0; time.Sleep(time.Millisecond) {
+		if time.Now().After(end) {
+			t.Fatalf("[%s] minion %s never asked", row, id)
+		}
 	}
 }
 
@@ -308,7 +310,7 @@ func questionFallbackDepth2(t *testing.T) {
 // answered cancelled, whichever the connection sees first (R127, Q127's
 // "resolves once").
 func questionCancelBeforeAnswer(t *testing.T) {
-	var c *minionClient
+	var c *minionConn
 	ask := &askClient{ask: func(context.Context, acp.RequestPermissionRequest) (acp.RequestPermissionResponse, error) {
 		c.cancelQuestions("m1")
 		return selected(allowAlways), nil
@@ -729,7 +731,7 @@ func fsTerminalForeignID(t *testing.T) {
 	f.checkRootIDs(t, ask, "create", "output", "wait_for_exit", "kill", "release")
 	// A terminal its minion released is no longer its, so its close
 	// releases nothing again.
-	if _, err := f.link().conn.CloseSession(t.Context(), acp.CloseSessionRequest{SessionId: "m1"}); err != nil {
+	if err := f.a.closeMinion(t.Context(), f.session("m1")); err != nil {
 		t.Fatalf("[R21] close m1: %v", err)
 	}
 	var releases int
@@ -752,7 +754,7 @@ func fsTerminalReleased(t *testing.T) {
 	if _, err := f.link().client.CreateTerminal(t.Context(), acp.CreateTerminalRequest{SessionId: "m1", Command: "echo"}); err != nil {
 		t.Fatalf("[R21] m1's terminal: %v", err)
 	}
-	if _, err := f.link().conn.CloseSession(t.Context(), acp.CloseSessionRequest{SessionId: "m1"}); err != nil {
+	if err := f.a.closeMinion(t.Context(), f.session("m1")); err != nil {
 		t.Fatalf("[R21] close m1: %v", err)
 	}
 	if !released(f) {

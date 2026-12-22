@@ -518,14 +518,6 @@ func readNewSessionMeta(meta map[string]any) newSessionMeta {
 	return newSessionMeta{SessionID: str("sessionId"), ForkFrom: str("forkFrom"), Name: str("name")}
 }
 
-// minionMember is session/new's _meta.gobble.minion as it was sent, and
-// whether it was sent at all, whatever its shape (0076-MADR R19, R328).
-func minionMember(meta map[string]any) (any, bool) {
-	g, _ := jsonx.Member[map[string]any](meta, gobble) // absent or not an object is none
-	v, ok := g[metaMinion]
-	return v, ok
-}
-
 // parseTimestamp reads an entry timestamp, or gives the zero time.
 func parseTimestamp(ts string) time.Time {
 	t, err := time.Parse(time.RFC3339, ts)

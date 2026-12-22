@@ -16,17 +16,23 @@ import (
 	"github.com/maccavelli/gobble-cli/jsonx"
 )
 
-// minionClient is the acp.Client of a minion link's parent side (0076-MADR
-// O5). It follows each running minion's updates for its report and its
-// progress (R24, R58), and forwards what a minion asks of a client to its
-// root's: permission questions, one at a time through the root's gate, and
-// files and terminals, each under the root's id, as a client that did not
-// advertise subagents sees them (R21, R48, R86, R127). Every client is such
-// a client until P10a.
-type minionClient struct {
-	acp.ClientRefusals
+// minionConn is a root's minions' client side: the clientConn every minion
+// of the root's turn is run over, directly, with no wire (0089-MADR K3,
+// BR15, BR16). It follows each running minion's updates for its report and
+// its progress (0076-MADR R24, R58), and forwards what a minion asks of a
+// client to its root's: permission questions, one at a time through the
+// root's gate, and files and terminals, each under the root's id, as a
+// client that did not advertise subagents sees them (R21, R48, R86, R127).
+// Its negotiation is the root's request, its files and terminal only, with
+// initializeOn's answer, so a minion is offered no notices (BR15); an
+// extension notification is dropped and the elicitation methods answer as
+// acp.ClientRefusals does (BR24).
+type minionConn struct {
 	a    *Agent
 	root *liveSession
+	// negotiation is what Negotiated reports, fixed when the root's holder
+	// is made (BR15).
+	negotiation acp.Negotiation
 	// gate holds the one question forwarded at a time, its waiters served
 	// first come first served (R86); the root's own questions take it too
 	// (R420).
@@ -45,10 +51,33 @@ type minionClient struct {
 	swept map[acp.SessionId]bool
 }
 
-// newMinionClient is root's link's client.
-func newMinionClient(a *Agent, root *liveSession) *minionClient {
-	return &minionClient{a: a, root: root, gate: newAskGate(), runs: map[acp.SessionId]*minionRun{},
+var _ clientConn = (*minionConn)(nil)
+
+// newMinionConn is root's minions' client side, negotiated as n (BR15).
+func newMinionConn(a *Agent, root *liveSession, n acp.Negotiation) *minionConn {
+	return &minionConn{a: a, root: root, negotiation: n, gate: newAskGate(), runs: map[acp.SessionId]*minionRun{},
 		stops: map[acp.SessionId]chan struct{}{}, terminals: map[acp.TerminalId]acp.SessionId{}, swept: map[acp.SessionId]bool{}}
+}
+
+// Negotiated is the root's initialize request, its files and terminal
+// only, with initializeOn's answer (0089-MADR BR15).
+func (c *minionConn) Negotiated() (acp.Negotiation, bool) { return c.negotiation, true }
+
+// NotifyExtension drops a minion's extension notification, its compaction's
+// or its retry's, and returns nil, as the link's client side did: no
+// minion's id reaches the root's client (0089-MADR BR24; 0076-MADR R58).
+func (*minionConn) NotifyExtension(context.Context, string, any) error { return nil }
+
+// CreateElicitation answers as acp.ClientRefusals does: method-not-found
+// (0089-MADR BR24).
+func (*minionConn) CreateElicitation(ctx context.Context, r acp.CreateElicitationRequest) (acp.CreateElicitationResponse, error) {
+	return acp.ClientRefusals{}.CreateElicitation(ctx, r)
+}
+
+// CompleteElicitation answers as acp.ClientRefusals does: a notification,
+// dropped with nil (0089-MADR BR24).
+func (*minionConn) CompleteElicitation(ctx context.Context, n acp.CompleteElicitationNotification) error {
+	return acp.ClientRefusals{}.CompleteElicitation(ctx, n)
 }
 
 // askGate is the one question at a time a root's client is asked, served first
@@ -76,9 +105,9 @@ func (g *askGate) acquire(ctx context.Context) bool {
 
 func (g *askGate) release() { <-g.ch }
 
-// runsOf are the background runs followed on the link that session s started,
+// runsOf are the background runs followed for the root that session s started,
 // which have not finished, queued ones included (R429), in id order.
-func (c *minionClient) runsOf(s *liveSession) []*minionRun {
+func (c *minionConn) runsOf(s *liveSession) []*minionRun {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	var out []*minionRun
@@ -95,9 +124,9 @@ func (c *minionClient) runsOf(s *liveSession) []*minionRun {
 	return out
 }
 
-// runOf is the run of minion id this link follows, queued or running, nil
+// runOf is the run of minion id the root's holder follows, queued or running, nil
 // when it follows none (R429).
-func (c *minionClient) runOf(id acp.SessionId) *minionRun {
+func (c *minionConn) runOf(id acp.SessionId) *minionRun {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	return c.runs[id]
@@ -105,13 +134,13 @@ func (c *minionClient) runOf(id acp.SessionId) *minionRun {
 
 // track follows run's updates; untrack stops, and releases the terminals
 // its minion left (R21).
-func (c *minionClient) track(run *minionRun) {
+func (c *minionConn) track(run *minionRun) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.runs[run.id] = run
 }
 
-func (c *minionClient) untrack(ctx context.Context, id acp.SessionId) {
+func (c *minionConn) untrack(ctx context.Context, id acp.SessionId) {
 	c.mu.Lock()
 	delete(c.runs, id)
 	delete(c.stops, id)
@@ -122,7 +151,7 @@ func (c *minionClient) untrack(ctx context.Context, id acp.SessionId) {
 // SessionUpdate takes a minion's update: a tool call starts a step, and
 // the text after a run's last tool call is its report (R24, R58). An
 // update for a minion no run follows is dropped.
-func (c *minionClient) SessionUpdate(_ context.Context, n acp.SessionNotification) error {
+func (c *minionConn) SessionUpdate(_ context.Context, n acp.SessionNotification) error {
 	c.mu.Lock()
 	run := c.runs[n.SessionId]
 	c.mu.Unlock()
@@ -142,7 +171,7 @@ func (c *minionClient) SessionUpdate(_ context.Context, n acp.SessionNotificatio
 }
 
 // stopOf is minion id's stop channel.
-func (c *minionClient) stopOf(id acp.SessionId) chan struct{} {
+func (c *minionConn) stopOf(id acp.SessionId) chan struct{} {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	ch := c.stops[id]
@@ -155,7 +184,7 @@ func (c *minionClient) stopOf(id acp.SessionId) chan struct{} {
 
 // cancelQuestions answers minion id's questions cancelled: those waiting at
 // the gate are never sent, and one forwarded is withdrawn (R127).
-func (c *minionClient) cancelQuestions(id acp.SessionId) {
+func (c *minionConn) cancelQuestions(id acp.SessionId) {
 	ch := c.stopOf(id)
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -176,7 +205,7 @@ func (c *minionClient) cancelQuestions(id acp.SessionId) {
 // never sending it. A question of a minion whose root is no longer live is
 // answered cancelled, unsent; a client's failure is the minion's (R127,
 // R373).
-func (c *minionClient) RequestPermission(ctx context.Context, r acp.RequestPermissionRequest) (acp.RequestPermissionResponse, error) {
+func (c *minionConn) RequestPermission(ctx context.Context, r acp.RequestPermissionRequest) (acp.RequestPermissionResponse, error) {
 	cancelled := acp.RequestPermissionResponse{Outcome: acp.NewRequestPermissionOutcomeCancelled()}
 	out, ok := c.forwarded(r)
 	if !ok {
@@ -218,7 +247,7 @@ func (c *minionClient) RequestPermission(ctx context.Context, r acp.RequestPermi
 // stopped says stop is closed, read under c.mu, where cancelQuestions closes
 // it: a question resolves once, by whichever of its answer and its run's
 // cancel c.mu sees first (R127, Q127).
-func (c *minionClient) stopped(stop chan struct{}) bool {
+func (c *minionConn) stopped(stop chan struct{}) bool {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	select {
@@ -231,7 +260,7 @@ func (c *minionClient) stopped(stop chan struct{}) bool {
 
 // minionOf is id's session when it is a live minion of the client's live
 // root.
-func (c *minionClient) minionOf(id acp.SessionId) *liveSession {
+func (c *minionConn) minionOf(id acp.SessionId) *liveSession {
 	c.a.mu.Lock()
 	defer c.a.mu.Unlock()
 	m := c.a.sessions[id]
@@ -243,7 +272,7 @@ func (c *minionClient) minionOf(id acp.SessionId) *liveSession {
 
 // forwarded is r as the root's client gets it, or false when r's minion is
 // not a live one of the live root (R48).
-func (c *minionClient) forwarded(r acp.RequestPermissionRequest) (acp.RequestPermissionRequest, bool) {
+func (c *minionConn) forwarded(r acp.RequestPermissionRequest) (acp.RequestPermissionRequest, bool) {
 	m := c.minionOf(r.SessionId)
 	if m == nil {
 		return r, false
@@ -296,7 +325,7 @@ func withMinionMeta(meta map[string]any, prefix string, mm acpext.MinionMeta) (m
 
 // target is the root's connection for a request of minion id, or the
 // request's refusal (R21, R131).
-func (c *minionClient) target(id acp.SessionId) (clientConn, *liveSession, error) {
+func (c *minionConn) target(id acp.SessionId) (clientConn, *liveSession, error) {
 	m := c.minionOf(id)
 	if m == nil {
 		return nil, nil, invalidParams(id, "minion: its root is closed")
@@ -309,7 +338,7 @@ func (c *minionClient) target(id acp.SessionId) (clientConn, *liveSession, error
 }
 
 // ReadTextFile forwards a minion's read under its root's id (R21).
-func (c *minionClient) ReadTextFile(ctx context.Context, r acp.ReadTextFileRequest) (acp.ReadTextFileResponse, error) {
+func (c *minionConn) ReadTextFile(ctx context.Context, r acp.ReadTextFileRequest) (acp.ReadTextFileResponse, error) {
 	conn, _, err := c.target(r.SessionId)
 	if err != nil {
 		return acp.ReadTextFileResponse{}, err
@@ -319,7 +348,7 @@ func (c *minionClient) ReadTextFile(ctx context.Context, r acp.ReadTextFileReque
 }
 
 // WriteTextFile forwards a minion's write under its root's id (R21).
-func (c *minionClient) WriteTextFile(ctx context.Context, r acp.WriteTextFileRequest) (acp.WriteTextFileResponse, error) {
+func (c *minionConn) WriteTextFile(ctx context.Context, r acp.WriteTextFileRequest) (acp.WriteTextFileResponse, error) {
 	conn, _, err := c.target(r.SessionId)
 	if err != nil {
 		return acp.WriteTextFileResponse{}, err
@@ -331,7 +360,7 @@ func (c *minionClient) WriteTextFile(ctx context.Context, r acp.WriteTextFileReq
 // CreateTerminal forwards a minion's terminal under its root's id, with the
 // minion's absolute cwd when it names none, and keeps it as the minion's
 // (R21; ACP-30).
-func (c *minionClient) CreateTerminal(ctx context.Context, r acp.CreateTerminalRequest) (acp.CreateTerminalResponse, error) {
+func (c *minionConn) CreateTerminal(ctx context.Context, r acp.CreateTerminalRequest) (acp.CreateTerminalResponse, error) {
 	conn, m, err := c.target(r.SessionId)
 	if err != nil {
 		return acp.CreateTerminalResponse{}, err
@@ -360,7 +389,7 @@ func (c *minionClient) CreateTerminal(ctx context.Context, r acp.CreateTerminalR
 // terminalOf is the root's connection for a request of minion id about its
 // own terminal t, or the request's refusal: another session's terminal is
 // refused -32602 (R21).
-func (c *minionClient) terminalOf(id acp.SessionId, t acp.TerminalId) (clientConn, error) {
+func (c *minionConn) terminalOf(id acp.SessionId, t acp.TerminalId) (clientConn, error) {
 	c.mu.Lock()
 	owner, ok := c.terminals[t]
 	c.mu.Unlock()
@@ -372,7 +401,7 @@ func (c *minionClient) terminalOf(id acp.SessionId, t acp.TerminalId) (clientCon
 }
 
 // TerminalOutput forwards a minion's request about its terminal.
-func (c *minionClient) TerminalOutput(ctx context.Context, r acp.TerminalOutputRequest) (acp.TerminalOutputResponse, error) {
+func (c *minionConn) TerminalOutput(ctx context.Context, r acp.TerminalOutputRequest) (acp.TerminalOutputResponse, error) {
 	conn, err := c.terminalOf(r.SessionId, r.TerminalId)
 	if err != nil {
 		return acp.TerminalOutputResponse{}, err
@@ -382,7 +411,7 @@ func (c *minionClient) TerminalOutput(ctx context.Context, r acp.TerminalOutputR
 }
 
 // WaitForTerminalExit forwards a minion's request about its terminal.
-func (c *minionClient) WaitForTerminalExit(ctx context.Context, r acp.WaitForTerminalExitRequest) (acp.WaitForTerminalExitResponse, error) {
+func (c *minionConn) WaitForTerminalExit(ctx context.Context, r acp.WaitForTerminalExitRequest) (acp.WaitForTerminalExitResponse, error) {
 	conn, err := c.terminalOf(r.SessionId, r.TerminalId)
 	if err != nil {
 		return acp.WaitForTerminalExitResponse{}, err
@@ -392,7 +421,7 @@ func (c *minionClient) WaitForTerminalExit(ctx context.Context, r acp.WaitForTer
 }
 
 // KillTerminal forwards a minion's request about its terminal.
-func (c *minionClient) KillTerminal(ctx context.Context, r acp.KillTerminalRequest) (acp.KillTerminalResponse, error) {
+func (c *minionConn) KillTerminal(ctx context.Context, r acp.KillTerminalRequest) (acp.KillTerminalResponse, error) {
 	conn, err := c.terminalOf(r.SessionId, r.TerminalId)
 	if err != nil {
 		return acp.KillTerminalResponse{}, err
@@ -403,7 +432,7 @@ func (c *minionClient) KillTerminal(ctx context.Context, r acp.KillTerminalReque
 
 // ReleaseTerminal forwards a minion's release of its terminal, which is then
 // no longer its.
-func (c *minionClient) ReleaseTerminal(ctx context.Context, r acp.ReleaseTerminalRequest) (acp.ReleaseTerminalResponse, error) {
+func (c *minionConn) ReleaseTerminal(ctx context.Context, r acp.ReleaseTerminalRequest) (acp.ReleaseTerminalResponse, error) {
 	conn, err := c.terminalOf(r.SessionId, r.TerminalId)
 	if err != nil {
 		return acp.ReleaseTerminalResponse{}, err
@@ -418,7 +447,7 @@ func (c *minionClient) ReleaseTerminal(ctx context.Context, r acp.ReleaseTermina
 }
 
 // forget drops t from minion id's terminals.
-func (c *minionClient) forget(id acp.SessionId, t acp.TerminalId) {
+func (c *minionConn) forget(id acp.SessionId, t acp.TerminalId) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.terminals[t] == id {
@@ -430,7 +459,7 @@ func (c *minionClient) forget(id acp.SessionId, t acp.TerminalId) {
 // it closes; with no outer connection there is nothing to release (R21). A
 // cancel of ctx, which a run's cancel or a close may already have made, does
 // not stop the release: closeWait bounds it instead.
-func (c *minionClient) releaseTerminals(ctx context.Context, id acp.SessionId) {
+func (c *minionConn) releaseTerminals(ctx context.Context, id acp.SessionId) {
 	c.mu.Lock()
 	c.swept[id] = true
 	var left []acp.TerminalId
@@ -445,7 +474,7 @@ func (c *minionClient) releaseTerminals(ctx context.Context, id acp.SessionId) {
 }
 
 // release releases minion id's terminals left on the root's client.
-func (c *minionClient) release(ctx context.Context, id acp.SessionId, left []acp.TerminalId) {
+func (c *minionConn) release(ctx context.Context, id acp.SessionId, left []acp.TerminalId) {
 	if len(left) == 0 {
 		return
 	}

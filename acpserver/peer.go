@@ -17,9 +17,8 @@ import (
 // mu guards conn and client. conn is an untyped nil with no connection
 // (0089-MADR CC4).
 type peer struct {
-	conn     clientConn
-	client   acp.ClientCapabilities
-	internal bool // a minion link's agent side
+	conn   clientConn
+	client acp.ClientCapabilities
 }
 
 // endpoint is the acp.Agent one connection serves: the shared Agent, with
@@ -28,7 +27,9 @@ type peer struct {
 // Agent's methods: initialize writes the peer's client, a session it opens
 // or loads belongs to the peer, and authenticate asks the peer's client. A
 // request naming a session goes to the Agent, which finds the session in
-// its one map. *Agent itself serves its outer peer (0076-MADR R88).
+// its one map. *Agent itself serves its outer peer (0076-MADR R88). From
+// 0089 P3 no production connection uses it, minions having no wire; it
+// stays a seam for a second peer's test (0089-MADR BR26).
 type endpoint struct {
 	a *Agent
 	p *peer
@@ -110,13 +111,11 @@ func (e *endpoint) SetSessionMode(ctx context.Context, p acp.SetSessionModeReque
 	return e.a.setModeOn(ctx, e.p, p)
 }
 
-// refuseMinion refuses a session/* request naming a minion's id from a peer
-// that is not a minion link: a client reaches a minion only through its
-// parent (0076-MADR R148, R59, R333). nil serves it.
-func (a *Agent) refuseMinion(pr *peer, id acp.SessionId) error {
-	if pr.internal {
-		return nil
-	}
+// refuseMinion refuses a session/* request naming a minion's id from any
+// peer: a client reaches a minion only through its parent (0076-MADR R148,
+// R59, R333), and a minion has no wire of its own (0089-MADR K3). nil
+// serves it.
+func (a *Agent) refuseMinion(_ *peer, id acp.SessionId) error {
 	a.mu.Lock()
 	minion := a.minionIDs[id]
 	a.mu.Unlock()

@@ -117,7 +117,7 @@ func (a *Agent) SetSessionMode(ctx context.Context, p acp.SetSessionModeRequest)
 }
 
 // setModeOn is SetSessionMode asked by peer pr: a minion's id is refused
-// from any peer but a minion link (0076-MADR R148, R333).
+// from any peer (0076-MADR R148, R333; 0089-MADR K3).
 func (a *Agent) setModeOn(ctx context.Context, pr *peer, p acp.SetSessionModeRequest) (acp.SetSessionModeResponse, error) {
 	if err := a.refuseMinion(pr, p.SessionId); err != nil {
 		return acp.SetSessionModeResponse{}, err
