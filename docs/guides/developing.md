@@ -324,6 +324,14 @@ Mutating work follows a MADR and its PLAN in `docs/decisions/`. `AGENTS.md` has 
 - `python3 scripts/check_records.py --next` prints the next free number.
 - `python3 scripts/check_record_status.py` compares each `docs/README.md` row's status word with its record's `status:`
   (`make check-records` runs it; `--self-test` runs its cases).
+- `scripts/check_live_turns.py` is the owner's live check of a streamed turn, two image turns and a Chat Completions
+  server's turn ([0091-PLAN](../decisions/0091-PLAN-reconcile-record-status-with-the-code.md) P5). Only the owner runs
+  it live; it reads no credential file and writes one ignored result file, `tmp/live-0091/check_live_turns.json`.
+  Agents run only `python3 scripts/check_live_turns.py --self-test`, which drives a fake gobble and never a real one.
+- `scripts/check_permission_prompt.py` is the owner's capture of the permission question at 60, 100 and 200 columns on
+  a pseudo-terminal, against a stub server it starts on 127.0.0.1 (0091-PLAN P5). It needs no credential and writes one
+  ignored result file, `tmp/live-0091/check_permission_prompt.json`. Only the owner runs it live; agents run only
+  `python3 scripts/check_permission_prompt.py --self-test`.
 - A PLAN's evidence rows and plants use go-shared's `scripts/check_claims.py` and `scripts/plant.py`, run from the
   sibling checkout and never copied here (go-shared's `docs/decisions/0004-MADR-house-the-plant-tool.md`, Amendment P:
   AP7 gives the two `check_claims.py` commands, g10a and g10b). 0076's `run` rows call the helpers in

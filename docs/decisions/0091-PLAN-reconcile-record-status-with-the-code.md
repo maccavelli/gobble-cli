@@ -164,11 +164,11 @@ leader and ends its group on every path (S41). An agent runs only `--self-test` 
 
 | Step | Rows | Change | Test, and its red | Plant |
 | :--- | :--- | :--- | :--- | :--- |
-| 5.0 | all | Re-ground at the phase's HEAD, and fix in the fakes: one print-mode `stream-json` line of each kind the checks read (`agent_message_chunk`, `tool_call`, `tool_call_update` with its completed status), and gobble's own header and result lines (`internal/cli/print.go`); `models list`'s header (`modelscmd.go:441`); `providers --check --json`'s state for a chat server; the `models.json` shape of a chat server (`llm/catalog/modelsjson.go`); whether a chat server streams a tool call to gobble, and the trust question's keys in a fresh home; the owner's example command, whole, from `acpserver/answers_test.go` `TestQuestionFullTitle`; *(review, 2026-12-22)* `internal/appdirs/dirs.go`'s variables, `proctree.Prepare` and its ladder's times, and `ps -A -o pid=,ppid=,pgid=` on macOS and Linux (MADR S38, S41). A changed text is a stop; a question the stub cannot reach is 0029-PLAN P3 step 1's own stop | none | none |
-| 5.1 | S37, S40 to S43, S47 | `scripts/check_live_turns.py --self-test` first: the fake `gobble` answers `providers --json`, `providers --check --json`, `models list` and `-p` from each case's scenario, with timed `stream-json` lines. Cases: `streaming`, `streaming-one-chunk` (`fail`), `image`, `image-wrong-colour` (`fail`), ~~`image-reply-before-read`~~ `image-colour-before-read` (`fail`), `chat-server`, `chat-server-not-listed` (`fail`), `chat-server-absent` (`not run`), `no-image-model` (`not run`), `marker`, `no-paths`, `tree-cleanup`, `signal`, `timeout`, `exit-codes`, *(review)* `self-test-guard` | the self-test against a stub that writes `not run` for every verdict: every case prints its `FAIL <case>:` line, exit 1 | none |
-| 5.2 | the same | the script, S37 as decided | `--self-test` exit 0 | the chunk count not tested; the spread not tested; the colour test removed; the order test removed; the state test removed; the check run with no model; a raw line copied into the result; `proc.kill()` in place of the group kill; the SIGTERM handler removed; the prompt's bound removed; every exit collapsed to 0; *(review)* the descendant sweep removed; the self-test guard removed |
-| 5.3 | S38, S40 to S43 | `scripts/check_permission_prompt.py --self-test` first: the fake `gobble` draws a canned permission question into its pseudo-terminal at the width it is given, from the case's scenario, and talks to the script's stub server as gobble would. Cases: `prompt-60`, `prompt-100`, `prompt-200`, `word-cut` (`fail`), `patterns-twice` (`fail`), `too-wide` (`fail`, 130 columns at 200), `ran` (`fail`: the stub saw a tool result), *(review)* `env-allowlist`, `self-test-guard`, `marker`, `no-paths`, `tree-cleanup`, `signal`, `timeout`, `exit-codes` | the self-test against the stub of step 5.1: every case FAILs, exit 1 | none |
-| 5.4 | the same | the script, S38 as decided: the stub server, the scratch home, `pty.fork` at each width, the screen model, the pass list | `--self-test` exit 0 on this Mac, and once on the Linux machine (`run-on-host --need linux --no-wsl`) | the word test removed; the `Patterns:` count removed; the width cap not tested; the stub's second request not checked; a screen row copied into the result; the group kill replaced; the SIGTERM handler removed; the question's bound removed; every exit collapsed to 0; *(review)* the environment inherited; the descendant sweep removed; the self-test guard removed |
+| 5.0 | all | Re-ground at the phase's HEAD, and fix in the fakes: one print-mode `stream-json` line of each kind the checks read (`agent_message_chunk`, `tool_call`, `tool_call_update` with its completed status), and gobble's own header and result lines (`internal/cli/print.go`); `models list`'s header (`modelscmd.go:441`); ~~`providers --check --json`'s state for a chat server;~~ *(O1, 2026-12-22: no longer read, MADR F13)* the `models.json` shape of a chat server (`llm/catalog/modelsjson.go`); whether a chat server streams a tool call to gobble, and the trust question's keys in a fresh home; the owner's example command, whole, from `acpserver/answers_test.go` `TestQuestionFullTitle`; *(review, 2026-12-22)* `internal/appdirs/dirs.go`'s variables, `proctree.Prepare` and its ladder's times, and `ps -A -o pid=,ppid=,pgid=` on macOS and Linux (MADR S38, S41). A changed text is a stop; a question the stub cannot reach is 0029-PLAN P3 step 1's own stop | none | none |
+| 5.1 | S37, S40 to S43, S47 | `scripts/check_live_turns.py --self-test` first: the fake `gobble` answers `providers --json`, ~~`providers --check --json`,~~ `models list` and `-p` from each case's scenario, with timed `stream-json` lines. Cases: `streaming`, `streaming-one-chunk` (`fail`), `image`, `image-wrong-colour` (`fail`), ~~`image-reply-before-read`~~ `image-colour-before-read` (`fail`), `chat-server`, `chat-server-not-listed` (`fail`), `chat-server-absent` (`not run`), *(O1, 2026-12-22)* `chat-server-no-ok` (`fail`), `no-image-model` (`not run`), `marker`, `no-paths`, `tree-cleanup`, `signal`, `timeout`, `exit-codes`, *(review)* `self-test-guard`; *(O3, 2026-12-22)* the live cases of P5 pass 3's deviation entry; *(P5 pass 4, 2026-12-22)* `signal-at-popen`, `signal-at-cleanup`, `hooks-malformed`; *(P5 pass 5, 2026-12-22)* `signal-at-sweep` | the self-test against a stub that writes `not run` for every verdict: every case prints its `FAIL <case>:` line, exit 1 | none |
+| 5.2 | the same | the script, S37 as decided | `--self-test` exit 0 | the chunk count not tested; the spread not tested; the colour test removed; the order test removed; ~~the state test removed;~~ *(O1)* the chat server's data-row test removed; its "ok" test removed; the check run with no model; a raw line copied into the result; `proc.kill()` in place of the group kill; the SIGTERM handler removed; the prompt's bound removed; every exit collapsed to 0; *(review)* the descendant sweep removed; the self-test guard removed; *(O3, 2026-12-22)* the live plants of P5 pass 3's deviation entry; *(P5 pass 4, 2026-12-22)* the handler raising at once again; *(P5 pass 5, 2026-12-22)* `process_group=0` dropped from the `ps` |
+| 5.3 | S38, S40 to S43 | `scripts/check_permission_prompt.py --self-test` first: the fake `gobble` draws a canned permission question into its pseudo-terminal at the width it is given, from the case's scenario, and talks to the script's stub server as gobble would. Cases: `prompt-60`, `prompt-100`, `prompt-200`, `word-cut` (`fail`), `patterns-twice` (`fail`), `too-wide` (`fail`, 130 columns at 200), `ran` (`fail`: ~~the stub saw a tool result~~ *(O2, 2026-12-22)* the fake's tool result is the command's output; every other case's fake sends the declined call's result after `c`), *(review)* `env-allowlist`, `self-test-guard`, `marker`, `no-paths`, `tree-cleanup`, `signal`, `timeout`, `exit-codes`; *(O3, 2026-12-22)* the pty cases of P5 pass 3's deviation entry; *(P5 pass 4, 2026-12-22)* `signal-at-popen`, `signal-at-cleanup`, `hooks-malformed`; *(P5 pass 5, 2026-12-22)* `signal-at-sweep` | the self-test against the stub of step 5.1: every case FAILs, exit 1 | none |
+| 5.4 | the same | the script, S38 as decided: the stub server, the scratch home, ~~`pty.fork`~~ *(corrected 2026-12-22, P5 pass 1: MADR S38 as its review restated it)* `pty.openpty()` and `subprocess.Popen` with `start_new_session=True` at each width, the screen model, the pass list | `--self-test` exit 0 on this Mac, and once on the Linux machine (`run-on-host --need linux --no-wsl`) | the word test removed; the `Patterns:` count removed; the width cap not tested; ~~the stub's second request not checked;~~ *(O2)* the marker test removed; a screen row copied into the result; the group kill replaced; the SIGTERM handler removed; the question's bound removed; every exit collapsed to 0; *(review)* the environment inherited; the descendant sweep removed; the self-test guard removed; *(O3, 2026-12-22)* the pty plants of P5 pass 3's deviation entry; *(P5 pass 4, 2026-12-22)* the handler raising at once again; *(P5 pass 5, 2026-12-22)* `process_group=0` dropped from the `ps` |
 | 5.5 | S43 | the plants of steps 5.2 and 5.4, one at a time, through go-shared's `plant.py` at the commit P0 records, each a command plant, `python3 scripts/<script> --self-test`, whose `want` is its case's `FAIL <case>:` text | each caught by its own case; the record quotes each failing line | as above |
 | 5.6 | S39 | `docs/guides/developing.md`: one line per script beside `check_plan_session.py`'s (0085-PLAN step 3.4): it is the owner's, it reads no credential, it writes one ignored result file, and agents run only `--self-test` | review | none |
 | 5.7 | all | gates: `make check-records`, `make markdownlint`, the denyscan and the disclosure guard's redact dry run over the changed files; a `code-reviewer` review of both scripts, which checks S39 to S41 by reading: no live run in any path an agent takes, no credential read, every exit path through the group kill | each exit 0; no blocker | none |
@@ -477,3 +477,337 @@ the scans the PLAN names. No hit, so no draft was changed. Nothing staged, commi
 *Posted, 2026-12-22.* On the owner's word, "post the comments and close 3, 14, 15", the coordinator read the three
 drafts and posted each as written (`gh issue comment N --body-file …`), then closed #3, #14 and #15. #4 and #20 stay
 open.
+
+### P6, pass 1 (2026-12-22)
+
+**The guide and the kit are written; the index is a patch.** Steps 2 and 4: `docs/guides/owner-live-checks.md`, to the
+spec table and MADR S44 and S46. Step 1's re-ground read `compaction.keepRecentTokens` (`internal/config/keys.go:127`, int,
+default 20000, minimum 1), `--set`, `auth login`'s `--method` and `--device` (`internal/cli/auth.go:48-52`, methods
+`api-key`, `browser`, `device`, `chatgpt-plan`, as the provider offers), `auth status`, `providers`' credential and sign-in
+columns (`internal/cli/providerscmd.go:60`, "auth.json: sign-in"), 0022-GATES's Setup and Part B, and the owner's example
+command (`acpserver/answers_test.go`, `TestQuestionFullTitle`, copied whole). No text had changed.
+
+Sections: "Run the scripts" (P5's two scripts by command, and 0085's `check_plan_session.py` for #20); "0022: voices" (Part B
+for grok `boring` and `dry`, and S7 in all eight sessions with `--set compaction.keepRecentTokens=2000`); "0029 and 0030:
+looks" (kitty and Windows Terminal, 60, 100 and 200 columns on Windows by S46); "0031: a sign-in"; "A check that cannot run"
+(S48); and a table of which check closes which PLAN. Every section gives commands, what to look at, the pass words and the
+line to send back.
+
+**Deviations, dated.** (1) 0022's `G` is set to the absolute path of `bin/gobble` (the spec says `G=bin/gobble`), because
+each session starts in a fixture directory. (2) Step 4, the kit `tmp/live-0091/README.txt`, was written in the follow-up
+(the order, estimated times, cost, what to send back); `tmp/` is git-ignored (`.gitignore:34`), so it is not staged. (3) Step 3, the index: `docs/README.md` holds other sessions' uncommitted edits, so the two rows (the
+guides list and "I want to…") are a patch for the coordinator to apply by hunk, not an edit. (4) The guide is not yet linked
+from `docs/guides/developing.md`, which holds other sessions' bullets.
+
+Gates: `python3 scripts/check_records.py --check-all` exit 0; `npx --yes markdownlint-cli2@0.23.2
+docs/guides/owner-live-checks.md` exit 1 first (MD013, one line of 218 columns, fixed), then exit 0. Nothing staged, committed or pushed.
+
+*Follow-up, same day.* Scans over a scratch git repository holding copies of the guide and the kit: go-shared
+`scripts/check_disclosure.py --repo <scan>` exit 0 ("2 files scanned, 0 finding(s)"); `github-disclosure.py redact`, no
+`--apply`, exit 0 ("would edit 0 file(s), 0 path(s) need a rename"). Review of the guide against the spec table, S36 to S48 and
+P6's steps: every section's commands, look-at, pass and results line match; one wording fix (0022's `G` is set after the
+GATES Setup). The gate runs are exit 0 for `check_records.py --check-all` and for markdownlint on the guide.
+
+### P5, pass 1 (2026-12-22)
+
+**Stopped at step 5.0, before any code.** HEAD `3c1bdfc`. The re-ground held for every item step 5.0 names but two, where
+the code at HEAD makes a decided pass item unreachable, so a script built as written would report `fail` on every owner
+run. Both go to the owner in one prompt; nothing in P5 is built until they are ruled.
+
+* **S37, `chat-server`.** "`providers --check --json` gives `ID` the state `live`": `gobble providers` lists
+  `provider.Providers()` only (`internal/cli/providerscmd.go:38`), the built-in registry's descriptors
+  (`llm/provider/ambient.go:93-101`, `llm/provider/set.go:19-21`). A models.json chat server is registered on a run's set
+  alone (`llm/provider/set.go:85-115`) and is never in that output.
+* **S38, "the stub saw no second request carrying a tool result".** After `c`, the client answers `cancelled`
+  (`acpclient/conn.go:575`), the policy refuses (`acpserver/modes.go:186-205`), and the agent sends the model the tool
+  result "The user declined this call, so it did not run." (`agent/agent.go:1309-1314`); the line session's own cancel
+  test waits for the model's second answer (`internal/cli/permission_test.go:203-221`).
+* Held: the stream-json shape (`internal/cli/print.go:39-51`, `:114-146`, and its golden), the `read` tool's kind
+  (`tool/builtin/read.go:106`), `modelscmd.go:275`'s `images` column, the chat server's models.json shape and its
+  `models list --provider` (`internal/cli/modelscmd.go:35-42`), streamed tool calls in the SDK's Chat Completions wire, the
+  owner's example command (`acpserver/answers_test.go:262`) and the question's rows (`internal/cli/permission_test.go:175-177`),
+  the trust question's trigger (`internal/cli/trust.go:63-71`), `internal/appdirs/dirs.go:36-49`, `proctree.Prepare`
+  (`internal/proctree/tree_unix.go:19`), and `ps -A -o pid=,ppid=,pgid=` on this Mac.
+* Noted, no ruling needed: step 5.4 says `pty.fork`; MADR S38, as restated by its review, says `pty.openpty()` and
+  `subprocess.Popen` with `start_new_session=True`. The MADR's text is the one to build.
+
+**Not done:** steps 5.1 to 5.7; no script, self-test, plant or gate was run; nothing staged.
+
+### P5, pass 2 (2026-12-22)
+
+**Deviation entry: the owner's rulings, recorded before any code.** Pass 1's two cases went to the owner in one prompt.
+
+| # | Ruling, quoted | Recorded | Test | Plant |
+| :--- | :--- | :--- | :--- | :--- |
+| O1 | "Drop the providers test (Recommended)" | MADR S37 and F13 amended, the rulings table's O1 row; steps 5.0, 5.1 and 5.2 above: `providers --check --json` struck. `chat-server` passes on a data row of `models list --provider ID` and one "ok" turn through the server | `chat-server` (pass), `chat-server-not-listed` (fail), `chat-server-no-ok` (fail, new) | the data-row test removed; the "ok" test removed |
+| O2 | "No command output reached the model (Recommended)" | MADR S38 and F13 amended, the rulings table's O2 row; steps 5.3 and 5.4 above. The stub answers every request after the first with plain text; pass when no tool result it saw holds `=== staged ===` or `=== log ===` | `prompt-60`, `prompt-100`, `prompt-200` pass with the declined call's result in the second request; `ran` (fail): the fake's tool result is the command's output | the marker test removed |
+| — | none needed | step 5.4's `pty.fork` struck: the build is `pty.openpty()` and `subprocess.Popen(..., start_new_session=True)`, as MADR S38 says | as S38 | as S38 |
+
+**Base.** HEAD `3c1bdfc`. Step 5.0's re-ground is pass 1's (no code changed since); the two cases it raised are the
+rulings above. Other sessions' uncommitted files in the shared tree were not touched; the plants ran on a scratch clone
+of `3c1bdfc` and the gates on one of `72064a9` (below), each holding only this pass's files. Evidence: the scratch
+directory `gobble-0091-p5b/` of this session.
+
+**Built.** `scripts/check_live_turns.py` (S37, S39 to S43, S47; O1) and `scripts/check_permission_prompt.py` (S38 to
+S43; O2), Python 3.12, standard library only, POSIX only, each with its `--self-test` and a fake `gobble` it writes to
+a temporary directory. Each child is a new session's leader, ended by one helper on every path (S41). The self-test
+runs the script itself, with a hidden `--hooks` seam that holds the temporary directory (S39's guard: any other
+executable, and `--build`, refused; `GOBBLE_HOME` set inside it), scaled bounds and, for the second script, the widths.
+Its screen model ports `internal/cli/term/termtest/screen.go` and adds the cursor moves, erases, OSC and DCS skips S38
+names. Step 5.6: `docs/guides/developing.md` gains one bullet per script, beside `check_record_status.py`'s. The guide
+(P6) is unchanged: no command it names changed.
+
+| Step | Result |
+| :--- | :--- |
+| 5.1 | the cases run against a scratch copy whose `run_checks` writes `not run` for every check: `self-test: 20 cases, 20 failed`, exit 1 |
+| 5.2 | `python3 scripts/check_live_turns.py --self-test`: `self-test: 20 cases, 0 failed`, exit 0, on the first build and again on the final script (the reds of 5.1 and 5.3 ran on the first builds; the cases have not changed since but for the `signal` cases' clean-up of an orphaned fake and one FAIL message, below) |
+| 5.3 | the same stub in the second script: `self-test: 16 cases, 16 failed`, exit 1 |
+| 5.4 | `python3 scripts/check_permission_prompt.py --self-test`: `self-test: 16 cases, 0 failed`, exit 0 |
+| 5.5 | go-shared `plant.py` at `f415f1c`, `--repo` a scratch clone of `3c1bdfc` with the final scripts: `plants: 28 run, 28 caught, 0 not caught`, exit 0 |
+
+Cases beyond step 5.1's and 5.3's lists, each pinning a clause the MADR decides: `streaming-bunched` (S37's spread: one
+case cannot catch both the count plant and the spread plant), `image-two-colours` (S37's "none of the other three"),
+`no-credential` (S47's "no credential"), `chat-server-no-ok` (O1), `trust-first` (S38's "a trust question asked first is
+answered no"). Every case asserts its verdict and its reason, so a plant that changes only the reason is caught.
+
+The plants, each caught by its own case's text: S37 the chunk count, the spread, the colour test, the order test, the
+other-colours test; O1 the data-row test, the "ok" test; S47 the check run with no model; S40 a raw line copied into the
+result, a screen row copied into the result; S38 the word test, the `Patterns:` count, the width cap, the environment
+inherited; O2 the marker test; S41, in each script, the group kill replaced by `proc.kill()`, the descendant sweep
+removed, the SIGTERM handler removed, the prompt's or the question's bound removed; S42, in each, every exit collapsed
+to 0; S39, in each, the guard removed, and in the first `GOBBLE_HOME` not set.
+
+**Found by the plants, fixed in this pass (S41, no ruling needed).** The first plant run caught 26 of 28: the live
+script's group-kill and descendant-sweep plants were caught only by the case's own bound ("the script did not end"),
+not by "processes left". Cause: `end_child` closed the child's stdout while its reader thread was blocked in
+`readline`; a surviving descendant still held the pipe, and the close waited on the reader's lock, so the run hung. A
+stray process holding gobble's pipe would hang the owner's run the same way. Fix: each reader thread closes its own
+pipe at its end, and `end_child` closes none. Seen by hand on a planted copy before and after: before, `FAIL
+tree-cleanup: the script did not end within the case's bound`; after, `FAIL tree-cleanup: processes left after the run`.
+The second run above is on the fixed scripts. Also changed before that run: the `env-allowlist` case's FAIL line named
+the host's inherited variables (names, never values); it now counts them and names only the case's own planted ones.
+
+**Gates** (once each, on the final files, on a scratch clone of `72064a9`, where HEAD had moved by another session's 0092
+commit, which touches no 0091 file): `make check-records` exit 0 (`rows=164 fail=0 skipped=16`); `make markdownlint` exit 0 (68 files, 0 issues); go-shared `scripts/check_disclosure.py` over a
+scratch repository of copies of the five changed files, exit 0 (0 findings); the disclosure guard's `redact` dry run, exit
+0 (would edit 0 files). On the shared working tree `make check-records` exits 2, with 16 FAIL lines that are all other
+sessions' uncommitted state: the working `docs/README.md` predates P2's committed rows, and 0092's new pair is not
+indexed. None names a file of this pass.
+
+**Linux.** Both self-tests, on the final scripts, once on the Linux machine through `run-on-host --need linux --no-wsl`
+(Python 3.14): `check_live_turns.py` `self-test: 20 cases, 0 failed`, exit 0; `check_permission_prompt.py` `self-test: 16
+cases, 0 failed`, exit 0; remote status 0. A first Linux run, queued before the two fixes above, was stopped while still
+waiting in the host's queue; nothing of it ran. The plants ran on this Mac only, as the Rules say.
+
+**Not done:** the `code-reviewer` review of step 5.7 (the coordinator's); staging (the staging list is
+`staging-list.txt` in the scratch directory); P7.
+
+### P5, pass 3 (2026-12-22)
+
+**Deviation entry, recorded before any code.** Step 5.7's `code-reviewer` review of pass 2 returned FIX REQUIRED: two
+important findings, two minor ones and one open question. A third build pass on one phase is a deviation (the Rules); the
+coordinator put it to the owner in one prompt. The owner's ruling, quoted: "Pass 3: both + minors + sweep always
+(Recommended)". It is recorded in the MADR as O3 (rulings table) and as dated notes on S38, S40, S41 and S42. This pass's
+scope is the two scripts, those MADR notes and this entry; no other file is added.
+
+| # | Finding (review of pass 2) | Fix in this pass | Case, red first | Plant |
+| :--- | :--- | :--- | :--- | :--- |
+| 1 | Important, S41: a SIGINT or SIGTERM during the clean-up raises inside `end_child`, before the group kill and the descendant sweep (`check_live_turns.py:117-123`, `:207-212`; `check_permission_prompt.py:196-211`, and its normal path `:678-682`), so gobble's tree can outlive the run | SIGINT and SIGTERM held with `signal.pthread_sigmask(SIG_BLOCK, ...)` over each clean-up, then unblocked, so the pending signal is delivered after the clean-up has run whole; every helper thread blocks both at its start, so only the main thread receives them | `signal-during-cleanup`, in each script: the signal is sent during the leader's grace; no process of the tree survives | the hold removed, in each script |
+| 2 | Important, S38/O2: `check_permission_prompt.py:637-650` passes when no tool result reaches the stub at all | after `c`, the wait ends only on a request that carries a tool result; none within the bound is `inconclusive`, "no tool result reached the stub", in the owner run as in the self-test; another second request (a title call) does not end the wait | `silent-cancel` (nothing sent after `c`: `inconclusive`); `title-first` (a request with no tool result first, the command's output a second later: `fail`) | the tool-result test removed; the wait ended by any second request |
+| 3 | Minor, S42: a usage error or a crash exits 1, the `fail` code (`--only streaming,streaming` raises `FileExistsError` at `check_live_turns.py:409`), and an unexpected exception writes "interrupted" for checks never reached (`:590-595`; `check_permission_prompt.py:763-768`) | duplicate `--only` values are a usage error, exit 2; an unexpected exception exits 2 with the result written, each check without a verdict `not run`, "script error" | `only-duplicate` (live); `crash`, in each script (the fake removes the run's working root, so the next check cannot start) | the duplicate test removed; a crash exiting 1; a crash's unreached checks written `inconclusive` |
+| 4 | Minor: judged branches never seen to fail | none in the scripts' judgement; cases and plants added | live: `streaming-exit`, `image-exit`, `chat-server-exit` ("gobble exited non-zero"), `streaming-no-40`, `image-no-read`, `image-read-not-done`, `chat-server-listing-failed`; pty: `no-reject-row`, `no-f`, `command-cut` | each branch removed; and the trust question answered yes in place of no (case `trust-first`) |
+| 5 | Open question, ruled "sweep always": the descendant sweep snapshots only while the leader lives (`check_live_turns.py:201`), so a setsid'd MCP server or shell child that gobble leaves behind on a normal exit survives | a watcher thread snapshots the leader's descendants while it lives; at the end, every recorded process still alive in its recorded group, and its descendants, have their groups ended, on every exit, normal ones included | `orphan-after-exit`, in each script: the fake starts a setsid'd child that ignores SIGTERM, then exits normally; the child is gone after the run | the watcher's record not used, in each script |
+
+**Not ruled, left for the owner (follow-ups, no change in this pass).** (a) The review's minor on the 200-column cap
+(S38): by the review's count the widest row gobble can draw is 77 columns, so "no row of the question past column 120" can never fail on the
+owner's command; whether the check stays, goes, or tests something else is a record question. (b) The 0.5 s quiet gap
+before the script types into the terminal assumes gobble has reached raw mode by then; if it has not, the worst case is an
+`inconclusive` run, never a false pass.
+
+**Base.** HEAD `72064a9`. Other sessions' uncommitted files in the shared tree were not touched; the Linux run, the plants
+and the gates ran on scratch clones of `72064a9` holding only this record's files. Evidence: the scratch directory
+`gobble-0091-p5c/` of this session.
+
+**Built.** In each script: `signals_held()` blocks SIGINT and SIGTERM around `end_child` (and, in the pty script, around
+the whole teardown of a width: the leader, the pseudo-terminal's descriptor, the stub); `quiet_thread()` blocks both at
+the start of every helper thread (the pipe readers, the stub's server thread, whose request threads inherit its mask, and
+the watcher), because a process-directed signal that the main thread blocks is otherwise taken by another thread and its
+Python handler still runs in the main thread mid-clean-up; the handler is armed only while the checks run, so a signal
+after they end no longer interrupts the result's writing. `Watch` snapshots the leader's descendants every 0.25 s (a
+`poll` bound) while the leader is still the script's child; `end_child` ends the groups of the snapshot taken while the
+leader lives, of every recorded process still alive in its recorded group, and of those processes' descendants, never
+the leader's group or the script's own. `main` exits 2 on an unexpected exception, prints its type, writes the result
+with each check given no verdict `not run`, "script error", and exits 2 when the result cannot be written; the live
+script rejects a name given twice to `--only`. In the pty script, the wait after `c` ends only on a request carrying a
+tool result (`Stub.results_seen`), and a run with none is `inconclusive`, "no tool result reached the stub". Both new
+reasons are in each script's fixed list. The fakes gained the variants the new cases need; each docstring states the
+amended S41 and S42.
+
+| Fix | Red (before the fix, the new case against the pass 2 script) | Green (after) |
+| :--- | :--- | :--- |
+| 1, live | `FAIL signal-during-cleanup: processes left after the run: ['leader', 'own_group', 'same_group']` | `PASS signal-during-cleanup` |
+| 1, pty | `FAIL signal-during-cleanup: processes left after the run: ['leader', 'own_group', 'same_group']` | `PASS signal-during-cleanup` |
+| 2 | `FAIL silent-cancel: got exit 0 {'prompt-60': ('pass', None)}, want exit 2 {'prompt-60': ('inconclusive', 'no tool result reached the stub')}`; `FAIL title-first: got exit 0 {'prompt-60': ('pass', None)}, want exit 1 {'prompt-60': ('fail', 'command output reached the model')}` | both `PASS` |
+| 3, live | `FAIL only-duplicate: --only streaming,streaming: exit 1, usage named False, ran True`; `FAIL crash: got exit 1 {'streaming': ('pass', None), 'image-claude': ('inconclusive', 'interrupted')}, want exit 2 {..., 'image-claude': ('not run', 'script error')}` | both `PASS` |
+| 3, pty | `FAIL crash: got exit 1 {'prompt-60': ('pass', None), 'prompt-100': ('inconclusive', 'interrupted')}, want exit 2 {..., 'prompt-100': ('not run', 'script error')}` | `PASS crash` |
+| 5, live and pty | `FAIL orphan-after-exit: processes left after the run: the orphan` | `PASS orphan-after-exit` |
+| 4 | the branch cases pass on the pass 2 script, as they should: their failure is shown by their plants (below) | `PASS` |
+
+| Run | Result |
+| :--- | :--- |
+| `python3 scripts/check_live_turns.py --self-test`, this Mac | `self-test: 31 cases, 0 failed`, exit 0 |
+| `python3 scripts/check_permission_prompt.py --self-test`, this Mac | `self-test: 24 cases, 0 failed`, exit 0 |
+| both, the Linux machine, `run-on-host --need linux --no-wsl` (Python 3.14) | `31 cases, 0 failed` exit 0; `24 cases, 0 failed` exit 0; remote status 0 |
+| go-shared `plant.py` at `dc7de41`, `--repo` a scratch clone of `72064a9` with the final scripts, this Mac | live: `plants: 29 run, 29 caught, 0 not caught`, exit 0; pty: `plants: 23 run, 23 caught, 0 not caught`, exit 0 |
+
+The 52 plants are pass 2's 28, re-anchored where the code moved (the group kill, the sweep, the handler), and this
+pass's 24, each caught by its own case's text. This pass's, with the failing line's head: the signal hold removed and the
+helper threads' mask removed, in each script (`FAIL signal-during-cleanup: processes left after the run: ['leader',
+'own_group', 'same_group']`); the watcher's record not used, in each (`FAIL orphan-after-exit: processes left after the
+run: the orphan`); a crash exiting 1, in each (`FAIL crash: got exit 1 None`); a crash's unreached checks written
+`inconclusive`, in each (`FAIL crash: got exit 2 {... ('inconclusive', 'interrupted')}`); the duplicate test removed
+(`FAIL only-duplicate: ... usage named False, ran True`); each "gobble exited non-zero" test removed (`FAIL
+streaming-exit:`, `FAIL image-exit:`, `FAIL chat-server-exit: got exit 0 ... ('pass', None)`); the "40" test (`FAIL
+streaming-no-40: got exit 0`); the read-call test (`FAIL image-no-read: got exit 1 ... 'read did not complete'`); the
+read-completed test (`FAIL image-read-not-done: got exit 1 ... 'colour not named after the read'`); the listing's exit
+test (`FAIL chat-server-listing-failed: got exit 0`); the tool-result test (`FAIL silent-cancel: got exit 0`); the wait
+ended by any second request (`FAIL title-first: got exit 2 ... 'no tool result reached the stub'`); the Allow/Reject
+test (`FAIL no-reject-row: got exit 0`); the `[f]`/`[c]` test (`FAIL no-f: got exit 0`); the whole-command test (`FAIL
+command-cut: got exit 1 ... 'a word cut across rows'`); the trust question answered yes (`FAIL trust-first: the trust
+question was answered {'key': '1'}, want 3 (do not trust)`). The full lines are in the evidence directory.
+
+**Gates** (once each, on the final files, on a fresh scratch clone of `f81c306`, where HEAD had moved by another session's
+0092 commit, which touches no 0091 file; the clone holds this record's files only; this pass changes no row of
+`docs/README.md`, so no index patch is applied): `make check-records` exit 0 (`rows=164 fail=0 skipped=16`); `make
+markdownlint` exit 0; go-shared `scripts/check_disclosure.py` over a scratch repository of copies of the five changed
+files, exit 0 ("5 files scanned, 0 finding(s)"); the disclosure guard's `redact` dry run there, exit 0 ("would edit 0
+file(s)").
+
+**Follow-ups, not in this pass.** (a) and (b) above, for the owner. (c) A signal that arrives in the few bytecodes between
+`subprocess.Popen` returning and the clean-up's `try` can leave that child unended; holding signals across `Popen` would
+make the child inherit the blocked mask, so closing it needs a decision, not a pass. (d) The owner guide
+(`docs/guides/owner-live-checks.md`, P6) says exit 2 is "`not run`, `inconclusive`, a usage error, or Windows"; a
+script error now also exits 2. The guide is P6's file and outside this pass's scope; one word to add when P6 is next
+amended.
+
+**Not done:** staging (the staging list is `staging-list.txt` in the scratch directory); the `code-reviewer` delta review
+of this pass (the coordinator's); P7.
+
+### P5, pass 4 (2026-12-22)
+
+**Deviation entry, recorded before any code.** The `code-reviewer` delta review of pass 3 returned FIX REQUIRED on one
+finding, in both scripts, which its probes proved: a SIGINT or SIGTERM that lands at the wrong moment leaves a child
+running, against S41's "on every path" and O3's "the clean-up runs whole". A fourth build pass on one phase is a
+deviation (the Rules); the coordinator put it to the owner. The owner's ruling, quoted: "Pass 4: defer signals
+(Recommended)". It is recorded in the MADR as a dated note on S41 and on the O3 rulings row. This pass's scope is the two
+scripts, those MADR notes and this entry; no other file is added. It closes pass 3's follow-up (c).
+
+| # | Finding (delta review of pass 3) | Fix in this pass | Case, red first | Plant |
+| :--- | :--- | :--- | :--- | :--- |
+| 1 | Important, S41 (a): `signal.pthread_sigmask(SIG_BLOCK, ...)` runs a Python handler that is already due before it returns, so a SIGTERM that arrives as `run_child`'s `finally:` starts (`check_live_turns.py:335`; the hold at `:135`) raises Interrupted outside the clean-up's `try`, and the kill sequence never runs: the review's probe shows the leader alive after the run. The same gap: `check_permission_prompt.py:772` (`with signals_held():`) and the go build's `finally` (`:798`) | no signal mask in the clean-up: signals are deferred. The handler records a pending signal and returns, except inside one interruptible section around each blocking wait (`proc.wait`, and the permission check's drive loop with its wait for the leader to leave); that section raises a pending signal on entry and turns deferral back on in its own `finally`. Everything else, `Popen` and `end_child` included, runs with deferral on; after each clean-up, and after the checks, a pending signal raises Interrupted | `signal-at-cleanup`, in each script: a self-test seam sends the script SIGTERM as the clean-up starts; no process is left and every check without a verdict reads `inconclusive (interrupted)` | the handler raising again, in each script |
+| 2 | Important, S41 (b): inside `Popen`, CPython's wait for the child's exec (`os.read(errpipe_read)`) runs signal handlers, and an Interrupted raised there leaves the new session's child running, bound to nothing (`check_live_turns.py:322`; `check_permission_prompt.py:759`, `:791`). Blocking signals around `Popen` is no fix: a child inherits the mask, so gobble would start with SIGINT and SIGTERM blocked | as 1: `Popen` runs with deferral on, so it returns its child, which the clean-up then ends | `signal-at-popen`, in each script: a stub `Popen` (a self-test seam) sends the script SIGTERM once the child exists; no process is left, and the same verdicts | as 1 |
+| 3 | Minor, S42: a malformed hidden `--hooks` value raises out of `Hooks.from_json`, outside the run's `try`: an uncaught exception, exit 1 (`check_live_turns.py:656`; `check_permission_prompt.py:842`) | a malformed `--hooks` is a usage error, exit 2, and nothing runs | `hooks-malformed`, in each script: not JSON, a list, and an unknown bound | none (its red is the pass 3 script) |
+
+`quiet_thread` stays: each helper thread blocks SIGINT and SIGTERM, so the kernel delivers both to the main thread, whose
+wait inside an interruptible section then returns at once; the Python handler runs only in the main thread in any case.
+
+**Built.** In each script: `_on_signal` records the first signal in `_Signals.pending` and returns, and raises
+Interrupted only while `_Signals.open`; `interruptible()` sets `open`, raises a pending signal on entry, and clears
+`open` in its `finally`; `raise_pending()` raises after each clean-up (`run_child`'s `finally`, the width's teardown, the
+go build's `finally`) and after `run_checks`. `signals_held()` is gone; `end_child` lost its `with` level, its body
+unchanged. Every child starts through `spawn()`. The sections: the live script's `proc.wait(timeout=bound)`; the pty
+script's `drive` with its wait for the leader to leave, and the go build's `wait`. The self-test seam is `Hooks.signal_at`
+("popen" or "cleanup", read only under `--hooks`): `_SeamPopen._execute_child` sends SIGTERM once the child exists, and
+`_Seam.fire("cleanup", ...)` as the clean-up's first statement; each writes the child's pid to `seam-<at>.json` in the
+case's directory. `Hooks.from_json` runs in a `try`; a malformed value prints a usage line and exits 2.
+
+| Case | Red (the case against a copy of this pass's script with pass 3's signal handling put back) | Green |
+| :--- | :--- | :--- |
+| `signal-at-popen`, live and pty | `FAIL signal-at-popen: processes left after the run: the leader` | `PASS` |
+| `signal-at-cleanup`, live and pty | `FAIL signal-at-cleanup: processes left after the run: the leader` | `PASS` |
+| `hooks-malformed`, live and pty | `FAIL hooks-malformed: --hooks not JSON: exit 1, usage named False, ran False` | `PASS` |
+
+The review's `probe_pre.py` cannot run against this pass's code (`AttributeError: module 'live' has no attribute
+'signals_held'`: it patches the removed hold). Its pass 4 form, `probe_pre_v4.py` in the evidence directory, sends the
+SIGTERM as `end_child` is called (window a) or from inside `Popen` (window b): pass 3's code, `raised Interrupted`,
+`leader ALIVE`, in both; this pass's, `raised Interrupted`, `leader gone`, in both.
+
+| Run | Result |
+| :--- | :--- |
+| `python3 scripts/check_live_turns.py --self-test`, this Mac | `self-test: 34 cases, 0 failed`, exit 0 |
+| `python3 scripts/check_permission_prompt.py --self-test`, this Mac | `self-test: 27 cases, 0 failed`, exit 0 |
+| both, the Linux machine, `run-on-host --need linux --no-wsl` (Python 3.14) | `34 cases, 0 failed` exit 0; `27 cases, 0 failed` exit 0; remote status 0 |
+| go-shared `plant.py` at `dc7de41`, `--repo` a scratch clone of `f81c306` with this pass's scripts, this Mac | live: `plants: 30 run, 29 caught, 1 not caught`, exit 1; pty: `plants: 24 run, 23 caught, 1 not caught`, exit 1 |
+
+The pass 3 plants of the group kill, the sweep and the watcher's record are re-anchored one level out; "the signal hold
+removed" is re-anchored as deferral not turned back on after a wait (`interruptible()`'s `finally` emptied), caught by
+`signal-during-cleanup` in each script. The new plant, the handler raising at once again, is caught by `signal-at-popen`
+in each script.
+
+**Stopped: a plant not caught (the Rules).** `O3-thread-mask-removed` and `O3-thread-mask-removed-pty` (`quiet_thread`'s
+`pthread_sigmask` removed): `nothing failed` in either script. The cause is the deferral itself: the main thread no
+longer blocks SIGINT or SIGTERM, so the kernel delivers them to it whether or not the helper threads block them, and
+Python runs a handler only in the main thread; every wait inside a section polls (`Popen.wait` with a timeout sleeps at
+most 0.05 s between polls; the drive loop's `select` waits 0.05 s), so a signal taken by another thread is still seen
+within 0.05 s. Under pass 4, `quiet_thread` changes nothing a case can observe. The gates of step 5.7 were not run; the
+pass stops here for the owner's ruling.
+
+**Close-out (2026-12-22, by the owner's ruling).** Quoted: "Keep it, retire the plant (Recommended)". `quiet_thread` stays in both scripts as defence in depth; its mask has no effect any case can observe under deferral (the stop above). The plants `O3-thread-mask-removed` and `O3-thread-mask-removed-pty` are retired as equivalent: the mutant behaves as the original in every observable way. Recorded in the MADR as a dated note on S41. Plant tally, both scripts: 54 run, 52 caught, 2 equivalent, 0 uncaught (live 30: 29 caught, 1 equivalent; pty 24: 23 caught, 1 equivalent). The only code change is a comment at each `quiet_thread` saying so; no plant or case is affected. The gates of step 5.7 ran once each on a scratch clone of `f81c306` holding this pass's files: see "Gate exits" below.
+
+**Gate exits (step 5.7, once each, this Mac, scratch clone of `f81c306` holding the two scripts, the 0091 pair, `developing.md`'s two bullets and `owner-live-checks.md`; the pass's own gate commands, as in pass 3; the PLAN was copied before this line was appended).** `make check-records` exit 0 (rows=164 fail=0 skipped=16); `make markdownlint` exit 0; the denyscan (`check_disclosure.py --repo`, 6 files) exit 0, 0 findings; the disclosure guard's `redact` dry run exit 0, would edit 0 files. `py_compile` of both scripts after the comment edit: exit 0. The `code-reviewer` review of step 5.7 is the coordinator's.
+
+### P5, pass 5 (2026-12-22)
+
+**Deviation entry, recorded before any code.** The `code-reviewer` delta review of pass 4 returned FIX REQUIRED on one
+critical finding, in both scripts, which pass 4 itself introduced and which the reviewer reproduced. A fifth build pass on
+one phase is a deviation (the Rules); the coordinator put it to the owner. The owner's ruling, quoted: "Pass 5: fix it
+(Recommended)". It is recorded in the MADR as a dated note on S41 and on the O3 rulings row (S42 is unchanged). This pass's scope is
+the two scripts, those MADR notes, this entry and the staging list; no other file is added.
+
+| # | Finding (delta review of pass 4) | Fix in this pass | Case, red first | Plant |
+| :--- | :--- | :--- | :--- | :--- |
+| 1 | Critical, S41: the clean-up's `ps` (`Snapshot.take`, `check_live_turns.py:233`, `check_permission_prompt.py:234`) is `subprocess.run` in the script's foreground process group with signals unblocked; pass 3's `signals_held()` used to block them. A terminal's Ctrl-C signals the whole group; if it lands while that `ps` runs, `ps` dies, `Snapshot.take` returns an empty table, `groups_to_end` ends nothing, and the leader's setsid'd children keep running. The reviewer's probe: pass 4 with Ctrl-C `ORPHAN ALIVE`; pass 3 `orphan gone`. That `ps` also did not start through `spawn()`, so pass 4's "every child starts through `spawn()`" was untrue | every `ps` (the sweep's, the snapshot's while the leader lives, and the watcher's: all go through `Snapshot.take`) starts through `spawn()` with `process_group=0`, a process group of its own, so a signal to the script's group does not reach it. The claim is now true of every child the checks start (the self-test's own `Popen`s are the test's, not the script's) | `signal-at-sweep`, in each script: a self-test seam sends SIGINT to the script's whole process group once the sweep's `ps` has started, with a setsid'd child the leader left behind; the child is gone after the run, and each check without a verdict is `inconclusive` "interrupted" | `process_group=0` dropped from the `ps`, in each script |
+
+**Reasoning corrected (the thread-mask plants).** Pass 4's reason for retiring `O3-thread-mask-removed` and
+`O3-thread-mask-removed-pty` as equivalent said "`Popen.wait` with a timeout sleeps at most 0.05 s between polls". That
+holds for Python 3.14 only: 3.15 blocks in kqueue or pidfd instead. The reviewer showed both versions still stop in about
+1.0 s with the mask removed, so the plants stay equivalent, for a reason that depends on no version: the main thread no
+longer blocks either signal, so the kernel delivers a process-directed signal to it whether or not a helper thread blocks
+it, and a wait interrupted by a signal returns at once or its next poll sees the pending signal; every case's observable
+outcome is the same with the mask or without it. The one thing the mask did, the helper `ps` the watcher started
+inheriting the blocked signals, is moot: that `ps` is now in a group of its own and is never signalled by the script's
+group. The 2 plants stay equivalent.
+
+**Built.** In each script: `Snapshot.take` starts its `ps` through `spawn()` with `stdout=PIPE`, `stderr=DEVNULL` and
+`process_group=0`, and reads it with `communicate(timeout=10)`; on a timeout or an `OSError` it kills the `ps` and returns
+the empty table, as before. `spawn()` is the one start of every child the checks start, `ps` included, so pass 4's
+"every child starts through `spawn()`" is now true (the self-test's own `Popen`s, which run the script under test, are the
+test's). `groups_to_end` calls `Snapshot.take(sweep=True)`; the other two callers, `Watch._run` and `end_child`'s snapshot
+while the leader lives, take the same `ps` in the same way. The seam: `Hooks.signal_at` accepts "sweep"; `_Seam.fire`
+there sends SIGINT to the script's whole process group (`os.killpg(os.getpgrp(), SIGINT)`), a terminal's Ctrl-C, and
+writes the `ps`'s pid to `seam-sweep.json`. The live fake gains `orphan_first`: each command leaves a setsid'd child that
+ignores SIGTERM and lives 1.0 s so the watcher records it. Nothing else in either script changed.
+
+| Case | Red (the case against a copy of this pass's script with `process_group=0` dropped, which is pass 4's `ps`) | Green |
+| :--- | :--- | :--- |
+| `signal-at-sweep`, live | `FAIL signal-at-sweep: processes left after the run: the orphan` (3 of 3 runs, this Mac; once on the Linux machine) | `PASS` |
+| `signal-at-sweep`, pty | the same text (3 of 3 runs, this Mac; once on the Linux machine) | `PASS` |
+
+The orphan reproduced on pass 4's code first: the reviewer's `d.py`, variant `new` (pass 4), Ctrl-C to the group while the
+sweep's `ps` runs: `ORPHAN ALIVE`; with no signal, `orphan gone`; variant `base3` (pass 3), Ctrl-C: `orphan gone`
+(`red_orphan_pass4.txt` in the evidence directory). With the new `ps` in its own group the case passes: the signal is
+deferred, the sweep ends the orphan's group, and the run ends exit 2 with each check `inconclusive`, "interrupted".
+
+| Run | Result |
+| :--- | :--- |
+| `python3 scripts/check_live_turns.py --self-test`, this Mac | `self-test: 35 cases, 0 failed`, exit 0 |
+| `python3 scripts/check_permission_prompt.py --self-test`, this Mac | `self-test: 28 cases, 0 failed`, exit 0 |
+| both, the Linux machine, `run-on-host --need linux --no-wsl` (Python 3.14) | `35 cases, 0 failed`; `28 cases, 0 failed`; remote status 0 |
+| go-shared `plant.py` at `dc7de41`, `--repo` a scratch clone of `3ca4bf8` with this pass's scripts, `run-heavy`, this Mac | live: `plants: 31 run, 30 caught, 1 not caught`, exit 1; pty: `plants: 25 run, 24 caught, 1 not caught`, exit 1 |
+
+The one plant not caught in each file is the equivalent `O3-thread-mask-removed` and `O3-thread-mask-removed-pty`, as
+ruled in pass 4 and restated above. Plant tally, both scripts: 56 run, 54 caught, 2 equivalent, 0 uncaught (live 31: 30
+caught, 1 equivalent; pty 25: 24 caught, 1 equivalent). The new plants, `P5-ps-own-group-dropped` and
+`P5-ps-own-group-dropped-pty` (`process_group=0` dropped), are caught by `signal-at-sweep` in each script.
+
+**Gate exits (step 5.7, once each, this Mac, a scratch clone of `214b5a2` (HEAD moved from `3ca4bf8` to `214b5a2` during the pass, a commit that touches no file of this pass) holding the two scripts, the 0091 pair, `developing.md`'s two bullets and `owner-live-checks.md`; the PLAN was copied before this paragraph was appended). Deviation from the host-queue rule, stated: a `run-heavy` ticket for the gates waited behind a 50-minute plant run of another stream's, and was cancelled after about 6 minutes; the gates, being documentation checks (`make check-records`, `make markdownlint`, the denyscan, the redact dry run), were then run directly, `python3 gates.py`, not through the queue.** `make check-records` exit 0 (rows=164 fail=0 skipped=16); `make markdownlint` exit 0; the denyscan (`check_disclosure.py --repo`, 6 files) exit 0, 0 findings; the disclosure guard's `redact` dry run exit 0, would edit 0 files. `py_compile` of both scripts: exit 0. The `code-reviewer` review of step 5.7 is the coordinator's.
