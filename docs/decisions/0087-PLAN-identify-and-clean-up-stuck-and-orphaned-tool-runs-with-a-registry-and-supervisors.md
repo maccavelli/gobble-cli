@@ -1,6 +1,6 @@
 ---
 status: in-progress
-date: 2026-12-19
+date: 2026-12-21
 associated-madr: "0087-MADR-identify-and-clean-up-stuck-and-orphaned-tool-runs-with-a-registry-and-supervisors.md"
 ---
 <!-- markdownlint-disable MD013 MD024 MD033 MD036 MD060 -->
@@ -245,15 +245,15 @@ start, R87),
 `tool/tool.go` (the scope interface, with R73's `Log` *(record pass 5)*, and the `tool.Env` field), `mcpclient` (the `Options` field), `acpserver` (each session's handle,
 a server's in its root's; `session/close` and `Agent.Close` run `StopAll`; *record pass 8:* a minion run's scope stopped and latched when the run's stop signal closes, R28 and 0089's RS3, wired where `acpserver` holds the run's node, and `Agent.Close`'s `StopAll` after the trees' `exitWait`, R30), `internal/cli` (the exit set after `Agent.Close`; *record pass 5:* its wait, R88, and its report, R74),
 `tool/builtin/shell.go` and `mcpclient/proc.go` (register each tree), `internal/archtest` and 0004-MADR's package map (the new
-package's edges), `docs/architecture.md`. *(2026-12-16, P1 pass 2's review: and `internal/proctree/` (`tree_linux.go`,
-`tree_darwin.go`, `tree_windows.go`, `seams.go`'s `Report`), with `tool/builtin/shell.go`, for R91 and R92.)*
+package's edges), `docs/architecture.md`. ~~*(2026-12-16, P1 pass 2's review: and `internal/proctree/` (`tree_linux.go`,
+`tree_darwin.go`, `tree_windows.go`, `seams.go`'s `Report`), with `tool/builtin/shell.go`, for R91 and R92.)*~~ *(2026-12-21, the owner, D1, "Add both to 0064 now (Recommended)": R91's and R92's ladder code is acp-go-sdk2's 0064 P2; gobble's P2 keeps neither `internal/proctree/` nor R91's shell reading, which moves to P3 once the export's `Report.Status` exists.)*
 
 **Steps.** The table and handles with their tests (R23, R24, R25); registration from the shell and the server (R1); the close paths
 (R29, R30); the exit set (R31); the stuck state per kind (R64, R2); ~~R28's 0076 tests run again~~ *(record pass 8: R28 as re-decided, which is how this phase handles 0089's RS3: a stopped run's scope runs `StopAll` at its stop signal, `TestStopAllJoinsStoppedRun_0087` with PL28a and PL28b, and 0089's `TestMinionCancelEndsToolTree_0089` and `TestMinionClose_0089/deaf_tool_abandoned` run again as guards; R30's `StopAll` after the trees' wait, PL30b)*. *(Record pass 5: R73's carrier, with the lines P1's ladder returns (R41, R82,
 R83, R84); R84's `stuck` state; the exit set's latch (R87), its wait (R88) and its report (R74).)*
 
-**Rows.** R1, R2, R23, R24, R25, R28, R29, R30, R31, R64 *(record pass 5: and R73, R74, R84, R87, R88)* *(2026-12-16, P1 pass 2's
-review: and R91, the survivor's exit status, and R92, Windows's bounded wait after the job's termination)*. **Gates.** g1, g2, g3, g4, g4r, g6, g7, g8, g9, g10, g11, g13, g15, g16.
+**Rows.** R1, R2, R23, R24, R25, R28, R29, R30, R31, R64 *(record pass 5: and R73, R74, R84, R87, R88)* ~~*(2026-12-16, P1 pass 2's
+review: and R91, the survivor's exit status, and R92, Windows's bounded wait after the job's termination)*~~ *(2026-12-21, D1: R91 moves to P3 and R92 to acp-go-sdk2's 0064 P2; neither is built in this phase)*. **Gates.** g1, g2, g3, g4, g4r, g6, g7, g8, g9, g10, g11, g13, g15, g16.
 **Exit.** The criterion above *(record pass 8: including R28's `TestStopAllJoinsStoppedRun_0087` green with PL28a and PL28b caught, R30's PL30b caught, and the Files comparison with the 0089 phase in flight recorded, "Beside 0089")*. **Size.** M.
 
 **Follow-ups from P1 pass 2's review (2026-12-16), for P2, each with where it stands at P1's end:**
@@ -277,7 +277,7 @@ caught at that tag, on the Linux machine and this macOS machine)*. *(Record pass
 carries R5's no-breakaway option, which this phase now uses; the tag is `v1.39.0`, expected, after 0064's review, one fix pass and
 build, its API gobble's own, `Attach(*os.Process)`, `Watch`, `End(grace) Report`, and its floor Go 1.27, which gobble's `go 1.27.5`
 meets; `go.mod` moves from `v1.38.0` to it once, here, verified first with `GOPROXY=direct go list -m -versions` on the module; P3
-runs beside 0089 P6 to P13 under "Beside 0089".)*
+runs beside 0089 P6 to P13 under "Beside 0089".)* *(2026-12-21, acp-go-sdk2 0064 accepted, the owner: "Accept; build it (Recommended)", after its record pass 3: this phase needs the acp-go-sdk2 tag `v1.39.0` carrying 0064, with execution record P2 showing the moved tests green and the moved plants caught, and the API names gobble calls: `proctree.EndGroup(pgid, grace, proof) Report`, `ErrProofFailed`, `StartLocked(cmd, opts...) (*Tree, error)` (D2) and `Report.Status` (D1); `go.mod` moves to the tag, verified with `GOPROXY=direct go list -m -versions`.)*
 
 **Files.** `cmd/gobble/main.go` (the hook called first, R59); the hook's package and the supervisor's code where R75 rules (under its
 option 1, acp-go-sdk2's exported package, gobble keeping the call; under options 2 and 3, `tool/supervise`, beta, and
@@ -312,6 +312,8 @@ hook is called (step 2).
    no-breakaway option (R4, R5); `internal/proctree/tree_windows.go`'s `OpenProcess` path removed; R5's test with the export's
    late-assignment seam; R4's tests again (R37), on the Windows laptop (g16); the dated notes on 0002-PLAN Phase 8's sub-bullet and on
    0031-MADR's finding.
+
+*(2026-12-21, D1 to D5, acp-go-sdk2 0064 record pass 3.)* Added to this phase: R91's shell reading of `Report.Status` and `TestSurvivorStatusReported_0087` against the export (moved from P2); R18's `proof` function for `EndGroup` (start time compared, a recorded 0 being no proof) and PL18c; R61's wider signal set and `/proc/self/comm` name, and R16's exit 2 after a fatal signal; R58's bound at `grace + 2 × WaitDelay` with PL58b and R64's `/supervised_shell` threshold moved by one `WaitDelay`; R71's start through `StartLocked`. From 0064's review m13: use the SDK's `proctree.WaitDelay`, not gobble's own; handle `proctree.Prepare`'s new error at `mcpclient/proc.go:49` and `tool/builtin/shell.go:92` (errcheck); alias one of the two `proctree` imports where a file needs both; R80 names the one-token build id (printable ASCII, no spaces, at most 256 bytes).
 
 **Rows.** R3, R6, R8, R13, R16, R17, R18, R26, R32, R33, R35, R36, R39, R40, R52, R54, R57, R58, R59, R60 (first half), R61, R63, R65,
 R66, R68, R69, R70, R71 *(record pass 5: and R64, R73, R75, R76, R77 to R79 as P0 decided, R80, R84, R85, R89, R90; R8's subreaper
@@ -402,9 +404,9 @@ plants are written only for a cut P0's numbers take.
 | R13 | P1, P3 | P1: `TestMCPStopEndsTree_0087` (run again at P3, R76); P3: `TestMCPServerTreeShape_0087`, `TestSupervisorGraceFromArgs_0087/mcp` | P1: PL13c; P3: PL13a, PL13b |
 | R14 | P1 | `TestReadRegularRefusesFIFO`, `TestReadRefusesFIFO`, `TestGrepSkipsFIFO` (as built) | PL14 |
 | R15 | P1 | `TestEveryKindReturnsAfterCancel_0087` (run again at P3, R76; kept green by 0089 P6, Prerequisites) | PL15 |
-| R16 | P3 | `TestSupervisorRelaysStatus_0087` | PL16a, PL16b |
+| R16 | P3 | `TestSupervisorRelaysStatus_0087` *(2026-12-21, D4: and a case per signal of R61's set: the supervisor exits 2 after its `exit` line, gobble logs it as an end by that signal, not R57's failure)* | PL16a, PL16b |
 | R17 | P3 | `TestSupervisorPinnedAcrossUpdate_0087`, `TestSupervisorFallbackUnsupervised_0087` | PL17a, PL17b |
-| R18 | P3 | `TestSupervisorKilledAloneProvesThenLadders_0087` | PL18a, PL18b |
+| R18 | P3 | `TestSupervisorKilledAloneProvesThenLadders_0087` *(2026-12-21, D3: gobble's integration guard against `EndGroup`)* | ~~PL18a, PL18b~~ moved to acp-go-sdk2 `0064-PLAN-export-the-process-tree-and-supervisor.md` (acp-go-sdk2), P2 (D3); PL18c (gobble's `proof` leaves the start time uncompared) |
 | R23 | P2 | `TestScopeTree_0087` | PL23 |
 | R24 | P2 | `TestScopeHandlesShareOneTable_0087`, `TestNilScopeRegistersNothing_0087` | PL24a, PL24b |
 | R25 | P2 | `TestScopeLatchStopsLateRun_0087` | PL25 |
@@ -438,25 +440,25 @@ plants are written only for a cut P0's numbers take.
 | R55 | P4 | `TestLedgerEntryRemovedAtEnd_0087` (supervised and macOS trees), `TestEndedUnsupervisedEntryFindsEscaper_0087` (record pass 6, 2026-12-16: an unsupervised Linux tree's entry kept, marked ended, until the next start's sweep has scanned it) | PL55; PL8c, PL8d |
 | R56 | P0 | `make check-records` (this PLAN pairs with the MADR by number and slug) | PL56 |
 | R57 | P3 | `TestSupervisorProtocol_0087`, `TestSupervisorPassesArgvEnvDir_0087` | PL57a, PL57b, PL57c |
-| R58 | P3 | `TestStubbornSupervisorKilled_0087` | PL58 |
+| R58 | P3 | `TestStubbornSupervisorKilled_0087` *(2026-12-21, D5: the clock passes `grace + 2 × WaitDelay`; a new case: `stuck` written at `grace + WaitDelay` is disarmed, not SIGKILLed)* | PL58, PL58b |
 | R59 | P3 | `TestSupervisorDispatch_0087`, `TestUnhookedHostRunsUnsupervised_0087` | PL59a, PL59b |
 | R60 | P3, P4 | P3: `TestRunDirectoryLockedBeforeRename_0087`; P4: `TestScannerSkipsEntryUnderLiveSupervisor_0087` | P3: PL60a; P4: PL60b |
-| R61 | P3 | `TestSupervisorSignals_0087` | PL61a, PL61b, PL61c, PL61d |
+| R61 | P3 | `TestSupervisorSignals_0087` *(2026-12-21, D4: a case per fatal signal sent with `kill`: dump on fd 2, SIGTERM before SIGKILL, `stuck` and `exit`, exit 2)* | PL61a, PL61b, PL61c, PL61d *(wording: `/proc/self/comm` not written, 0064's m13)* |
 | R62 | P1, P3 | `TestLadderContinuesStoppedMember_0087` | PL62 (acp-go-sdk2's record from P3, R76) |
 | R63 | P3 | `TestSubreaperNeverReapsLeaderEarly_0087` | PL63 |
-| R64 | P2, P3 | `TestStuckThresholdPerKind_0087` (P3 adds `/supervised_shell`) | PL64 |
+| R64 | P2, P3 | `TestStuckThresholdPerKind_0087` (P3 adds `/supervised_shell`, *2026-12-21, D5: its threshold moves by one `WaitDelay`*) | PL64 |
 | R65 | P3 | `TestToolInheritsNoSupervisorPipe_0087`, `TestSupervisorClosesToolStdio_0087` | PL65a, PL65b |
 | R66 | P1, P3 | `TestNoteExitAttach_0087` | PL66a, PL66b (acp-go-sdk2's record from P3, R76) |
 | R67 | P1 | `TestLadderSeesZombieOnlyGroupAsEmpty_0087` | PL67 (acp-go-sdk2's record from P3, R76) |
 | R68 | P3 | `TestTreeUnderSupervisorEveryUnix_0087` | PL68 |
 | R69 | P3 | `TestSupervisorStripsSentinel_0087` | PL69 |
 | R70 | P0, P3 | P0: the measurements, recorded; P3: `TestSupervisorCost_0087` (build tag `probe`) | PL70 |
-| R71 | P3 | `TestUnsupervisedTreeShape_0087`, `TestPdeathsigStartSurvivesThreadExit_0087`, `TestPdeathsigEndsLeader_0087`, `TestSupervisorHasNoPdeathsig_0087` | PL71a, PL71b, PL71c |
+| R71 | P3 | `TestUnsupervisedTreeShape_0087`, `TestPdeathsigStartSurvivesThreadExit_0087`, `TestPdeathsigEndsLeader_0087`, `TestSupervisorHasNoPdeathsig_0087` *(2026-12-21, D2: the start is `proctree.StartLocked`; `TestPdeathsigStartSurvivesThreadExit_0087` unchanged)* | PL71a, PL71b *(wording unchanged; the SDK carries it)*, PL71c |
 | R72 | P5 | `TestPsListsEveryKind_0087` | PL72 |
 | R73 | P2, P3, P4, P5 | `TestWarnLinesLogOnly_0087`, a subtest per line source in its phase: P2 the carrier and P1's ladder lines (R41, R82, R83, R84); P3 R17, R18, R57, R58, R80, R85, R90; P4 R45, R81, R86; P5 R49 | PL73 |
 | R74 | P2 | `TestExitReportLogOnly_0087` | PL74 |
 | R75 | P3 | `TestTreeLadderSupervisorFromSDK_0087` | PL75 |
-| R76 | P3 | `TestLadderMovedToSDK_0087`; R7's, R13's P1, R15's, R26's and R27's tests run again against the export | PL76 |
+| R76 | P3 | `TestLadderMovedToSDK_0087` *(2026-12-21: also forbids a group ladder in `internal/proctree`)*; R7's, R13's P1, R15's, R26's and R27's tests run again against the export | PL76; *(2026-12-21)* PL18a, PL18b, PL91, PL92 also move to acp-go-sdk2 `0064-PLAN-export-the-process-tree-and-supervisor.md` (acp-go-sdk2), P2 |
 | R77 | P0, P3 | P0: measured alone; P3, if taken: `TestSupervisorGOMAXPROCSOne_0087` | PL77 |
 | R78 | P0, P3 | P0: measured alone; P3, if taken: `TestSupervisorReturnsHeap_0087` | PL78 |
 | R79 | P0, P3 | P0: the inittrace sums; P3, if taken: `TestLazyInit_0087` | PL79 |
@@ -465,8 +467,8 @@ plants are written only for a cut P0's numbers take.
 | R82 | P1 | `TestLadderUnlistableGroupFailsSafe_0087` | PL82 (acp-go-sdk2's record from P3, R76) |
 | R83 | P1 | `TestLinuxGroupSignalRefusedFallback_0087`, `/partial_delivery` | PL83a, PL83b (acp-go-sdk2's record from P3, R76) |
 | R84 | P1, P2, P3 | `TestSurvivorOfSIGKILLReported_0087` (P2 adds the `stuck` state; P3 the supervisor's `stuck` line) | PL84a (acp-go-sdk2's record from P3, R76); PL84b (P3) |
-| R91 | P2 | `TestSurvivorStatusReported_0087` (P1 pass 2's review, 2026-12-16) | PL91 |
-| R92 | P2 | `TestWindowsEndBoundedAfterTerminate_0087` (P1 pass 2's review, 2026-12-16) | PL92 |
+| R91 | ~~P2~~ P3 | `TestSurvivorStatusReported_0087` (P1 pass 2's review, 2026-12-16) *(2026-12-21, D1: gobble's consumer-side guard, run in P3 against `Report.Status`)* | ~~PL91~~ moved to acp-go-sdk2 `0064-PLAN-export-the-process-tree-and-supervisor.md` (acp-go-sdk2), P2 |
+| R92 | ~~P2~~ acp-go-sdk2 0064 P2 | ~~`TestWindowsEndBoundedAfterTerminate_0087`~~ *(2026-12-21, D1: maps to the SDK's `TestWindowsEndBoundedAfterTerminate`)* | ~~PL92~~ moved to acp-go-sdk2 `0064-PLAN-export-the-process-tree-and-supervisor.md` (acp-go-sdk2), P2 |
 | R85 | P3 | `TestSubreaperReapsAdoptedDuringTree_0087` | PL85a, PL85b |
 | R86 | P4 | `TestLedgerEntryBeforeStart_0087` | PL86 |
 | R87 | P2 | `TestExitSetLatchesTable_0087` | PL87 |
@@ -1171,3 +1173,23 @@ R49's line kept, marked open. *(Later in pass 8, Q26 ruled: 86 decided, 6 out of
 Not done, and why: R49 is not decided (a real choice, put to the owner as Q26); the MADR's status line is left `accepted` with R49
 open, for the owner to rule with Q26; 0089's records are edited only in the two places the coordinator named (the PLAN's status note
 and its follow-up for 0087); acp-go-sdk2's 0064 records are not touched (their own pass). *(Q26 ruled later in pass 8, 2026-12-19, "Both: abandoned and late reports (Recommended)": R49 decided in P5, its test and plants PL49a to PL49d mapped; the MADR's state table holds 0 open; 0089-MADR's L3 and T11 carry the pointer, and its two "after P14" statements for 0087 P2 now read "after 0089 P5" under R56 as amended. Not done: no build, no source; 0089's status stays `accepted`.)*
+
+### Amendment, 2026-12-21 (acp-go-sdk2 0064 record pass 3; records only, no phase ran)
+
+Applies the owner's rulings of 2026-12-21 that acp-go-sdk2's `0064-MADR-export-the-process-tree-and-supervisor.md` (acp-go-sdk2) needs of this record, quoted in the MADR's "Amendment, 2026-12-21
+(acp-go-sdk2 0064 record pass 3)": D1 "Add both to 0064 now (Recommended)", D2 "Return when End returns (Recommended)", D3 "Export a proof-gated
+group ladder (Recommended)", D4 "Catch all, dump, ladder (Recommended)", D5 "R58 waits grace + 2×WaitDelay (Recommended)", and the acceptance
+"Accept; build it (Recommended)". No source, test or configuration file changed; nothing staged or committed.
+
+* **MADR rows amended:** R16, R18, R58, R61, R64, R71, R76, R91, R92, each with its superseded text struck through and kept; the MADR's
+  amendment section holds the ruling table and the m13 notes.
+* **Moved to acp-go-sdk2's 0064 P2:** PL18a, PL18b (as the SDK states it), PL91, PL92; R92's test. gobble's R18 and R91 tests stay as
+  integration guards; PL18c and PL58b are new gobble plants.
+* **P2:** drops R91 and R92 and the `internal/proctree/` Files entry. R91's shell reading moves to P3, where the export's
+  `Report.Status` exists. P2's exit criterion is otherwise unchanged.
+* **P3:** Needs name the tag `v1.39.0` carrying 0064 and the API names `EndGroup`, `ErrProofFailed`, `StartLocked` returning `(*Tree, error)`
+  and `Report.Status`; a note lists R91's reading, R18's proof, R61's signal set and name, R58's `grace + 2 × WaitDelay`, R71's
+  `StartLocked`, and the m13 hand-offs (the SDK's `WaitDelay`, `Prepare`'s error, an alias for two `proctree` imports, R80's build-id token).
+* **Rows-to-tests map:** R16, R18, R58, R61, R64, R71, R76, R91 and R92 amended; the count stays 86 decided rows mapped.
+* **Not done, and why:** the SDK's tag does not exist yet, so nothing here is verified against it; `docs/README.md`'s 0087 rows are
+  unchanged because they hold no state this amendment changes; no gate was run on code (none changed).
