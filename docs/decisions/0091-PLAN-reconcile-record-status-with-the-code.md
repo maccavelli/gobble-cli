@@ -1,0 +1,262 @@
+---
+status: in-progress
+date: 2026-12-22
+associated-madr: "0091-MADR-reconcile-record-status-with-the-code.md"
+---
+<!-- markdownlint-disable MD013 MD024 MD033 MD036 MD060 -->
+
+# Implement reconciling each record's status and index row with what is built
+
+Associated MADR: [0091-MADR-reconcile-record-status-with-the-code.md](0091-MADR-reconcile-record-status-with-the-code.md)
+
+*(2026-12-22, first draft, with the MADR's first draft. Q1 and Q2 are open; P2's steps for S18's status, S19 and S21 wait for
+their rulings, and nothing else does. This PLAN stays `proposed` until the owner approves it.)*
+
+*(2026-12-22, later: the owner ruled Q1, "provide guidance for what i need to run, or script it for me.", and Q2, "Accept each,
+dated note (Recommended)" (MADR S4, S5, S36 to S47). Steps 2.7 and 2.9 are restated; P5, the two owner-run scripts, P6, the
+owner guide, and P7, the owner's runs and the five close-outs, are added. Nothing waits on a ruling. This PLAN stays `proposed`
+until the owner approves it.)*
+
+*(2026-12-22, after the delta review of that pass: P5's steps gain MADR S37, S38, S39 and S41's restated cases and plants,
+each marked "review"; P7 step 2 waits on MADR S48, open on Q3, for a check that stays `not run`.)*
+
+*(2026-12-22, approved. The owner ruled Q3, "Stay open, named (Recommended)" (MADR S48), and approved the drafts: "Approve;
+build after folding in (Recommended)". The MADR is `accepted`; this PLAN is approved and reads `in-progress`, though no phase
+has started. The build starts as a separate stream after 0089 P3 commits; until then nothing in this PLAN is run. Nothing waits
+on a ruling.)*
+
+## Goal
+
+* Every record the MADR names reads, in its front matter and its index row, what the code and the commits show.
+* `make check-records` fails when an index row's status word and its record's `status:` differ.
+* Issues #3, #14 and #15 can be closed by the owner with a comment that names the evidence.
+* *(Q1, 2026-12-22)* The owner can run every outstanding live check of 0022, 0029, 0030, 0031 and 0036 PLANs with one command
+  per script or the guide's steps, and each of those PLANs closes, or gains a follow-up, on the owner's results.
+
+## Scope
+
+### In scope
+
+* P1: `scripts/check_record_status.py` (new), with its `--self-test`.
+* P2: the records of rows S13 to S21: `docs/README.md`'s rows for 0002, 0022, 0026, 0029, 0030, 0031, 0036, 0049, 0052, 0063,
+  0068, 0070, 0071, 0072, 0083, 0085 and 0087 PLANs and, by Q2, the 0002, 0003 and 0004 MADRs; dated entries in those PLANs and
+  front matter where S1 applies; `0049-MADR-structured-quota-and-rate-limit-errors-for-acp-clients.md`'s Completion item 10; by Q2,
+  the three MADRs. This pair's own rows.
+* P3: `Makefile`'s `check-records` recipe (one line); `docs/guides/developing.md`; `AGENTS.md`'s "Records" list.
+* P4: `tmp/0091/issue-3.md`, `issue-14.md`, `issue-15.md` (ignored, not committed).
+* *(Q1, 2026-12-22)* P5: `scripts/check_live_turns.py` and `scripts/check_permission_prompt.py` (new), each with its
+  `--self-test`; their lines in `docs/guides/developing.md`.
+* *(Q1, 2026-12-22)* P6: `docs/guides/owner-live-checks.md` (new); its entry in `docs/README.md`'s guides list and one "I want
+  to…" row; the owner's kit, `tmp/live-0091/README.txt` (ignored).
+* *(Q1, 2026-12-22)* P7: dated entries in the 0022, 0029, 0030, 0031 and 0036 PLANs from the owner's results, their front
+  matter where S1 applies, and their index rows.
+
+### Out of scope
+
+* The records of MADR S8 to S10. Any code outside `scripts/`. Any dependency. Any CI workflow file: the docs workflow already runs
+  `make check-records` (MADR F11).
+* Any post to GitHub by an agent without the owner's word in that turn (MADR S11). Any live run by an agent: an agent runs the
+  P5 scripts only with `--self-test`, and never `bin/gobble` (MADR S39).
+* A waiver of any live check (MADR S4).
+
+## Rules for every phase
+
+* **Re-ground first.** Each phase reads every line the MADR's facts cite for it, at the phase's HEAD. A line that moved with its
+  text unchanged is recorded; a changed text is a stop.
+* **Shared tree.** Another session builds 0089 and drafts 0090 in this tree. Nothing here stashes, checks out, restores, resets or
+  cleans. `docs/README.md` is edited only after that session's index edits are committed, or as a patch the coordinator applies.
+* **Red, then green.** The check is seen failing first: on the tree at P1's base, on MADR F1's rows; each self-test case on its
+  planted input. A guard takes its red from its plant.
+* **Plants.** go-shared's `scripts/plant.py`, from a clean clone at the commit the repository's current PLANs pin (P0 reads it),
+  `--repo` a scratch clone of this tree, each a command plant: `python3 scripts/check_record_status.py --self-test`, whose `want`
+  is the case's own `FAIL <case>:` text, so a crash cannot count as caught. The plants file stays in the scratch directory.
+* **Hosts.** P1, P2 and P4 have no heavy run: the self-test and the plants are single Python processes over temporary
+  directories, run on this Mac. *(Q1, 2026-12-22)* So are P5's self-tests and plants, on this Mac; `check_permission_prompt.py
+  --self-test` also runs once on the Linux machine, `run-on-host --need linux --no-wsl`, since the owner runs that script there. P3's one heavy run, `make preflight`, goes to one host that `pick-host` chooses, through
+  `~/.agents/skills/available-dev-hosts/scripts/run-on-host --need any --no-wsl -- make preflight`; the record names the host.
+* **Output.** Long output to `<scratch>/g0091/`; each exit code captured before any filter.
+* **Staging.** The agent stages and commits nothing; the coordinator stages; the owner commits.
+* **Stops.** A stop comes with evidence and three options, the recommended first, none a workaround: a cited line changed; a row
+  the MADR does not decide; a plant not caught; a third pass of one phase.
+* **Exit of every phase:** no blocker, every row of the phase tested, every plant caught.
+
+## Implementation Steps
+
+### P0: re-ground and the rulings
+
+1. Re-ground MADR F1 to F11 at HEAD. Rerun the read-only drift scan (the MADR's F1) from the scratch directory and record its lines.
+2. Record the owner's rulings on Q1 and Q2 in the MADR, quoted, and turn S4, S5, S18's status, S19 and S21 into decided rows.
+   Present the MADR for acceptance. Nothing below starts before it is `accepted` and this PLAN is approved. *(2026-12-22: done in
+   the draft, MADR "Owner rulings, 2026-12-22"; S36 to S47 added. At P0, re-ground F12 to F15 with F1 to F11.)*
+3. Read the go-shared commit the current PLANs pin for `plant.py`; record it.
+
+Exit: no row open; the rulings quoted; the drift scan recorded.
+
+*(2026-12-22, after the read-only missing-case review: P1 gains S34 and S35; 0068-PLAN moves from step 2.2 to step 2.8's
+mapping (MADR S15); step 2.11, the row diff (S7), is added; P3's red is corrected, its entry checks the shared tree, and step 3.2
+names `developing.md:137`; P4 scans each draft before the owner sees it.)*
+
+### P1: the check (S22 to S32, S34, S35)
+
+| Step | Rows | Change | Test, and its red | Plant |
+| :--- | :--- | :--- | :--- | :--- |
+| 1.1 | S22 to S32, S34, S35 | `--self-test` written first: one case per row, each a temporary tree holding a `docs/README.md` and the records it links, with the case's expected FAIL lines and exit | the self-test against a stub script that exits 0 and prints nothing: every case prints its `FAIL <case>:` line, exit 1 | none |
+| 1.2 | S22 to S32, S34, S35 | `scripts/check_record_status.py`: `main`, `read_rows`, `lead_word`, `record_status`, `compare`, `coverage`, `kind_set`; `subprocess` unused; no shell; `#!/usr/bin/env python3` | `--self-test` exit 0, every case passes | as each row names: S22 a cache file written inside `--root`; S23 the comparison inverted; S24 the FAIL dropped for PLANs; S25 the map without "completed"; S26 the strike not skipped; S27 the whole value compared; S28 unknown words passed; S29 the row skipped; S30 the row skipped; S31 a REPORT compared; S32 exit 0 on a FAIL; S34 each of its three FAILs dropped in turn; S35 the set test removed |
+| 1.3 | S24, S28, S34, S35 | none: the script run on the tree at P1's base, `python3 scripts/check_record_status.py` | red at the base: exit 1, with FAIL lines for 0052-PLAN, 0063-PLAN, 0068-PLAN and 0087-PLAN (MADR F1); the record quotes them. Any other FAIL line, S34's or S35's included, is a stop: the record it names joins the MADR's table by amendment | none |
+| 1.4 | all | the fifteen plants of step 1.2 through `plant.py` | each caught by its own case's text | as above |
+
+Exit: every case green; the base's red recorded; fifteen plants caught.
+
+### P2: the records (S13 to S21; S1 to S3, S6, S7 applied)
+
+| Step | Rows | Change | Test | Plant |
+| :--- | :--- | :--- | :--- | :--- |
+| 2.1 | S16 | 0049-PLAN: a "Close-out (0091), <date>" entry citing P5a `:693`, P5b-1 `:842`, P5b-2 `:891-907` and the code of MADR F2; `status: complete`, `date`. 0049-MADR's Completion item 10: a dated note, "met", with the same evidence; the original "Open" struck | the check; review against S1 | none (S1's plant is the check's S24 case) |
+| 2.2 | S15 | ~~0068-PLAN: close-out of the amendment of 2026-11-27~~ *(review, 2026-12-22: moved to step 2.8, S3's mapping; step 7's three-host `make preflight` is not shown recorded on the final tree, `:346`, `:420`)* | — | — |
+| 2.3 | S14 | the rows of 0052-PLAN and 0063-PLAN lead `complete` with their dates; their text kept, a dated suffix "(status word corrected by 0091)" | the check | none |
+| 2.4 | S17 | 0085-PLAN's row: `in-progress`, "Phases 1 and 2 committed (`2d2b801`, `4123aa1`); Phase 3, the owner's live check, open", and its amendment's state at that date | the check; review | none |
+| 2.5 | S13 | 0087-PLAN's row leads `in-progress 2026-12-16`, "approved 2026-12-16" kept inside; only after the other session's index edits are committed (MADR S8). If they are not by P2's end, this step moves to P3's start and P3 waits for it | the check | none |
+| 2.6 | S18 | 0036-PLAN: a dated correction entry quoting `:779`, citing `:650`, `:670` and the six tests of MADR F6; `:779`'s sentence struck through | review | none |
+| 2.7 | S18, S19 | ~~by Q1's ruling: for 0022, 0029, 0030, 0031 and 0036 PLANs, one dated entry each naming its checks and the ruling; then S1 or the ruling's outcome; their rows~~ *(Q1, 2026-12-22)* for 0022, 0029, 0030, 0031 and 0036 PLANs, one dated "Live checks (0091)" entry each: its outstanding checks (MADR F12), how each is run (the MADR's "Scripted and guided" table: the script and check, or the guide's section), and that it closes by MADR S45 after P7; status stays `in-progress`. 0029-PLAN P3 step 2 and 0030-PLAN P5 step 2: "WezTerm" struck, "kitty (0091-MADR S44)" beside it. 0029-PLAN P3 step 1: S46's note, the Windows laptop's capture carried by the guide's Windows Terminal look. Their rows gain the dated suffix "live checks scripted or guided by 0091" (S7) | the check; review | none |
+| 2.8 | S15, S20 | for 0002, 0026, 0068 (its amendment of 2026-11-27, `68cc159`), 0070, 0071, 0072 and 0083 PLANs, S3's mapping: a table per PLAN, one line per Verification or exit item, each with its evidence (record line, commit, or a run read with `gh run list`/`gh api` read-only; for 0026 P3 the run list of P1's and P2's pushes; for 0083 the `v0.13.0` assets and `0088-PLAN-...:216-219`); then S1, or the "Built and committed; open:" entry. The open items, if any, go to the owner in one prompt | review; the tables | none |
+| 2.9 | S5, S21 | ~~by Q2's ruling: the three MADRs and their rows~~ *(Q2, 2026-12-22)* each of 0002, 0003 and 0004 MADRs: a dated note, "Accepted by the owner on 2026-12-22: 'Accept each, dated note (Recommended)' (0091-MADR S5)", and front matter `status: accepted` with this step's date; nothing else in them changes. Their rows lead `accepted <date>`, the old `proposed` struck (S7) | the check; review | none |
+| 2.10 | all | this pair's rows in `docs/README.md` | the check | none |
+| 2.11 | S7 | none: a scratch Python script compares each edited index row with HEAD's | for each row: only the leading word changed or was struck, and a dated suffix was appended where S7 says; any other difference is listed and fixed before the exit. Seen failing first on a scratch copy with one row's parenthesis reworded | none |
+
+Exit: `python3 scripts/check_record_status.py` exit 0 on the tree; step 2.11 clean; every S3 table recorded; every edit read back whole.
+
+### P3: the wiring (S33)
+
+**Entry.** The script exits 0 on the committed tree and on the shared working tree; a FAIL from another session's uncommitted
+records is a stop for the coordinator, not a fix here (MADR S33).
+
+| Step | Rows | Change | Test, and its red | Plant |
+| :--- | :--- | :--- | :--- | :--- |
+| 3.1 | S33 | `Makefile`'s `check-records` recipe gains `$(PYTHON) scripts/check_record_status.py` after `check_records.py --check-all` | `make -n check-records` prints `check_record_status.py`; `make check-records` exit 0. Red: a scratch clone with step 3.1 applied and one row of step 2.3 reverted: `make check-records` exits 2, with the script's FAIL line | the recipe line removed on a scratch clone: `make -n check-records` holds no `check_record_status` |
+| 3.2 | S33 | `docs/guides/developing.md`: the script's line beside `check_records.py`'s (`:324`), and `:137`'s description of `check-records` ("names, pairs and links") gains "and each row's status"; `AGENTS.md` "Records": `make check-records` also compares each row's status with its record's | review | none |
+| 3.3 | all | gates: `make check-records`, `make markdownlint` on this Mac; `make preflight` once, on the host `pick-host` chooses (Rules) | each exit 0 | none |
+
+Exit: the gates exit 0; the plant caught; a `code-reviewer` review of `scripts/check_record_status.py` and the Makefile line finds no
+blocker.
+
+### P4: the issues (S11, S12)
+
+1. Draft `tmp/0091/issue-3.md`, `issue-14.md` and `issue-15.md`: each names the records (by full filename), the commits and the
+   code lines of MADR F2 and F10; no output, path or name of a host or account. #3's names #20 as open for the plan session's
+   listing and quota symptoms. Then run the denyscan and the disclosure guard's redact dry run on each draft by path (they are in
+   ignored `tmp/`, so the changed-file scans never see them); a hit is fixed before the owner sees the draft.
+2. **The owner's step.** The owner posts each and closes the issue, or says, in that turn, which to post; only then the agent runs
+   `gh issue comment <n> --repo maccavelli/gobble-cli --body-file tmp/0091/issue-<n>.md` and `gh issue close <n> --repo
+   maccavelli/gobble-cli`, and records the URLs.
+3. #4 gets nothing (MADR S12). #20 is 0085's.
+
+Exit: the drafts written and reviewed; each post the owner's, or recorded as not made.
+
+### P5: the owner-run scripts (S36 to S43, S47) *(Q1, 2026-12-22)*
+
+Both scripts: `#!/usr/bin/env python3`, Python 3.12, standard library only, no new dependency; `subprocess` from argument
+lists, never `shell=True`; no `eval`; POSIX only (exit 2 "POSIX only" on Windows, S42). Options: `--gobble PATH` (default
+`bin/gobble` under the repository root, the script's parent's parent); `--build`, which first runs `go build -o bin/gobble
+./cmd/gobble` from the repository root (bounded 600 s), so the owner's run stays one command; `--out FILE` (default
+`tmp/live-0091/<script>.json`); `--self-test`. Each child process goes through one helper that starts it as a new session's
+leader and ends its group on every path (S41). An agent runs only `--self-test` (S39).
+
+| Step | Rows | Change | Test, and its red | Plant |
+| :--- | :--- | :--- | :--- | :--- |
+| 5.0 | all | Re-ground at the phase's HEAD, and fix in the fakes: one print-mode `stream-json` line of each kind the checks read (`agent_message_chunk`, `tool_call`, `tool_call_update` with its completed status), and gobble's own header and result lines (`internal/cli/print.go`); `models list`'s header (`modelscmd.go:441`); `providers --check --json`'s state for a chat server; the `models.json` shape of a chat server (`llm/catalog/modelsjson.go`); whether a chat server streams a tool call to gobble, and the trust question's keys in a fresh home; the owner's example command, whole, from `acpserver/answers_test.go` `TestQuestionFullTitle`; *(review, 2026-12-22)* `internal/appdirs/dirs.go`'s variables, `proctree.Prepare` and its ladder's times, and `ps -A -o pid=,ppid=,pgid=` on macOS and Linux (MADR S38, S41). A changed text is a stop; a question the stub cannot reach is 0029-PLAN P3 step 1's own stop | none | none |
+| 5.1 | S37, S40 to S43, S47 | `scripts/check_live_turns.py --self-test` first: the fake `gobble` answers `providers --json`, `providers --check --json`, `models list` and `-p` from each case's scenario, with timed `stream-json` lines. Cases: `streaming`, `streaming-one-chunk` (`fail`), `image`, `image-wrong-colour` (`fail`), ~~`image-reply-before-read`~~ `image-colour-before-read` (`fail`), `chat-server`, `chat-server-not-listed` (`fail`), `chat-server-absent` (`not run`), `no-image-model` (`not run`), `marker`, `no-paths`, `tree-cleanup`, `signal`, `timeout`, `exit-codes`, *(review)* `self-test-guard` | the self-test against a stub that writes `not run` for every verdict: every case prints its `FAIL <case>:` line, exit 1 | none |
+| 5.2 | the same | the script, S37 as decided | `--self-test` exit 0 | the chunk count not tested; the spread not tested; the colour test removed; the order test removed; the state test removed; the check run with no model; a raw line copied into the result; `proc.kill()` in place of the group kill; the SIGTERM handler removed; the prompt's bound removed; every exit collapsed to 0; *(review)* the descendant sweep removed; the self-test guard removed |
+| 5.3 | S38, S40 to S43 | `scripts/check_permission_prompt.py --self-test` first: the fake `gobble` draws a canned permission question into its pseudo-terminal at the width it is given, from the case's scenario, and talks to the script's stub server as gobble would. Cases: `prompt-60`, `prompt-100`, `prompt-200`, `word-cut` (`fail`), `patterns-twice` (`fail`), `too-wide` (`fail`, 130 columns at 200), `ran` (`fail`: the stub saw a tool result), *(review)* `env-allowlist`, `self-test-guard`, `marker`, `no-paths`, `tree-cleanup`, `signal`, `timeout`, `exit-codes` | the self-test against the stub of step 5.1: every case FAILs, exit 1 | none |
+| 5.4 | the same | the script, S38 as decided: the stub server, the scratch home, `pty.fork` at each width, the screen model, the pass list | `--self-test` exit 0 on this Mac, and once on the Linux machine (`run-on-host --need linux --no-wsl`) | the word test removed; the `Patterns:` count removed; the width cap not tested; the stub's second request not checked; a screen row copied into the result; the group kill replaced; the SIGTERM handler removed; the question's bound removed; every exit collapsed to 0; *(review)* the environment inherited; the descendant sweep removed; the self-test guard removed |
+| 5.5 | S43 | the plants of steps 5.2 and 5.4, one at a time, through go-shared's `plant.py` at the commit P0 records, each a command plant, `python3 scripts/<script> --self-test`, whose `want` is its case's `FAIL <case>:` text | each caught by its own case; the record quotes each failing line | as above |
+| 5.6 | S39 | `docs/guides/developing.md`: one line per script beside `check_plan_session.py`'s (0085-PLAN step 3.4): it is the owner's, it reads no credential, it writes one ignored result file, and agents run only `--self-test` | review | none |
+| 5.7 | all | gates: `make check-records`, `make markdownlint`, the denyscan and the disclosure guard's redact dry run over the changed files; a `code-reviewer` review of both scripts, which checks S39 to S41 by reading: no live run in any path an agent takes, no credential read, every exit path through the group kill | each exit 0; no blocker | none |
+
+Exit: both self-tests red on the stub, then green; every plant caught; the gates exit 0; the review finds no blocker.
+
+### P6: the owner guide and the kit (S44, S46) *(Q1, 2026-12-22)*
+
+1. **Re-ground** the commands the guide names at the phase's HEAD: `--set`, `compaction.keepRecentTokens`, `auth login`'s
+   methods for `grok` and `kilo`, `auth status`, and 0022-GATES's Setup and Part B. A changed text is a stop.
+2. **Write `docs/guides/owner-live-checks.md`** to the spec below: per check, the commands, what to look at, what counts as a
+   pass, and the results line to send back. Every command uses `bin/gobble` (on the Windows laptop `bin\gobble.exe`, built
+   there with `go build -o bin\gobble.exe .\cmd\gobble`). No host name, account or real path; placeholders as `<model>`.
+3. **Index:** `docs/README.md`'s guides list gains the guide, and "I want to…" gains "run the live checks that close a PLAN"
+   (a patch for the coordinator while the shared tree holds other sessions' index edits, per the Rules).
+4. **The kit,** `tmp/live-0091/README.txt`: the order (P5's two commands, then the guide's sections), the time and token cost
+   of each, that each scripted run spends a few small prompts on the owner's providers, and what to send back.
+5. Gates: `make check-records`, `make markdownlint`, the denyscan and the redact dry run; review of the guide against this
+   spec.
+
+The guide's spec:
+
+| Section | Where | Steps | Look at | Pass | Results line |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| "Run the scripts" | this Mac; the Linux machine for the second | `python3 scripts/check_live_turns.py --build --chat-server <id>` (`--chat-server` only if a models.json chat server is set up; without it that check is `not run`); `python3 scripts/check_permission_prompt.py --build` on this Mac, then on the Linux machine from a checkout at the same commit | the printed verdicts and the result file's path | exit 0 | the two result files' verdicts, or the files |
+| "0022: voices" | this Mac, kitty | 0022-GATES's Setup and fixture, as written (`0022-GATES-...:32-113`), with `G=bin/gobble`. Part B (`:147-167`) for `grok` `boring` and `grok` `dry`, each with `--set compaction.keepRecentTokens=2000` added. Then, for each of the other six provider and voice pairs, a fresh fixture copy, the same command with that `--set`, step 1's prompt (S2) to fill the session, `/compact`, `/exit` | the replies of S2, S3 and S1 against Part B's "Passes when"; the end of `/compact`; the ambient lines of each turn | Part B's pass words for S2, S3 and S1; for S7, the voice's first-compaction line (none under `boring`) and at most one ambient line per turn (0022-MADR D12) | per session: provider, voice, S2, S3, S1, S7 each `pass` or `fail` with a few words, and `/usage`'s total |
+| "0029 and 0030: looks" | this Mac in kitty; the Windows laptop in Windows Terminal | **0029:** in a scratch git repository, `bin/gobble --personality boring --model <a model you use>`; the window narrowed to about 60 columns (`tput cols` to read it); ask "Run this exact command with the bash tool, nothing else: <the owner's example command, whole>"; when the permission question shows, look, then press `c`. Again at about 100 and about 200 columns. **0030:** at about 120 columns, "hi"; then "Reply with a short bulleted list, a fenced Go code block and a three-row table about slices."; narrow to about 60 while the reply arrives; then type a long prompt, about 120 characters, and narrow again before sending it; send it; scroll back | 0029: the question. 0030: the screen and the scrollback once the resizing settles | 0029, at each width: the command whole, no word cut across rows, `Patterns:` once, an Allow row and a Reject row, `[f]` and `[c]`, at 200 columns no wider than 120, and after `c` nothing ran. 0030: every reply re-wrapped at the new width with no word cut, each prompt once, the start's warnings once, nothing drawn at the old width left above | per terminal and width: `pass` or `fail` with what was wrong |
+| "0031: a sign-in" | this Mac | `bin/gobble auth status` first: if `grok`'s stored credential is an API key you want to keep, use Kilo. Then `bin/gobble auth login grok` and choose the browser or device-code sign-in, not a key (or `bin/gobble auth login kilo --device`); finish it in the browser. Then `bin/gobble providers`, and `bin/gobble -p --no-session --no-tools --model <grok or kilo>/<model> "Reply with the single word: ok"` | the wizard's end; `providers`' credential column; the reply | the sign-in exits 0; the provider's credential reads "auth.json: sign-in"; the reply says ok | provider, method, `pass` or `fail`, the failing step's words |
+
+Exit: the guide written to the spec and reviewed; the kit written; the gates exit 0.
+
+### P7: the owner's runs and the close-outs (S45) *(Q1, 2026-12-22)*
+
+1. **The owner's step.** The owner runs P5's scripts and the guide's sections, in any order, and sends the result files and the
+   results lines. Nothing here is run by an agent.
+2. For each of the five PLANs, a dated "Live checks (0091), <date>" entry quoting the owner's results by check (the result
+   files' verdicts and exit codes; the guide's results lines; nothing else of the output). Then, by MADR S45: every check
+   `pass`, the PLAN closes by S1 (front matter, close-out entry, row); a `fail`, the PLAN stays `in-progress` with a "Live check
+   failed (0091): <check>, <reason>" entry and the same words in its row, and the failure listed in this PLAN's Follow-ups; a
+   `not run` or `inconclusive`, back to the owner with its reason, for one more run at most on the owner's word; ~~*(review, 2026-12-22)* after that, MADR S48 by Q3's ruling.~~ *(Q3, 2026-12-22)* after that, MADR S48: the PLAN stays `in-progress`, with a dated entry "Built; open: <check>, not run: <reason>" and the same words in its index row; the check stays in the script and the guide for a later run. No waiver.
+3. 0022-GATES's Part B table and S7 column gain the owner's scores, as that record's own results are written.
+4. Gates: `python3 scripts/check_record_status.py` (once P1 has built it) exit 0; `make check-records`; `make markdownlint`;
+   the row diff of step 2.11 over the edited rows.
+
+Exit: each of the five PLANs closed by S1 or followed up by S45, from the owner's own results.
+
+## Verification
+
+| Gate | Where | Phases |
+| --- | --- | --- |
+| `python3 scripts/check_record_status.py --self-test` | this Mac | 1, 3 |
+| `python3 scripts/check_record_status.py` on the tree | this Mac | 1 (red), 2, 3 (green) |
+| go-shared `plant.py`, command plants | this Mac | 1, 3 |
+| `make check-records`; `make markdownlint` | this Mac | every phase |
+| `make preflight`, through `run-on-host --need any --no-wsl` | one host, named | 3 |
+| the denyscan and the disclosure guard's redact dry run over the changed files | this Mac | every phase |
+| `code-reviewer` review | — | after P3 |
+| `python3 scripts/check_live_turns.py --self-test`; `python3 scripts/check_permission_prompt.py --self-test` *(Q1, 2026-12-22)* | this Mac; the second also on the Linux machine | 5 |
+| go-shared `plant.py`, command plants of both scripts *(Q1, 2026-12-22)* | this Mac | 5 |
+| `code-reviewer` review of both scripts *(Q1, 2026-12-22)* | — | after P5 |
+| the owner's runs of both scripts and the guide *(Q1, 2026-12-22)* | the owner: this Mac in kitty, the Linux machine, the Windows laptop in Windows Terminal | 7 |
+
+Exit for the PLAN: every MADR row decided and tested or out of scope as stated, every plant caught, every gate exit 0, and each
+issue post made by the owner or recorded as not made. *(Q1, 2026-12-22)* And each of the five PLANs closed or followed up on the
+owner's own results (MADR S45).
+
+## Rollout and Rollback
+
+The coordinator stages each phase once its exit holds; the owner commits and pushes. P1 can ship alone (it runs nowhere until P3).
+Rollback: revert P3's recipe line to stop the check; the record edits are dated entries and stand on their evidence. A posted
+comment is not withdrawn; a closed issue can be reopened. *(Q1, 2026-12-22)* P5's scripts and P6's guide ship with no
+runtime effect: nothing runs them but the owner. They stay in `scripts/` and `docs/guides/` for later runs; reverting their
+commit removes them, and a PLAN closed on their results stands on the recorded results.
+
+## Follow-ups
+
+Each needs a record of its own or the owner's word (MADR S10):
+
+* 0004-PLAN: Phase 2 steps 10, 12 and 13 "not run" (the index's build order).
+* 0005-PLAN: the v1 train, open by design.
+* 0025-PLAN P7, cycling a scoped set: "not done" (`0025-PLAN-provider-choice-and-auth.md:656`); whether anything built it since is
+  unread.
+* 0058-PLAN P2 and P3, waiting on a WSL update and a dotfiles amendment (`docs/README.md:138`); the fleet's standing ruling on WSL
+  test runs may decide them.
+* 0065-PLAN and 0066-PLAN: "no phase started", while 0071-PLAN builds 0066-PLAN's phases and 0065-PLAN's bump
+  (`0071-PLAN-send-each-turn-the-models-output-cap-and-own-the-limit-policy.md:24-27`, `:59-61`): a candidate for `superseded`,
+  after an audit of each row.
+* 0052-PLAN's note of 2026-11-23: the Windows `gobble update` sequence "open, not met" (`:2343-2345`), which is 0055-PLAN's.
+
+## Execution record
+
+None yet. *(2026-12-22: approved, not started; the build is a separate stream that starts after 0089 P3 commits.)*
