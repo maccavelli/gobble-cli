@@ -1490,3 +1490,17 @@ effect. Everything else passed.
 Plant failures seen (each plant red, its control green): PL93, PL93b `[R93] listed true, want false`; PL94 `[R94] want
 the grace, SIGKILL, then the reap`; PL13d `[R13,R94] the server's child outlived its stop`; PL96 `[R96,R94] the member
 whose main thread exited was not signalled after its re-check`; PL98a, PL98b `[R98] listed false, want true`.
+
+### Deviation, 2026-12-23 (a pre-existing test race in R7's member; test code only)
+
+**Found.** CI run 51376158058 (macOS 15) hung in `TestNormalEndLaddersLeftMember_0087` (R7). The test and its helper are as
+committed in `5cc4f77`, so the race is pre-existing; P1b did not touch `tool/builtin`. The member ignored SIGTERM only after it
+forked; a ladder SIGTERM that landed first killed it before it opened the FIFO, and `held` blocked on the reading open for good.
+About 1 run in 500 on a macOS machine; every run with a 0.2 s delay before the trap.
+
+**Decision.** The owner ruled **"Ignore TERM before fork, guard the wait (Recommended)"**. R7's member ignores SIGTERM from birth; `held(t, done)` fails with "[R7] the member
+never opened the FIFO" (R26 and R27 carry their own tags) when the command ends before a holder opens the FIFO, and frees the
+reader. No wall-clock deadline decides. MADR: a dated note on R7, R26 and R27 and "Amendment, 2026-12-23 (a test race in R7's
+member)".
+
+**Scope added.** `tool/builtin/shell_0087_unix_test.go` only; no product code. Evidence is in the builder's report.

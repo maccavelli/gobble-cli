@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -110,15 +111,45 @@ func newHeldPipe(t *testing.T) *heldPipe {
 	return h
 }
 
-// held waits until a holder has opened the FIFO.
-func (h *heldPipe) held(t *testing.T) int {
+// held waits until a holder has opened the FIFO. A command that ends before
+// one has fails the test, tagged row, instead of leaving it waiting: the
+// reading open is then freed by a non-blocking write open, and no wall-clock
+// deadline decides.
+func (h *heldPipe) held(t *testing.T, done <-chan shellOut, row string) int {
 	t.Helper()
-	fd := <-h.opened
+	var fd int
+	select {
+	case fd = <-h.opened:
+	case <-done: // the ladder holds the command until the test drives its grace, so this is before any open
+		h.free()
+		t.Fatalf("[%s] the member never opened the FIFO", row)
+	}
 	if fd < 0 {
 		t.Fatal("the FIFO could not be opened")
 	}
 	t.Cleanup(func() { _ = syscall.Close(fd) })
 	return fd
+}
+
+// free ends the reading open of a FIFO no holder opened: a non-blocking
+// write open succeeds once the reader is in its open, and the reader's
+// descriptor is closed.
+func (h *heldPipe) free() {
+	for {
+		select {
+		case fd := <-h.opened:
+			if fd >= 0 {
+				_ = syscall.Close(fd)
+			}
+			return
+		default:
+		}
+		w, err := syscall.Open(h.path, syscall.O_WRONLY|syscall.O_NONBLOCK|syscall.O_CLOEXEC, 0)
+		if err == nil {
+			_ = syscall.Close(w)
+		}
+		runtime.Gosched()
+	}
 }
 
 // ended reports, without waiting, whether the FIFO reads end of file: no
@@ -145,6 +176,11 @@ func ended(fd int) bool {
 // heldMember is a member that ignores SIGTERM and holds the FIFO $HELD.
 const heldMember = `(trap '' TERM; exec sleep 30 3>"$HELD") >/dev/null 2>&1 &`
 
+// heldMemberFromBirth is the same member, but the shell ignores SIGTERM
+// before it forks, so a ladder's SIGTERM cannot end the member ahead of its
+// FIFO open; the shell that ends the command is left ignoring it too.
+const heldMemberFromBirth = `trap '' TERM; (exec sleep 30 3>"$HELD") >/dev/null 2>&1 &`
+
 func heldEnv(t *testing.T, h *heldPipe) tool.Env {
 	t.Helper()
 	return tool.Env{Cwd: t.TempDir(), Environ: []string{"HELD=" + h.path}}
@@ -165,8 +201,8 @@ func TestNormalEndLaddersLeftMember_0087(t *testing.T) {
 	needBash(t)
 	c, r := fakeClock0087(t), recordTrees(t)
 	h := newHeldPipe(t)
-	done := runBashAsync(t.Context(), testOptions(t), heldEnv(t, h), bashArgs(heldMember+" exit 0", 0))
-	fd := h.held(t)
+	done := runBashAsync(t.Context(), testOptions(t), heldEnv(t, h), bashArgs(heldMemberFromBirth+" exit 0", 0))
+	fd := h.held(t, done, "R7")
 	driveGraces(r, c) // only once the member holds the pipe
 	out := <-done
 	evs := r.list()
@@ -187,7 +223,7 @@ func TestBashCancelEndsTree_0087(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 	done := runBashAsync(ctx, testOptions(t), heldEnv(t, h), bashArgs(heldMember+" wait", 0))
-	fd := h.held(t)
+	fd := h.held(t, done, "R26")
 	driveGraces(r, c)
 	cancel()
 	out := <-done
@@ -207,7 +243,7 @@ func TestBashTimeoutEndsTree_0087(t *testing.T) {
 	c, r := fakeClock0087(t), recordTrees(t)
 	h := newHeldPipe(t)
 	done := runBashAsync(t.Context(), testOptions(t), heldEnv(t, h), bashArgs(heldMember+" wait", 1))
-	fd := h.held(t)
+	fd := h.held(t, done, "R27,R26")
 	c.WaitTimers(1)
 	driveGraces(r, c)
 	c.Advance(time.Second)
