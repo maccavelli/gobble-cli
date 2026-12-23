@@ -81,6 +81,30 @@ def temp_root(root: str, name: str) -> str:
     return path
 
 
+def parse_events(events, name: str) -> dict[str, dict[str, list[str]]]:
+    """The failing tests by package, from go test -json event lines."""
+    failed: dict[str, dict[str, list[str]]] = {}
+    output: dict[tuple[str, str], list[str]] = {}
+    for line in events:
+        try:
+            ev = json.loads(line)
+        except json.JSONDecodeError:
+            if line.strip():
+                failed.setdefault(f"{name}: (not go test -json output)", {}).setdefault(line.strip()[:200], [])
+            continue
+        pkg, test, action = ev.get("Package", ev.get("ImportPath", "")), ev.get("Test", ""), ev.get("Action")
+        if action == "output" and test:
+            output.setdefault((pkg, test), []).append(ev.get("Output", ""))
+        elif action == "fail" and test:
+            # A subtest's output is filed under its own Test/sub name, so
+            # every failing test and subtest is reported with its own lines.
+            lines = [l.strip() for l in output.get((pkg, test), []) if "_test.go:" in l]
+            failed.setdefault(pkg, {})[test] = lines[:3]
+        elif action in ("fail", "build-fail") and not test and pkg not in failed:
+            failed.setdefault(pkg, {})["(the package failed: build, setup or TestMain)"] = []
+    return failed
+
+
 def run_module(name: str, cwd: str, env: dict, log: str, run: str | None) -> tuple[int, dict]:
     """go test -json in cwd; the exit status and the failing top-level tests by package."""
     cmd = ["go", "test", "-count=1", "-timeout=20m", "-json"]
@@ -89,24 +113,8 @@ def run_module(name: str, cwd: str, env: dict, log: str, run: str | None) -> tup
     cmd.append("./...")
     with open(log, "w", encoding="utf-8") as out:
         code = subprocess.run(cmd, cwd=cwd, env=env, stdout=out, stderr=subprocess.STDOUT, check=False).returncode
-    failed: dict[str, dict[str, list[str]]] = {}
-    output: dict[tuple[str, str], list[str]] = {}
     with open(log, encoding="utf-8") as f:
-        for line in f:
-            try:
-                ev = json.loads(line)
-            except json.JSONDecodeError:
-                if line.strip():
-                    failed.setdefault(f"{name}: (not go test -json output)", {}).setdefault(line.strip()[:200], [])
-                continue
-            pkg, test, action = ev.get("Package", ev.get("ImportPath", "")), ev.get("Test", ""), ev.get("Action")
-            if action == "output" and test:
-                output.setdefault((pkg, test), []).append(ev.get("Output", ""))
-            elif action == "fail" and test and "/" not in test:
-                lines = [l.strip() for l in output.get((pkg, test), []) if "_test.go:" in l]
-                failed.setdefault(pkg, {})[test] = lines[:3]
-            elif action in ("fail", "build-fail") and not test and pkg not in failed:
-                failed.setdefault(pkg, {})["(the package failed: build, setup or TestMain)"] = []
+        failed = parse_events(f, name)
     return code, failed
 
 

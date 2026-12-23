@@ -293,6 +293,21 @@ deviation 2. The owner chose "one loop, one check".
     skills before it stopped.
 * **What changes in F1.** F1's five walks are four, and four checks.
 
+### Amendment A3 (2026-12-22): the isolation check reports failing subtests
+
+CI's `test-isolation` job failed `internal/cli TestModelDataRunEnd_0072` and the report named no subtest and no
+`file:line`, because `scripts/check_test_isolation.py` took detail lines for a top-level test only, while `go test
+-json` files a subtest's output under its `Test/sub` name. The owner ruled, verbatim: "Fix the script, rerun CI
+once (Recommended)".
+
+* **The decision.** The check reports every failing test and subtest, each under its own name with up to three
+  `_test.go:` lines. A nested subtest is listed as `Test/sub/inner`.
+* **What does not change.** D4's planted files, the temp roots, the stray and left-behind checks, and the exit
+  statuses.
+* **Pinned by.** `scripts/test_check_test_isolation.py`: a `go test -json` fixture with a failing subtest, a nested
+  one, a passing sibling and a failing parent. It was seen failing on the old parser (the two subtests unreported),
+  and it carries a plant that drops subtest events, which it must catch.
+
 ### Consequences
 
 * Good, because no planted file above the temp root changes a result, and no test writes above it (F3, F4). The host

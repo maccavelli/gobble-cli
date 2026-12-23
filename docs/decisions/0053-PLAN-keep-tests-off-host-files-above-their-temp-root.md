@@ -642,6 +642,21 @@ Scripts and logs are in the session scratchpad (`p1_0053_*.log`, `p1_0053_isolat
    whose `go test ./...` failed only as step 4 predicts. `make preflight` and `make check-records markdownlint` are
    below.
 
+### Deviation 4 (2026-12-22, after P5): the check reports failing subtests
+
+* **Found.** CI's `test-isolation` job (`ubuntu-24.04`, `make check-test-isolation`) failed `internal/cli
+  TestModelDataRunEnd_0072` with no subtest and no `file:line`: `run_module` kept detail lines for top-level tests
+  only (`"/" not in test`).
+* **Decided.** The owner, verbatim: "Fix the script, rerun CI once (Recommended)". The MADR's amendment A3 records it.
+* **Done.** `check_test_isolation.py` gained `parse_events`, which reports every failing test and subtest under its
+  own name with its `_test.go:` lines. `scripts/test_check_test_isolation.py` is its self-test: a fixture with
+  failing, nested and passing subtests, and a plant that drops subtest events.
+* **Seen failing.** On the old parser the self-test printed `FAIL fixture: TestParent/slow is not reported as
+  failing` and the same for `TestParent/deep/inner`, exit 1. On the new one it prints `ok`, exit 0, and the plant is
+  caught.
+* **Not done.** The self-test is not wired into a Make target or CI: the Makefile and workflow are outside this
+  deviation's scope. The cause of the `TestModelDataRunEnd_0072` failure is not diagnosed here.
+
 ## Verification
 
 * **Confirmation 1:** P2 steps 4 and 6.
