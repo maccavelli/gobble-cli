@@ -111,7 +111,7 @@ func TestMinionProviderRefusals_0076(t *testing.T) {
 		f := minionRoot(t, "R327", Options{Subagents: SubagentLimits{MaxConcurrent: 1}})
 		job := minionJob("read")
 		job.Model.Ref.Provider = "q"
-		r := &minionRunner{a: f.a, parent: f.root}
+		r := &minionTask{a: f.a, parent: f.root}
 		var ids []string
 		for range 3 { // a slot held back would leave the next waiting
 			ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
@@ -325,7 +325,7 @@ func TestMinionRunnerProgress_0076(t *testing.T) {
 	f.mu.Unlock()
 	var mu sync.Mutex
 	var got []tool.Progress
-	run, err := (&minionRunner{a: f.a, parent: f.root}).Start(t.Context(), minionJob("read"), func(p tool.Progress) {
+	run, err := (&minionTask{a: f.a, parent: f.root}).Start(t.Context(), minionJob("read"), func(p tool.Progress) {
 		mu.Lock()
 		defer mu.Unlock()
 		got = append(got, p)
@@ -365,10 +365,9 @@ func TestMinionParentSwitch_0076(t *testing.T) {
 		t.Fatalf("[R132] switch the root's model: %v", err)
 	}
 	f.rootPrompt(t, "R132") // the second, after the switch
-	l := f.link()
 	f.a.mu.Lock()
 	var second string
-	for id := range l.minions { // the root's holder's minions (0089-MADR BR38)
+	for id := range f.root.minions { // the root's minions (0089-MADR BR38, BR61b)
 		if id != "s2" {
 			second = string(id)
 		}
@@ -395,7 +394,7 @@ func TestMinionResult_0076(t *testing.T) {
 		f.mu.Lock()
 		f.scripts["s2"] = llmtest.NewScript(turns...)
 		f.mu.Unlock()
-		r := &minionRunner{a: f.a, parent: f.root}
+		r := &minionTask{a: f.a, parent: f.root}
 		run, err := r.Start(t.Context(), minionJob("read", "write"), nil) // no progress sink: dropped
 		if err != nil {
 			t.Fatalf("[%s] start: %v", row, err)
@@ -457,7 +456,7 @@ func TestMinionResult_0076(t *testing.T) {
 		// (R368's PL368a) fails R368 alone (MADR Amendment 36, R24's note).
 		job := minionJob("read", "write")
 		job.Mode = modeAcceptEdits
-		run, err := (&minionRunner{a: f.a, parent: f.root}).Start(t.Context(), job, func(tool.Progress) {})
+		run, err := (&minionTask{a: f.a, parent: f.root}).Start(t.Context(), job, func(tool.Progress) {})
 		if err != nil {
 			t.Fatalf("[R24] start: %v", err)
 		}
@@ -469,7 +468,7 @@ func TestMinionResult_0076(t *testing.T) {
 	t.Run("cancelled", func(t *testing.T) {
 		held := &heldModel{entered: make(chan struct{}), ended: make(chan struct{})}
 		f := minionRoot(t, "R151", Options{Provider: func(*provider.ModelData, string, llm.Retry) (llm.Provider, error) { return held, nil }})
-		r := &minionRunner{a: f.a, parent: f.root}
+		r := &minionTask{a: f.a, parent: f.root}
 		run, err := r.Start(t.Context(), minionJob("read"), func(tool.Progress) {})
 		if err != nil {
 			t.Fatalf("[R151] start: %v", err)
@@ -486,7 +485,7 @@ func TestMinionResult_0076(t *testing.T) {
 	t.Run("cancelled_turn", func(t *testing.T) {
 		held := &heldModel{entered: make(chan struct{}), ended: make(chan struct{})}
 		f := minionRoot(t, "R151", Options{Provider: func(*provider.ModelData, string, llm.Retry) (llm.Provider, error) { return held, nil }})
-		run, err := (&minionRunner{a: f.a, parent: f.root}).Start(t.Context(), minionJob("read"), nil)
+		run, err := (&minionTask{a: f.a, parent: f.root}).Start(t.Context(), minionJob("read"), nil)
 		if err != nil {
 			t.Fatalf("[R151] start: %v", err)
 		}
@@ -505,7 +504,7 @@ func TestMinionResult_0076(t *testing.T) {
 	t.Run("cancelled_before_turn", func(t *testing.T) {
 		held := &heldModel{entered: make(chan struct{}), ended: make(chan struct{})}
 		f := minionRoot(t, "R24", Options{Provider: func(*provider.ModelData, string, llm.Retry) (llm.Provider, error) { return held, nil }})
-		run, err := (&minionRunner{a: f.a, parent: f.root}).Start(t.Context(), minionJob("read"), nil)
+		run, err := (&minionTask{a: f.a, parent: f.root}).Start(t.Context(), minionJob("read"), nil)
 		if err != nil {
 			t.Fatalf("[R24] start: %v", err)
 		}

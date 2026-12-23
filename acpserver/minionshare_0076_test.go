@@ -493,7 +493,7 @@ func waitClosed(t *testing.T, row string, ch <-chan struct{}, what string) {
 // spawnMinion starts job's minion under parent and returns at once.
 func spawnMinion(t *testing.T, row string, f *minionFixture, parent *liveSession, job subagent.Job) subagent.Run {
 	t.Helper()
-	run, err := (&minionRunner{a: f.a, parent: parent}).Start(t.Context(), job, nil)
+	run, err := (&minionTask{a: f.a, parent: parent}).Start(t.Context(), job, nil)
 	if err != nil {
 		t.Fatalf("[%s] start: %v", row, err)
 	}

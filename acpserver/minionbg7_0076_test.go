@@ -89,7 +89,7 @@ func questionRootCancelledAtGate(t *testing.T) {
 	b.minion("s2", write("s2"), llmtest.Text("done"))
 	done := b.promptAsync(t, "go")
 	<-oc.first // the minion's question is held at the client
-	gate := b.link().client.gate
+	gate := b.rootConn().gate
 	spin(func() bool { return gate.waiting.Load() > 0 })
 	b.cancelRoot(t, "R420")
 	close(oc.release)
@@ -107,7 +107,7 @@ func deliveryDepth1Runs(t *testing.T) {
 	spawn := &spawnTool{start: func(ctx context.Context, call tool.Call) error {
 		job := bgJob()
 		job.Depth, job.ParentCall = 2, call.ID
-		run, err := (&minionRunner{a: b.a, parent: b.session("s2")}).Start(ctx, job, nil)
+		run, err := (&minionTask{a: b.a, parent: b.session("s2")}).Start(ctx, job, nil)
 		started = run
 		return err
 	}}
@@ -146,7 +146,7 @@ func backgroundNoTurnNoCall(t *testing.T) {
 	if runs := b.a.runsOf(b.root); len(runs) != 0 { // no link yet
 		t.Errorf("[R429] %d run(s) of a root that has started no minion", len(runs))
 	}
-	run, err := (&minionRunner{a: b.a, parent: b.root}).Start(t.Context(), bgJob(), nil)
+	run, err := (&minionTask{a: b.a, parent: b.root}).Start(t.Context(), bgJob(), nil)
 	if err != nil {
 		t.Fatal(err)
 	}

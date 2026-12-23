@@ -385,7 +385,7 @@ func (b *bgFixture) startRun(t *testing.T, parent *liveSession, depth int) *mini
 	job := bgJob()
 	job.Depth, job.ParentCall = depth, ""
 	job.Request.Description = "look"
-	run, err := (&minionRunner{a: b.a, parent: parent}).Start(t.Context(), job, nil)
+	run, err := (&minionTask{a: b.a, parent: parent}).Start(t.Context(), job, nil)
 	if err != nil {
 		t.Fatalf("start a run: %v", err)
 	}

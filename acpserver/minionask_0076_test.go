@@ -253,7 +253,7 @@ func (f *minionFixture) spawnSecond(t *testing.T, row string, job subagent.Job) 
 // read; the gate's waiters, as bg5's R420 leg reads them).
 func (f *minionFixture) waitAsked(t *testing.T, row, id string) {
 	t.Helper()
-	gate := f.link().client.gate
+	gate := f.rootConn().gate
 	for end := time.Now().Add(5 * time.Second); gate.waiting.Load() == 0; time.Sleep(time.Millisecond) {
 		if time.Now().After(end) {
 			t.Fatalf("[%s] minion %s never asked", row, id)
@@ -291,7 +291,7 @@ func questionFallbackDepth2(t *testing.T) {
 	job := minionJob("read", "write")
 	job.Depth, job.ParentCall = 2, "call-2"
 	f.open(t, "R371", m1, job, "m2")
-	if _, err := f.link().client.RequestPermission(t.Context(), acp.RequestPermissionRequest{SessionId: "m2",
+	if _, err := f.rootConn().RequestPermission(t.Context(), acp.RequestPermissionRequest{SessionId: "m2",
 		ToolCall: acp.ToolCallUpdate{ToolCallId: "w1", Title: new("write")},
 		Options:  []acp.PermissionOption{{OptionId: allowOnce, Name: "Allow", Kind: acp.PermissionOptionKindAllowOnce}}}); err != nil {
 		t.Fatalf("[R371] m2's question: %v", err)
@@ -317,7 +317,7 @@ func questionCancelBeforeAnswer(t *testing.T) {
 	}}
 	f := askRoot(t, "R127", Options{}, acp.ClientCapabilities{}, ask)
 	f.open(t, "R127", f.root, writeJob(""), "m1")
-	c = f.link().client
+	c = f.rootConn()
 	for range 20 { // each try a race between the answer and the cancel, without the lock's rule
 		resp, err := c.RequestPermission(t.Context(), acp.RequestPermissionRequest{SessionId: "m1",
 			ToolCall: acp.ToolCallUpdate{ToolCallId: "w1", Title: new("write")},
@@ -552,11 +552,11 @@ func questionQueuedNeverSent(t *testing.T) {
 func questionAfterRootClosed(t *testing.T) {
 	f := askRoot(t, "R127", Options{}, acp.ClientCapabilities{}, nil)
 	startMinion(t, "R127", f, minionJob("read"))
-	l := f.link()
+	c := f.rootConn()
 	if _, err := f.c.Client.CloseSession(t.Context(), acp.CloseSessionRequest{SessionId: f.root.id}); err != nil {
 		t.Fatalf("[R127] close the root: %v", err)
 	}
-	resp, err := l.client.RequestPermission(t.Context(), acp.RequestPermissionRequest{SessionId: "s2",
+	resp, err := c.RequestPermission(t.Context(), acp.RequestPermissionRequest{SessionId: "s2",
 		ToolCall: acp.ToolCallUpdate{ToolCallId: "w1", Title: new("write")},
 		Options:  []acp.PermissionOption{{OptionId: allowOnce, Name: "Allow", Kind: acp.PermissionOptionKindAllowOnce}}})
 	if err != nil || resp.Outcome.Cancelled == nil {
@@ -635,7 +635,7 @@ func fsRootClosed(t *testing.T) {
 	f.outer.Files = map[string]string{}
 	f.outer.Terminals = &acptest.Terminals{Output: "hi"}
 	f.open(t, "R21", f.root, minionJob("bash"), "m1")
-	c := f.link().client
+	c := f.rootConn()
 	if _, err := f.c.Client.CloseSession(t.Context(), acp.CloseSessionRequest{SessionId: f.root.id}); err != nil {
 		t.Fatalf("[R21] close the root: %v", err)
 	}
@@ -688,7 +688,7 @@ func fsTerminalCwd(t *testing.T) {
 	// gobble's bash names its cwd; a minion's terminal/create that names
 	// none is given the minion's (ACP-30, PLM1a).
 	m := f.open(t, "R21", f.root, minionJob("bash"), "m1")
-	if _, err := f.link().client.CreateTerminal(t.Context(), acp.CreateTerminalRequest{SessionId: "m1", Command: "echo"}); err != nil {
+	if _, err := f.rootConn().CreateTerminal(t.Context(), acp.CreateTerminalRequest{SessionId: "m1", Command: "echo"}); err != nil {
 		t.Fatalf("[R21] m1's terminal: %v", err)
 	}
 	reqs = f.outer.Terminals.Requests()
@@ -703,7 +703,7 @@ func fsTerminalForeignID(t *testing.T) {
 	f.outer.Terminals = &acptest.Terminals{Output: "hi"}
 	f.open(t, "R21", f.root, minionJob("bash"), "m1")
 	f.open(t, "R21", f.root, minionJob("bash"), "m2")
-	c := f.link().client
+	c := f.rootConn()
 	made, err := c.CreateTerminal(t.Context(), acp.CreateTerminalRequest{SessionId: "m1", Command: "echo"})
 	if err != nil {
 		t.Fatalf("[R21] m1's terminal: %v", err)
@@ -751,7 +751,7 @@ func fsTerminalReleased(t *testing.T) {
 	f := askRoot(t, "R21", Options{}, fsCaps, nil)
 	f.outer.Terminals = &acptest.Terminals{Output: "hi"}
 	f.open(t, "R21", f.root, minionJob("bash"), "m1")
-	if _, err := f.link().client.CreateTerminal(t.Context(), acp.CreateTerminalRequest{SessionId: "m1", Command: "echo"}); err != nil {
+	if _, err := f.rootConn().CreateTerminal(t.Context(), acp.CreateTerminalRequest{SessionId: "m1", Command: "echo"}); err != nil {
 		t.Fatalf("[R21] m1's terminal: %v", err)
 	}
 	if err := f.a.closeMinion(t.Context(), f.session("m1")); err != nil {
@@ -764,7 +764,7 @@ func fsTerminalReleased(t *testing.T) {
 	f = askRoot(t, "R21", Options{}, fsCaps, nil)
 	f.outer.Terminals = &acptest.Terminals{Output: "hi"}
 	f.open(t, "R21", f.root, minionJob("bash"), "m1")
-	if _, err := f.link().client.CreateTerminal(t.Context(), acp.CreateTerminalRequest{SessionId: "m1", Command: "echo"}); err != nil {
+	if _, err := f.rootConn().CreateTerminal(t.Context(), acp.CreateTerminalRequest{SessionId: "m1", Command: "echo"}); err != nil {
 		t.Fatalf("[R21] m1's terminal: %v", err)
 	}
 	if _, err := f.c.Client.CloseSession(t.Context(), acp.CloseSessionRequest{SessionId: f.root.id}); err != nil {
@@ -778,8 +778,8 @@ func fsTerminalReleased(t *testing.T) {
 	f = askRoot(t, "R21", Options{}, fsCaps, nil)
 	f.outer.Terminals = &acptest.Terminals{Output: "hi"}
 	f.open(t, "R21", f.root, minionJob("bash"), "m1")
-	f.link().client.releaseTerminals(t.Context(), "m1")
-	if _, err := f.link().client.CreateTerminal(t.Context(), acp.CreateTerminalRequest{SessionId: "m1", Command: "echo"}); err != nil {
+	f.rootConn().releaseTerminals(t.Context(), "m1")
+	if _, err := f.rootConn().CreateTerminal(t.Context(), acp.CreateTerminalRequest{SessionId: "m1", Command: "echo"}); err != nil {
 		t.Fatalf("[R21] m1's late terminal: %v", err)
 	}
 	if calls := f.outer.Terminals.Calls(); !slices.Equal(calls, []string{"create", "release"}) {
@@ -791,7 +791,7 @@ func fsTerminalReleased(t *testing.T) {
 	f.outer.Terminals = &acptest.Terminals{Output: "hi"}
 	run := spawnMinion(t, "R21", f, f.root, minionJob("bash"))
 	waitClosed(t, "R21", held.entered, "the minion's turn never started")
-	if _, err := f.link().client.CreateTerminal(t.Context(), acp.CreateTerminalRequest{SessionId: acp.SessionId(run.Session()), Command: "echo"}); err != nil {
+	if _, err := f.rootConn().CreateTerminal(t.Context(), acp.CreateTerminalRequest{SessionId: acp.SessionId(run.Session()), Command: "echo"}); err != nil {
 		t.Fatalf("[R21] the running minion's terminal: %v", err)
 	}
 	run.Cancel()

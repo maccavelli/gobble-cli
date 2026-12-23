@@ -248,7 +248,7 @@ func TestRunTurn_0089(t *testing.T) {
 		if n := len(customs[minionEnd](ms.log.Entries(), customMinionEnd)); n != 1 {
 			t.Fatalf("[BR27] the minion's unended run was reconciled %d time(s), want once", n)
 		}
-		if l := f.link(); l == nil || f.a.connOf(ms) != clientConn(l.client) {
+		if c := f.rootConn(); c == nil || f.a.connOf(ms) != clientConn(c) {
 			t.Error("[BR27] the minion's conn is not its root's minionConn")
 		}
 		if got := rootConn.sent(); len(got) != 0 {

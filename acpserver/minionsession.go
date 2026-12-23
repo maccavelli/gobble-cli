@@ -120,18 +120,19 @@ func (a *Agent) asMinion(s *liveSession, job subagent.Job, info *minionInfo, ss 
 
 // openMinion opens job's minion session, id, under parent, directly: what
 // the link's session/new did, with no wire (0089-MADR BR20). The root's
-// holder is made first, only for a live root (BR23); the job is checked
-// (minionInfoOf); the session is made by newSessionOn's minion path, with
-// the parent's cwd and additional directories, no system prompt and no
+// minionConn is taken, or made for a live root (BR23, BR61a); the job is
+// checked (minionInfoOf); the session is made by newSessionOn's minion path,
+// with the parent's cwd and additional directories, no system prompt and no
 // name (0076-MADR R126, R328), on a peer of its own whose conn is the root's
 // minionConn and whose client offers the root's files and terminal alone,
-// read now (0089-MADR BR15, BR16). It returns the session.
+// read now (0089-MADR BR15, BR16). It returns the session, read from the
+// root's set.
 func (a *Agent) openMinion(ctx context.Context, parent *liveSession, job subagent.Job, id acp.SessionId) (*liveSession, error) {
 	root := parent
 	if parent.minion != nil {
 		root = parent.minion.root
 	}
-	l, err := a.linkFor(ctx, root)
+	c, err := a.connFor(ctx, root)
 	if err != nil {
 		return nil, err
 	}
@@ -140,14 +141,14 @@ func (a *Agent) openMinion(ctx context.Context, parent *liveSession, job subagen
 		return nil, err
 	}
 	caps := a.clientOf(root)
-	pr := &peer{conn: l.client, client: acp.ClientCapabilities{Fs: caps.Fs, Terminal: caps.Terminal}}
+	pr := &peer{conn: c, client: acp.ClientCapabilities{Fs: caps.Fs, Terminal: caps.Terminal}}
 	req := acp.NewSessionRequest{Cwd: parent.cwd, AdditionalDirectories: parent.dirs, McpServers: []acp.McpServer{}}
 	resp, err := a.createSession(ctx, pr, req, newSessionMeta{SessionID: string(id)}, &minionOpen{job: job, info: info})
 	if err != nil {
 		return nil, err
 	}
 	a.mu.Lock()
-	s := l.minions[resp.SessionId] // its root's holder keeps it (0089-MADR BR38)
+	s := root.minions[resp.SessionId] // its root keeps it (0089-MADR BR38, BR61a)
 	a.mu.Unlock()
 	if s == nil {
 		return nil, fmt.Errorf("minion: session %s closed as it opened", resp.SessionId)

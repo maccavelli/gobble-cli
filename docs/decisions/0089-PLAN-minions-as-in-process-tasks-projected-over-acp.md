@@ -846,12 +846,27 @@ are deleted.
   `internal/fsaccess/usable_windows_test.go`, `session/jsonl/crash_test.go`, `session/jsonl/fileaccess_0092_test.go`,
   `session/jsonl/fixtures_test.go`, `session/jsonl/literal_0092_test.go`, `session/jsonl/store_test.go`, `session/session_test.go`.
   None of the 58 is found to change; a builder who finds one must change stops under "Stops" ("a file outside Files")
+* added 2026-12-23 by P5a pass 4 (the owner's ruling "List them, read and unchanged (Recommended)"), **read and unchanged**, the
+  same as the 58 above: nine files outside P5's Files that P5a reads but does not change (P5a pass 3's step 0, `br61p-files.log`).
+  Seven test files that call `New`, whose calls are unchanged by `New` copying one more field: `acpserver/answers_test.go`,
+  `acpserver/auth_test.go`, `acpserver/authsignin_test.go`, `acpserver/extensions_test.go`, `acpserver/modes_rules_test.go`,
+  `acpserver/prompt_test.go`, `acpserver/rules_test.go`. Two readers of `liveSession.runs`, each reading the tree of a root that
+  has a minion: `acpserver/extensions.go` (`refuseEnded`) and `acpserver/minionusage.go` (`runStopping`). None of the nine is found
+  to change; the list is 58 + 9 = 67 files read and unchanged. A builder who finds one must change stops under "Stops" ("a file
+  outside Files")
 * added 2026-12-23 by P5 pass 5 (the owner's ruling "Generate it from v0.13.0 (Recommended)"): E5's golden directory
   `acpserver/testdata/minion/TestMinionEntries_0089/v0_13_0_file/` (P5d), and the files of the six tests no row placed:
   `acpserver/minionqueued_0089_test.go` (`TestMinionQueued_0089`), `acpserver/miniondepth2_0089_test.go` (`TestMinionDepth2_0089`),
   `acpserver/minionmcpstop_0089_test.go` (`TestMinionMCPStop_0089`), `acpserver/minionforeground_0089_test.go`
   (`TestMinionForeground_0089`), `acpserver/minioncanceltree_0089_test.go` (`TestMinionCancelEndsToolTree_0089`), all P5c, and
   `acpserver/minionentries_0089_test.go` (`TestMinionEntries_0089`, P5d)
+* added 2026-12-23 by BR63 (the owner's ruling "Test-only package, like 0092 (Recommended)"), P5a's: `session/jsonl/internal/seam/seam.go`
+  (new: `seam.BeforeWrite`, `seam.SetBeforeWrite`), `session/jsonl/jsonltest/jsonltest.go` and
+  `session/jsonl/jsonltest/jsonltest_test.go` (new: `jsonltest.SetBeforeWrite`, `TestSetBeforeWriteRestores`,
+  `TestSetBeforeWriteConcurrent`), `internal/archtest/check.go` (`checkRule15`, `jsonlTestPath`), `internal/archtest/check_test.go`
+  (rule 15's cases) and `internal/archtest/doc.go` (the rule count and rule 15's line); in files already listed: `session/jsonl/store.go`
+  (`fileLog.write` runs the seam's hook after `fileLog.beforeWrite`) and `acpserver/miniontask_0089_test.go` (BR62's wired leg through
+  `jsonltest.SetBeforeWrite`)
 
 **Rows.** K6, MR1, MR2, MR4, MR6 (its P5 half), A13, B2, B5, B12, B13, B15, B16, B17, B18, B19, B20, B21, B23, B25, B26, B27, B28, B29,
 B30 (its `Ending` half), T4, T5, T9, T10, T11, T12, T13, L1 to L6, L10 to L18, L20 to L24, L26, E1 to E5, E8, E9, E10, MR10 and RS5 (the seal), W1,
@@ -977,6 +992,7 @@ commit.)*
 | BR61o | `TestMinionRun_0089/end_write_panics/foreground_reentered` at `afterEndWritten` | a guard: the hook moves | PLBR29e |
 | BR61p | step 0's Files mode over the deletion row's names, `Agent.closeMinion`, `Agent.afterMinionTaken`, `Agent.afterForegroundEnd` and `minionFixture.link`, exit 0 against this Files list | a placement | none: a placement |
 | BR62 | `TestFileLogClosed_0089/held_past_deadline`, `…/free_closes_at_once`; `TestMinionClose_0089/log_write_stuck_at_deadline`; each `-race -count=50` | at the base `fileLog.Close` waits for the stuck write without bound | PLBR62a, PLBR62b, PLBR62c |
+| BR63 *(2026-12-23, P5a pass 2)* | `TestImportRules`' rule 15 cases; `TestSetBeforeWriteRestores`, `TestSetBeforeWriteConcurrent` (`-race -count=50`); BR62's wired leg through `jsonltest.SetBeforeWrite` | new names: no rule 15, no seam and no `jsonltest` at the base | PLBR63a, PLBR63b |
 
 *(2026-12-22, P5 pass 2: each new or restated plant, named in the MADR's row. PLBR55a: the own close takes the session out of
 `liveSession.minions`. PLBR55b: the root's close leaves its minions in the set. PLBR57: the run's own end skips `Inbox.Finished` when the
@@ -1013,6 +1029,10 @@ limit, its exit criterion and its own commit. They are built in the order P5a, P
   since P5b's close removes `lifecycleCloseVsGoroutine`'s premise (the close's claim); its other three legs, on the expiry P5c deletes,
   retire with it one sub-phase early.
 
+*(2026-12-23, before P5a pass 1: the owner confirmed the split and the three placements above, quoted: **"Confirm, commit, build P5a
+(Recommended)"**. BR61e, BR61g, BR61i, BR61k and BR61m are P5c's; L10 and L14 are P5d's; the row "BR61f, BR61h, BR61j, BR61l" stays
+P5b's. The split was committed at `05a89e4`; P5a is built next, as pass 1.)*
+
 #### P5a. The store and the holder's placement
 
 **Goal.** `session/jsonl`'s log refuses an append after its close (`fileLog.closed`, BR60), and a close with a deadline waits for a
@@ -1022,13 +1042,29 @@ open, BR61a); `minionLink`, `Agent.linkFor`, `Agent.links` and `minionFixture.li
 `minionTask` becomes the `subagent.Runner` and `minionRunner` is deleted (BR61c). Behaviour of the closes and the cancel is P4's: the
 closes that P5b replaces read the root's members where they read the link.
 
-**Rows** (7): `E9`; `BR60`; `BR62`; `BR61a`; `BR61b`; `BR61c`; `BR61p`.
+**Rows** ~~(7)~~ (8, from 2026-12-23, BR63): `E9`; `BR60`; `BR62`; `BR61a`; `BR61b`; `BR61c`; `BR61p`; `BR63`.
 
 BR61a's leg `own_close_keeps_readable` is BR55's and is built in P5b; P5a holds BR61a by `negotiated`, `root_closed` and BR61b's legs.
 BR62's wired leg `log_write_stuck_at_deadline` is a leg of the existing `TestMinionClose_0089` in `acpserver/miniontask_0089_test.go`,
 the root's log closed by `CloseBy` with `closeWait` where P4's close closes it; P5b moves the function to `acpserver/minionclose_0089_test.go`.
+*(2026-12-23, BR63, "Test-only package, like 0092 (Recommended)": the wired leg holds the root's write through
+`jsonltest.SetBeforeWrite`, its hook matching the root's file by its path, restored at the leg's cleanup; it reaches no unexported name of
+`session/jsonl`. `session/jsonl`'s own legs keep `fileLog.beforeWrite`.)*
+*(2026-12-23, BR61a's dated amendment, the owner's ruling on P5a pass 2's stop, quoted: **"Hooks before open + allow pass 3
+(Recommended)"**: each root's tree is made at its open with `Agent.treeHooks`, which `New` copies from the unexported
+`Options.treeHooks`. The four legs `TestMinionSpawn_0089/commit_before_go/drop_at_before_commit`, `…/drop_after_commit_noop`,
+`TestMinionClientLimits_0089/queued_id` and `TestMinionCloseClaims_0089/start_window` pass their hooks in `Options.treeHooks` before
+their fixture opens the root, assertions unchanged. Their files, `acpserver/miniontask_0089_test.go` and
+`acpserver/miniontree_0089_test.go`, are already in this sub-phase's Files, as are their fixtures' (`minionRoot` in
+`acpserver/minionrun_0076_test.go`, `newBG` in `acpserver/minionbg_0076_test.go`) and `acpserver/agent.go` (`Options`, `New`); no
+file joins the list. One plant joins, the tenth: `PLBR61a-hooks`, the hooks set after the root opens (the four legs' old setup),
+which the four legs must fail.)*
 
-**Plants** (7): `PLE9`, `PLBR60`, `PLBR62a`, `PLBR62b`, `PLBR62c`, `PLBR15`, `PLA7`.
+**Plants** ~~(7)~~ (9, from 2026-12-23, BR63): `PLE9`, `PLBR60`, `PLBR62a`, `PLBR62b`, `PLBR62c`, `PLBR15`, `PLA7`, `PLBR63a`
+(archtest: `checkRule15` returns no violation), `PLBR63b` (the seam left settable from production code: a production file of
+`acpserver` imports `jsonltest`); *(2026-12-23, BR61a's amendment)* (10) `PLBR61a-hooks` (on a scratch clone, each of the four
+legs writes its hooks to `Agent.treeHooks` after its fixture opened the root, its P4 setup, in place of `Options.treeHooks`: the tree
+made at open never runs them, and each of the four legs must fail).
 
 **Files**: `session/jsonl/store.go`, `session/jsonl/fileclosed_0089_test.go`, `acpserver/sealedlog_0089_test.go`,
 `acpserver/agent.go`, `acpserver/minion.go`, `acpserver/minionbg.go`, `acpserver/minionconn.go`, `acpserver/minionsession.go`,
@@ -1036,7 +1072,9 @@ the root's log closed by `CloseBy` with `closeWait` where P4's close closes it; 
 `acpserver/minionbg2_0076_test.go`, `acpserver/minionbg3_0076_test.go`, `acpserver/minionbg5_0076_test.go`,
 `acpserver/minionbg6_0076_test.go`, `acpserver/minionbg7_0076_test.go`, `acpserver/minionentries_0076_test.go`,
 `acpserver/minionrun_0076_test.go`, `acpserver/minionshare_0076_test.go`, `acpserver/miniontask_0089_test.go`,
-`acpserver/miniontree_0089_test.go`, `acpserver/turn_0089_test.go`.
+`acpserver/miniontree_0089_test.go`, `acpserver/turn_0089_test.go`; *(2026-12-23, BR63)* `session/jsonl/internal/seam/seam.go`,
+`session/jsonl/jsonltest/jsonltest.go`, `session/jsonl/jsonltest/jsonltest_test.go`, `internal/archtest/check.go`,
+`internal/archtest/check_test.go`, `internal/archtest/doc.go`.
 
 **Exit.** The phase criterion; BR61p's Files mode exit 0 (P5 pass 5 re-ran it against this list, its entry says where); the `_0076` suite green with every assertion
 unchanged but `link_after_root_closed`'s. **Leaves working.** Every P4 behaviour; the store's refusal and bounded close; no
@@ -1063,6 +1101,16 @@ the turn's waits stay P4's.
 **PLBR17c's conditional stop** (BR61d (10)), carried here: PLBR17c moves to `TestMinionRun_0089/closed_before_claim/root_closed`; if
 the build finds that leg refused by the context check alone, so that PLBR17c cannot fail, P5b stops for the owner with three options
 before its commit.
+
+**P5b restores two failing checks** *(2026-12-23, P5a pass 4; the owner's ruling "Keep f.link()", BR61b kept as written)*: (1)
+`entriesSpawnAppendFails`' A9 checks (`acpserver/minionentries_0076_test.go`) read the node removed and the place given back only
+`if f.holdsMinions()`, BR61b's reading of `f.link() != nil`; the failed start opens no session, so the block never runs and the leg
+cannot fail on PLA9 (judged on `TestMinionEntries_0076/spawn_append_fails`, named `PLA9-entries` in P5a pass 4's check, not caught)
+until P5b restores a failing check there; the owner's word on how, if it needs a change to BR61b's reading, is asked then. (2) `spawnAppendFails`
+(`TestMinionSpawn_0089/spawn_append_fails`, `acpserver/miniontask_0089_test.go`) sets `f.a.limits.MaxConcurrent = 1` after its root
+opened, so its tree has the default four slots and its `slotFree` check holds whether or not the place was given back (P5a pass 3's
+finding; PLA9 is caught only through its `heldIDs` check). P5b's scope includes making that `slotFree` check able to fail, seen
+failing on PLA9, with the limit set before the root opens as BR61a's amendment does for the four hook legs.
 
 **Files**: `acpserver/agent.go`, `acpserver/minion.go`, `acpserver/minionbg.go`, `acpserver/minionconn.go`, `acpserver/miniontask.go`,
 `acpserver/mcp.go`, `acpserver/minionclose_0089_test.go` (new: `TestMinionClose_0089` moved from `acpserver/miniontask_0089_test.go`
@@ -3250,3 +3298,249 @@ repository; nothing is staged. Logs and scripts are in `<scratch>/gobble-0089-p5
 * **Gates.** `make check-records` and markdownlint over a scratch copy of `HEAD` with both records dropped in; their results are in the
   hand-back, since this entry cannot hold the result of a lint of itself.
 * **Not done.** The build.
+
+### P5a, pass 1 (2026-12-23)
+
+The build of P5a, on the owner's ruling, quoted: **"Confirm, commit, build P5a (Recommended)"**, which also confirms the split's three
+placements (the dated note under "The split into P5a to P5d"). Stopped before any code, under "Stops": "a row that cannot be met as
+written" and "an exported name this PLAN does not name". No Go file, test, plant or gate was written or run against code; nothing is
+staged. Logs and scripts are in `<scratch>/gobble-0089-p5a-build/`.
+
+* **Base.** `main` at `05a89e4`; no Go file changed since `cfabac2` (`git diff --stat cfabac2 05a89e4`: the two records and
+  `docs/README.md` only), so P5 pass 5's Files-mode runs, both exit 0, hold for the code. The other session's `docs/README.md` edits and
+  the untracked 0090 pair are untouched.
+* **Record.** The dated note recording the owner's confirmation of the split and its three placements, quoted.
+* **Re-ground** (read-only). `session/jsonl/store.go`: `fileLog`'s fields, `fileLog.Append` (it takes `fileLog.mu`, encodes, then calls
+  `fileLog.write`), `fileLog.write` and `fileLog.Close` are as BR60 and BR62 assume. BR61c's 33 `minionRunner{` calls are in the ten
+  test files it names, and the ten test files that hold a `.link()` call (BR61b's ten, the accessor's own file among them) are all in
+  P5a's Files.
+* **The stop: BR62's wired leg.** `TestMinionClose_0089/log_write_stuck_at_deadline` holds "one of [the root's] appends … at
+  `fileLog.beforeWrite`", from an `acpserver` test. The hook is an unexported field of `session/jsonl`'s unexported `fileLog`, which no
+  `acpserver` test can set. No other route exists without a name the names table lacks (`hold_route.py`, `hold-route.log`):
+  `session/jsonl`'s production files export only `Store`, `Options`, `New`, `EncodeCwd`, `FileName` and `Store`'s and `fileLog`'s
+  `session.Log` methods, none of which runs a caller's code under `fileLog.mu`; `session.Entry`'s 27 members are strings, pointers and
+  `jsontext.Value`, so no entry's encoding can be held under `fileLog.mu`; and the names table gives `session/jsonl` one exported name,
+  `ErrCloseDeferred` (the MADR's 2026-12-22 note on BR61 and BR62: "One exported name is added"). The `session/jsonl` legs
+  (`held_past_deadline`, `free_closes_at_once`) reach the hook from inside the package and are not affected. The case goes to the owner
+  with three resolutions.
+* **A placement for the build, not a case.** BR61a sends "the claimant's context … with the claimant"; the claimant (`endRuns`,
+  `claimRun`, `expireRun`) lives until P5b and P5c delete it, and `Agent.Close` reads it from `minionLink.ctx`. In P5a it moves to an
+  unexported member of the root's `minionConn`, made by the same call that made the holder (R137 unchanged), and goes with the
+  claimant. It is recorded here so that the next pass builds it so.
+* **Not run.** Step 0's g10 and Files mode (`step0.py`) and the `depth1_inbox` base run (`-race -count=50` with `GOMAXPROCS=2` on the
+  Linux machine) were queued, then cancelled while still waiting, before either started (`step0.log`: "nothing run", exit 130;
+  `depth1-inbox-linux.log`: still queued at position 6), since the pass stopped before code and has no exit at which to measure.
+* **Not done.** The build: no code, test, plant or gate. PLBR17c's conditional stop is P5b's.
+
+### P5a, pass 2 (2026-12-23)
+
+The build of P5a, on the owner's ruling on pass 1's stop, quoted: **"Test-only package, like 0092 (Recommended)"**. Stopped during the
+build, before any `acpserver` change, under "Stops": "an existing test, golden or fixture needing a change no row names" (BR61a's
+placement of the root's tree). Nothing is staged or committed. Logs, plants and probes are in `<scratch>/gobble-0089-p5a-build/p2/`.
+
+* **Deviation (2026-12-23), recorded before code.** Pass 1's stop: BR62's wired leg could not reach `fileLog.beforeWrite`. The owner's
+  ruling is the MADR's row BR63 and its dated names-table note: `session/jsonl/internal/seam` (`seam.BeforeWrite`,
+  `seam.SetBeforeWrite`, under one `sync.RWMutex`), `session/jsonl/jsonltest` (`jsonltest.SetBeforeWrite`) and archtest rule 15
+  (`checkRule15`, `jsonlTestPath`). P5a's Rows gain BR63 (8), its Plants PLBR63a and PLBR63b (9), its Files the six paths of the dated
+  P5 Files bullet, and BR62's wired leg is restated to hold the root's write through `jsonltest.SetBeforeWrite` (P5a's dated note; the
+  MADR's BR62 row, struck through and annotated). P5's table gains BR63's row. The option's "one names-table row" is three rows, one per
+  package, since the table's Package cell names one package (`check_claims.py`: "the Package cell … is not one code span").
+* **Built, uncommitted** (each file in P5a's Files): `session/jsonl/store.go` (`ErrCloseDeferred`; the unexported `errLogClosed`;
+  `fileLog.closed`, an `atomic.Bool` set by `Close` and `CloseBy` before either waits for `fileLog.mu`; `fileLog.Append` reading it
+  before and after it takes `fileLog.mu`; `fileLog.beforeWrite` then the seam's hook at `fileLog.write`'s entry; `fileLog.CloseBy`
+  over `TryLock`, a goroutine and an `atomic.Int32` that decides whether the caller or `late` reports the close; `Close`'s body moved
+  to `closeLocked`), `session/jsonl/fileclosed_0089_test.go` (`TestFileLogClosed_0089`, legs `written`, `unwritten`,
+  `held_past_deadline`, `free_closes_at_once`; the assertion "an append after `CloseBy` is refused at once" is tagged `[BR62,BR60]`, since
+  it holds BR60's refusal and BR62's read before the mutex), `session/jsonl/internal/seam/seam.go`,
+  `session/jsonl/jsonltest/jsonltest.go`, `session/jsonl/jsonltest/jsonltest_test.go` (`TestSetBeforeWriteRestores`,
+  `TestSetBeforeWriteConcurrent`), `internal/archtest/check.go`, `internal/archtest/check_test.go` (four rule 15 cases) and
+  `internal/archtest/doc.go`. Not built: `acpserver` (E9, BR61a to BR61c, BR62's wired leg), and so BR61p's Files mode.
+* **Checks on what was built** (this macOS machine): `go test -count=1 ./session/jsonl/...` exit 0 (`g1-jsonl.log`); `TestImportRules`
+  exit 0 (`archtest-1.log`); `go build ./...` and `go vet` over both packages exit 0; `scripts/go-precheck.sh` over the eight Go
+  files, gofmt and golangci-lint, exit 0 (`precheck.log`); `run-heavy -- env GOMAXPROCS=2 go test -race -count=50 -run
+  'TestFileLogClosed_0089|TestSetBeforeWrite' ./session/jsonl/...` exit 0 (`race50-darwin-jsonl.log`; the Linux run waits for the
+  exit). Plants through go-shared's `plant.py` (`dc7de41`), each on its own scratch clone (`plants-store-archtest.json`,
+  `plants-store-archtest-2.log`, `plants-plbr63a-3.log`): **6 of 6 caught.** PLBR60: "[BR60] an append after Close was taken; want
+  refused". PLBR62a: "[BR62] CloseBy did not return while the write was held". PLBR62b (the deferred goroutine returns at once; its
+  first form, `_ = func`, did not compile and is not counted): "[BR62] late never ran after the write was let go". PLBR62c: "[BR62,BR60]
+  an append after CloseBy waited behind the held write; want refused at once". PLBR63a (judged on `TestImportRules`, since it fails
+  two rule 15 cases): "missing "acpserver imports …/session/jsonl/jsonltest"". PLBR63b: "unexpected edge" in `rule 15 module`. The
+  first run named each test with a trailing `$`, which `plant.py` reads as part of the name; that run (`plants-store-archtest.log`) is
+  not counted. Not run: PLE9, PLBR15, PLA7 (in `acpserver`).
+* **The stop: BR61a's tree made at the root's open.** BR61a: "the root's tree, `liveSession.runs`, is made with the root at its open".
+  The tree takes its hooks when it is made (`subagent.NewRunTree`'s `TreeConfig.Hooks`, from `Agent.treeHooks`, BR35), and four kept
+  legs set `Agent.treeHooks` after their fixture has opened the root and before the first minion, where P4's `linkFor` made the tree:
+  `TestMinionSpawn_0089/commit_before_go/drop_at_before_commit` and `…/drop_after_commit_noop` (`acpserver/miniontask_0089_test.go`,
+  after `minionRoot`), `TestMinionClientLimits_0089/queued_id` and `TestMinionCloseClaims_0089/start_window`
+  (`acpserver/miniontree_0089_test.go`, after `newBG`). A probe on a scratch clone of `05a89e4`, the root's tree made in
+  `createSession` before its publish and `linkFor` keeping it (`probe_tree_at_open.py`, `probe-tree-at-open.log`), fails all four:
+  "[A17] Start after a drop at BeforeCommit gave run s2, want it to fail with no run"; "[A17] a Drop after Commit removed the node, want
+  it to do nothing"; `queued_id/session_cancel` fails; "[BR54] the start never reached hook AfterCommit" (after 10 s). The same four at
+  `05a89e4` unpatched pass (`probe-tree-at-open-control.log`, exit 0). No row names a change to these legs, and a hook read at each call
+  through the Agent would race the legs' own writes of `Agent.treeHooks` (`miniontask_0089_test.go` sets it to nil after `Start`
+  returns, while the run goroutine reads hooks). The case goes to the owner with three resolutions.
+* **Probed, not a case.** E9's seal set at every log close (`closeLiveKeep`) and checked in `liveSession.appendEntry`, with the root's
+  tree shut at its `session/close` (`CauseClose`) and at `Agent.Close` (`CauseExit`), which BR61a's fence needs once `linkFor` goes:
+  `go test -count=1 ./acpserver/` on the scratch clone with both, exit 0 in 64 s (`probe_seal_fence.py`, `probe-seal-fence.log`). The
+  next pass builds them so: the shutdown is the fence's close where P4's `linkFor` refused a closed root, and P5b's `Shutdown` wiring
+  replaces it.
+* **Not run.** The CI steps (`make check-test-isolation`, `make race`, `make archtest`, `go mod tidy -diff`, the acpext tests, `make
+  preflight` on this macOS machine and the Windows laptop, `go test ./...` there), step 0's g10 and Files mode, and the `depth1_inbox`
+  count at P5a's exit: the pass stopped before P5a's exit.
+* **Record gates** (g7, before this bullet was written): `python3 scripts/check_records.py --check-all` exit 0; `make markdownlint` exit 0
+  (0 issues, the records excluded by its globs); both records linted on a scratch copy without the excludes against their `HEAD` text
+  (`lint_records.py`, `lint-records.log`): 15 new findings, each MD004 on a `*` list item, the records' own list style (MADR v4), as
+  the 711 at `HEAD` are.
+* **Passes.** This is P5a's second build pass; a third is a record failure under "Passes" and needs the owner's word with the ruling.
+
+### P5a, pass 3 (2026-12-23)
+
+The build of P5a's rest, on the owner's ruling on pass 2's stop, quoted: **"Hooks before open + allow pass 3 (Recommended)"**. Pass 2's
+work (BR60, BR62's store legs, BR63, the seam, `jsonltest`, archtest rule 15) is uncommitted in the tree and is built on, never
+reverted. Nothing is staged or committed. Logs, plants and probes are in `<scratch>/gobble-0089-p5a-build/p3/`.
+
+* **Deviation (2026-12-23), recorded before code: a third build pass, by the owner's word.** "Passes" makes a third build pass of
+  one phase a record failure that stops for the owner; the owner allowed this one with the ruling above, whose option read: "Amend
+  BR61a: the four tests pass their hooks before the root opens, through an unexported Options field; their assertions are unchanged.
+  One record amendment and four tests' setup, then P5a pass 3." The MADR's BR61a row carries the dated amendment, and its names table
+  a row for `Options.treeHooks` and `minionConn.ctx` with a dated note; P5a's section carries the dated note and the plant
+  `PLBR61a-hooks`. No file joins P5a's Files: the four legs' files, their fixtures' and `acpserver/agent.go` are listed already.
+* **Step 0** (this macOS machine, through `run-heavy`, before code; `step0.py`, `step0.log`, `step0b.py`, `step0b.log`,
+  `br61p-files.log`). g10, `--built P0,P1,P2,P3,P4`: exit 0 (MADR 99 of 133 pass, 34 other, each a cite into another
+  repository; PLAN 36 of 38 pass, 2 skipped as P6's). BR61p's Files mode over `Agent.closeMinion`, `Agent.afterMinionTaken`,
+  `Agent.afterForegroundEnd` and `minionFixture.link`: exit 0, "15 files from 4 symbols, 0 not in P5's Files list". The Files mode
+  over the wider set this pass changes (24 member symbols) named 9 files outside P5's Files, each a reader whose code and behaviour
+  this pass does not change: 7 test files that call `New` (`acpserver/answers_test.go`, `auth_test.go`, `authsignin_test.go`,
+  `extensions_test.go`, `modes_rules_test.go`, `prompt_test.go`, `rules_test.go`), whose calls are unchanged by `New` copying one
+  more field, and 2 readers of `liveSession.runs` (`acpserver/extensions.go` `refuseEnded`, `acpserver/minionusage.go`
+  `runStopping`), each of which reads the tree of a root that has a minion, which had a tree at P4 as it has one now. None was
+  written. Listing them as read and unchanged, as P5 pass 5's ruling "Record pass lists them (Recommended)" did for 58 such files,
+  needs the owner's word: see the hand-back. The type-level symbols (`liveSession`, `Options`) are left out of the run, as BR36 left
+  `liveSession` out of P4's.
+* **Built** (each file in P5a's Files): E9's seal (`liveSession.sealed`, an `atomic.Bool` set by `Agent.closeLiveBy` before the log
+  closes, without waiting for `appendMu`; `liveSession.appendEntry` refuses under `appendMu` once it is set, before the log).
+  BR61a: `Options.treeHooks`, copied by `New` into `Agent.treeHooks`; every root's tree made by `Agent.newRunTree` at its open
+  (`createSession`'s root path and `open`, before the publish); `liveSession.minionConn` and `liveSession.minions` made once, under
+  `Agent.mu`, by `Agent.connFor` (`linkFor`'s negotiation and liveness check; the claimant's context as `minionConn.ctx`), taken
+  with each other by the root's close (`closeLinkBy`) and by `Agent.Close`; the root's tree shut, its fence, at the start of
+  `closeTaken` (`CauseClose`) and in `Agent.Close` (`CauseExit`), so a start under a closed root is refused by `Tree.Admit` with A7's
+  text; `Agent.links`, `minionLink` and `linkFor` deleted, each reader (`sessionFor`, `cancelQueued` through `Agent.holders`,
+  `liveLocked`, `takeSession`, `descendants`, `closeChildren`, `releaseMinionTerminals`, `askRoot`, `runsOf`, `trackedRun`,
+  `endRuns`, `minionConn.minionOf`, `openMinion`) reading the root's members. BR61b: `minionFixture.link` deleted; each
+  `f.link().client` reads the root's `minionConn` through a new test helper, `minionFixture.rootConn` (under `Agent.mu`), and
+  `sweptOf` takes the conn; `link_after_root_closed` restated, its assertions tagged `[R331,A7]`. BR61c: `minionTask` is the
+  `subagent.Runner` (a `parent` field; `Start`, with `startBackground`'s body as its background path, `admit` and `Usable` its
+  methods); `minionRunner` deleted; the 33 test calls (`br61c_calls.py`: 33) and the tool's offer become `&minionTask{a, parent}`.
+  BR62's wiring: `closeTaken` closes a root's log through `Agent.closeLogBy`, which calls `CloseBy` through the unexported
+  `logCloserBy` with the close's deadline (`deadline.at`); `ErrCloseDeferred` logs one warning naming the session and is no close
+  error, and `late`'s error, when not nil, is logged. The four legs pass their hooks in `Options.treeHooks` before their root opens;
+  `spawnDropAtBeforeCommit`'s `f.a.treeHooks = nil` after its start, which no longer reached the tree, is removed.
+* **Deviation (2026-12-23): BR61b's reading of `f.link() != nil`.** *(Reverted in pass 4, on the owner's ruling "Keep f.link()"; see
+  "P5a, pass 4".)* BR61b reads it as "whether the root's `liveSession.minions` holds
+  a session". In `entriesSpawnAppendFails` (`acpserver/minionentries_0076_test.go`) the start fails before any session opens, so that
+  reading skips the block that checks the node removed and the place given back, which would leave the leg's A9 checks vacuous.
+  Each `f.link() != nil` reads `f.rootConn() != nil` instead, "a holder made, and not yet swept", BR61b's own gloss: the conn is made
+  where P4 made the holder and taken where P4 swept it, so every leg's check runs as at P4. Recorded for the owner's confirmation.
+* **Finding, not fixed: a fifth leg set its tree's limit after its root opened.** `spawnAppendFails`
+  (`TestMinionSpawn_0089/spawn_append_fails`, `acpserver/miniontask_0089_test.go`) sets `f.a.limits.MaxConcurrent = 1` after
+  `rollRoot` opened the root; with the tree made at open its pool has the default four slots, so its `slotFree` check holds whether
+  or not the failed spawn's place was given back. The leg's row's plant, PLA9 (`Guard.Drop` skipped), is still caught by the leg's
+  `heldIDs` check (plants, below). The leg is unchanged: no row names a change to it.
+* **Red, then green** (this macOS machine, `go test -count=1`): E9, `TestSealedLog_0089/append_after_close_refused`, red at the base
+  on its assertions (`red-e9.log`: "[E9] an append after the close succeeded, want it refused", "[E9] 1 append(s) reached the
+  closed log, want none", "[E9] the session's tree gained 1 entr(ies) after its close, want none"), green after. BR62's wired leg,
+  `TestMinionClose_0089/log_write_stuck_at_deadline`, red at the base (`red-br62-wired.log`: "[BR62] the root's close did not
+  return while its log's write was held", after 20 s), green after. BR61a, BR61b and BR61c are placements, green after with their
+  assertions unchanged (BR61b's `link_after_root_closed` restated), held by their plants. BR63 and BR60's and BR62's store legs are
+  pass 2's, still green. `go test -count=1 ./acpserver/ ./session/... ./internal/archtest/`: exit 0 (`g1.log`; `acpserver` 62.6 s).
+  `scripts/go-precheck.sh` over the 29 Go files, through `run-heavy`: exit 0 after `gofmt -w` of two files (`precheck.log`,
+  `precheck-2.log`).
+* **Plants** (go-shared's `plant.py` at `dc7de41`, each on its own scratch clone, this macOS machine through `run-heavy`;
+  `make_plants.py`, `plants.json`, `plants-darwin.log`): 9 of 10 judged caught. PLE9: "[E9] an append after the close succeeded,
+  want it refused". PLBR15: "[BR15] Negotiated true: request {…}". PLA7: "[R331,A7] a start under the closed root gave run false,
+  minion: root s1 closed; want A7's refusal". PLBR61a-hooks-a: "[A17] Start after a drop at BeforeCommit gave run s2, want it to
+  fail with no run"; -b: "[A17] a Drop after Commit removed the node, want it to do nothing"; -c: "[BR46] onStop recorded [], want
+  only s3's signal closed with CauseUser"; -d: "[BR54] the start never reached hook AfterCommit". PLBR62a on the wired leg: "[BR62]
+  the root's close did not return while its log's write was held"; PLBR62b on the wired leg: "[BR62] the root's log never closed
+  after its held write returned: Store.Open stays refused". PLA9, the finding's check, was judged not caught only because
+  `plant.py`'s selection also ran `TestMinionEntries_0076/spawn_append_fails`, which failed under it with "[R375] the slot was not
+  freed: the tree still holds s2's node"; run leg by leg on a scratch clone (`pla9_check.py`, `pla9-check.log`), its own leg fails,
+  "[A9] background false: the tree holds [s4] after the failed spawn, want no node", and so does the R375 leg, whose block BR61b's
+  deviation above keeps live. Pass 2's six plants (PLBR60, PLBR62a to c, PLBR63a, PLBR63b) were not re-run: their files are
+  unchanged by this pass but for `acpserver/agent.go`'s imports, PLBR63b's anchor.
+* **Race repeats**, `GOMAXPROCS=2 go test -race -count=50` over the wired leg, E9's leg, the four legs and `link_after_root_closed`
+  in `acpserver`, and `TestFileLogClosed_0089` and `TestSetBeforeWrite*` in `session/jsonl/...` (`race50.py`;
+  `race50-selection.log` lists the six `acpserver` legs the pattern selects): this macOS machine, the gate tree, exit 0 and exit 0
+  (`race50-darwin.log`); the Linux machine, the working tree, exit 0 and exit 0 (`race50-linux-2.log`).
+* **`depth1_inbox` base rate** at P5a's code, the Linux machine, gate tree: `GOMAXPROCS=2 go test -race -count=50 -run
+  TestMinionDelivery_0076/depth1_inbox ./acpserver/`: 0 failed, 50 passed (`depth1.py`, `depth1-linux-2.log`). Recorded, not fixed.
+* **CI steps** on the gate tree (a `git clone --shared` of `05a89e4` with only P5a's 31 paths laid over it, `make_gatetree.py`;
+  `ci_steps.py`): this macOS machine, `make preflight`: exit 0 (`ci-darwin.log`). The Windows laptop: the pwsh `make` check, `go
+  test -count=1 ./...`, `go -C acpext test ./...` and `make preflight`: each exit 0 (`ci-windows-2.log`; the first dispatch,
+  `ci-windows.log`, never ran: a one-word command, exit 127). The Linux machine (`ci-linux-2.log`): `make race`, `make archtest`, `go
+  mod tidy -diff` for both modules and the `acpext` tests, each exit 0; `make check-test-isolation` exit 2, one failure,
+  `TestMinionLifecycle_0076/claimant_held`: "[R464] 1 run(s) outstanding after the claim, want none" (`minionbg3_0076_test.go:869`).
+* **Finding, pre-existing, not fixed: `claimant_held` fails now and then at `HEAD`.** `GOMAXPROCS=2 go test -count=200` of the leg on
+  this macOS machine (`claimant_rate.py`, `claimant-rate.log`): at `05a89e4`, 1 failed of 200, with the same message; at P5a's gate
+  tree, 0 of 200. The leg reads the inbox's outstanding count as soon as the claimed run's end is in the file, before the claim has
+  finished its ticket; it is `lifecycleClaimantHeld`, which BR61f retires in P5b with the claimant. No row of P5a names it, and
+  `make check-test-isolation` on the Linux machine is red on it until P5b or a ruling.
+* **Not run.** Pass 2's six plants again; g3's full-module run on a host of its own (the Windows laptop's `go test ./...` and the
+  Linux machine's `make race` and `make check-test-isolation` ran the module); g15, the code review, which is the coordinator's;
+  the Linux `-race -count=50` on the gate tree rather than the working tree, which differs from it only in another session's
+  `tool/builtin/shell_0087_unix_test.go` and records.
+* **Passes.** This is P5a's third build pass, by the owner's word. Its exit waits on the owner for three points: listing the nine
+  read-only files step 0's wider scan named; BR61b's `f.link() != nil` read as the root's `minionConn` (the deviation above); and the
+  pre-existing `claimant_held` flake that keeps `make check-test-isolation` red on the Linux machine.
+
+### P5a, pass 4 (2026-12-23)
+
+A small pass applying the owner's rulings on pass 3's three points. Pass 3's work is uncommitted in the tree and is built on; only
+what ruling 2 names is reverted. Nothing is staged or committed. Logs and plants are in `<scratch>/gobble-0089-p5a-build/p4/`.
+
+* **Deviation (2026-12-23), recorded before code: pass 4, a fourth build pass of P5a, by the owner's word.** The rulings, quoted:
+  (1) **"List them, read and unchanged (Recommended)"**: the nine files outside P5's Files that P5a reads but does not change join
+  P5's Files as read and unchanged, as the 58 did. (2) **"Keep f.link()"**, not the recommended option: BR61b stays as written;
+  pass 3's `rootConn() != nil` reading is reverted to `f.link() != nil`'s BR61b reading, and `entriesSpawnAppendFails`' A9 checks
+  are accepted as vacuous until P5b, recorded as a dated note on BR61b and on P5b's scope. (3) Point 3 (`spawnAppendFails` sets its
+  limit after its root opens, so its `slotFree` check is vacuous; PLA9 is still caught through `heldIDs`) was not ruled, and is
+  recorded as a note for P5b beside point 2.
+* **Records.** P5's Files: the nine files added (the PLAN's list, "added 2026-12-23 by P5a pass 4"); the count is 58 + 9 = 67 files
+  read and unchanged, and the MADR's amendment of P5 pass 5 carries the dated note. BR61b's row carries the dated note of ruling 2
+  and of point 3. P5b carries "P5b restores two failing checks". Pass 3's deviation above is annotated as reverted. No row, plant or
+  state-table outcome changes: P5a's rows stay at 8 and its plants at 10.
+* **Code** (`acpserver/minion_0076_test.go`, `acpserver/minionentries_0076_test.go`; no production file). `f.link()` no longer
+  exists, so BR61b's reading is `minionFixture.holdsMinions` (new, under `Agent.mu`: `len(f.root.minions) > 0`, "the root's
+  `liveSession.minions` holds a session"); the four `f.rootConn() != nil` reads that pass 3 had put where `f.link() != nil` stood
+  read it (`minion_0076_test.go`: the wait in `linkClosedRootClosedWhileOpening`, the "left its link" check, and the refused-start
+  check in `link_after_root_closed`; `minionentries_0076_test.go`: `entriesSpawnAppendFails`' A9 block). Every `f.rootConn().client`
+  read stays: that is the `client` read, BR61b's other half. No assertion is loosened beyond ruling 2.
+* **The A9 checks in `entriesSpawnAppendFails` are now vacuous**, shown on a scratch clone with PLA9 (`Guard.Drop` skipped on the
+  spawn-append failure path; `pla9_check.py`, `pla9-check.log`, this macOS machine through `run-heavy`): `^TestMinionEntries_0076$/
+  ^spawn_append_fails$` exit 0 (not caught: the failed start opens no session, so `holdsMinions` is false and the block is skipped);
+  `TestMinionSpawn_0089/spawn_append_fails` exit 1, "[A9] background false: the tree holds [s4] after the failed spawn, want no
+  node (after s3)" (and the same for background true); `TestMinionEntries_0076/spawn_append_and_close_fail` exit 1, "[R375] the
+  tree holds [s3] after the refused start, its place held (BR32, A9)". PLA9 is therefore still caught by two other legs: the
+  `heldIDs` check of `spawnAppendFails` (pass 3's finding, confirmed) and `spawn_append_and_close_fail`, which pass 3 did not name.
+  A9 stays held; only that one leg's A9 block cannot fail.
+* **Tests** (this macOS machine, `run-heavy`, `go test -count=1 ./acpserver/ ./session/... ./internal/archtest/`): exit 0
+  (`tests-darwin.log`; `acpserver` 62.2 s). The Linux machine, `go test -count=1 ./acpserver/` through `run-on-host --need linux --no-wsl`: exit 0, `acpserver` 71.8 s (`tests-linux.log`).
+* **Plants** (go-shared's `plant.py` at `dc7de41`, this macOS machine, `plants-p4.json`, `plants-darwin.log`): PLA7 on
+  `link_after_root_closed` (BR61b's restated leg): caught, "[R331,A7] a start under the closed root gave run false, minion: root s1
+  closed; want A7's refusal". PLA9 on `TestMinionSpawn_0089/spawn_append_fails` and `PLA9-entries` on the entries leg: judged "a
+  failure names another row" by `plant.py`'s package-wide selection (`spawn_append_and_close_fail` fails, [R375]); the leg-by-leg
+  run above is the record of what each leg does: `PLA9-entries` is **not caught by its own leg, as ruling 2 accepts**. PLBR61a-hooks
+  and the others were not re-run: their files and anchors are unchanged but for the two test files here, which none of them touches.
+* **Files mode** (`files4.py`, `br61p-files.log`, `--phase P5` over the 15 member symbols of pass 3 that still exist, the deleted
+  ones, `Agent.links`, `minionLink`, `Agent.linkFor`, `minionRunner`, `minionFixture.link`, no longer scannable): exit 0, "81 files
+  from 15 symbols, 0 not in P5's Files list". The wider run over pass 3's list (`files-mode.log`, 118 files from 25 symbols, 29 not in
+  the list) names none of the nine; its 29 are the type-level symbols `liveSession` and `Options` reaching other readers, which pass 3
+  left out of the run as BR36 left `liveSession` out of P4's.
+* **Gates** (the gate tree, `git clone --shared` of `967d916` with the 31 paths laid over it): `make pre-add-check` exit 0
+  (`precheck.log`); `make check-records` exit 0, "rows=164 fail=0 skipped=16" (`gate-check-records.log`; in the working tree it
+  exits 2 on other sessions' records, 15 FAIL lines for records 0002 to 0092 outside 0089, none touched here); `make markdownlint`
+  exit 0, "0 issues in 0 files" (`gate-markdownlint.log`). `gofmt -l acpserver` clean; `go vet ./acpserver` clean.
+* **Not run.** The race repeats (no goroutine or timer test is new; the two test files changed read a field under `Agent.mu`); the
+  Windows laptop; the rest of pass 3's gates, unchanged by a two-file test change.
+* **Passes.** This is P5a's fourth build pass, by the owner's word. Its remaining open item is pass 3's pre-existing `claimant_held`
+  flake that keeps `make check-test-isolation` red on the Linux machine until P5b or a ruling.

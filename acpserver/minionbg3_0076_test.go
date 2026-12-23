@@ -809,10 +809,10 @@ func lifecycleLateUpdateDropped(t *testing.T) {
 	run := b.startRun(t, b.root, 1)
 	waitRun(t, "R409", run)
 	b.untracked(t, "s2")
-	l := b.link()
+	c := b.rootConn()
 	calls := func() int { run.mu.Lock(); defer run.mu.Unlock(); return run.calls }
 	before := calls()
-	if err := l.client.SessionUpdate(t.Context(), acp.SessionNotification{SessionId: "s2",
+	if err := c.SessionUpdate(t.Context(), acp.SessionNotification{SessionId: "s2",
 		Update: acp.StartToolCall("late", "late step", acp.WithStartKind(acp.ToolKindRead))}); err != nil {
 		t.Fatalf("[R409] the update: %v", err)
 	}
@@ -820,7 +820,7 @@ func lifecycleLateUpdateDropped(t *testing.T) {
 		t.Errorf("[R409] the ended run counted %d tool call(s) after an update, want %d: it is dropped", after, before)
 	}
 	b.closeRoot(t, "R409")
-	resp, err := l.client.RequestPermission(t.Context(), acp.RequestPermissionRequest{SessionId: "s2",
+	resp, err := c.RequestPermission(t.Context(), acp.RequestPermissionRequest{SessionId: "s2",
 		ToolCall: acp.ToolCallUpdate{ToolCallId: "w1", Title: new("write")},
 		Options:  []acp.PermissionOption{{OptionId: allowOnce, Name: "Allow", Kind: acp.PermissionOptionKindAllowOnce}}})
 	if err != nil || resp.Outcome.Cancelled == nil {

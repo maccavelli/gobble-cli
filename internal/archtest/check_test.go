@@ -287,6 +287,19 @@ func TestImportRules(t *testing.T) {
 			{ImportPath: modulePath + "/internal/cli", TestImports: []string{fsaccessTestPath}},
 			{ImportPath: modulePath + "/session/jsonl", XTestImports: []string{fsaccessTestPath}},
 		}},
+		{name: "rule 15 module", rule: 15},
+		{name: "rule 15 production code", rule: 15, want: "acpserver imports " + jsonlTestPath, pkgs: []modPkg{{
+			ImportPath: modulePath + "/acpserver",
+			Imports:    []string{jsonlTestPath},
+		}}},
+		{name: "rule 15 jsonl itself", rule: 15, want: "session/jsonl imports " + jsonlTestPath, pkgs: []modPkg{{
+			ImportPath: modulePath + "/session/jsonl",
+			Imports:    []string{jsonlTestPath},
+		}}},
+		{name: "rule 15 tests may import it", rule: 15, pkgs: []modPkg{
+			{ImportPath: modulePath + "/acpserver", TestImports: []string{jsonlTestPath}},
+			{ImportPath: modulePath + "/session/jsonl/jsonltest", XTestImports: []string{jsonlTestPath}},
+		}},
 		{name: "rule 10 acpext is another module, not one of jsonx's", rule: 10, pkgs: []modPkg{{
 			ImportPath: modulePath + "/jsonx",
 			Imports:    []string{acpextPath},

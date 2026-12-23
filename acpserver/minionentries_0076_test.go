@@ -278,7 +278,7 @@ func TestMinionEntries_0076(t *testing.T) {
 			st.failClose = false
 			st.mu.Unlock()
 		})
-		_, err := (&minionRunner{a: f.a, parent: f.root}).Start(t.Context(), minionJob("read"), nil)
+		_, err := (&minionTask{a: f.a, parent: f.root}).Start(t.Context(), minionJob("read"), nil)
 		if err == nil || !strings.Contains(err.Error(), "append refused") || strings.Contains(err.Error(), "close refused") {
 			t.Errorf("[R375] start = %v, want the append's error alone (BR32)", err)
 		}
@@ -298,7 +298,7 @@ func TestMinionEntries_0076(t *testing.T) {
 		st.set(func(e session.Entry) bool {
 			return e.CustomType == customMinion && strings.Contains(string(e.Data), `"parentSession"`)
 		}, "")
-		run, err := (&minionRunner{a: f.a, parent: f.root}).Start(t.Context(), minionJob("read"), nil)
+		run, err := (&minionTask{a: f.a, parent: f.root}).Start(t.Context(), minionJob("read"), nil)
 		if err != nil {
 			t.Fatalf("[R374] start with the minion's first entry refused = %v, want a run that ends failed (BR32)", err)
 		}
@@ -359,7 +359,7 @@ func entriesSpawnAppendFails(t *testing.T) {
 	st.set(func(e session.Entry) bool {
 		return e.CustomType == customMinion && e.Data != nil && strings.Contains(string(e.Data), `"call"`)
 	}, "")
-	_, err := (&minionRunner{a: f.a, parent: f.root}).Start(t.Context(), minionJob("read"), nil)
+	_, err := (&minionTask{a: f.a, parent: f.root}).Start(t.Context(), minionJob("read"), nil)
 	if err == nil || !strings.Contains(err.Error(), "append refused") {
 		t.Fatalf("[R375] start = %v, want the append's error", err)
 	}
@@ -369,7 +369,7 @@ func entriesSpawnAppendFails(t *testing.T) {
 	st.set(nil, "")
 	// The slot, read from the tree (0089-PLAN P4, the Files bullet for
 	// l.pools.For): the node removed and its place given back (A9).
-	if l := f.link(); l != nil {
+	if f.holdsMinions() {
 		if _, held := f.root.runs.Lookup("s2"); held {
 			t.Errorf("[R375] the slot was not freed: the tree still holds s2's node")
 		}
@@ -431,12 +431,12 @@ func (h *heldAfterTool) Stream(ctx context.Context, _ *llm.Request) iter.Seq2[ll
 	}
 }
 
-// sweptOf says minion id's terminals were released on the link: its run ended
-// and untracked, or its session closed (R21).
-func sweptOf(l *minionLink, id string) bool {
-	l.client.mu.Lock()
-	defer l.client.mu.Unlock()
-	return l.client.swept[acp.SessionId(id)]
+// sweptOf says minion id's terminals were released on its root's minionConn:
+// its run ended and untracked, or its session closed (R21; 0089-MADR BR61b).
+func sweptOf(c *minionConn, id string) bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.swept[acp.SessionId(id)]
 }
 
 // pastBound is a foreground run whose minion's turn a deaf model call holds past
@@ -476,7 +476,7 @@ func rollUpPastCloseWaitStopping(t *testing.T) {
 			t.Errorf("[R465,R431] %s of the run past the bound: %d %q, want -32602, in progress", method, code, reason)
 		}
 	}
-	if sweptOf(b.link(), "s2") {
+	if sweptOf(b.rootConn(), "s2") {
 		t.Error("[R465,R21] the run's terminals were released at the bound, while its turn may still use them")
 	}
 	release()
@@ -485,7 +485,7 @@ func rollUpPastCloseWaitStopping(t *testing.T) {
 	if l := lineOf(blockOf(text), "s2"); !strings.Contains(l, "  cancelled  ") {
 		t.Errorf("[R465,R447] _gobble/usage's line after the turn released is %q, want cancelled, the end's status", l)
 	}
-	if !sweptOf(b.link(), "s2") {
+	if !sweptOf(b.rootConn(), "s2") {
 		t.Error("[R465,R21] the run's terminals were not released when its turn released")
 	}
 	if _, err := b.c.Client.CallExtension(t.Context(), "_gobble/clone", map[string]any{"sessionId": "s2"}); err != nil {
@@ -498,7 +498,7 @@ func rollUpPastCloseWaitStopping(t *testing.T) {
 // R429, R416).
 func rollUpPastCloseWaitCloseOneEnd(t *testing.T) {
 	b, _, release := pastBound(t, "R465")
-	l := b.link()
+	l := b.rootConn()
 	closing := b.closing(t, "R465")
 	end := time.Now().Add(20 * time.Second)                                // a bound for a defect to fail at, never for a pass
 	spin(func() bool { return sweptOf(l, "s2") || time.Now().After(end) }) // the close released its terminals, after its entries

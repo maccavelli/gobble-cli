@@ -6,6 +6,7 @@ import (
 	"errors"
 	"log/slog"
 	"os/exec"
+	"path/filepath"
 	"reflect"
 	"slices"
 	"strconv"
@@ -23,6 +24,8 @@ import (
 	"github.com/maccavelli/gobble-cli/llm/llmtest"
 	"github.com/maccavelli/gobble-cli/llm/provider"
 	"github.com/maccavelli/gobble-cli/session"
+	"github.com/maccavelli/gobble-cli/session/jsonl"
+	"github.com/maccavelli/gobble-cli/session/jsonl/jsonltest"
 	"github.com/maccavelli/gobble-cli/subagent"
 	"github.com/maccavelli/gobble-cli/tool"
 )
@@ -192,7 +195,7 @@ func TestMinionSpawn_0089(t *testing.T) {
 			cancel()
 			job := bgJob()
 			job.Background = background
-			if run, err := (&minionRunner{a: f.a, parent: f.root}).Start(ctx, job, nil); err == nil {
+			if run, err := (&minionTask{a: f.a, parent: f.root}).Start(ctx, job, nil); err == nil {
 				t.Errorf("[A10] background %v: a start with an ended context gave run %s, want it refused", background, run.Session())
 			}
 			if after := len(logEntries(f.root)); after != before || f.root.inbox.Outstanding() != 0 {
@@ -237,7 +240,7 @@ func spawnAppendFails(t *testing.T) {
 		job := minionJob("read")
 		job.Background = background
 		next := f.a.newID() // the counter's id before the start's
-		_, err := (&minionRunner{a: f.a, parent: f.root}).Start(t.Context(), job, nil)
+		_, err := (&minionTask{a: f.a, parent: f.root}).Start(t.Context(), job, nil)
 		st.set(nil, "")
 		if err == nil || !strings.Contains(err.Error(), "append refused") {
 			t.Errorf("[A9] background %v: start = %v, want the append's error", background, err)
@@ -254,7 +257,7 @@ func spawnAppendFails(t *testing.T) {
 // dropOf drops run id's guard, held by its binding until the commit, as a
 // test hook does (0089-MADR BR35).
 func dropOf(f *minionFixture, id string) {
-	r := f.link().client.runOf(acp.SessionId(id))
+	r := f.rootConn().runOf(acp.SessionId(id))
 	r.mu.Lock()
 	g := r.guard
 	r.mu.Unlock()
@@ -265,14 +268,16 @@ func dropOf(f *minionFixture, id string) {
 // Commit returns nil, no run goroutine starts, the place is given back and
 // the node removed, and Start fails (0089-MADR A17, BR35).
 func spawnDropAtBeforeCommit(t *testing.T) {
-	f := minionRoot(t, "A17", Options{Subagents: SubagentLimits{MaxConcurrent: 1}})
-	f.a.treeHooks = &subagent.Hooks{BeforeCommit: func(id string) { dropOf(f, id) }}
-	run, err := (&minionRunner{a: f.a, parent: f.root}).Start(t.Context(), minionJob("read"), nil)
+	// The hooks are passed before the root opens, whose tree takes them then
+	// (0089-MADR BR61a's 2026-12-23 amendment); f is set before the start.
+	var f *minionFixture
+	f = minionRoot(t, "A17", Options{Subagents: SubagentLimits{MaxConcurrent: 1},
+		treeHooks: &subagent.Hooks{BeforeCommit: func(id string) { dropOf(f, id) }}})
+	run, err := (&minionTask{a: f.a, parent: f.root}).Start(t.Context(), minionJob("read"), nil)
 	if err == nil {
 		waitClosed(t, "A17", run.Done(), "the run started after its drop never ended")
 		t.Fatalf("[A17] Start after a drop at BeforeCommit gave run %s, want it to fail with no run", run.Session())
 	}
-	f.a.treeHooks = nil
 	if held := heldIDs(f.root, f.a.newID()); len(held) != 0 {
 		t.Errorf("[A17] the tree holds %v after the drop, want no node", held)
 	}
@@ -290,13 +295,15 @@ func spawnDropAtBeforeCommit(t *testing.T) {
 // Drop does nothing: its node still held, so its place too; the owner then
 // ends it once (0089-MADR A17, BR35).
 func spawnDropAfterCommitNoop(t *testing.T) {
-	f := minionRoot(t, "A17", Options{Subagents: SubagentLimits{MaxConcurrent: 1}})
+	// The hooks are passed before the root opens (0089-MADR BR61a's
+	// 2026-12-23 amendment); f is set before the start.
+	var f *minionFixture
 	var held bool
-	f.a.treeHooks = &subagent.Hooks{AfterCommit: func(id string) {
+	f = minionRoot(t, "A17", Options{Subagents: SubagentLimits{MaxConcurrent: 1}, treeHooks: &subagent.Hooks{AfterCommit: func(id string) {
 		dropOf(f, id)
 		_, held = f.root.runs.Lookup(id)
-	}}
-	run, err := (&minionRunner{a: f.a, parent: f.root}).Start(t.Context(), minionJob("read"), nil)
+	}}})
+	run, err := (&minionTask{a: f.a, parent: f.root}).Start(t.Context(), minionJob("read"), nil)
 	if err != nil {
 		t.Fatalf("[A17] start: %v", err)
 	}
@@ -320,7 +327,7 @@ func TestMinionPool_0089(t *testing.T) {
 		s2 := b.minion("s2", llmtest.Text("found"))
 		release := s2.holdCall(1)
 		t.Cleanup(release)
-		r := &minionRunner{a: b.a, parent: b.root}
+		r := &minionTask{a: b.a, parent: b.root}
 		for range 2 { // one running, one waiting
 			if _, err := r.Start(t.Context(), bgJob(), nil); err != nil {
 				t.Fatalf("[A3] start: %v", err)
@@ -426,7 +433,7 @@ func runOpenFails(t *testing.T) {
 	b := newBG(t, "B4", Options{ModelInfo: pricedInfo})
 	job := bgJob()
 	job.Model.Ref.Provider = "q" // R327: this run cannot build it
-	run, err := (&minionRunner{a: b.a, parent: b.root}).Start(t.Context(), job, nil)
+	run, err := (&minionTask{a: b.a, parent: b.root}).Start(t.Context(), job, nil)
 	if err != nil {
 		t.Fatalf("[B4] start: %v", err)
 	}
@@ -464,7 +471,7 @@ func runOpenFailsForeground(t *testing.T) {
 	b := newBG(t, "B4", Options{ModelInfo: pricedInfo})
 	job := minionJob("read")
 	job.Model.Ref.Provider = "q" // R327: this run cannot build it
-	run, err := (&minionRunner{a: b.a, parent: b.root}).Start(t.Context(), job, nil)
+	run, err := (&minionTask{a: b.a, parent: b.root}).Start(t.Context(), job, nil)
 	if err != nil {
 		t.Fatalf("[B4] start: %v, want a run that ends failed (BR32)", err)
 	}
@@ -553,7 +560,7 @@ func runPanicBackground(t *testing.T) {
 	b.minion("s2", boomCall(), llmtest.Text("never"))
 	job := bgJob()
 	job.Tools = []string{"boom"}
-	run, err := (&minionRunner{a: b.a, parent: b.root}).Start(t.Context(), job, nil)
+	run, err := (&minionTask{a: b.a, parent: b.root}).Start(t.Context(), job, nil)
 	if err != nil {
 		t.Fatalf("[B14] start: %v", err)
 	}
@@ -877,7 +884,7 @@ func runPanicClaimedFirst(t *testing.T) {
 	b.a.afterRunEnd = func(*minionRun) { close(ended) }
 	job := bgJob()
 	job.Tools, job.ParentCall = []string{"boom"}, ""
-	if _, err := (&minionRunner{a: b.a, parent: b.root}).Start(t.Context(), job, nil); err != nil {
+	if _, err := (&minionTask{a: b.a, parent: b.root}).Start(t.Context(), job, nil); err != nil {
 		t.Fatalf("[BR18] start: %v", err)
 	}
 	waitClosed(t, "BR18", p.entered, "the tool never started")
@@ -1172,6 +1179,89 @@ func TestMinionClose_0089(t *testing.T) {
 			t.Error("[BR30] the turn's model call was not ended by its context")
 		}
 	})
+	t.Run("log_write_stuck_at_deadline", logWriteStuckAtDeadline)
+}
+
+// logWriteStuckAtDeadline: one of the root's appends is held inside its
+// file's write, under the log's mutex, through jsonltest.SetBeforeWrite; a
+// session/close with closeWait 50 ms returns while the write is still held,
+// one warning naming the root's id; the write let go, the log closes and its
+// writer lock is released, so Store.Open of the root's id succeeds
+// (0089-MADR BR62, BR63).
+func logWriteStuckAtDeadline(t *testing.T) {
+	setCloseWait(t, 50*time.Millisecond)
+	st := jsonl.New(t.TempDir(), jsonl.Options{})
+	logs := &syncBuffer{}
+	f := minionRoot(t, "BR62", Options{Store: st, Logger: slog.New(slog.NewTextHandler(logs, nil))},
+		llmtest.Text("first"), llmtest.Text("second"))
+	f.rootPrompt(t, "BR62") // the root's file is written
+	want := filepath.Base(st.PathOf(session.ID(f.root.id)))
+	if want == "." || want == "" {
+		t.Fatal("[BR62] the root's file has no path after its answered prompt")
+	}
+	entered, release := make(chan struct{}), make(chan struct{})
+	var held atomic.Bool
+	restore := jsonltest.SetBeforeWrite(func(path string) {
+		if filepath.Base(path) != want || !held.CompareAndSwap(false, true) {
+			return
+		}
+		close(entered)
+		<-release
+	})
+	t.Cleanup(restore)
+	var once sync.Once
+	let := func() { once.Do(func() { close(release) }) }
+	t.Cleanup(let)
+	prompted := make(chan struct{})
+	go func() {
+		defer close(prompted)
+		_, _ = f.c.Client.Prompt(context.WithoutCancel(t.Context()), acp.PromptRequest{SessionId: f.root.id,
+			Prompt: []acp.ContentBlock{acp.TextBlock("again")}})
+	}()
+	waitClosed(t, "BR62", entered, "the root's second prompt never reached its file's write")
+	closed := make(chan error, 1)
+	go func() {
+		_, err := f.c.Client.CloseSession(context.WithoutCancel(t.Context()), acp.CloseSessionRequest{SessionId: f.root.id})
+		closed <- err
+	}()
+	select {
+	case err := <-closed:
+		if err != nil {
+			t.Errorf("[BR62] the root's close answered %v, want success", err)
+		}
+	case <-time.After(defectBound):
+		t.Fatal("[BR62] the root's close did not return while its log's write was held")
+	}
+	select {
+	case <-release:
+		t.Fatal("[BR62] the write was let go before the close returned")
+	default:
+	}
+	deferred := 0
+	for line := range strings.SplitSeq(logs.String(), "\n") {
+		if strings.Contains(line, "closes when that write returns") && strings.Contains(line, "session="+string(f.root.id)) {
+			deferred++
+		}
+	}
+	if deferred != 1 {
+		t.Errorf("[BR62] %d warning(s) of the deferred close name the root %s, want one:\n%s", deferred, f.root.id, logs.String())
+	}
+	if l, err := st.Open(t.Context(), session.ID(f.root.id)); err == nil {
+		_ = l.Close()
+		t.Fatal("[BR62] the root's log opened while its write was still held, want its writer lock held")
+	}
+	let()
+	waitClosed(t, "BR62", prompted, "the root's second prompt never returned after its write was let go")
+	if !eventually(func() bool {
+		l, err := st.Open(t.Context(), session.ID(f.root.id))
+		if err != nil {
+			return false
+		}
+		_ = l.Close()
+		return true
+	}) {
+		t.Error("[BR62] the root's log never closed after its held write returned: Store.Open stays refused")
+	}
 }
 
 // TestMinionInfo_0089: the guard of a minion's job refuses an unknown parent,
@@ -1261,7 +1351,7 @@ func TestMinionConn_0089(t *testing.T) {
 		if !reflect.DeepEqual(got, want) || ms.peer == f.root.peer {
 			t.Errorf("[BR15] the minion's peer's client %+v (the root's peer %v), want its own with exactly %+v", got, ms.peer == f.root.peer, want)
 		}
-		if l := f.link(); l == nil || conn != clientConn(l.client) {
+		if c := f.rootConn(); c == nil || conn != clientConn(c) {
 			t.Error("[BR15] the minion's peer's conn is not its root's minionConn")
 		}
 		n, ok := conn.Negotiated()

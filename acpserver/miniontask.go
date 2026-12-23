@@ -43,10 +43,14 @@ var errInternal = errors.New("internal error")
 // P4). The run's written set is its node's, read and marked through the
 // tree (B30, BR14, BR33).
 type minionTask struct {
-	a    *Agent
-	run  *minionRun
-	tree *subagent.Tree
-	node *subagent.Node
+	a *Agent
+	// parent is the session whose minion tool the task serves: as the
+	// parent's subagent.Runner, the task has no run, and each Start makes
+	// the run's own task, its node's owner (0089-MADR BR61c).
+	parent *liveSession
+	run    *minionRun
+	tree   *subagent.Tree
+	node   *subagent.Node
 
 	// owns says this task took the run's end claim (0076-MADR R416), so its
 	// top-level recover writes what its normal path left; gaveUp says a panic

@@ -34,6 +34,7 @@ import (
 	"github.com/maccavelli/gobble-cli/personality"
 	sysprompt "github.com/maccavelli/gobble-cli/prompt"
 	"github.com/maccavelli/gobble-cli/session"
+	"github.com/maccavelli/gobble-cli/session/jsonl"
 	"github.com/maccavelli/gobble-cli/subagent"
 	"github.com/maccavelli/gobble-cli/tool"
 	"github.com/maccavelli/gobble-cli/tool/builtin"
@@ -210,6 +211,12 @@ type Options struct {
 	Trust TrustOptions
 	// Permissions are where rules are saved (0005-PLAN F6-2b).
 	Permissions PermissionOptions
+
+	// treeHooks, set only by tests of this package, are the hooks each
+	// root's tree is made with at the root's open, so a test passes them
+	// before it opens a root; nil outside tests, where nothing can set it
+	// (0089-MADR BR35, BR61a's 2026-12-23 amendment).
+	treeHooks *subagent.Hooks
 }
 
 // Agent is gobble's acp.Agent.
@@ -283,7 +290,8 @@ type Agent struct {
 	// is served by an endpoint with a peer of its own (0076-MADR R88).
 	outer *peer
 	// sessions are every peer's live root sessions, one map (0076-MADR R88);
-	// a minion's session is in its root's holder (0089-MADR BR38).
+	// a minion's session is in its root's set, liveSession.minions (0089-MADR
+	// BR38, BR61a).
 	sessions map[acp.SessionId]*liveSession
 	// unlisted are the stored sessions session/list leaves out, each
 	// logged once (0019-MADR D5).
@@ -296,13 +304,8 @@ type Agent struct {
 	insultsAccepted bool
 	// limits are Options.Subagents, each zero its default (0076-MADR R325).
 	limits SubagentLimits
-	// links are the root sessions' minion holders, by root (0089-MADR K3,
-	// BR23; 0076-MADR R331). Each holds its root's minion sessions, which are
-	// not in sessions (0089-MADR BR38), and its root's tree is the root's
-	// runs.
-	links map[acp.SessionId]*minionLink
-	// treeHooks, set only by tests, are the hooks each root's tree is made
-	// with (0089-MADR BR35); nil outside tests.
+	// treeHooks are Options.treeHooks, the hooks each root's tree is made
+	// with at the root's open (0089-MADR BR35, BR61a); nil outside tests.
 	treeHooks *subagent.Hooks
 	// beforeMinionEnd, set only by tests, runs on a run's goroutine at its
 	// Ending entry, after its node's move into Ending and before its end's
@@ -380,12 +383,22 @@ type liveSession struct {
 	// minion's roll-up tells a turn that ended from one never claimed
 	// (0076-MADR R388).
 	claims int
-	// runs is a root's tree of minion runs, made with its holder and nil
-	// before, under Agent.mu; a minion's is nil (0089-MADR BR33).
+	// runs is a root's tree of minion runs, made with the root at its open,
+	// before it is published, and never replaced; a minion's is nil
+	// (0089-MADR BR33, BR61a).
 	runs *subagent.Tree
-	mcp  *liveMCP
-	mode string
-	used int // the context's tokens, as the last usage_update said
+	// minionConn, a root's, under Agent.mu, is its minions' one client side,
+	// which every minion's peer carries, made at its first minion's start or
+	// open while the root is live and taken by the root's close; nil before
+	// and after (0089-MADR BR15, BR16, BR61a). minions, a root's, under
+	// Agent.mu, are the minion sessions it opened, at both depths, by id,
+	// from their open until they are closed; made with minionConn and taken
+	// with it (BR38, BR55, BR61a).
+	minionConn *minionConn
+	minions    map[acp.SessionId]*liveSession
+	mcp        *liveMCP
+	mode       string
+	used       int // the context's tokens, as the last usage_update said
 	// outLimit is the output limit the session's last model call asked for,
 	// under the agent's mu; zero before its first (0071-MADR D4, D10). Once
 	// the call's done event reports what it carried, it is that: the wire's
@@ -436,6 +449,10 @@ type liveSession struct {
 	// appendMu serialises append: session/set_config_option writes while a
 	// turn writes (0002-PLAN Phase 7, deviation 4).
 	appendMu sync.Mutex
+	// sealed is set as the session's log closes, without waiting for
+	// appendMu; an append checks it under appendMu and is refused once it is
+	// set, before the log is reached (0089-MADR E9, PR1, BR62).
+	sealed atomic.Bool
 	// noted are the prompt diagnostics logged for the session, once each.
 	noted map[string]bool
 	// notices are the diagnostics kept to send as notices with the
@@ -536,7 +553,7 @@ func New(opts Options) *Agent {
 		override:    opts.Override, tools: opts.Tools, noGrants: opts.NoRequestPermissions, store: opts.Store, now: opts.Now, mcp: opts.MCP, logger: opts.Logger, prompt: opts.Prompt,
 		settings: opts.Settings, auth: opts.Auth, save: opts.SaveSetting, personalities: opts.Personalities, compactionPrompts: opts.CompactionPrompts, titles: opts.Title,
 		trust: opts.Trust, perms: opts.Permissions, outer: &peer{}, sessions: map[acp.SessionId]*liveSession{},
-		limits: subagentLimits(opts.Subagents), links: map[acp.SessionId]*minionLink{}}
+		limits: subagentLimits(opts.Subagents), treeHooks: opts.treeHooks}
 	if a.logger == nil {
 		a.logger = slog.New(slog.DiscardHandler)
 	}
@@ -573,31 +590,48 @@ func New(opts Options) *Agent {
 // calls it when the connection ends.
 func (a *Agent) Close() error {
 	a.mu.Lock()
-	sessions, links, deferred := a.sessions, a.links, a.deferred
-	a.sessions, a.links, a.deferred = map[acp.SessionId]*liveSession{}, map[acp.SessionId]*minionLink{}, nil
+	sessions, deferred := a.sessions, a.deferred
+	a.sessions, a.deferred = map[acp.SessionId]*liveSession{}, nil
 	a.closed = true // a root's close still under way closes its servers itself (R365)
-	// The holders' minions close with them (0089-MADR BR38).
-	for _, l := range links {
-		maps.Copy(sessions, l.minions)
-		clear(l.minions)
+	// Each root's minions and its minionConn are taken with it, so its
+	// minions close with it (0089-MADR BR38, BR61a); every root's tree is
+	// shut, so its fence refuses a start from now on (A7, L4).
+	var roots, held []*liveSession
+	var conns []*minionConn
+	minions := map[acp.SessionId]*liveSession{}
+	for _, s := range sessions {
+		roots = append(roots, s)
+		if c := s.minionConn; c != nil {
+			held, conns = append(held, s), append(conns, c)
+			maps.Copy(minions, s.minions)
+			s.minionConn, s.minions = nil, nil
+		}
 	}
+	maps.Copy(sessions, minions)
 	a.mu.Unlock()
+	// Tree.mu is taken with Agent.mu free: the two are never nested.
+	for _, s := range roots {
+		if s.runs != nil {
+			s.runs.Shutdown(subagent.CauseExit)
+		}
+	}
 	// Closed roots' servers still waiting for an abandoned minion turn
 	// close now (0076-MADR R365).
 	for d := range deferred {
 		a.closeDeferred(d)
 	}
 	var errs []error
-	// The sessions and the holders are taken in one step, so a minion or a
-	// holder made meanwhile finds its root gone and is not published; the
+	// The sessions and the roots' minion members are taken in one step, so a
+	// minion or a minionConn made meanwhile finds its root gone and is not
+	// published; the
 	// minions' turns end before their sessions close (0076-MADR R331).
 	// Each run still going gets its end and its roll-up so far before its
 	// parent's file closes, as a session/close gives it (R137, R417), within
 	// one deadline.
 	dl := newDeadline(closeWait)
 	defer dl.stop()
-	for _, l := range links {
-		a.endRuns(l.ctx, l, dl)
+	for i, s := range held {
+		a.endRuns(conns[i].ctx, s, conns[i], dl)
 	}
 	a.endTurns(slices.Collect(maps.Values(sessions)), dl)
 	for _, s := range sessions {
@@ -613,12 +647,52 @@ func (a *Agent) closeLive(s *liveSession) error { return a.closeLiveKeep(s, fals
 // closeLiveKeep is closeLive, its MCP servers left open with keep: a
 // closed root's, which deferMCP closes later (0076-MADR R365).
 func (a *Agent) closeLiveKeep(s *liveSession, keep bool) error {
+	return a.closeLiveBy(s, keep, time.Time{})
+}
+
+// closeLiveBy is closeLiveKeep whose log close waits for the log's writer
+// only until at, when at is set and the log can (0089-MADR BR62): a
+// root's at its session/close, with the close's deadline. The session is
+// sealed first, without waiting for an append in flight, so no append after
+// it reaches the log (E9, PR1).
+func (a *Agent) closeLiveBy(s *liveSession, keep bool, at time.Time) error {
 	a.endDiscovery(s)
 	if !keep {
 		a.closeMCP(s.mcp)
 	}
 	a.closeTitle(s)
-	return s.log.Close()
+	s.sealed.Store(true)
+	return a.closeLogBy(s, at)
+}
+
+// logCloserBy is a log whose close can wait for its writer until a
+// deadline: session/jsonl's (0089-MADR BR62).
+type logCloserBy interface {
+	CloseBy(at time.Time, late func(error)) error
+}
+
+// closeLogBy closes s's log; with at set and a log that can, the close waits
+// for a write in flight only until at, after which the log closes once that
+// write returns. That deferral is no close error: one warning names the
+// session, and a late close's error, when there is one, is logged with it
+// (0089-MADR BR62, L3, L15).
+func (a *Agent) closeLogBy(s *liveSession, at time.Time) error {
+	cb, ok := s.log.(logCloserBy)
+	if !ok || at.IsZero() {
+		return s.log.Close()
+	}
+	err := cb.CloseBy(at, func(err error) {
+		if err != nil {
+			a.logger.Warn("session/close: the session's log closed late with an error",
+				slog.String("session", string(s.id)), slog.String("error", err.Error()))
+		}
+	})
+	if errors.Is(err, jsonl.ErrCloseDeferred) {
+		a.logger.Warn("session/close: a write to the session's log was still running at the close's deadline; the log closes when that write returns",
+			slog.String("session", string(s.id)))
+		return nil
+	}
+	return err
 }
 
 // SetConnection binds the agent's outer peer to the connection it answers
@@ -823,22 +897,21 @@ func (a *Agent) createSession(ctx context.Context, pr *peer, p acp.NewSessionReq
 	// session is published, while no other request can reach it
 	// (0071-PLAN Phase 2b's review, R5).
 	startModel, startProvider := s.model, a.provOf(s)
+	if info == nil {
+		s.runs = a.newRunTree(ctx, s) // a root's tree, made with it at its open (0089-MADR BR61a)
+	}
 	a.mu.Lock()
 	// A minion whose parent closed while it was being made is not published:
 	// the parent's close has already swept its minions. The parent is the
 	// root at depth 1 (0076-MADR R331; the Agent's close takes every
 	// session), and a minion closed with its own minions at depth 2, which a
 	// root's close takes too (R335).
-	var l *minionLink
-	if info != nil {
-		l = a.links[info.root.id]
-	}
-	if info != nil && (l == nil || !a.liveLocked(info.parent)) {
+	if info != nil && (info.root.minionConn == nil || !a.liveLocked(info.parent)) {
 		a.mu.Unlock()
 		return acp.NewSessionResponse{}, errors.Join(invalidParams(s.id, "minion: parent "+string(info.parent.id)+" closed"), a.closeLive(s))
 	}
-	if l != nil {
-		l.minions[s.id] = s // its root's holder keeps it until it is closed (0089-MADR BR38)
+	if info != nil {
+		info.root.minions[s.id] = s // its root keeps it until it is closed (0089-MADR BR38, BR61a)
 	} else {
 		a.sessions[s.id] = s
 	}
@@ -900,6 +973,9 @@ func (s *liveSession) append(ctx context.Context, now time.Time, e session.Entry
 func (s *liveSession) appendEntry(ctx context.Context, now time.Time, e session.Entry) (session.Entry, error) {
 	s.appendMu.Lock()
 	defer s.appendMu.Unlock()
+	if s.sealed.Load() { // its log is closed or closing: nothing reaches it (0089-MADR E9, PR1)
+		return session.Entry{}, fmt.Errorf("session %s is closed: the entry was not written", s.id)
+	}
 	e = s.tree.Next(e)
 	e.Timestamp = session.Timestamp(now)
 	if err := s.log.Append(ctx, e); err != nil {
@@ -1713,13 +1789,14 @@ func (a *Agent) Cancel(_ context.Context, p acp.CancelNotification) error {
 // session: Tree.Stop records CauseUser on its signal and closes it, then the
 // run's own cancel, through its binding, ends its wait (0089-MADR BR46).
 func (a *Agent) cancelQueued(id acp.SessionId) {
-	for _, l := range a.holders() {
-		tree := l.root.runs
+	roots, conns := a.holders()
+	for i, root := range roots {
+		tree := root.runs
 		if _, ok := tree.Lookup(string(id)); !ok {
 			continue
 		}
 		tree.Stop(string(id), subagent.CauseUser)
-		if run := l.client.runOf(id); run != nil {
+		if run := conns[i].runOf(id); run != nil {
 			run.Cancel()
 		}
 		return
@@ -1738,12 +1815,14 @@ func (a *Agent) sessionFor(id acp.SessionId) (s *liveSession, queued bool) {
 		return s, false
 	}
 	var trees []*subagent.Tree
-	for _, l := range a.links {
-		if m := l.minions[id]; m != nil {
+	for _, root := range a.sessions {
+		if m := root.minions[id]; m != nil {
 			a.mu.Unlock()
 			return m, false
 		}
-		trees = append(trees, l.root.runs)
+		if root.minionConn != nil {
+			trees = append(trees, root.runs)
+		}
 	}
 	a.mu.Unlock()
 	// Tree.mu is taken with Agent.mu free: the two are never nested.
@@ -1769,21 +1848,29 @@ func (a *Agent) sessionOrRefusal(id acp.SessionId) (*liveSession, error) {
 	return nil, invalidParams(id, "unknown session")
 }
 
-// holders are the root's minion holders, read under Agent.mu.
-func (a *Agent) holders() []*minionLink {
+// holders are the live roots with a minionConn, and those conns, read under
+// Agent.mu (0089-MADR BR61a).
+func (a *Agent) holders() ([]*liveSession, []*minionConn) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	return slices.Collect(maps.Values(a.links))
+	var roots []*liveSession
+	var conns []*minionConn
+	for _, s := range a.sessions {
+		if s.minionConn != nil {
+			roots, conns = append(roots, s), append(conns, s.minionConn)
+		}
+	}
+	return roots, conns
 }
 
 // liveLocked says s is still the live session of its id: a root in the
-// sessions map, a minion in its root's holder. a.mu is held.
+// sessions map, a minion in its root's set. a.mu is held.
 func (a *Agent) liveLocked(s *liveSession) bool {
 	if s.minion == nil {
 		return a.sessions[s.id] == s
 	}
-	l := a.links[s.minion.root.id]
-	return l != nil && l.minions[s.id] == s
+	root := s.minion.root
+	return root.minionConn != nil && root.minions[s.id] == s
 }
 
 // open opens a stored session for writing, rebuilds it, takes the client's
@@ -1838,6 +1925,7 @@ func (a *Agent) open(ctx context.Context, pr *peer, id acp.SessionId, cwd string
 		return nil, errors.Join(err, log.Close())
 	}
 	s.mcp = a.startMCP(ctx, cwd, servers, notes, ss)
+	s.runs = a.newRunTree(ctx, s) // a root's tree, made with it at its open (0089-MADR BR61a)
 	a.mu.Lock()
 	a.sessions[id] = s
 	a.mu.Unlock()
@@ -2103,9 +2191,9 @@ func (a *Agent) takeSession(id acp.SessionId) (*liveSession, chan struct{}, bool
 	if ok {
 		delete(a.sessions, id)
 	} else {
-		for _, l := range a.links {
-			if s, ok = l.minions[id]; ok {
-				delete(l.minions, id)
+		for _, root := range a.sessions {
+			if s, ok = root.minions[id]; ok {
+				delete(root.minions, id)
 				break
 			}
 		}
@@ -2130,6 +2218,11 @@ func (a *Agent) takeSession(id acp.SessionId) (*liveSession, chan struct{}, bool
 // R365).
 func (a *Agent) closeTaken(ctx context.Context, s *liveSession, idle chan struct{}) error {
 	id := s.id
+	// A root's tree is shut first, so its fence refuses a start from now on
+	// (0089-MADR A7, BR61a); Tree.mu is taken with Agent.mu free.
+	if s.minion == nil && s.runs != nil {
+		s.runs.Shutdown(subagent.CauseClose)
+	}
 	// The SDK has cancelled a running prompt, as closeMinion cancels a
 	// minion's; its last entries are written before the log closes (0016-MADR
 	// A1). The wait here and the waits for the minions below share one
@@ -2156,8 +2249,13 @@ func (a *Agent) closeTaken(ctx context.Context, s *liveSession, idle chan struct
 			slog.String("session", string(s.id)), slog.String("error", lerr.Error()))
 	}
 	// The root's servers outlive it while a minion turn its close left still
-	// runs (R365).
-	err := a.closeLiveKeep(s, a.deferMCP(s, left))
+	// runs (R365). A root's log waits for a write in flight only until the
+	// close's deadline (0089-MADR BR62, L3).
+	var at time.Time
+	if s.minion == nil {
+		at = dl.at
+	}
+	err := a.closeLiveBy(s, a.deferMCP(s, left), at)
 	// A minion's own minions close with it (0076-MADR R335).
 	if s.minion != nil {
 		err = errors.Join(err, a.closeChildren(ctx, s))

@@ -31,9 +31,13 @@ import (
 type minionConn struct {
 	a    *Agent
 	root *liveSession
-	// negotiation is what Negotiated reports, fixed when the root's holder
-	// is made (BR15).
+	// negotiation is what Negotiated reports, fixed when the root's
+	// minionConn is made (BR15, BR61a).
 	negotiation acp.Negotiation
+	// ctx is the context of the call that made the conn, without its cancel:
+	// the entries of the runs a close ends are written under it (R137;
+	// 0089-MADR BR61a, moved off the holder).
+	ctx context.Context
 	// gate holds the one question forwarded at a time, its waiters served
 	// first come first served (R86); the root's own questions take it too
 	// (R420).
@@ -263,15 +267,14 @@ func (c *minionConn) stopped(stop chan struct{}) bool {
 }
 
 // minionOf is id's session when it is a live minion of the client's live
-// root, found in the root's holder (0089-MADR BR38).
+// root, found in the root's set (0089-MADR BR38, BR61a).
 func (c *minionConn) minionOf(id acp.SessionId) *liveSession {
 	c.a.mu.Lock()
 	defer c.a.mu.Unlock()
-	l := c.a.links[c.root.id]
-	if c.a.sessions[c.root.id] != c.root || l == nil {
+	if c.a.sessions[c.root.id] != c.root || c.root.minionConn == nil {
 		return nil
 	}
-	m := l.minions[id]
+	m := c.root.minions[id]
 	if m == nil || m.minion == nil || m.minion.root != c.root {
 		return nil
 	}

@@ -133,11 +133,23 @@ func (f *minionFixture) script(sid string) *llmtest.Script {
 	return f.scripts[sid]
 }
 
-// link is the root's minion holder, nil before its first minion.
-func (f *minionFixture) link() *minionLink {
+// rootConn is the root's minionConn, read under the Agent's mu: nil before
+// its first minion and after its close (0089-MADR BR61a, BR61b; it reads
+// where the deleted accessor link read the holder's client).
+func (f *minionFixture) rootConn() *minionConn {
 	f.a.mu.Lock()
 	defer f.a.mu.Unlock()
-	return f.a.links[f.root.id]
+	return f.root.minionConn
+}
+
+// holdsMinions is whether the root's liveSession.minions holds a session,
+// read under the Agent's mu: where the deleted accessor's `link() != nil`
+// was read (0089-MADR BR61b, kept by the owner's ruling of 2026-12-23,
+// "Keep f.link()").
+func (f *minionFixture) holdsMinions() bool {
+	f.a.mu.Lock()
+	defer f.a.mu.Unlock()
+	return len(f.root.minions) > 0
 }
 
 // session is live session id, a root or a minion, found by sessionFor:
@@ -149,13 +161,13 @@ func (f *minionFixture) session(id acp.SessionId) *liveSession {
 }
 
 // sessionLocked is session that id names, a root in the Agent's sessions or
-// a minion in its root's holder (0089-MADR BR38); f.a.mu is held.
+// a minion in its root's set (0089-MADR BR38, BR61a); f.a.mu is held.
 func (f *minionFixture) sessionLocked(id acp.SessionId) *liveSession {
 	if s := f.a.sessions[id]; s != nil {
 		return s
 	}
-	for _, l := range f.a.links {
-		if m := l.minions[id]; m != nil {
+	for _, root := range f.a.sessions {
+		if m := root.minions[id]; m != nil {
 			return m
 		}
 	}
@@ -737,9 +749,10 @@ func linkClosedRootClosedWhileOpening(t *testing.T) {
 		_, err := f.c.Client.CloseSession(context.WithoutCancel(t.Context()), acp.CloseSessionRequest{SessionId: f.root.id})
 		closed <- err
 	}()
-	// The root leaves the map, then closeLinkBy's sweep takes its holder and
-	// minions: the held file is released only after both.
-	for deadline := time.Now().Add(5 * time.Second); (f.session(f.root.id) != nil || f.link() != nil) && time.Now().Before(deadline); {
+	// The root leaves the map, then closeLinkBy's sweep takes its minionConn
+	// and minions: the held file is released only after both (0089-MADR
+	// BR61b: the root's minions set read where the holder was).
+	for deadline := time.Now().Add(5 * time.Second); (f.session(f.root.id) != nil || f.holdsMinions()) && time.Now().Before(deadline); {
 		time.Sleep(10 * time.Millisecond)
 	}
 	close(store.release)
@@ -847,7 +860,7 @@ func linkClosedTurnNotReleased(t *testing.T) {
 	default:
 		t.Fatal("[R331] the root's close did not cancel its minion m2's turn")
 	}
-	if f.link() != nil {
+	if f.holdsMinions() {
 		t.Fatal("[R331] the root's close left its link")
 	}
 	logs.mu.Lock()
@@ -920,8 +933,18 @@ func linkClosedLinkAfterRootClosed(t *testing.T) {
 	if _, err := f.c.Client.CloseSession(t.Context(), acp.CloseSessionRequest{SessionId: f.root.id}); err != nil {
 		t.Fatalf("[R331] close the root: %v", err)
 	}
-	if _, err := f.a.linkFor(t.Context(), f.root); err == nil || f.link() != nil {
-		t.Errorf("[R331] a closed root got a link: %v, kept %v", err, f.link() != nil)
+	// Restated by 0089-MADR BR61b: the closed root's tree, its fence, refuses
+	// a minion's start with A7's text, and nothing is written.
+	before := len(f.root.log.Entries())
+	run, err := (&minionTask{a: f.a, parent: f.root}).Start(t.Context(), minionJob("read"), nil)
+	if err == nil || !strings.Contains(err.Error(), "The session is closing; no minion can start.") {
+		t.Errorf("[R331,A7] a start under the closed root gave run %v, %v; want A7's refusal", run != nil, err)
+	}
+	if after := len(f.root.log.Entries()); after != before {
+		t.Errorf("[R331,A7] the closed root's file gained %d entr(ies) from the refused start, want none", after-before)
+	}
+	if f.holdsMinions() {
+		t.Error("[R331,A7] the closed root's minions set holds a session from the refused start")
 	}
 }
 

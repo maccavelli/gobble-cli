@@ -46,7 +46,7 @@ func liveMinion(t *testing.T, row string, opts Options) (*bgFixture, *minionRun,
 func endedMinion(t *testing.T, row string) (*minionFixture, acp.SessionId) {
 	t.Helper()
 	f := minionRoot(t, row, Options{})
-	run, err := (&minionRunner{a: f.a, parent: f.root}).Start(t.Context(), minionJob("read"), nil)
+	run, err := (&minionTask{a: f.a, parent: f.root}).Start(t.Context(), minionJob("read"), nil)
 	if err != nil {
 		t.Fatalf("[%s] start: %v", row, err)
 	}
@@ -268,8 +268,9 @@ func (l *stopLog) all() []stopRecord {
 // session (L25, BR46).
 func clientLimitsQueuedID(t *testing.T) {
 	stops := &stopLog{}
-	b := newBG(t, "L25", Options{Subagents: SubagentLimits{MaxConcurrent: 1}}, llmtest.Text("ok"))
-	b.a.treeHooks = stops.hooks()
+	// The hooks are passed before the root opens (0089-MADR BR61a's
+	// 2026-12-23 amendment).
+	b := newBG(t, "L25", Options{Subagents: SubagentLimits{MaxConcurrent: 1}, treeHooks: stops.hooks()}, llmtest.Text("ok"))
 	s2 := b.minion("s2", llmtest.Text("found"))
 	t.Cleanup(s2.holdCall(1))
 	first := b.startRun(t, b.root, 1)
@@ -531,7 +532,7 @@ func endGapStartRefused(t *testing.T) {
 	})
 	job := bgJob()
 	job.ParentCall = ""
-	_, err := (&minionRunner{a: b.a, parent: b.root}).Start(t.Context(), job, nil)
+	_, err := (&minionTask{a: b.a, parent: b.root}).Start(t.Context(), job, nil)
 	if err == nil || !strings.Contains(err.Error(), "Minion limit reached: 1 running and 1 waiting") {
 		t.Errorf("[BR52,A3] a start in the window with the queue full gave %v, want R140's refusal", err)
 	}
@@ -668,7 +669,7 @@ func holdSpawn(t *testing.T, b *bgFixture, st *rollStore) *spawnHold {
 			var sp minionSpawn
 			_ = jsonx.Unmarshal(e.Data, &sp)
 			h.id = sp.Session
-			h.stop = b.link().client.stopOf(acp.SessionId(sp.Session))
+			h.stop = b.rootConn().stopOf(acp.SessionId(sp.Session))
 			close(h.entered)
 		})
 		<-h.release
@@ -683,7 +684,7 @@ func (b *bgFixture) startAsync(t *testing.T, job subagent.Job) <-chan error {
 	t.Helper()
 	out := make(chan error, 1)
 	go func() {
-		_, err := (&minionRunner{a: b.a, parent: b.root}).Start(context.WithoutCancel(t.Context()), job, nil)
+		_, err := (&minionTask{a: b.a, parent: b.root}).Start(context.WithoutCancel(t.Context()), job, nil)
 		out <- err
 	}()
 	return out
@@ -1009,25 +1010,26 @@ func spendClaimedWait(fg bool) func(*testing.T) {
 // the start returns the run, which ends; its ticket is finished, with its one
 // report (0089-MADR BR54; 0076-MADR R425).
 func closeClaimsStartWindow(t *testing.T) {
-	b := newBG(t, "BR54", Options{}, llmtest.Text("ok"))
-	setCloseWait(t, 1)
 	entered, letGo := make(chan struct{}), make(chan struct{})
 	var once, letOnce sync.Once
 	let := func() { letOnce.Do(func() { close(letGo) }) }
-	t.Cleanup(let)
-	b.a.treeHooks = &subagent.Hooks{AfterCommit: func(string) {
+	// The hooks are passed before the root opens (0089-MADR BR61a's
+	// 2026-12-23 amendment).
+	b := newBG(t, "BR54", Options{treeHooks: &subagent.Hooks{AfterCommit: func(string) {
 		once.Do(func() {
 			close(entered)
 			<-letGo
 		})
-	}}
+	}}}, llmtest.Text("ok"))
+	setCloseWait(t, 1)
+	t.Cleanup(let)
 	type started struct {
 		run subagent.Run
 		err error
 	}
 	out := make(chan started, 1)
 	go func() {
-		run, err := (&minionRunner{a: b.a, parent: b.root}).Start(context.WithoutCancel(t.Context()), jobOf(true), nil)
+		run, err := (&minionTask{a: b.a, parent: b.root}).Start(context.WithoutCancel(t.Context()), jobOf(true), nil)
 		out <- started{run, err}
 	}()
 	waitClosed(t, "BR54", entered, "the start never reached hook AfterCommit")

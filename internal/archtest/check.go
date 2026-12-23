@@ -612,6 +612,22 @@ func checkRule14(pkgs []modPkg) []Violation {
 	return vs
 }
 
+// jsonlTestPath is session/jsonl's test support, which holds a session
+// file's write by a seam in the store (0089-MADR BR63).
+const jsonlTestPath = modulePath + "/session/jsonl/jsonltest"
+
+// checkRule15: no non-test code imports session/jsonl/jsonltest; only a
+// package's tests may (0089-MADR BR63).
+func checkRule15(pkgs []modPkg) []Violation {
+	var vs []Violation
+	for _, e := range edges(pkgs) {
+		if !e.test && e.to == jsonlTestPath {
+			vs = add(vs, 15, e)
+		}
+	}
+	return vs
+}
+
 // isStdlib reports whether imp is a standard library package: its first
 // path element has no dot.
 func isStdlib(imp string) bool {
@@ -649,6 +665,8 @@ func checkRule(rule int, pkgs []modPkg) []Violation {
 		return checkRule13(pkgs)
 	case 14:
 		return checkRule14(pkgs)
+	case 15:
+		return checkRule15(pkgs)
 	default:
 		return []Violation{{Rule: rule, From: "archtest", To: "unknown rule"}}
 	}

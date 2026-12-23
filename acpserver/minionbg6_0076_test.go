@@ -56,7 +56,7 @@ func backgroundStartFails(t *testing.T) {
 		if _, err := b.c.Client.CloseSession(t.Context(), acp.CloseSessionRequest{SessionId: b.root.id}); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := (&minionRunner{a: b.a, parent: b.root}).Start(t.Context(), bgJob(), nil); err == nil {
+		if _, err := (&minionTask{a: b.a, parent: b.root}).Start(t.Context(), bgJob(), nil); err == nil {
 			t.Error("[R331] a background start under a closed root succeeded")
 		}
 		if b.root.inbox.Outstanding() != 0 {
@@ -70,7 +70,7 @@ func backgroundStartFails(t *testing.T) {
 			t.Fatal(err)
 		}
 		st.set(func(e session.Entry) bool { return e.CustomType == customMinion }, "")
-		r := &minionRunner{a: b.a, parent: b.root}
+		r := &minionTask{a: b.a, parent: b.root}
 		for range 3 { // a place kept in the pool would refuse the later starts
 			if _, err := r.Start(t.Context(), bgJob(), nil); err == nil || strings.Contains(err.Error(), "Minion limit reached") {
 				t.Fatalf("[R375] a start whose spawn entry cannot be written gave %v, want its append's error", err)
@@ -89,7 +89,7 @@ func backgroundStartFails(t *testing.T) {
 			t.Fatal(err)
 		}
 		st.set(func(e session.Entry) bool { return e.CustomType == customMinionOpened }, "")
-		run, err := (&minionRunner{a: b.a, parent: b.root}).Start(t.Context(), bgJob(), nil)
+		run, err := (&minionTask{a: b.a, parent: b.root}).Start(t.Context(), bgJob(), nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -113,7 +113,7 @@ func backgroundStartFails(t *testing.T) {
 		}
 		s2 := b.minion("s2", llmtest.Text("never"))
 		s2.holdCall(1)
-		run, err := (&minionRunner{a: b.a, parent: b.root}).Start(t.Context(), bgJob(), nil)
+		run, err := (&minionTask{a: b.a, parent: b.root}).Start(t.Context(), bgJob(), nil)
 		if err != nil {
 			t.Fatal(err)
 		}

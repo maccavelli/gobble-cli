@@ -12,12 +12,24 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
+	"time"
 
 	"github.com/maccavelli/gobble-cli/internal/filelock"
 	"github.com/maccavelli/gobble-cli/internal/fsaccess"
 	"github.com/maccavelli/gobble-cli/jsonx"
 	"github.com/maccavelli/gobble-cli/session"
+	"github.com/maccavelli/gobble-cli/session/jsonl/internal/seam"
 )
+
+// ErrCloseDeferred is a log's CloseBy past its deadline while a write
+// still holds the log: the close goes on once the write returns, then
+// releases the writer lock (0089-MADR BR62).
+var ErrCloseDeferred = errors.New("session: the log's close waits for a write past its deadline")
+
+// errLogClosed refuses an append after the log's close began, before any
+// write or create (0089-MADR BR60).
+var errLogClosed = errors.New("session: the log is closed")
 
 // Options configure a Store.
 type Options struct {
@@ -360,6 +372,15 @@ type fileLog struct {
 	torn    bool  // its last line lacks a newline
 	old     int   // the file's version, when it is older than session.Version
 	release func() error
+
+	// closed is set by Close and CloseBy at once, before either waits for
+	// mu; Append reads it before it waits for mu and again once it holds
+	// it, so no append after a close began writes or creates the file
+	// (0089-MADR BR60, BR62).
+	closed atomic.Bool
+	// beforeWrite, nil outside tests, runs under mu before write writes
+	// (0089-MADR BR62).
+	beforeWrite func()
 }
 
 // cutTornTail handles a last line without its newline, which a write cut
@@ -412,10 +433,18 @@ func (l *fileLog) Writable() error {
 // (0008-MADR D19 item 6). An older file is never written: its append is
 // refused with session.ErrOldVersion, and nothing is recorded. An entry
 // joins Entries only once it is wholly on disk; an append that fails leaves
-// the file and Entries as they were (0037-MADR D37).
+// the file and Entries as they were (0037-MADR D37). An append after the
+// log's close began is refused before any write or create (0089-MADR BR60,
+// BR62).
 func (l *fileLog) Append(_ context.Context, e session.Entry) error {
+	if l.closed.Load() {
+		return errLogClosed
+	}
 	l.mu.Lock()
 	defer l.mu.Unlock()
+	if l.closed.Load() {
+		return errLogClosed
+	}
 	if err := l.Writable(); err != nil {
 		return err
 	}
@@ -498,7 +527,15 @@ func entriesAny(es []session.Entry) []any {
 // back to the file's size before it, through the path: Windows refuses to
 // truncate through an O_APPEND handle. When the cut fails too, the log is
 // marked torn, so the next line starts on a line of its own (0037-MADR D37).
+// The test hooks run first, under mu: the log's own, then the seam's, with
+// the file's path (0089-MADR BR62, BR63).
 func (l *fileLog) write(b []byte) error {
+	if h := l.beforeWrite; h != nil {
+		h()
+	}
+	if h := seam.BeforeWrite(); h != nil {
+		h(l.path)
+	}
 	if l.file == nil {
 		f, err := l.s.openFile(l.path, os.O_WRONLY|os.O_APPEND, 0o600)
 		if err != nil {
@@ -519,10 +556,61 @@ func (l *fileLog) write(b []byte) error {
 }
 
 // Close closes the file and releases the writer lock. A session never
-// written leaves nothing behind.
+// written leaves nothing behind. It waits for a write in flight without
+// bound; CloseBy bounds that wait (0089-MADR BR62).
 func (l *fileLog) Close() error {
+	l.closed.Store(true)
 	l.mu.Lock()
 	defer l.mu.Unlock()
+	return l.closeLocked()
+}
+
+// CloseBy is Close bounded by at. It refuses every later append at once,
+// then closes as Close does when it holds the log's mutex by at, returning
+// that close's error; otherwise it returns ErrCloseDeferred at at, and a
+// goroutine of its own closes the log once the write holding it returns,
+// then calls late once with that close's error. An at already past closes
+// a free log at once and defers a held one at once, so an uncontended
+// close never waits on a timer (0089-MADR BR62).
+func (l *fileLog) CloseBy(at time.Time, late func(error)) error {
+	l.closed.Store(true)
+	if l.mu.TryLock() {
+		defer l.mu.Unlock()
+		return l.closeLocked()
+	}
+	// owner is who reports the close: 1 this call, in time; 2 late, once
+	// this call has given up. The first to swap it from 0 decides.
+	var owner atomic.Int32
+	done := make(chan error, 1)
+	go func() {
+		l.mu.Lock()
+		err := l.closeLocked()
+		l.mu.Unlock()
+		if owner.CompareAndSwap(0, 1) {
+			done <- err
+			return
+		}
+		if late != nil {
+			late(err)
+		}
+	}()
+	if wait := time.Until(at); wait > 0 {
+		t := time.NewTimer(wait)
+		defer t.Stop()
+		select {
+		case err := <-done:
+			return err
+		case <-t.C:
+		}
+	}
+	if owner.CompareAndSwap(0, 2) {
+		return ErrCloseDeferred
+	}
+	return <-done
+}
+
+// closeLocked is Close's work, with mu held.
+func (l *fileLog) closeLocked() error {
 	var errs []error
 	if l.file != nil {
 		errs = append(errs, l.file.Close())

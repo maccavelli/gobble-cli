@@ -126,7 +126,7 @@ func deliveryDepth1Inbox(t *testing.T) {
 		job.Depth, job.Background, job.ParentCall = 2, true, call.ID
 		job.Spec.Name = "general"
 		job.Report = func(o subagent.Outcome) string { return subagent.Report(o, "general", "p/m", false) }
-		_, err := (&minionRunner{a: b.a, parent: b.session("s2")}).Start(ctx, job, nil)
+		_, err := (&minionTask{a: b.a, parent: b.session("s2")}).Start(ctx, job, nil)
 		return err
 	}}
 	b = newBG(t, "R83", Options{Subagents: SubagentLimits{MaxDepth: 2}, Tools: append(minionTestTools(), spawn)},

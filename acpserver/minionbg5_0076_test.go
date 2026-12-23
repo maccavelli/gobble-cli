@@ -120,7 +120,7 @@ func backgroundOpenFails(t *testing.T) {
 	job.Model.Ref.Provider = "q" // R327: this run cannot build it
 	job.Background = true
 	job.Report = func(o subagent.Outcome) string { return subagent.Report(o, "general", "q/m", false) }
-	run, err := (&minionRunner{a: b.a, parent: b.root}).Start(t.Context(), job, nil)
+	run, err := (&minionTask{a: b.a, parent: b.root}).Start(t.Context(), job, nil)
 	if err != nil {
 		t.Fatalf("[R424] start: %v", err)
 	}
@@ -170,7 +170,7 @@ func questionRootAndMinionOneGate(t *testing.T) {
 			}
 			done := b.promptAsync(t, "go")
 			<-oc.first
-			gate := b.link().client.gate
+			gate := b.rootConn().gate
 			for gate.waiting.Load() == 0 { // the second asker waits at the gate, or reaches the client
 				select {
 				case <-oc.second:
