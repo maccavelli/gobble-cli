@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json/jsontext"
 	"errors"
+	"path/filepath"
 	"runtime"
 	"slices"
 	"strings"
@@ -184,14 +185,42 @@ func TestMCPBlockedWriteTimeout_0087(t *testing.T) {
 }
 
 // A server whose child ignores SIGTERM: once Close returns, the child has
-// ended, SIGTERM having preceded SIGKILL (0087-MADR R13).
+// ended, SIGTERM having preceded SIGKILL (0087-MADR R13). The tree is gone
+// once every thread of the child has exited: a child whose main thread has
+// exited while its other threads hold the FIFO (Linux, R94), and a child of
+// many threads, whose main thread can exit before them when it is killed
+// (R95).
 func TestMCPStopEndsTree_0087(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("Unix: Windows terminates the job (R4)")
 	}
+	stopEndsTree(t, "R13")
+	if runtime.GOOS == "linux" { // exit(2) ends one thread only on Linux
+		t.Run("main_thread_exited", func(t *testing.T) {
+			stopEndsTree(t, "R13,R94", fxHolderMode+"=main_thread_exited")
+		})
+	}
+	t.Run("multithreaded_holder", func(t *testing.T) {
+		stopEndsTree(t, "R13,R95", fxHolderMode+"=multithreaded")
+	})
+}
+
+// stopEndsTree runs TestMCPStopEndsTree_0087's case with the holder's
+// environment env added, its failures tagged row.
+func stopEndsTree(t *testing.T, row string, env ...string) {
+	t.Helper()
 	c, r, got := fakeClock(t), recordTrees(t), steps(t)
-	f := start0087(t, Options{StopTimeout: 5 * time.Second}, fxStay+"=1", fxHolderAtStart+"=1", fxHolderTerm+"=1")
+	env = append([]string{fxStay + "=1", fxHolderAtStart + "=1", fxHolderTerm + "=1"}, env...)
+	pids := ""
+	if slices.Contains(env, fxHolderMode+"=main_thread_exited") {
+		pids = filepath.Join(t.TempDir(), "pid")
+		env = append(env, fxPids+"="+pids)
+	}
+	f := start0087(t, Options{StopTimeout: 5 * time.Second}, env...)
 	f.h.held(t)
+	if pids != "" {
+		mainThreadExited(t, row, pids)
+	}
 	closed := make(chan error, 1)
 	go func() { closed <- f.m.Close() }()
 	untilStopTree(c, got) // the server stays after stdin's end
@@ -206,7 +235,7 @@ func TestMCPStopEndsTree_0087(t *testing.T) {
 	}
 	evs := r.list()
 	if k, term := at(evs, "group", "SIGKILL"), at(evs, "group", "SIGTERM"); term < 0 || k < term || !f.h.ended() {
-		t.Fatalf("[R13] the server's child outlived its stop: %v", evs)
+		t.Fatalf("[%s] the server's child outlived its stop: %v", row, evs)
 	}
 }
 

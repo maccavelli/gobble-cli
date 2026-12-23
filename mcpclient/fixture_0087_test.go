@@ -1,6 +1,7 @@
 package mcpclient
 
 import (
+	"bytes"
 	"context"
 	"fmt"
 	"io"
@@ -8,7 +9,9 @@ import (
 	"os/exec"
 	"os/signal"
 	"path/filepath"
+	"runtime"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -33,9 +36,16 @@ const (
 	fxHeld          = "GOBBLE_0087_HELD"            // the FIFO the holder holds (Unix)
 	fxPids          = "GOBBLE_0087_PIDS"            // a file the holder writes its pid to
 	fxMarks         = "GOBBLE_0087_MARKS"           // a directory the server marks each held request in
+	fxHolderMode    = "GOBBLE_0087_HOLDER_MODE"     // "main_thread_exited" or "multithreaded": hold0087's
 	holderLife      = 60 * time.Second
 	bigRequest      = 4 << 20 // larger than any pipe's buffer
+	holderThreads   = 8       // the threads the multithreaded holder spins (0087-MADR R95)
 )
+
+// exitMainThread ends the holder's main thread alone, once its other
+// thread is ready to say so through ready; it does not return. Linux sets
+// it (holder_0087_linux_test.go): its exit(2) ends one thread.
+var exitMainThread func(ready func())
 
 func init() {
 	switch os.Getenv(fx0087) {
@@ -136,9 +146,28 @@ func startHolder() error {
 	return c.Start()
 }
 
+// hold0087 holds the FIFO fxHeld and sleeps. Its mode, fxHolderMode:
+// "main_thread_exited" ends its main thread alone, its other threads
+// holding the FIFO, and writes its pid only once its stat says so (Linux,
+// 0087-MADR R94); "multithreaded" spins holderThreads locked threads, so
+// that its main thread can exit before them when it is killed (R95).
 func hold0087() {
 	if os.Getenv(fxHolderTerm) == "1" {
 		signal.Ignore(syscall.SIGTERM)
+	}
+	if os.Getenv(fxHolderMode) == "multithreaded" { // its threads spin before it opens the FIFO the test waits on
+		var locked sync.WaitGroup
+		locked.Add(holderThreads)
+		for range holderThreads {
+			go func() {
+				runtime.LockOSThread()
+				locked.Done()
+				for {
+					runtime.Gosched()
+				}
+			}()
+		}
+		locked.Wait()
 	}
 	if p := os.Getenv(fxHeld); p != "" {
 		f, err := os.OpenFile(p, os.O_WRONLY, 0)
@@ -147,10 +176,57 @@ func hold0087() {
 		}
 		defer f.Close()
 	}
+	if os.Getenv(fxHolderMode) == "main_thread_exited" {
+		if exitMainThread == nil {
+			os.Exit(6)
+		}
+		exitMainThread(func() {
+			p := os.Getenv(fxPids)
+			_ = os.WriteFile(p+".tmp", fmt.Appendf(nil, "%d", os.Getpid()), 0o600)
+			_ = os.Rename(p+".tmp", p) // whole, for the test that reads it
+		})
+	}
 	if p := os.Getenv(fxPids); p != "" {
 		_ = os.WriteFile(p, fmt.Appendf(nil, "%d", os.Getpid()), 0o600)
 	}
 	time.Sleep(holderLife)
+}
+
+// procState reads a process's state and thread count from one read of
+// /proc/<pid>/stat (proc(5): fields 3 and 20). Linux only.
+func procState(pid int) (state byte, threads int, err error) {
+	b, err := os.ReadFile("/proc/" + strconv.Itoa(pid) + "/stat")
+	if err != nil {
+		return 0, 0, err
+	}
+	_, rest, ok := bytes.CutLast(b, []byte(")"))
+	f := bytes.Fields(rest)
+	if !ok || len(f) < 18 {
+		return 0, 0, fmt.Errorf("/proc/%d/stat: %q", pid, b)
+	}
+	threads, err = strconv.Atoi(string(f[17]))
+	return f[0][0], threads, err
+}
+
+// mainThreadExited waits for the main_thread_exited holder's pid in the
+// file pids, then reads its stat: Z with two threads or more, or the test
+// fails, never skips (0087-MADR R94).
+func mainThreadExited(t *testing.T, row, pids string) {
+	t.Helper()
+	pid := 0
+	for pid == 0 {
+		b, err := os.ReadFile(pids)
+		if err == nil {
+			if pid, err = strconv.Atoi(string(b)); err != nil {
+				t.Fatalf("[%s] the holder's pid file reads %q", row, b)
+			}
+			break
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	if st, n, err := procState(pid); err != nil || st != 'Z' || n < 2 {
+		t.Fatalf("[%s] the holder's stat reads %c with %d threads (%v), not Z with 2 or more", row, st, n, err)
+	}
 }
 
 // fixture0087 is a connected 0087 fixture and what its test watches.

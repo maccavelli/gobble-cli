@@ -287,7 +287,7 @@ threads.
    | PL94 | R94 | the `Z`-only rule restored in `readStat` | `TestLadderZombieLeaderWithThreadsIsLive_0087` | the Linux machine |
    | PL13d | R13 | the `Z`-only rule restored in `readStat` | `TestMCPStopEndsTree_0087/main_thread_exited` | the Linux machine |
    | PL96 | R96 | `signalMember` skips a `Z` main thread | `TestLinuxPerMemberSignalsZombieLeaderWithThreads_0087` | the Linux machine |
-   | PL97a | R97 | `End` waits until the job's `ActiveProcesses` is 0 | `TestJobEndWaitsForMembers_0087` | the Windows laptop |
+   | PL97a | R97 | `End` waits until the job's `ActiveProcesses` is 0 | ~~`TestJobEndWaitsForMembers_0087`~~ `TestJobEndWaitsBeyond64_0087` *(2026-12-23, the owner: "Catch it with the 64-handle test (Recommended)"; caught there in P1b pass 1, "[R97] End returned without waiting on the 70th member")* | the Windows laptop |
    | PL97b | R97 | no freeze before the snapshot | `TestJobFreezeRefusesLateChild_0087` | the Windows laptop |
    | PL93b | R93 | `num_threads == 1` in place of `<= 1` (record pass 10, M5) | `TestProcessEndedRule_0087` (`Z`/0, `X`/0) | the Linux machine |
    | PL98a | R98 | any stat read error read as ended, as built (record pass 10, M1) | `TestProcessEndedRule_0087` (`EACCES`), `TestLadderUnreadableMemberFailsSafe_0087` | the Linux machine |
@@ -1339,3 +1339,154 @@ needs that and the owner's word.
 
 **Gates.** The coordinator's `gate_compare.py` on a scratch copy of HEAD with only the 0087 pair and its rows: in the
 builder's report. Nothing staged.
+
+### Phase P1b, pass 1 (2026-12-22)
+
+Base: gobble-cli `fb4300e` (`main`; 0092 P3 committed, the 0087 records at `dbf7fa8`), the owner's word relayed by the
+coordinator: **"Accept both, build P1b then SDK P5 (Recommended)"**. Built on a scratch clone of `fb4300e`; this pass's
+paths were copied into the tree at its end, each only where the tree had not changed it. Nothing staged or committed.
+acp-go-sdk2 is not touched, and nothing here depends on it.
+
+#### Verdict
+
+**Stopped, not complete.** The code is built for every row; on this macOS machine and the Windows laptop every test
+passes; 9 of the 10 Windows plants are caught. Two stops, by the Rules' "Stops" ("the same step failing twice") and the
+brief's stop rule ("an unexpected state, or the same step failing twice, ends your task"):
+
+1. **PL97a is not caught by its test**, twice: `TestJobEndWaitsForMembers_0087` passed under the plant at `-count=1`
+   (its other failures, `[R97]` and `[R99,R97]`, came from `TestJobEndWaitsBeyond64_0087/returns_after_the_70th`,
+   `TestJobPidListGrows_0087` and `TestJobMemberNoHandleNamed_0087`), then at `-count=50` as a command plant: "nothing
+   failed". On the Windows laptop the pipe had closed by the time `End` returned under the `ActiveProcesses` wait, 50 of
+   50; the record's 500 of 500 (R97) was not reproduced by this test.
+2. **No Linux run.** The Linux machine refused every heavy run: free space below the floor on the volume holding its Go
+   build cache, "9.8 GiB free, floor 10 GiB; … nothing run" (exit 75); `df` read 9.8 GiB free three more times over the
+   next 30 minutes. So none of the 7 Linux plants, the Linux tests on the final tree, the Linux race
+   repeats (R95, g4r), `make check-test-isolation`, or CI's Linux steps ran.
+
+#### Re-ground
+
+Every cite of the MADR and of this phase holds at `fb4300e`: `git diff --stat e7252fd fb4300e -- internal/proctree
+mcpclient/stop_0087_test.go` is empty, and each cited line reads as the records say (`tree_linux.go:44`, `:45`, `:48`,
+`:51`, `:63`, `:86`, `:89`, `:120`, `:122`; `tree_unix.go:163`, `:227`, `:274`, `:292`; `tree_windows.go:21`, `:33`, `:36`,
+`:44`, `:54`, `:65`, `:67`, `:104`, `:108`, `:111`, `:116`, `:118`, `:123`; `seams.go:194`, `:197`, `:199`;
+`mcpclient/stop_0087_test.go:208`). Log: `<scratch>/gobble-0087-p1b/logs/reground-fb4300e.log`.
+
+#### What was built
+
+* **`internal/proctree/tree_linux.go`.** `readStat` reads `/proc/<pid>/stat` once and `parseStat` takes the state, the
+  group, `num_threads` (field 20) and the start time from it; `ended` is `Z` or `X` with `num_threads` 1 or less (R93).
+  `listGroup` drops the ended; only `ENOENT` or `ESRCH` means gone, and any other stat or status failure lists the pid as
+  live with an error naming it (R98). `signalMember`'s re-check uses `ended` (R96). The `/proc` seam is `procFS`
+  (`names`, `stat`, `status`).
+* **`internal/proctree/tree_unix.go`.** `member` gains `err`; the waits, `survivors`, `reapWhenGone` and `perMember` read
+  it: an unreadable member is live in the grace and after the SIGKILL, puts its error in `ListErr`, is never signalled by
+  pid, is not named a survivor, and does not hold the off-call reap (R98). `addPid` moved to `seams.go`.
+* **`internal/proctree/tree_windows.go`.** `Attach` keeps a `SYNCHRONIZE` handle on the leader. `End` freezes the job
+  (`JOB_OBJECT_LIMIT_ACTIVE_PROCESS`, limit 1), lists `JobObjectBasicProcessIdList` (a list that does not fit grows to
+  the reported count and is queried again), opens each pid with `SYNCHRONIZE` and `PROCESS_QUERY_LIMITED_INFORMATION`
+  and keeps it only while `IsProcessInJob` says so, terminates the job, then waits, in batches of 64, on every handle
+  and on the leader, on the clock set, up to `WaitDelay`; what is not signalled is named in `Survivors` and waited for
+  off the call, where a `Watch` tree's leader is reaped (R97, R92). A failed freeze or list goes in `ListErr` and the
+  wait runs the whole `WaitDelay`; a member `OpenProcess` refuses goes in `NoHandle` (R99). An `Attach` tree's leader is
+  never reaped; after `Release`, `End` waits on the leader alone (R100). The calls are a seam, `jsys`.
+* **`internal/proctree/seams.go`.** `Report.NoHandle []int` (R99) and its text; the `Event` ops `freeze`, `list`,
+  `snapshot` and Windows' `wait`.
+* **Tests.** `ladder_0087_linux_test.go`: the `zmain` helper, `TestProcessEndedRule_0087` (15 cases), `FuzzReadStat_0087`,
+  `TestLadderZombieLeaderWithThreadsIsLive_0087`, `TestLinuxPerMemberSignalsZombieLeaderWithThreads_0087`,
+  `TestLadderUnreadableMemberFailsSafe_0087`. `job_0087_windows_test.go`: R97's, R92's, R99's and R100's nine tests.
+  `mcpclient`: `TestMCPStopEndsTree_0087/main_thread_exited` (Linux) and `/multithreaded_holder`, the holder's two modes.
+* **Docs.** `docs/architecture.md:165` (`internal/proctree`'s row) — fixed; `internal/proctree/doc.go` — fixed.
+
+Placed outside P1b's Files list, recorded here, no row changed: the `zmain` helper is in `ladder_0087_linux_test.go`,
+not `tree_test.go`, which builds on every OS while `exit(2)` alone is Linux's; `mcpclient/holder_0087_linux_test.go`
+(new) holds the holder's Linux `exit(2)`; the `/proc` seam is three functions, not a root path, since a file cannot give
+`EACCES` to root or `ESRCH` at all; the docs rows above. Tags naming two rows, where one assertion checks both:
+`[R93,R94]` (the `Z`-with-threads cases), `[R96,R94]`, `[R13,R94]`, `[R13,R95]`, `[R99,R97]` (the wait on each listed
+member) and `[R100,R97]` (R97's wait on an `Attach` tree). The fake job's trees are `Watch` trees whose leader has
+exited, so PL100a, which returns early only for `Attach` trees, does not reach them.
+
+#### Plants (g11)
+
+go-shared `scripts/plant.py` from its checkout, shipped by `run-on-host --extra`; plants files
+`<scratch>/gobble-0087-p1b/plants/plants-<host>.json`, written by `<scratch>/gobble-0087-p1b/tools/make_plants.py`.
+
+| Host | Plants | Result |
+| :--- | :--- | :--- |
+| the Windows laptop (`plants-windows-4.log`) | PL97a to PL97d, PL92, PL99a to PL99c, PL100a, PL100b | 10 run, 9 caught; PL97a not caught |
+| the Linux machine | PL93, PL93b, PL94, PL13d, PL96, PL98a, PL98b | not run: the host's free-space floor (exit 75, `plants-linux-1.log`) |
+
+Failing lines: PL97b `[R97] a start after the snapshot said "started 3580", want "refused 1816"`; PL97c `[R97] End
+returned without waiting on the 70th member`; PL97d `[R97] the member 54008 still running is not named`; PL92 `panic: test
+timed out after 2m0s` in its own test; PL99a `[R99] member 165 was not listed (64 listed)`; PL99b `[R99] End returned
+before WaitDelay after a failed freeze`; PL99c `[R99] the member that could not be opened is not named`; PL100a `[R100,R97]
+a member's pipe is open once an Attach tree's End returned`; PL100b `[R100] End after Release took the step "freeze"`.
+PL97a: `nothing failed` (run 4, `-count=50`); run 2, `-count=1`: its own test not among the failures.
+
+Within the pass: PL97d first hung `TestJobEndWaitsBeyond64_0087` (an `End` that named no member waited for them on the
+call); `End` now decides between the call and off the call by whether every handle is signalled, not by `Survivors`.
+`TestAttachEndWaitsForMembers_0087` failed once in 10 on another test's late reap; it now reads its own leader's reap.
+
+#### Gates
+
+| Gate | Command | Host | Exit |
+| :--- | :--- | :--- | :--- |
+| g1 | `go test -count=1 ./internal/proctree ./mcpclient ./tool/builtin` | this Mac | 0 |
+| g2 | `run-heavy -- make pre-add-check FILES="<the 10 changed Go files>"`: "10 file(s) clean (gofmt, golangci-lint, govulncheck)" | this Mac | 0 |
+| lint, cross-OS | `GOOS=linux` and `GOOS=windows golangci-lint run` over `internal/proctree`, `mcpclient`: 0 issues (a first G304 on a variable `/proc` path fixed by splitting the seam) | this Mac | 0, 0 |
+| g4r | `run-heavy -- env GOMAXPROCS=2 go test -race -count=50 -run '_0087' ./internal/proctree ./mcpclient` (R95's `/multithreaded_holder` included) | this Mac | 0 |
+| g6 | `run-heavy -- make preflight`: "preflight passed" | this Mac | 0 |
+| g16 | `go test -count=20 ./internal/proctree`; `TestJobEndWaitsForMembers_0087` `-count=50` (plant run 4's baseline) | the Windows laptop | 0; 0 |
+| Linux | every Linux test, plant, race repeat and CI step; `make check-test-isolation` | the Linux machine | not run (exit 75) |
+
+Not run, and why: the Linux legs (above); the Windows and darwin full suites, `make race` and the Windows
+`make preflight` (stopped before them); `code-reviewer` (stopped). `TestMCPStopEndsTree_0087` under `-count=50` on Linux
+is not run; on Linux it passed once on an earlier tree, with both sub-tests. Logs: `<scratch>/gobble-0087-p1b/logs/`.
+
+#### Open, for the owner
+
+*(2026-12-23: PL97a ruled by the owner, **"Catch it with the 64-handle test (Recommended)"**: its catch is
+`TestJobEndWaitsBeyond64_0087`, caught there in run 2, "[R97] End returned without waiting on the 70th member"; dated
+notes on R97's plant cell in the MADR and on PL97a's row of this phase's plant table; no code change, no new run. The
+Linux machine's free space still waits on the owner.)*
+
+* **PL97a.** (1, recommended) Re-home PL97a's catch to `TestJobEndWaitsBeyond64_0087`, which fails under it every time
+  (`[R97] End returned without waiting on the 70th member`, run 2) through the wait seam, and keep
+  `TestJobEndWaitsForMembers_0087 -count=50` as the real-process guard: a dated note on R97's plant cell and this
+  phase's table, no code. (2) Add to `TestJobEndWaitsForMembers_0087` an assertion, through `jsys.wait`, that every
+  snapshot handle was waited on before `End` returned: one test change and a note on R97's test cell. (3) Probe a slower
+  member teardown on the Windows laptop until the pipe stays open under PL97a: cost unknown, outcome uncertain.
+* **The Linux machine.** (1, recommended) Free space on its cache volume above the 10 GiB floor, then a pass 2 that runs
+  only the Linux legs. (2) Run the Linux legs once with `run-on-host --min-free-gb 9`, on the owner's word. (3) Wait
+  for the floor to clear by itself: no date.
+
+### Phase P1b, pass 2 (2026-12-23)
+
+Linux legs, as pass 1 left them. No product code changed. Run on a scratch clone of `fb4300e` with only P1b's 13 paths
+applied; the Linux machine's free space was fixed first. The runs queued behind other streams; a network outage cut the
+steps run after `make archtest`, and only the steps with no result were re-run. Logs:
+`<scratch>/gobble-0087-p1b/logs/p2-*.log`.
+
+#### Verdict
+
+**Stopped at one failure outside P1b's paths:** `make check-test-isolation` on the Linux machine exits 2 on
+`acpserver` `TestMinionDelivery_0076/depth1_inbox` (`minionbg2_0076_test.go:139: [R83] s2 made 2 request(s), want at
+least 3`). `acpserver` is not among P1b's paths, and the same test passed in the plain `go test -count=1 ./...` on that
+machine in the same pass. Not re-run, by the stop rule; a timing flake is not yet told apart from an isolation-only
+effect. Everything else passed.
+
+| Step | Command | Host | Exit |
+| :--- | :--- | :--- | :--- |
+| plants | go-shared `scripts/plant.py`, 7 Linux plants, controls first: PL93, PL93b, PL94, PL13d, PL96, PL98a, PL98b | the Linux machine | 0; 7 of 7 caught |
+| 50-run | `go test -count=50 -v -run TestMCPStopEndsTree_0087 ./mcpclient`: 50 PASS each of the test, `/main_thread_exited`, `/multithreaded_holder` | the Linux machine | 0 |
+| race repeat | `GOMAXPROCS=2 go test -race -count=50 -run _0087 ./internal/proctree ./mcpclient` | the Linux machine | 0 |
+| go test | `go test -count=1 ./...`; `go -C acpext test -count=1 ./...` | the Linux machine | 0; 0 |
+| preflight, archtest | `make preflight`; `make archtest` | the Linux machine | 0; 0 |
+| race | `make race` | the Linux machine | 0 |
+| tidy | `go mod tidy -diff`; `go -C acpext mod tidy -diff` | the Linux machine | 0; 0 |
+| shellcheck, actionlint | `shellcheck scripts/*.sh`; `go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12` | the Linux machine | 0; 0 |
+| isolation | `make check-test-isolation` | the Linux machine | **2** (above) |
+| Windows | `make preflight PYTHON=python`; `go test -count=1 ./...` | the Windows laptop | 0; 0 |
+
+Plant failures seen (each plant red, its control green): PL93, PL93b `[R93] listed true, want false`; PL94 `[R94] want
+the grace, SIGKILL, then the reap`; PL13d `[R13,R94] the server's child outlived its stop`; PL96 `[R96,R94] the member
+whose main thread exited was not signalled after its re-check`; PL98a, PL98b `[R98] listed false, want true`.

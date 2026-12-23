@@ -73,8 +73,8 @@ func (*Tree) Release() {}
 
 // End ends the tree, whichever way its leader went, with one ladder
 // (0087-MADR R7): SIGTERM, then SIGCONT, to the group (R62); a wait, up to
-// grace, while the leader or a live member other than a zombie remains
-// (R67), a group it cannot list counting as live (R82); SIGKILL to the
+// grace, while the leader or a member that has not ended remains (R67,
+// R93), a group it cannot list counting as live (R82); SIGKILL to the
 // group; then the reap, after the last group signal (R40). What is still
 // there WaitDelay after the SIGKILL is reported and reaped off the call
 // (R84). A second End returns the first's report and signals nothing
@@ -159,14 +159,18 @@ func (t *Tree) waitEmpty(pg int, d time.Duration, op string, r *Report, afterKil
 }
 
 // emptyInGrace reports whether the group, its leader exited, lists no live
-// member of any user (R67). A listing that fails is live (R82).
+// member of any user (R67). A listing that fails is live (R82), and so is a
+// member that could not be read (R98).
 func (t *Tree) emptyInGrace(pg int, r *Report) bool {
 	ms, err := sys.list(pg)
 	if err != nil {
-		if r.ListErr == nil {
-			r.ListErr = err
-		}
+		listErr(r, err)
 		return false
+	}
+	for _, m := range ms {
+		if m.err != nil {
+			listErr(r, m.err)
+		}
 	}
 	return len(ms) == 0
 }
@@ -174,28 +178,40 @@ func (t *Tree) emptyInGrace(pg int, r *Report) bool {
 // emptyAfterKill reports whether the group, its leader exited, lists no
 // live member of gobble's user (R84), naming the members of another user a
 // group signal may have skipped (R83). A listing that fails leaves the
-// leader's exit to decide (R82).
+// leader's exit to decide (R82). A member that could not be read, of no
+// known user, is live (R98).
 func (t *Tree) emptyAfterKill(pg int, r *Report) bool {
 	ms, err := sys.list(pg)
 	if err != nil {
-		if r.ListErr == nil {
-			r.ListErr = err
-		}
+		listErr(r, err)
 		return true
 	}
 	empty := true
 	for _, m := range ms {
-		if sys.own(m.uid) {
+		switch {
+		case m.err != nil:
+			listErr(r, m.err)
 			empty = false
-			continue
+		case sys.own(m.uid):
+			empty = false
+		default:
+			r.Unsignalled = addPid(r.Unsignalled, m.pid)
 		}
-		r.Unsignalled = addPid(r.Unsignalled, m.pid)
 	}
 	return empty
 }
 
+// listErr keeps the first reason the group, or a member of it, could not
+// be listed (R82, R98).
+func listErr(r *Report, err error) {
+	if r.ListErr == nil {
+		r.ListErr = err
+	}
+}
+
 // survivors are the leader, if it has not exited, and the live members of
-// gobble's own user, after SIGKILL and WaitDelay.
+// gobble's own user, after SIGKILL and WaitDelay. A member that could not
+// be read is named by the report's ListErr instead (R98).
 func (t *Tree) survivors(pg int) []int {
 	var out []int
 	select {
@@ -205,7 +221,7 @@ func (t *Tree) survivors(pg int) []int {
 	}
 	ms, _ := sys.list(pg) //nolint:errcheck // a failed listing names no member; the report has its error
 	for _, m := range ms {
-		if sys.own(m.uid) {
+		if m.err == nil && sys.own(m.uid) {
 			out = addPid(out, m.pid)
 		}
 	}
@@ -213,12 +229,13 @@ func (t *Tree) survivors(pg int) []int {
 }
 
 // reapWhenGone reaps the leader off the call once it has exited and no
-// live member of gobble's user is listed (R84).
+// live member of gobble's user is listed (R84); a member that could not be
+// read, of no known user, does not hold it (R98).
 func (t *Tree) reapWhenGone(pg int) {
 	<-t.exit
 	for poll := time.Millisecond; ; poll = min(2*poll, 100*time.Millisecond) {
 		ms, err := sys.list(pg)
-		if err != nil || !slices.ContainsFunc(ms, func(m member) bool { return sys.own(m.uid) }) {
+		if err != nil || !slices.ContainsFunc(ms, func(m member) bool { return m.err == nil && sys.own(m.uid) }) {
 			break
 		}
 		time.Sleep(poll)
@@ -268,21 +285,25 @@ func (t *Tree) signal(sig syscall.Signal, r *Report) {
 	}
 }
 
-// perMember lists the group, zombies dropped; none left is success (R67).
-// Each member of gobble's user is re-read at once and signalled only while
-// it is still that process; the others are named.
+// perMember lists the group, the processes that have ended dropped; none
+// left is success (R67, R93). Each member of gobble's user is re-read at
+// once and signalled only while it is still that process; the others are
+// named. A member that could not be read is never signalled by its pid; the
+// report's ListErr names it (R98).
 func (t *Tree) perMember(sig syscall.Signal, r *Report) {
 	if r == nil {
 		r = &Report{}
 	}
 	ms, err := sys.list(t.proc.Pid)
 	if err != nil {
-		if r.ListErr == nil {
-			r.ListErr = err
-		}
+		listErr(r, err)
 		return
 	}
 	for _, m := range ms {
+		if m.err != nil {
+			listErr(r, m.err)
+			continue
+		}
 		if !sys.own(m.uid) {
 			r.Unsignalled = addPid(r.Unsignalled, m.pid)
 			continue
@@ -292,18 +313,21 @@ func (t *Tree) perMember(sig syscall.Signal, r *Report) {
 }
 
 // member is a live process of a group: its pid, its group, its real user
-// and its start time, in the kernel's own units.
+// and its start time, in the kernel's own units. err, when set, is why the
+// process could not be read: it counts as live, and its group and user are
+// unknown (0087-MADR R98).
 type member struct {
 	pid, pgid int
 	uid       uint32
 	start     uint64
+	err       error
 }
 
 // sysOps are the calls the ladder makes on the system, a seam this
 // package's tests replace.
 type sysOps struct {
 	killGroup func(pgid int, sig syscall.Signal) error
-	list      func(pgid int) ([]member, error) // live members, zombies dropped
+	list      func(pgid int) ([]member, error) // live members, the ended dropped (R93)
 	own       func(uid uint32) bool
 }
 
@@ -311,13 +335,6 @@ var sys = sysOps{
 	killGroup: func(pgid int, sig syscall.Signal) error { return syscall.Kill(-pgid, sig) },
 	list:      listGroup,
 	own:       func(uid uint32) bool { return int(uid) == os.Getuid() || int(uid) == os.Geteuid() },
-}
-
-func addPid(ps []int, p int) []int {
-	if slices.Contains(ps, p) {
-		return ps
-	}
-	return append(ps, p)
 }
 
 func sigName(sig syscall.Signal) string {
