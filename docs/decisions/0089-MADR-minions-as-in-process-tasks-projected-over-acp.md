@@ -178,6 +178,15 @@ rows, each fixed in its row before this note: an abandoned minion's session, sti
 that run's `Ending`, not by the close (BR61a); and an append begun after a close began is refused without waiting for the log's mutex
 (BR62, PLBR62c). No row is open, so the status line returns to `accepted`, dated 2026-12-22.)*
 
+*(2026-12-23, amendment, P5 pass 5, a record pass before P5's code: P5 pass 4 stopped at its step 0 on three cases (the PLAN's
+execution record). The owner ruled, quoted: **"Record pass lists them (Recommended)"** (P5's Files list: `subagent/tool.go` and the 58
+files the wider scan names join it as read and unchanged, as BR10 and BR13 did for P2 and P3), **"Generate it from v0.13.0
+(Recommended)"** (E5's golden: made by `v0.13.0`'s own minion fixture in a scratch checkout at the tag, committed with its
+provenance, and the six tests no row placed given their files) and **"Split into four sub-phases (Recommended)"** (P5 built as P5a to
+P5d, each with its own rows, plants, Files, exit and commit). Each is a PLAN matter: no row's condition, outcome, test or plant changes,
+E5's test still reads "a golden file" that `v0.13.0` wrote, and BR61p's outcome stands. The record stays `accepted`. A row this
+record assigns to P5 is built in the sub-phase the PLAN's "The split into P5a to P5d" names.)*
+
 Supersedes [0076-MADR-minion-sub-agents-on-any-model-over-in-process-acp.md](0076-MADR-minion-sub-agents-on-any-model-over-in-process-acp.md)
 and its PLAN, by the owner's ruling of 2026-12-17, "New pair superseding 0076 (Recommended)". 0076 stays as history: what it built in
 P0 to P6b (`v0.13.0`) is the base this record changes, and every 0076 ruling is either carried here as a row by its 0076 label or
