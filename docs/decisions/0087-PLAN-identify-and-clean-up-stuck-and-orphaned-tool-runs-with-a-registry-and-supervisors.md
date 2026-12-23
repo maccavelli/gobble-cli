@@ -1,6 +1,6 @@
 ---
 status: in-progress
-date: 2026-12-21
+date: 2026-12-22
 associated-madr: "0087-MADR-identify-and-clean-up-stuck-and-orphaned-tool-runs-with-a-registry-and-supervisors.md"
 ---
 <!-- markdownlint-disable MD013 MD024 MD033 MD036 MD060 -->
@@ -236,6 +236,82 @@ R41's, R82's, R83's and R84's lines wait for P2's carrier, R73)*. **Gates.** g1,
 g11, g13, g15, g16. **Exit.** The criterion above; once P1 is committed, 0076 P7 may start (0076-MADR R467's entry check) *(record pass 5: and 0076 P7 keeps R15's test
 green, Prerequisites)* *(~~2026-12-17~~ 2026-12-18, record pass 7 [record pass 8: the note's date; P1's commit is dated 2026-12-16]: P1 committed as `5cc4f77`; 0076 was then superseded by 0089, whose P6 carries the R15 guard — this need is met by 0089-PLAN's own record)*. **Size.** M.
 
+### P1b. Thread-aware liveness in `internal/proctree` (record pass 9, 2026-12-22)
+
+**Needs.** The MADR `accepted` again after record pass 9, this phase approved, the owner's word. P1 committed (met). Runs before
+P2 and beside 0089 under "Beside 0089": its files are disjoint from 0089's.
+
+**Files.** `internal/proctree/tree_linux.go` (`readStat` computes `ended` from one read; `listGroup` and `signalMember` use it),
+`internal/proctree/tree_windows.go` (`End`'s freeze, snapshot, per-member handles, bounded wait, `Survivors`), a test seam for
+the `/proc` root; tests `internal/proctree/ladder_0087_linux_test.go`, `internal/proctree/fuzz` seeds where `readStat` is fuzzed
+(or a new `FuzzReadStat_0087`), `internal/proctree/tree_test.go` (the `zmain` helper mode), `internal/proctree/job_0087_windows_test.go`,
+`mcpclient/fixture_0087_test.go` (the holder's `main_thread_exited` and `multithreaded` modes), `mcpclient/stop_0087_test.go`.
+`tree_darwin.go` and `tree_unix.go` do not change: every Unix caller goes through `sys.list` and `signalMember`.
+*(Record pass 10, 2026-12-22:)* `internal/proctree/seams.go` too (`Report.NoHandle`, R99; a listing that returns unreadable
+pids with their error for `ListErr`, R98), and `tree_windows.go`'s `Attach` (a `SYNCHRONIZE` handle kept, R100) and `Release`
+(a released flag `End` reads, R100). `tree_unix.go` changes only if the listing's error is carried through it to `ListErr`.
+
+**The deterministic fixture.** A helper mode, `zmain`: `init` locks the main goroutine to the main thread; the mode ignores
+SIGTERM, starts a goroutine locked to its own thread that holds the FIFO (or pipe) and sleeps, writes its pid, then ends the main
+thread alone with `syscall.RawSyscall(SYS_EXIT, 0, 0, 0)` (`exit`, not `exit_group`). The Go runtime survives it, and
+`/proc/<pid>/stat` reads `Z` with `num_threads` 2 or more for as long as the test wants: no timing, no load. Each test reads that
+state before it goes on and fails, never skips, when the fixture does not reach it. The `multithreaded` holder spins 8 locked
+threads.
+
+**Steps.**
+
+1. Re-ground the MADR's cited lines at HEAD: `internal/proctree/tree_linux.go:45`, `:63`-`:89`, `:86`, `:122`;
+   `tree_unix.go:163`-`:227`, `:274`-`:292`; `tree_windows.go:104`-`:116`; `mcpclient/stop_0087_test.go:208`. A cite that
+   moved is corrected in the record first.
+2. R93: `readStat` reads field 20 from the same buffer as the state; `procStat.zombie` becomes `ended` (`Z` or `X`, and
+   `num_threads` 1 or less); `TestProcessEndedRule_0087` and the fuzz seeds.
+3. R94 and R96: the `zmain` helper; `TestLadderZombieLeaderWithThreadsIsLive_0087`; `TestLinuxPerMemberSignalsZombieLeaderWithThreads_0087`.
+4. R13 and R95: `TestMCPStopEndsTree_0087/main_thread_exited` and `/multithreaded_holder`.
+5. R97: `End` on Windows as the row says; `TestJobEndWaitsForMembers_0087`, `TestJobFreezeRefusesLateChild_0087`,
+   `TestJobMemberSurvivorNamed_0087`.
+   *(Record pass 10, 2026-12-22:)*
+   * R93 (M5): the `Z`/0 and `X`/0 cases in `TestProcessEndedRule_0087`.
+   * R98 (M1): only `ENOENT` or `ESRCH` means ended; the error cases in `TestProcessEndedRule_0087`;
+     `TestLadderUnreadableMemberFailsSafe_0087`.
+   * R97 (M5): `TestJobEndWaitsBeyond64_0087`.
+   * R92 (M6): `End`'s leader wait bounded by `WaitDelay`; `TestWindowsEndBoundedAfterTerminate_0087`.
+   * R99 (M3): `TestJobPidListGrows_0087`, `TestJobEnumerationFailsSafe_0087`, `TestJobMemberNoHandleNamed_0087`.
+   * R100 (M4): `TestAttachEndWaitsForMembers_0087`, `TestEndAfterReleaseWaitsLeaderOnly_0087`.
+   * R85 (M2): nothing in P1b. gobble has no supervisor before P3. Its `zmain` adopted-child case,
+     `TestSubreaperReapsAdoptedDuringTree_0087/zmain_adopted`, is written at P3 against the export.
+6. Plants, each on a scratch clone, each seen failing, logged with its row:
+
+   | Plant | Row | Change | Caught by | Host |
+   | :--- | :--- | :--- | :--- | :--- |
+   | PL93 | R93 | `num_threads` read from a second, separate read (`/proc/<pid>/status` `Threads:`) | `TestProcessEndedRule_0087` | the Linux machine |
+   | PL94 | R94 | the `Z`-only rule restored in `readStat` | `TestLadderZombieLeaderWithThreadsIsLive_0087` | the Linux machine |
+   | PL13d | R13 | the `Z`-only rule restored in `readStat` | `TestMCPStopEndsTree_0087/main_thread_exited` | the Linux machine |
+   | PL96 | R96 | `signalMember` skips a `Z` main thread | `TestLinuxPerMemberSignalsZombieLeaderWithThreads_0087` | the Linux machine |
+   | PL97a | R97 | `End` waits until the job's `ActiveProcesses` is 0 | `TestJobEndWaitsForMembers_0087` | the Windows laptop |
+   | PL97b | R97 | no freeze before the snapshot | `TestJobFreezeRefusesLateChild_0087` | the Windows laptop |
+   | PL93b | R93 | `num_threads == 1` in place of `<= 1` (record pass 10, M5) | `TestProcessEndedRule_0087` (`Z`/0, `X`/0) | the Linux machine |
+   | PL98a | R98 | any stat read error read as ended, as built (record pass 10, M1) | `TestProcessEndedRule_0087` (`EACCES`), `TestLadderUnreadableMemberFailsSafe_0087` | the Linux machine |
+   | PL98b | R98 | a `readUID` failure drops the pid, as built (M1) | `TestProcessEndedRule_0087` (no `Uid:` line) | the Linux machine |
+   | PL97c | R97 | only the first batch of 64 handles waited (M5) | `TestJobEndWaitsBeyond64_0087` | the Windows laptop |
+   | PL97d | R97 | a member not signalled by `WaitDelay` left out of `Survivors` (M5) | `TestJobMemberSurvivorNamed_0087` | the Windows laptop |
+   | PL92 | R92 | the unbounded leader wait restored (M6) | `TestWindowsEndBoundedAfterTerminate_0087` | the Windows laptop |
+   | PL99a | R99 | one pid-list query, `ERROR_MORE_DATA` ignored (M3) | `TestJobPidListGrows_0087` | the Windows laptop |
+   | PL99b | R99 | a failed freeze or list ignored (M3) | `TestJobEnumerationFailsSafe_0087` | the Windows laptop |
+   | PL99c | R99 | a member `OpenProcess` refuses dropped silently (M3) | `TestJobMemberNoHandleNamed_0087` | the Windows laptop |
+   | PL100a | R100 | an `Attach` tree's `End` waits for nothing, as built (M4) | `TestAttachEndWaitsForMembers_0087` | the Windows laptop |
+   | PL100b | R100 | `End` after `Release` freezes and lists (M4) | `TestEndAfterReleaseWaitsLeaderOnly_0087` | the Windows laptop |
+
+7. Gates: pre-add (`gofmt`, golangci-lint) on the changed packages; `go test ./internal/proctree/ ./mcpclient/` on this macOS
+   machine; the Linux tests and plants through `run-on-host --need linux --no-wsl` (`--race` with `-race`); the Windows tests
+   and plants through `run-on-host --need windows`; the new tests and `TestMCPStopEndsTree_0087` under
+   `-race -count=50` with `GOMAXPROCS=2` on this macOS machine and on the Linux machine (R95, and the fleet's rule for new timing
+   tests); `TestJobEndWaitsForMembers_0087` with `-count=50` on the Windows laptop.
+
+**Rows.** R13 (its sub-tests), R93, R94, R95, R96, R97 *(record pass 10: and R92, R98, R99, R100)*. **Exit.** No blocker; every
+row above tested; PL93, PL94, PL13d, PL96, PL97a and PL97b caught *(record pass 10: and PL93b, PL98a, PL98b, PL97c, PL97d,
+PL92, PL99a to PL99c, PL100a and PL100b)*; the race repeats green; the cites re-grounded. **Size.** ~~S~~ M *(record pass 10:
+seventeen plants and two more Windows paths)*.
+
 ### P2. The registry, the scopes and the exit set (after 0076 P15 — superseded: after ~~0089 P14~~ 0089 P5, record pass 8)
 
 **Needs.** ~~0089 P14 (0089-PLAN; 0076 was superseded by 0089 on 2026-12-17) complete~~; P1's exit. ~~*(The gate is unchanged in substance — the whole minions build lands first — not in reference.)*~~ *(Record pass 8, 2026-12-19, R56 amended, the owner: "After 0089 P5 (Recommended)": 0089 P5 committed, the phase that rewrites the closes, cancel, exit and `Shutdown` and deletes the claims, the expiry, `endTurns` and `endRuns`, so R28's and R30's anchors exist and nothing P2 builds on is about to be deleted. P2 runs beside 0089 P6 to P13 under the rule "Beside 0089".)*
@@ -277,7 +353,7 @@ caught at that tag, on the Linux machine and this macOS machine)*. *(Record pass
 carries R5's no-breakaway option, which this phase now uses; the tag is `v1.39.0`, expected, after 0064's review, one fix pass and
 build, its API gobble's own, `Attach(*os.Process)`, `Watch`, `End(grace) Report`, and its floor Go 1.27, which gobble's `go 1.27.5`
 meets; `go.mod` moves from `v1.38.0` to it once, here, verified first with `GOPROXY=direct go list -m -versions` on the module; P3
-runs beside 0089 P6 to P13 under "Beside 0089".)* *(2026-12-21, acp-go-sdk2 0064 accepted, the owner: "Accept; build it (Recommended)", after its record pass 3: this phase needs the acp-go-sdk2 tag `v1.39.0` carrying 0064, with execution record P2 showing the moved tests green and the moved plants caught, and the API names gobble calls: `proctree.EndGroup(pgid, grace, proof) Report`, `ErrProofFailed`, `StartLocked(cmd, opts...) (*Tree, error)` (D2) and `Report.Status` (D1); `go.mod` moves to the tag, verified with `GOPROXY=direct go list -m -versions`.)*
+runs beside 0089 P6 to P13 under "Beside 0089".)* *(2026-12-21, acp-go-sdk2 0064 accepted, the owner: "Accept; build it (Recommended)", after its record pass 3: this phase needs the acp-go-sdk2 tag `v1.39.0` carrying 0064, with execution record P2 showing the moved tests green and the moved plants caught, and the API names gobble calls: `proctree.EndGroup(pgid, grace, proof) Report`, `ErrProofFailed`, `StartLocked(cmd, opts...) (*Tree, error)` (D2) and `Report.Status` (D1); `go.mod` moves to the tag, verified with `GOPROXY=direct go list -m -versions`.)* *(2026-12-22, record pass 9: the tag is `v1.39.1`, carrying 0064 L37 and L38, R93 to R97's rule; `v1.39.0` keeps the `Z`-only rule.)*
 
 **Files.** `cmd/gobble/main.go` (the hook called first, R59); the hook's package and the supervisor's code where R75 rules (under its
 option 1, acp-go-sdk2's exported package, gobble keeping the call; under options 2 and 3, `tool/supervise`, beta, and
@@ -291,7 +367,7 @@ lazy as P0 found them (R70); `internal/archtest`, 0004-MADR's package map, `docs
 
 **Steps.**
 
-*(Record pass 5.)* First, R76's move: `go.mod` to the tag; each plant's home listed by R76's rule in the execution record,
+*(Record pass 5.)* First, R76's move: `go.mod` to the tag *(2026-12-22, record pass 9: `v1.39.1`; P1b's change is deleted with the rest of P1's ladder; R93 to R97's gobble tests run again against the export as integration guards, and PL93, PL94, PL96, PL97a and PL97b move to 0064's P5 by R76's rule)* *(2026-12-22, record pass 10: so do PL13d, PL93b, PL98a, PL98b, PL97c, PL97d, PL99a to PL99c, PL100a, PL100b and PL92, as the rows-to-tests map lists; R85's `/zmain_adopted` case is written here, its plant acp-go-sdk2's PL-L37e)*; each plant's home listed by R76's rule in the execution record,
 before any P3 code; P1's ladder deleted from `internal/proctree` and the export's called; `TestLadderMovedToSDK_0087`, and P1's
 gobble tests (R7, R13's P1 test, R15, R26, R27) green against the export; R75's `TestTreeLadderSupervisorFromSDK_0087` once the
 hook is called (step 2).
@@ -475,6 +551,31 @@ plants are written only for a cut P0's numbers take.
 | R88 | P2 | `TestExitSetWaitsLongestServerBound_0087` | PL88 |
 | R89 | P3 | `TestHookRefusesSentinelWithoutPipes_0087` | PL89 |
 | R90 | P3 | `TestSupervisorSetupRefused_0087` | PL90a, PL90b |
+
+### Record pass 9 rows (P1b)
+
+| Row | Tests | Plants | Phase |
+| :--- | :--- | :--- | :--- |
+| R93 | `TestProcessEndedRule_0087`, `FuzzReadStat_0087` seeds | PL93 | P1b |
+| R94 | `TestLadderZombieLeaderWithThreadsIsLive_0087`, `TestMCPStopEndsTree_0087/main_thread_exited` | PL94 | P1b |
+| R95 | `TestMCPStopEndsTree_0087/multithreaded_holder`, `-race -count=50`, `GOMAXPROCS=2`, macOS and Linux | none (PL94 plants its predicate) | P1b |
+| R96 | `TestLinuxPerMemberSignalsZombieLeaderWithThreads_0087` | PL96 | P1b |
+| R97 | `TestJobEndWaitsForMembers_0087`, `TestJobFreezeRefusesLateChild_0087`, `TestJobMemberSurvivorNamed_0087` | PL97a, PL97b | P1b |
+| R13 | `TestMCPStopEndsTree_0087` and its two new sub-tests | PL13d (added) | P1b |
+| R93 *(record pass 10, M5)* | `TestProcessEndedRule_0087` (`Z`/0, `X`/0) | PL93b | P1b |
+| R97 *(record pass 10, M5)* | `TestJobEndWaitsBeyond64_0087`; `TestJobMemberSurvivorNamed_0087` | PL97c, PL97d | P1b |
+| R92 *(record pass 10, M6)* | `TestWindowsEndBoundedAfterTerminate_0087` | PL92 | P1b, then the SDK's at P3 (D1) |
+| R98 | `TestProcessEndedRule_0087` (error cases), `TestLadderUnreadableMemberFailsSafe_0087` | PL98a, PL98b | P1b |
+| R99 | `TestJobPidListGrows_0087`, `TestJobEnumerationFailsSafe_0087`, `TestJobMemberNoHandleNamed_0087` | PL99a, PL99b, PL99c | P1b |
+| R100 | `TestAttachEndWaitsForMembers_0087`, `TestEndAfterReleaseWaitsLeaderOnly_0087` | PL100a, PL100b | P1b |
+| R85 *(record pass 10, M2)* | `TestSubreaperReapsAdoptedDuringTree_0087/zmain_adopted` | acp-go-sdk2's PL-L37e (R76) | P3 |
+
+At P3, R76's rule moves PL93, PL94, PL96, PL97a and PL97b to acp-go-sdk2's 0064 P5 (PL-L37b, PL-L37a, PL-L37c, PL-L38a,
+PL-L38b); the tests stay gobble's as integration guards. ~~PL13d stays gobble's (its test is gobble's).~~ *(2026-12-22,
+record pass 10, M6: not so. PL13d changes `readStat`, which R76 moves to the export, and no `replace` may reach it from gobble,
+so at P3 PL13d moves to acp-go-sdk2's PL-L37a, the same change. `/main_thread_exited` stays gobble's as an integration guard.)*
+*(Record pass 10:)* At P3 the same rule moves PL93b, PL98a, PL98b, PL97c, PL97d, PL99a to PL99c, PL100a and PL100b to
+acp-go-sdk2's PL-L37d, PL-L39a, PL-L39b, PL-L38c, PL-L38d, PL-L40a to PL-L40c, PL-L41a and PL-L41b. PL92 goes to the SDK's PL92.
 
 ## Verification
 
@@ -1193,3 +1294,48 @@ group ladder (Recommended)", D4 "Catch all, dump, ladder (Recommended)", D5 "R58
 * **Rows-to-tests map:** R16, R18, R58, R61, R64, R71, R76, R91 and R92 amended; the count stays 86 decided rows mapped.
 * **Not done, and why:** the SDK's tag does not exist yet, so nothing here is verified against it; `docs/README.md`'s 0087 rows are
   unchanged because they hold no state this amendment changes; no gate was run on code (none changed).
+
+### Record pass 9, 2026-12-22 (records only; no phase ran)
+
+**Deviation on P1, dated 2026-12-22.** P1's ladder, committed, reads a Linux `Z` as a process that has exited. CI run
+51222947904 failed `TestMCPStopEndsTree_0087` on Linux on it (the holder's FIFO open after `Close`,
+`mcpclient/stop_0087_test.go:208`). The owner ruled **"Thread-aware rule, SDK + gobble (Recommended)"**. The MADR gains R93 to R97 and dated notes on R4, R7, R13,
+R41, R67, R75, R83, R84 and R85, and returns to `proposed` until the owner accepts the pass. This PLAN gains P1b (above), its
+rows in the map, and P3's tag moves to `v1.39.1`.
+
+**The Windows freeze, probed before the record.** The freeze probe, 2026-12-22 (a scratch Go module outside every tree, on the Windows laptop, a kill-on-close job as gobble's): **seq**, the job frozen and then the leader's `CreateProcess`: 250 trials, 0 failures; every start failed with `ERROR_NOT_ENOUGH_QUOTA` (1816), 250 of 250, no pid returned, so the child never ran; the snapshot listed 2 of 2 members; the sentinel pipe read end of file once every snapshot handle was signalled. **storm**, the leader starting children continuously and the freeze at a random point: 250 trials, 0 failures, 476 starts before the freeze, 0 after, 270 refused with 1816, 3 to 6 members listed. **The plant, no freeze**: seq, 50 of 50 starts succeeded after the would-be freeze (caught); storm, 0 of 50 sentinel failures, so the sentinel does not catch a missing freeze and the freeze's test asserts the refusal through a seam instead. Microsoft documents a process past the limit as terminated at its association; what was seen is stronger: the start itself fails. The probe ran on the Windows laptop through
+`run-on-host --host`; nothing in this tree was changed by it.
+
+**Gates.** `make check-records` and markdownlint on a scratch copy of the tree with this pass's edits: in the builder's report.
+Nothing staged.
+
+### Record pass 10, 2026-12-22 (records only; no phase ran)
+
+**Why.** The missing-case review of record pass 9 found six gaps, M1 to M6. The owner ruled them in one prompt: M1 **"Live,
+and report it (Recommended)"**, M3 **"Fail safe and name them (Recommended)"**, M4 **"Members on Attach, leader after Release
+(Recommended)"**, and M2, M5, M6 and the darwin evidence **"Apply all four"**. The MADR's entry "Amendment, 2026-12-22 (the
+thread-aware rule's missing cases, record pass 10)" quotes them.
+
+**What changed.**
+
+* The MADR adds three rows: R98 (an unreadable member counts as live and sets `ListErr`), R99 (the Windows enumeration's
+  failures: the buffer grown on `ERROR_MORE_DATA`, `ListErr` and a full `WaitDelay`, `NoHandle`) and R100 (an `Attach` tree's
+  `End` waits on its members; after `Release`, `End` waits on the leader only).
+* It puts dated notes on R13 (PL13d moves to the SDK at P3), R85 (`reapZombieChildren` uses `ended`; a `zmain` adopted child),
+  R92 (its bound built in P1b), R93 (`Z`/0 and `X`/0, PL93b) and R97 (more than 64 handles, PL97c, PL97d). It cites the
+  reviewer's darwin probe.
+* This PLAN: P1b gains those rows' tests, eleven plants (PL93b, PL98a, PL98b, PL97c, PL97d, PL92, PL99a to PL99c, PL100a,
+  PL100b) and its files; its size is now M. The rows-to-tests map gains them, with each one's SDK home at P3. PL13d's "stays
+  gobble's" is struck. P3's first step lists the moves.
+
+**Re-grounded at `e7252fd`.** `internal/proctree/tree_linux.go:44`-`:46` (the stat read's error dropped), `:48`-`:51` (the
+`readUID` error dropped), `:120`-`:122` (the re-check); `internal/proctree/tree_windows.go:36`-`:65` (`Attach`, which keeps
+no process handle, `:54`-`:59`), `:104`-`:116` (`End`; the unbounded wait `:111`), `:118`-`:123` (`Release`);
+`internal/proctree/seams.go:194`-`:199` (`Report`, no `NoHandle`). acp-go-sdk2 at `10a8056`: `proctree/tree_linux.go:79`-`:86`,
+`proctree/supervisor_linux.go:59`, `proctree/report.go:31`.
+
+**Counts.** The MADR: 100 rows, 94 decided, 6 out of scope, 0 open. It stays `proposed` until the owner accepts it. P1b
+needs that and the owner's word.
+
+**Gates.** The coordinator's `gate_compare.py` on a scratch copy of HEAD with only the 0087 pair and its rows: in the
+builder's report. Nothing staged.
