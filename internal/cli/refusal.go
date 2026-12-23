@@ -8,6 +8,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/maccavelli/gobble-cli/internal/fsaccess"
 	"github.com/maccavelli/gobble-cli/jsonx"
 	"github.com/maccavelli/gobble-cli/llm"
 )
@@ -56,11 +57,13 @@ func (e *runEnv) loadRefusals() refusalLists {
 		return e.refusals
 	}
 	var f refusalFile
-	if err == nil {
+	if err != nil {
+		err = fsaccess.Explain(path, fsaccess.Read, err) // 0092-MADR K6b
+	} else {
 		err = jsonx.UnmarshalStrict(b, &f)
 	}
 	if err != nil {
-		e.out.Warnf("%s: %v; the reasoning refusals are not read", refusalFileName, err)
+		e.warnFile(refusalFileName, err, "; the reasoning refusals are not read")
 		return e.refusals
 	}
 	if f.Providers != nil {
@@ -93,7 +96,7 @@ func (e *runEnv) rememberRefusal(id string, r llm.ReasoningRefusal) {
 		}
 	}
 	if err != nil {
-		e.out.Warnf("%s: %v", refusalFileName, err)
+		e.warnFile(refusalFileName, err, "")
 	}
 }
 

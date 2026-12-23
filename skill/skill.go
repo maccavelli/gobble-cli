@@ -1,7 +1,9 @@
 package skill
 
 import (
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -9,6 +11,7 @@ import (
 	"unicode/utf16"
 
 	"github.com/maccavelli/gobble-cli/internal/frontmatter"
+	"github.com/maccavelli/gobble-cli/internal/fsaccess"
 	"github.com/maccavelli/gobble-cli/internal/fsx"
 )
 
@@ -42,9 +45,15 @@ type Diagnostic struct {
 // layout, where a loose .md file is a skill only below the directory's top;
 // otherwise, as in Pi's own directories, only at the top (Pi's
 // collectSkillEntries modes "agents" and "pi", package-manager.ts:369-448).
+//
+// Config marks gobble's config directory's source: there a file or
+// directory that exists and cannot be read is a diagnostic with D1's text,
+// the path, the cause and, for a permission cause, the fix, where another
+// source skips it as before (0092-MADR K7c, N2).
 type Source struct {
 	Dir    string
 	Agents bool
+	Config bool
 }
 
 // Load is the skills of sources, in order, as Pi's loadSkills resolves
@@ -57,8 +66,10 @@ func Load(sources []Source) ([]Skill, []Diagnostic) {
 	byName := map[string]int{}
 	loaded := map[string]bool{}
 	for _, src := range sources {
-		for _, file := range scan(src) {
-			s, d, ok := loadFile(file)
+		files, faults := scan(src)
+		diags = append(diags, faults...)
+		for _, file := range files {
+			s, d, ok := loadFile(file, src.Config)
 			diags = append(diags, d...)
 			if !ok {
 				continue
@@ -89,21 +100,38 @@ func canonical(p string) string {
 // them: a directory holding SKILL.md is a skill, and is not searched
 // further; dotfiles and node_modules are skipped; the ignore files'
 // rules apply; a directory reached twice through links is searched once.
-func scan(src Source) []string {
+//
+// For the config directory's source, each path that exists and cannot be
+// checked, listed or read is also a diagnostic with D1's text, and the rest
+// is still read (0092-MADR K7c).
+func scan(src Source) ([]string, []Diagnostic) {
+	w := walker{root: src.Dir, agents: src.Agents, config: src.Config, ig: &fsx.Ignore{}, seen: map[string]bool{}}
 	if info, err := os.Stat(src.Dir); err != nil || !info.IsDir() {
-		return nil
+		w.fault(src.Dir, fsaccess.Read, err)
+		return nil, w.diags
 	}
-	w := walker{root: src.Dir, agents: src.Agents, ig: &fsx.Ignore{}, seen: map[string]bool{}}
 	w.dir(src.Dir, 0)
-	return w.files
+	return w.files, w.diags
 }
 
 type walker struct {
 	root   string
 	agents bool
+	config bool
 	ig     *fsx.Ignore
 	seen   map[string]bool
 	files  []string
+	diags  []Diagnostic
+}
+
+// fault keeps a diagnostic with D1's text for err, met on path, when the
+// source is the config directory's and err is not "not there"
+// (0092-MADR K7c).
+func (w *walker) fault(path, action string, err error) {
+	if !w.config || err == nil || errors.Is(err, fs.ErrNotExist) {
+		return
+	}
+	w.diags = append(w.diags, Diagnostic{Path: path, Message: fsaccess.Explain(path, action, err).Error()})
 }
 
 func (w *walker) rel(p string) string {
@@ -121,17 +149,25 @@ func (w *walker) dir(dir string, depth int) {
 	}
 	w.seen[rp] = true
 	base := w.rel(dir)
-	for _, name := range ignoreFiles {
-		if b, err := os.ReadFile(filepath.Join(dir, name)); err == nil { //nolint:gosec // G304: a file of the skills directory
-			w.ig.Add(base, depth, string(b))
-		}
-	}
+	// The directory is listed first, so one that cannot be read is one
+	// diagnostic, not one more for each ignore file in it (0092-MADR K7c).
 	entries, err := os.ReadDir(dir)
 	if err != nil {
+		w.fault(dir, fsaccess.List, err)
 		return
 	}
+	for _, name := range ignoreFiles {
+		p := filepath.Join(dir, name)
+		b, err := os.ReadFile(p) //nolint:gosec // G304: a file of the skills directory
+		if err == nil {
+			w.ig.Add(base, depth, string(b))
+		}
+		w.fault(p, fsaccess.Read, err)
+	}
 	skillMD := filepath.Join(dir, "SKILL.md")
-	if info, err := os.Stat(skillMD); err == nil && info.Mode().IsRegular() && !w.ig.Ignored(w.rel(skillMD), false) {
+	info, err := os.Stat(skillMD)
+	w.fault(skillMD, fsaccess.Read, err)
+	if err == nil && info.Mode().IsRegular() && !w.ig.Ignored(w.rel(skillMD), false) {
 		w.files = append(w.files, skillMD)
 		return
 	}
@@ -143,6 +179,7 @@ func (w *walker) dir(dir string, depth int) {
 		full := filepath.Join(dir, name)
 		info, err := os.Stat(full) // follows a link, as Pi's statSync does
 		if err != nil {
+			w.fault(full, fsaccess.Read, err)
 			continue
 		}
 		rel := w.rel(full)
@@ -166,11 +203,18 @@ func jsLen(s string) int { return len(utf16.Encode([]rune(s))) }
 // warning; any other file without a description is skipped silently; a
 // skill keeps its name and description warnings, and loads unless its
 // description is missing.
-func loadFile(path string) (Skill, []Diagnostic, bool) {
+//
+// A file of the config directory's source, config, that cannot be read is
+// warned with D1's text; another source's with the system's (0092-MADR K7c,
+// N2).
+func loadFile(path string, config bool) (Skill, []Diagnostic, bool) {
 	declared := filepath.Base(path) == "SKILL.md"
 	warn := func(msg string) Diagnostic { return Diagnostic{Path: path, Message: msg} }
 	b, err := os.ReadFile(path) //nolint:gosec // G304: a skill file the scan found
 	if err != nil {
+		if config {
+			return Skill{}, []Diagnostic{warn(fsaccess.Explain(path, fsaccess.Read, err).Error())}, false
+		}
 		return Skill{}, []Diagnostic{warn(err.Error())}, false
 	}
 	fields, _, err := frontmatter.Parse(string(b))

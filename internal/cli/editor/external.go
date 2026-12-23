@@ -8,6 +8,8 @@ import (
 	"os/exec"
 	"runtime"
 	"strings"
+
+	"github.com/maccavelli/gobble-cli/internal/fsaccess"
 )
 
 // Compose writes initial to a new temp file in dir, opens it in the user's
@@ -22,17 +24,19 @@ func Compose(ctx context.Context, env func(string) string, configured, dir, init
 	if err != nil {
 		return "", err
 	}
+	// A file fault on the temporary file carries D1's text: the path, the
+	// cause and, for a permission cause, the fix (0092-MADR K6b).
 	f, err := os.CreateTemp(dir, "gobble-prompt-*.md")
 	if err != nil {
-		return "", fmt.Errorf("compose: %w", err)
+		return "", fmt.Errorf("compose: %w", fsaccess.Explain(dir, fsaccess.Create, err))
 	}
 	name := f.Name()
 	defer func() { err = errors.Join(err, os.Remove(name)) }()
 	if _, err := f.WriteString(initial); err != nil {
-		return "", errors.Join(fmt.Errorf("compose: %w", err), f.Close())
+		return "", errors.Join(fmt.Errorf("compose: %w", fsaccess.Explain(name, fsaccess.Write, err)), f.Close())
 	}
 	if err := f.Close(); err != nil {
-		return "", fmt.Errorf("compose: %w", err)
+		return "", fmt.Errorf("compose: %w", fsaccess.Explain(name, fsaccess.Write, err))
 	}
 
 	cmd := exec.CommandContext(ctx, argv[0], append(argv[1:], name)...) //nolint:gosec // the user's own editor, run without a shell
@@ -41,7 +45,7 @@ func Compose(ctx context.Context, env func(string) string, configured, dir, init
 	}
 	b, err := os.ReadFile(name) //nolint:gosec // G304: the temp file created above
 	if err != nil {
-		return "", fmt.Errorf("compose: %w", err)
+		return "", fmt.Errorf("compose: %w", fsaccess.Explain(name, fsaccess.Read, err))
 	}
 	return strings.TrimRight(string(b), "\r\n"), nil
 }

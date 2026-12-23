@@ -596,6 +596,22 @@ func checkRule13(pkgs []modPkg) []Violation {
 	return vs
 }
 
+// fsaccessTestPath is fsaccess's test support, which makes a file another
+// account owns by a seam in the owner lookup.
+const fsaccessTestPath = modulePath + "/internal/fsaccess/fsaccesstest"
+
+// checkRule14: no non-test code imports internal/fsaccess/fsaccesstest;
+// only a package's tests may (0092-PLAN P3, pass 2).
+func checkRule14(pkgs []modPkg) []Violation {
+	var vs []Violation
+	for _, e := range edges(pkgs) {
+		if !e.test && e.to == fsaccessTestPath {
+			vs = add(vs, 14, e)
+		}
+	}
+	return vs
+}
+
 // isStdlib reports whether imp is a standard library package: its first
 // path element has no dot.
 func isStdlib(imp string) bool {
@@ -631,6 +647,8 @@ func checkRule(rule int, pkgs []modPkg) []Violation {
 		return checkRule12(pkgs)
 	case 13:
 		return checkRule13(pkgs)
+	case 14:
+		return checkRule14(pkgs)
 	default:
 		return []Violation{{Rule: rule, From: "archtest", To: "unknown rule"}}
 	}

@@ -237,7 +237,8 @@ func TestSeedModelsJSONQuiet_0079(t *testing.T) {
 		// Where the system enforces the mode (not Windows, not as root),
 		// the seed fails, and the failure is in the log file (J10b).
 		if runtime.GOOS != "windows" && os.Geteuid() != 0 {
-			want := "create " + filepath.Join(c.home, "models.json") + ": "
+			// D1's text in the record (0092-MADR K5c; 0092-PLAN P3 step 10).
+			want := "cannot create " + filepath.Join(c.home, "models.json") + ": "
 			if !hasSeedRecord(t, c.home, want) {
 				t.Errorf("the log lacks a models.json record with %q:\n%s", want, logOf(t, c.home))
 			}

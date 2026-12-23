@@ -7,6 +7,8 @@ import (
 	"sync"
 	"time"
 	"unicode/utf8"
+
+	"github.com/maccavelli/gobble-cli/internal/fsaccess"
 )
 
 // outputKeep is how long a command's whole output is kept (0005-PLAN F1b,
@@ -28,6 +30,9 @@ var spillCap = 256 << 20
 // from being a promise the tool relies on.
 type spill struct {
 	dir string
+	// report, when set, is told the first error writing the file, as D1's
+	// error (0092-MADR K6b, K6b-r).
+	report func(error)
 
 	mu       sync.Mutex
 	mem      []byte // the whole output, until it spills; then its tail
@@ -77,7 +82,7 @@ func (s *spill) save(p []byte) {
 	n, err := s.file.Write(p)
 	s.saved += n
 	if err != nil {
-		s.err = err
+		s.fail(fsaccess.Explain(s.path, fsaccess.Write, err))
 	}
 }
 
@@ -87,12 +92,12 @@ func (s *spill) save(p []byte) {
 func (s *spill) open() {
 	sweepOnce(s.dir)
 	if err := os.MkdirAll(s.dir, 0o700); err != nil {
-		s.err = err
+		s.fail(fsaccess.Explain(s.dir, fsaccess.Create, err))
 		return
 	}
 	f, err := os.CreateTemp(s.dir, outputPattern)
 	if err != nil {
-		s.err = err
+		s.fail(fsaccess.Explain(s.dir, fsaccess.Create, err))
 		return
 	}
 	s.file, s.path = f, f.Name()
@@ -117,9 +122,22 @@ func (s *spill) close() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.file != nil {
-		if err := s.file.Close(); err != nil && s.err == nil {
-			s.err = err
+		if err := s.file.Close(); err != nil {
+			s.fail(fsaccess.Explain(s.path, fsaccess.Write, err))
 		}
+	}
+}
+
+// fail keeps err, D1's error, as the first error writing the file, which
+// the model is told, and passes it to report; a later error is dropped
+// (0092-MADR K6b, K6b-r). s.mu is held.
+func (s *spill) fail(err error) {
+	if s.err != nil {
+		return
+	}
+	s.err = err
+	if s.report != nil {
+		s.report(err)
 	}
 }
 

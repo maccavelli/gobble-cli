@@ -259,6 +259,9 @@ type runEnv struct {
 	// use under fileFaultsOnce (0092-MADR X6, K1c).
 	fileFaultsOnce sync.Once
 	fileFaults     *fsaccess.Reporter
+	// catalogFaultOnce lets one fault of the kept listings through per run
+	// (0092-MADR K4b-r, K4c-r).
+	catalogFaultOnce sync.Once
 	// intr lets a line-session turn take the first Ctrl+C (0008-MADR D5).
 	intr *interrupts
 	// termIn is the process's one terminal input, which every prompt reads

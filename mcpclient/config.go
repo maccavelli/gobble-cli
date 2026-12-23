@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/maccavelli/gobble-cli/internal/fsaccess"
 	"github.com/maccavelli/gobble-cli/internal/fsx"
 	"github.com/maccavelli/gobble-cli/jsonx"
 )
@@ -86,7 +87,10 @@ func Load(path string) Config {
 		return c
 	}
 	if err != nil {
-		c.Errors = append(c.Errors, fmt.Sprintf("%s: %v", path, err))
+		// D1's text: every caller loads gobble's own mcp.json, in the config
+		// directory (0092-MADR K5b). It starts with `cannot read <path>:`,
+		// so the path is not added again.
+		c.Errors = append(c.Errors, fsaccess.Explain(path, fsaccess.Read, err).Error())
 		return c
 	}
 	top, servers, err := parseFile(b)

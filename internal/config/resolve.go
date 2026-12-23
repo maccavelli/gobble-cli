@@ -5,6 +5,7 @@ import (
 	"io/fs"
 	"path/filepath"
 
+	"github.com/maccavelli/gobble-cli/internal/fsaccess"
 	"github.com/maccavelli/gobble-cli/internal/fsx"
 )
 
@@ -140,7 +141,9 @@ func readLayer(file string, layer Layer) (map[string]leaf, []Diagnostic) {
 		return nil, nil
 	}
 	if err != nil {
-		return nil, []Diagnostic{errorAt(file, 0, "", err.Error())}
+		// D1's text: the path, the cause and, for a permission cause, the fix
+		// (0092-MADR K5b).
+		return nil, []Diagnostic{errorAt(file, 0, "", fsaccess.Explain(file, fsaccess.Read, err).Error())}
 	}
 	root, ds := Parse(file, data)
 	if root == nil {

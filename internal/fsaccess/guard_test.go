@@ -259,6 +259,51 @@ func TestCheckRoleDirMacDataVolume(t *testing.T) {
 	}
 }
 
+// RG5: macOS file names ignore case, and filepath.EvalSymlinks keeps the
+// case it was given, so a system tree spelled in another case is still that
+// tree: compared by identity, each is refused as the tree it is, the data
+// volume's copy too, and a link to "/PRIVATE/ETC" is refused by SetRoleDirs
+// and not registered; /home on the data volume, spelled in another case,
+// stays allowed (0092-MADR RG5, amending RG1 and RG3).
+func TestCheckRoleDirMacCaseVariants(t *testing.T) {
+	if runtime.GOOS != darwinOS {
+		t.Skip("macOS only: a file system that ignores case, and the real firmlinks")
+	}
+	const leaf = "gobble-0092-absent"
+	cases := []struct{ name, dir, tree string }{
+		{"upper-library", "/LIBRARY/" + leaf, "/Library"},
+		{"upper-usr", "/USR/local/" + leaf, "/usr"},
+		{"lower-system-library", "/system/library/" + leaf, "/System"},
+		{"upper-data-volume-library", "/SYSTEM/Volumes/Data/Library/" + leaf, "/Library"},
+		{"upper-private-etc", "/PRIVATE/etc/" + leaf, mustResolve(t, "/etc")},
+	}
+	for _, c := range cases {
+		err := CheckRoleDir(c.dir)
+		if re, ok := errors.AsType[*RoleDirError](err); !ok || re.Reason != "inside the system folder "+c.tree {
+			t.Errorf("FAIL %s: CheckRoleDir(%s) = %v, want it refused as inside the system folder %s", c.name, c.dir, err, c.tree)
+		}
+	}
+	link := filepath.Join(t.TempDir(), "etc-upper")
+	if err := os.Symlink("/PRIVATE/ETC", link); err != nil {
+		t.Fatalf("FAIL setup: %v", err)
+	}
+	if re, ok := errors.AsType[*RoleDirError](CheckRoleDir(link)); !ok || !strings.HasPrefix(re.Reason, "inside the system folder ") {
+		t.Errorf("FAIL link-upper-private-etc: CheckRoleDir(%s) = %v, want it refused as inside a system folder", link, re)
+	}
+	withForeignOwner(t, "root")
+	withRoleDirs(t, link)
+	if got := registered(); len(got) != 0 {
+		t.Errorf("FAIL link-upper-private-etc: registered %q, want it refused", got)
+	}
+	p := filepath.Join(link, "auth.json")
+	wantNotIn(t, "link-upper-private-etc", Explain(p, Read, denied(p)).Error(), "chown", "sudo", "doctor", "--fix")
+	for _, home := range []string{"/HOME/" + leaf, "/SYSTEM/Volumes/Data/home/" + leaf} {
+		if err := CheckRoleDir(home); err != nil {
+			t.Errorf("FAIL upper-home: CheckRoleDir(%s) = %v, want it allowed", home, err)
+		}
+	}
+}
+
 // RG4: systemTrees follows the goos seam, as every system-dependent line of
 // explain.go does: as Windows it is the absolute paths its four variables
 // name, as any other system the Unix list, whatever the variables say

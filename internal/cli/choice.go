@@ -6,6 +6,7 @@ import (
 	"encoding/json/jsontext"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -15,6 +16,7 @@ import (
 
 	"github.com/maccavelli/gobble-cli/acpserver"
 	"github.com/maccavelli/gobble-cli/internal/appdirs"
+	"github.com/maccavelli/gobble-cli/internal/fsaccess"
 	"github.com/maccavelli/gobble-cli/internal/fsx"
 	"github.com/maccavelli/gobble-cli/jsonx"
 	"github.com/maccavelli/gobble-cli/llm/catalog"
@@ -167,11 +169,13 @@ func (e *runEnv) loadRecent() []string {
 		return nil
 	}
 	var f recentFile
-	if err == nil {
+	if err != nil {
+		err = fsaccess.Explain(path, fsaccess.Read, err) // 0092-MADR K6b
+	} else {
 		err = jsonx.UnmarshalStrict(b, &f)
 	}
 	if err != nil {
-		e.out.Warnf("%s: %v; the recent models are not read", recentFileName, err)
+		e.warnFile(recentFileName, err, "; the recent models are not read")
 		return nil
 	}
 	e.recent = f.Recent
@@ -197,8 +201,27 @@ func (e *runEnv) rememberModel(ref string) {
 		}
 	}
 	if err != nil {
-		e.out.Warnf("%s: %v", recentFileName, err)
+		e.warnFile(recentFileName, err, "")
 	}
+}
+
+// warnFile warns of err, met on the state or cache file label names, with
+// suffix after it. A file fault D1 explained is warned once per path per run,
+// on stderr or under `gobble acp` in the log alone (0092-MADR K6b, X6, X11);
+// any other error, as a file that does not parse, is warned as before.
+func (e *runEnv) warnFile(label string, err error, suffix string) {
+	if _, ok := errors.AsType[*fsaccess.Error](err); ok {
+		e.reportFileFault(fmt.Errorf("%s: %w%s", label, err, suffix))
+		return
+	}
+	e.out.Warnf("%s: %v%s", label, err, suffix)
+}
+
+// reportCatalogFault reports the first fault of the kept listings in a run,
+// a read or a write, with D1's text; the others in the same run are not
+// repeated: once per run for the catalog directory (0092-MADR K4b-r, K4c-r).
+func (e *runEnv) reportCatalogFault(err error) {
+	e.catalogFaultOnce.Do(func() { e.reportFileFault(err) })
 }
 
 // stateFile is name in the state directory, which it creates owner-only.
@@ -312,14 +335,19 @@ func catalogFile(id, kind, fp string) (string, error) {
 }
 
 // readKept is provider id's kept listing for the credential kind and fp name,
-// when one exists within a day. It creates nothing (0046-MADR D6).
-func readKept(id, kind, fp string, now time.Time) kept {
+// when one exists within a day. It creates nothing (0046-MADR D6). A file that
+// exists and cannot be read is passed to report, when it is not nil, as D1's
+// error; the live listing is unaffected (0092-MADR K4b).
+func readKept(id, kind, fp string, now time.Time, report func(error)) kept {
 	path, err := catalogPath(id, kind, fp)
 	if err != nil {
 		return kept{}
 	}
 	b, err := os.ReadFile(path) //nolint:gosec // G304: the cache directory's own catalog/<id>.json
 	if err != nil {
+		if !errors.Is(err, fs.ErrNotExist) && report != nil {
+			report(fsaccess.Explain(path, fsaccess.Read, err))
+		}
 		return kept{}
 	}
 	var k keptListing
@@ -329,18 +357,21 @@ func readKept(id, kind, fp string, now time.Time) kept {
 	return kept{models: k.Models, usable: k.Usable, at: k.FetchedAt}
 }
 
-// writeKept keeps a live listing on disk for the next run; a failure is
-// not reported, since the listing itself succeeded.
-func writeKept(id, kind, fp string, r provider.Listing) {
+// writeKept keeps a live listing on disk for the next run. The listing
+// itself succeeded, so a failure does not fail it: a file fault, the
+// directory's included, is passed to report, when it is not nil, as D1's
+// error (0092-MADR K4c, K4d).
+func writeKept(id, kind, fp string, r provider.Listing, report func(error)) {
 	path, err := catalogFile(id, kind, fp)
-	if err != nil {
-		return
+	if err == nil {
+		var b []byte
+		if b, err = jsonx.MarshalStrict(keptListing{Models: r.Models, Usable: r.Usable, FetchedAt: r.FetchedAt}); err == nil {
+			err = writePrivate(path, b)
+		}
 	}
-	b, err := jsonx.MarshalStrict(keptListing{Models: r.Models, Usable: r.Usable, FetchedAt: r.FetchedAt})
-	if err != nil {
-		return
+	if _, ok := errors.AsType[*fsaccess.Error](err); ok && report != nil {
+		report(err)
 	}
-	_ = writePrivate(path, b) //nolint:errcheck // a kept listing is a convenience
 }
 
 // The syncs writePrivate makes: seams a test replaces to record or fail
@@ -357,23 +388,29 @@ var (
 // directory sync, after the rename, is returned, as fsx's atomic writes do.
 // A rename Windows refuses is not retried (0077-MADR W2 to W5, the owner's
 // "Sync the file and its folder").
+//
+// A failure is D1's error naming path: the temporary file beside it and the
+// rename are path's own write (0092-MADR K4c, K6b).
 func writePrivate(path string, data []byte) error {
 	tmp, err := os.CreateTemp(filepath.Dir(path), "."+filepath.Base(path)+".*.tmp")
 	if err != nil {
-		return err
+		return fsaccess.Explain(path, fsaccess.Write, err)
 	}
 	name := tmp.Name()
 	if _, err := tmp.Write(data); err != nil {
-		return errors.Join(err, tmp.Close(), os.Remove(name))
+		return errors.Join(fsaccess.Explain(path, fsaccess.Write, err), tmp.Close(), os.Remove(name))
 	}
 	if err := syncPrivateFile(tmp); err != nil {
-		return errors.Join(err, tmp.Close(), os.Remove(name))
+		return errors.Join(fsaccess.Explain(path, fsaccess.Write, err), tmp.Close(), os.Remove(name))
 	}
 	if err := tmp.Close(); err != nil {
-		return errors.Join(err, os.Remove(name))
+		return errors.Join(fsaccess.Explain(path, fsaccess.Write, err), os.Remove(name))
 	}
 	if err := os.Rename(name, path); err != nil {
-		return errors.Join(err, os.Remove(name))
+		return errors.Join(fsaccess.Explain(path, fsaccess.Replace, err), os.Remove(name))
 	}
-	return syncPrivateDir(filepath.Dir(path))
+	if err := syncPrivateDir(filepath.Dir(path)); err != nil {
+		return fsaccess.Explain(path, fsaccess.Write, err)
+	}
+	return nil
 }

@@ -137,7 +137,9 @@ func (a *Agent) skills(s *liveSession) []skill.Skill {
 		}
 	}
 	if o.ConfigDir != "" {
-		sources = append(sources, skill.Source{Dir: filepath.Join(o.ConfigDir, "skills")})
+		// The config directory's source: a file there gobble cannot read is
+		// noted with D1's text (0092-MADR K7c).
+		sources = append(sources, skill.Source{Dir: filepath.Join(o.ConfigDir, "skills"), Config: true})
 	}
 	if o.Home != "" {
 		sources = append(sources, skill.Source{Dir: filepath.Join(o.Home, ".agents", "skills"), Agents: true})
@@ -166,15 +168,17 @@ func (a *Agent) skills(s *liveSession) []skill.Skill {
 // logged once per session.
 func (a *Agent) templates(s *liveSession) []sysprompt.Template {
 	o := a.prompt
-	var dirs []string
+	var dirs []sysprompt.TemplateDir
 	project := filepath.Join(s.cwd, ".gobble", "prompts")
 	if s.trust.Trusted {
-		dirs = append(dirs, project)
+		dirs = append(dirs, sysprompt.TemplateDir{Dir: project})
 	}
 	if o.ConfigDir != "" {
-		dirs = append(dirs, filepath.Join(o.ConfigDir, "prompts"))
+		// The config directory's prompts: a file there gobble cannot read is
+		// noted with D1's text (0092-MADR K7d).
+		dirs = append(dirs, sysprompt.TemplateDir{Dir: filepath.Join(o.ConfigDir, "prompts"), Config: true})
 	}
-	found, diags := sysprompt.LoadTemplates(dirs)
+	found, diags := sysprompt.LoadTemplateDirs(dirs)
 	builtins := a.handlers()
 	out := make([]sysprompt.Template, 0, len(found))
 	for _, t := range found {

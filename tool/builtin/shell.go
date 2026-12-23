@@ -80,7 +80,7 @@ func runShell(ctx context.Context, sh shell, o Options, in shellIn, env tool.Env
 		return runTerminal(ctx, env.Terminal, sh, o, program, dir, in, env, timeout)
 	}
 
-	out := &spill{dir: o.OutputDir}
+	out := &spill{dir: o.OutputDir, report: o.ReportOutput}
 	// Not CommandContext: on cancel that kills only the leader, and the
 	// runner stops the whole tree itself (stop).
 	cmd := exec.Command(program, sh.args(in.Command)...) //nolint:gosec,noctx // G204: the model's command, behind the session's approval; noctx: as above
@@ -306,7 +306,7 @@ func runTerminal(ctx context.Context, term tool.Terminal, sh shell, o Options, p
 	case res.exit == (tool.TerminalExit{}) && output.Exit != nil:
 		res.exit = *output.Exit
 	}
-	out := &spill{dir: o.OutputDir}
+	out := &spill{dir: o.OutputDir, report: o.ReportOutput}
 	_, _ = out.Write([]byte(output.Output)) //nolint:errcheck // spill records its own error
 	out.close()
 	switch {

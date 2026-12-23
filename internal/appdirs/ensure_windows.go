@@ -3,8 +3,9 @@
 package appdirs
 
 import (
-	"fmt"
 	"os"
+
+	"github.com/maccavelli/gobble-cli/internal/fsaccess"
 )
 
 // EnsurePrivateDir creates dir (and parents) as a user-owned private directory.
@@ -29,7 +30,7 @@ func EnsurePrivateDir(dir string) error {
 		return err
 	}
 	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return fmt.Errorf("mkdir %s: %w", dir, err)
+		return fsaccess.Explain(dir, fsaccess.Create, err) // 0092-MADR K6b
 	}
 	return checkPrivateDir(dir)
 }

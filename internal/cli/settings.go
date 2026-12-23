@@ -15,6 +15,7 @@ import (
 	"github.com/maccavelli/gobble-cli/acpserver"
 	"github.com/maccavelli/gobble-cli/compaction"
 	"github.com/maccavelli/gobble-cli/internal/config"
+	"github.com/maccavelli/gobble-cli/internal/fsaccess"
 	"github.com/maccavelli/gobble-cli/internal/fsx"
 	"github.com/maccavelli/gobble-cli/llm"
 	"github.com/maccavelli/gobble-cli/permission"
@@ -214,6 +215,10 @@ func (e *runEnv) ensureGlobalSettings(file string) {
 		if _, serr := os.Stat(file); serr == nil {
 			return // another gobble created it first
 		}
+		if _, ok := errors.AsType[*fsaccess.Error](err); ok {
+			e.warnf("%v", err) // D1's text names the file (0092-MADR K5c)
+			return
+		}
 		e.warnf("create %s: %v", file, err)
 	}
 }
@@ -233,7 +238,8 @@ func (e *runEnv) seedModelsJSON(dir string) {
 	if err == nil || e.logs == nil {
 		return
 	}
-	message := "create " + path + ": " + err.Error()
+	// D1's text in the record, still log-only (0092-MADR K5c; 0079-MADR J7).
+	message := fsaccess.Explain(path, fsaccess.Create, err).Error()
 	if errors.Is(err, fsx.ErrTempLeft) {
 		message = "created " + path + "; " + err.Error()
 	}

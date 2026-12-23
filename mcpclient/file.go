@@ -14,6 +14,7 @@ import (
 	"slices"
 
 	"github.com/maccavelli/gobble-cli/internal/filelock"
+	"github.com/maccavelli/gobble-cli/internal/fsaccess"
 	"github.com/maccavelli/gobble-cli/internal/fsx"
 	"github.com/maccavelli/gobble-cli/jsonx"
 )
@@ -144,14 +145,25 @@ func Remove(path, name string) (removed bool, err error) {
 // entry. It waits as filelock.EditPolicy says while another process holds
 // it (0018-MADR D18; 0018-PLAN P7).
 func lockForEdit(path string) (release func() error, err error) {
+	// A refusal of the file system is D1's error naming the directory or the
+	// lock; a lock another gobble holds keeps its text (0092-MADR K5c, L2, L3).
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-		return nil, err
+		return nil, fsaccess.Explain(filepath.Dir(path), fsaccess.Create, err)
 	}
 	release, err = filelock.Lock(context.Background(), path+".lock", filelock.EditPolicy)
 	if err != nil {
+		if explained := fsaccess.ExplainOS(path+".lock", fsaccess.Lock, err); isExplained(explained) {
+			return nil, explained
+		}
 		return nil, fmt.Errorf("lock %s: %w", path, err)
 	}
 	return release, nil
+}
+
+// isExplained reports whether err holds D1's error.
+func isExplained(err error) bool {
+	_, ok := errors.AsType[*fsaccess.Error](err)
+	return ok
 }
 
 // readForEdit reads an mcp.json for an edit; a missing file is empty.
@@ -161,7 +173,7 @@ func readForEdit(path string) (text []byte, top, servers []member, err error) {
 		return nil, nil, nil, nil
 	}
 	if err != nil {
-		return nil, nil, nil, err
+		return nil, nil, nil, fsaccess.Explain(path, fsaccess.Read, err) // 0092-MADR K5b
 	}
 	top, servers, err = parseFile(text)
 	return text, top, servers, err
@@ -198,6 +210,9 @@ func writeEdit(path string, text []byte, top, servers []member) error {
 	}
 	// A new mcp.json is 0600: it can hold literal header and env values.
 	if err := fsx.WriteFileMode(path, append(doc, '\n'), 0o600); err != nil {
+		if explained := fsaccess.ExplainOS(path, fsaccess.Write, err); isExplained(explained) {
+			return explained // 0092-MADR K5c
+		}
 		return fmt.Errorf("write %s: %w", path, err)
 	}
 	return nil

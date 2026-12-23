@@ -15,11 +15,14 @@ package appdirs
 import (
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"strings"
 	"sync"
 
 	"golang.org/x/sys/windows"
+
+	"github.com/maccavelli/gobble-cli/internal/fsaccess"
 )
 
 // privateDACL grants the owner and SYSTEM full control and nobody else, with
@@ -95,7 +98,9 @@ func checkPrivateDir(dir string) error {
 		return fmt.Errorf("appdirs: read owner of %s: %w", dir, err)
 	}
 	if !owner.Equals(want) {
-		return fmt.Errorf("appdirs: %s not owned by current user", dir)
+		// A refusal, never a repair; D1's text names the owner and the fix
+		// (0092-MADR K4d, K6c).
+		return fsaccess.Explain(dir, fsaccess.Write, fmt.Errorf("appdirs: %s not owned by current user: %w", dir, fs.ErrPermission))
 	}
 
 	if isPrivateDACL(sd.String(), want) {
@@ -121,7 +126,7 @@ func applyPrivateDACL(path string) error {
 	if err := windows.SetNamedSecurityInfo(path, windows.SE_FILE_OBJECT,
 		windows.DACL_SECURITY_INFORMATION|windows.PROTECTED_DACL_SECURITY_INFORMATION,
 		nil, nil, acl, nil); err != nil {
-		return fmt.Errorf("appdirs: set private DACL on %s: %w", path, err)
+		return fsaccess.Explain(path, fsaccess.Write, fmt.Errorf("appdirs: set private DACL on %s: %w", path, err))
 	}
 	return nil
 }

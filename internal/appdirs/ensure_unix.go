@@ -4,8 +4,11 @@ package appdirs
 
 import (
 	"fmt"
+	"io/fs"
 	"os"
 	"syscall"
+
+	"github.com/maccavelli/gobble-cli/internal/fsaccess"
 )
 
 // Provenance: magic-cli-remote internal/appdirs/ensure_unix.go at 9778cbc1
@@ -27,7 +30,7 @@ func EnsurePrivateDir(dir string) error {
 		return err
 	}
 	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return fmt.Errorf("mkdir %s: %w", dir, err)
+		return fsaccess.Explain(dir, fsaccess.Create, err) // 0092-MADR K6b
 	}
 	return validatePrivateDir(dir)
 }
@@ -48,11 +51,13 @@ func validatePrivateDir(dir string) error {
 		return fmt.Errorf("appdirs: cannot inspect ownership of %s", dir)
 	}
 	if int(st.Uid) != os.Getuid() {
-		return fmt.Errorf("appdirs: %s not owned by current user", dir)
+		// A refusal, never a repair; D1's text names the owner and the fix
+		// (0092-MADR K4d, K6c).
+		return fsaccess.Explain(dir, fsaccess.Write, fmt.Errorf("appdirs: %s not owned by current user: %w", dir, fs.ErrPermission))
 	}
 	if fi.Mode().Perm()&0o077 != 0 {
 		if err := os.Chmod(dir, 0o700); err != nil { //nolint:gosec // G302: a directory needs its search bit; 0700 is owner-only
-			return fmt.Errorf("chmod %s: %w", dir, err)
+			return fsaccess.Explain(dir, fsaccess.Write, err)
 		}
 		// Re-check after chmod.
 		fi, err = os.Lstat(dir)

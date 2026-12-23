@@ -51,7 +51,7 @@ func (f *SharedFlags) configureStore(e *runEnv, base string) error {
 		if err != nil {
 			return usageErrorf("--session-dir %s: %v", f.SessionDir, err)
 		}
-		e.store = jsonl.New(dir, jsonl.Options{Flat: true, Logger: e.log()})
+		e.store = jsonl.New(dir, jsonl.Options{Flat: true, Logger: e.log(), Report: e.reportFileFault})
 	}
 	return nil
 }

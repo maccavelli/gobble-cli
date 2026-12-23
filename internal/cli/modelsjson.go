@@ -13,6 +13,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/maccavelli/gobble-cli/internal/fsaccess"
 	"github.com/maccavelli/gobble-cli/internal/fsx"
 	"github.com/maccavelli/gobble-cli/llm/catalog"
 	"github.com/maccavelli/gobble-cli/llm/provider"
@@ -98,6 +99,9 @@ func (e *runEnv) loadModelsJSON(path string) (*catalog.ModelsJSON, error) {
 		return nil, nil
 	}
 	if err != nil {
+		// D1's text, in the warning and in what auth status and its --json
+		// show (0092-MADR K5g, X5).
+		err = fsaccess.Explain(path, fsaccess.Read, err)
 		e.log().Warn("models.json", slog.String("message", "cannot be read, so it is ignored: "+err.Error()), slog.String("file", path))
 		return nil, err
 	}

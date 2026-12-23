@@ -42,6 +42,10 @@ type Options struct {
 	// gobble-bash-<id>.log files kept 7 days. read may open files there
 	// without asking. Empty is gobble-output in the OS temp directory.
 	OutputDir string
+	// ReportOutput, when set, is told a failure to write a command's whole
+	// output to OutputDir, as D1's error; the model is told it too
+	// (0092-MADR K6b, K6b-r).
+	ReportOutput func(error)
 	// UseClientTerminal runs bash in the client's terminal when the client
 	// offers terminals (tool.Env.Terminal), so the user can watch it
 	// (0005-PLAN F1d-3). Off, or with no client terminal, bash runs here.

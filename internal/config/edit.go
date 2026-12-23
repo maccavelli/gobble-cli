@@ -15,6 +15,7 @@ import (
 	"go.yaml.in/yaml/v3"
 
 	"github.com/maccavelli/gobble-cli/internal/filelock"
+	"github.com/maccavelli/gobble-cli/internal/fsaccess"
 	"github.com/maccavelli/gobble-cli/internal/fsx"
 )
 
@@ -74,27 +75,39 @@ func edit(file string, e Edit) (err error) {
 	defer func() { err = errors.Join(err, release()) }()
 	data, err := fsx.ReadRegularFile(file, fsx.ConfigLimit)
 	if err != nil {
-		return err
+		return fsaccess.Explain(file, fsaccess.Read, err) // 0092-MADR K5c
 	}
 	out, err := Apply(file, data, e)
 	if err != nil || bytes.Equal(out, data) {
 		return err
 	}
-	return fsx.WriteFileMode(file, out, 0o644)
+	return fsaccess.ExplainOS(file, fsaccess.Write, fsx.WriteFileMode(file, out, 0o644))
 }
 
 // lockSettings takes file's edit lock, <file>.lock, creating its directory
 // first. It waits as filelock.EditPolicy says while another process holds
 // it, as mcp.json's edits do (0018-MADR D18; 0018-PLAN P7).
+//
+// A refusal of the file system is D1's error naming the directory or the
+// lock; a lock another gobble holds keeps its text (0092-MADR K5c, L2, L3).
 func lockSettings(file string) (release func() error, err error) {
 	if err := os.MkdirAll(filepath.Dir(file), 0o750); err != nil {
-		return nil, err
+		return nil, fsaccess.Explain(filepath.Dir(file), fsaccess.Create, err)
 	}
 	release, err = filelock.Lock(context.Background(), file+".lock", filelock.EditPolicy)
 	if err != nil {
+		if explained := fsaccess.ExplainOS(file+".lock", fsaccess.Lock, err); isExplained(explained) {
+			return nil, explained
+		}
 		return nil, fmt.Errorf("lock %s: %w", file, err)
 	}
 	return release, nil
+}
+
+// isExplained reports whether err holds D1's error.
+func isExplained(err error) bool {
+	_, ok := errors.AsType[*fsaccess.Error](err)
+	return ok
 }
 
 func unsafeEdit(file, path string) error {

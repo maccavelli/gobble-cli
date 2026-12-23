@@ -146,7 +146,8 @@ func TestSeedModelsJSONFails_0079(t *testing.T) {
 				t.Fatalf("exit %d, stderr %q", r.code, r.stderr)
 			}
 			noSeedingLine(t, r.stderr)
-			want := "create " + filepath.Join(c.home, "models.json") + ": planted"
+			// D1's text in the record (0092-MADR K5c; 0092-PLAN P3 step 10).
+			want := "cannot create " + filepath.Join(c.home, "models.json") + ": planted"
 			if !hasSeedRecord(t, c.home, want) {
 				t.Errorf("the log lacks a models.json record with %q:\n%s", want, logOf(t, c.home))
 			}

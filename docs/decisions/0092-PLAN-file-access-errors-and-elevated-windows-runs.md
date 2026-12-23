@@ -83,7 +83,8 @@ deviation, recorded in the execution record. No file is added to any phase's sco
 * *(2026-12-22, P0 pass 2.)* K5g: `internal/cli/modelsjson.go`, `config.go`, `auth.go` (and `completion.go`, kept silent,
   with its test). K7a to K7d: `prompt/context.go`, `prompt/template.go`, `skill/skill.go`, and `acpserver/sysprompt.go`
   (the config directory's sources), which 0089 also changes: P3's edits there wait until no other record's change to that
-  file is uncommitted, as DEP3 waits for `go.mod`.
+  file is uncommitted, as DEP3 waits for `go.mod`. *(2026-12-22, after P3 pass 1, the owner, verbatim: "Land with 0092 P3
+  now (Recommended)": `acpserver/sysprompt.go` joins P3's files; 0089 P5, not yet built, builds on top of it.)*
 * Tests beside each; a Windows-only test helper for a filtered token (P0 proves it), and *(2026-12-22, MADR EV1)* one for
   the simulated administrator token.
 * `docs/guides/` troubleshooting entry for "gobble cannot read its own files" (~~P5~~ P6); this pair's index rows.
@@ -276,7 +277,7 @@ Exit: as every phase; the Windows tests green on a Windows host.
 
 Exit: as every phase.
 
-### P3: the other files (rows K2 to K6, L1 to L3; *2026-12-22:* K2c-r, K3b-r, K4b-r, K4c-r, K6b-r)
+### P3: the other files (rows K2 to K6, L1 to L3; *2026-12-22:* K2c-r, K3b-r, K4b-r, K4c-r, K6b-r; *P3 pass 1:* RG5)
 
 *(2026-12-22, Q4 ruling.)* "Per Q4" below means one warning per path per run on the terminal, naming the path and
 `gobble doctor permissions` (MADR K2c-r); under ACP, the log file only (X11). Each Q4 test asserts the path and the command.
@@ -318,6 +319,20 @@ disk full, names no command, MADR X7.)*
     (`internal/cli/modelsjson_0079_test.go:173-174`, `created <path>; temporary file left: `, if D1's text reaches that record).
     With P2's two, these are the five; twelve more touch D1's sites but assert loosely and are re-run, not changed (P0's
     inventory).
+11. *(2026-12-22, P3 pass 1, MADR RG5, the owner's "Fix in P3, os.SameFile (Recommended)"; P3's first task.)*
+    `internal/fsaccess/explain.go`: on macOS `CheckRoleDir` compares each system tree with the resolved path by identity
+    (`os.SameFile` on the path and each existing directory above it) as well as by spelling, and finds the data volume the
+    same way. Test, red on P2's code: `TestCheckRoleDirMacCaseVariants` (macOS, real); plants: back to the Windows-only
+    fold, the data volume by spelling alone.
+12. *(2026-12-22, P3 pass 2: deviation, below; MADR "Rulings of 2026-12-22, P3 pass 2": K4d-w, K6c-w, K6b-w, K5b-p, TH1,
+    K3b-g, K6b-f, K6b-d.)* The review's fixes. (a) The Windows leg moves from P4 to P3: `TestEnsurePrivateDirForeignOwnerFixWindows`
+    and `TestEnsurePrivateDirDACLFailureFix` (`internal/fsaccess`, Windows), each with a plant, run natively. (b)
+    `mcpclient.Load`'s unreadable-file error is D1's text alone (`TestLoadUnreadableNamesPathOnce`). (c) `SetForeignOwner` leaves
+    production code for `internal/fsaccess/fsaccesstest`, over `internal/fsaccess/internal/seam`, under a mutex; archtest rule 14
+    keeps non-test code from importing it (`TestSetForeignOwnerRestores`, `TestSetForeignOwnerConcurrent`, `TestImportRules`).
+    (d) The two behaviour changes of P3's code that no row decided are rows: `match`'s literal listing
+    (`TestStoreDirWithPatternCharactersListedLiterally`) and `spill`'s first error (`TestSpillKeepsFirstError`); the
+    `spill.fail`/`report` lock question is answered, K6b-d, with no change.
 
 Exit: as every phase.
 
@@ -1252,3 +1267,283 @@ roots: 0`. `make check-records` and `make markdownlint` on the scratch clone wit
 **Not done.** X10t (`signinrun.go:138`), above, waits for the owner. A Windows case of RG2: a directory link there needs a
 privilege, so the leg is Unix; RG1's Windows registration cases pin the same guard. RG3's data-volume rule is tested on macOS
 and, through the seams, on Linux; no Windows case applies. P3 is not built.
+
+
+### P3, pass 1 (2026-12-22)
+
+**Base.** HEAD `2851de8` (P1 and P2, pushed). Every run used a scratch clone of it holding this pass's files only; the other
+sessions' uncommitted files (0090's records, `docs/README.md`) and 0089 P5's `acpserver/**` and `subagent/**` were not touched
+or run. Nothing staged or committed.
+
+**Ruling recorded first (2026-12-22, owner, verbatim): "Fix in P3, os.SameFile (Recommended)".** P2 pass 2's delta check
+found that on this macOS machine a system tree spelled in another case passed RG1's guard. MADR row RG5 (under "Rulings of
+2026-12-22, P3 pass 1"), with dated notes on RG1 and RG3; P3 step 11 is its work, P3's first task.
+
+**Step 0, re-ground.** Every line the MADR cites for P3's rows (F8 to F13, K2 to K7, L3, X11, RG1's `under`), read at
+`2851de8` (a scratch script over the cited ranges, its output in the pass's scratch directory). The text of each is unchanged;
+some moved with P2's edits: `internal/cli/line.go`'s history opener is now `:323-338` (F8 cites `:314-329`), the
+`<state>/output` option `internal/cli/agent.go:464` (F13 cites `:448`), `config.go`'s read loop `:367-375`. None is a stop.
+
+**What was built.**
+
+* RG5 (`internal/fsaccess/explain.go`): on macOS `CheckRoleDir` also compares each tree with the resolved path by identity,
+  `os.SameFile` on the path and each existing directory above it (`ancestorIs`), and finds the data volume the same way
+  (`firmByIdentity`), so `/SYSTEM/Volumes/Data/<rest>` is `/<rest>`. The spelled compare stays.
+* K2 (`internal/cli/editor/history.go`, `internal/cli/line.go`): `OpenHistory` and the save return D1's error naming
+  `history`; the line session wraps its history (`reportingHistory`), reads `Err` after each `Add`, and reports a failed save
+  through `reportFileFault`, once per path per run, log-only under ACP.
+* K3, L3 (`session/jsonl/store.go`): listing and `find` read each directory with `os.ReadDir` (`match`, `entries`) and report
+  one that cannot be listed through `Options.Report` (D1's text), which the CLI wires to `reportFileFault`; the others are still
+  listed. `Open`, `Read`, `create` and the append return D1's error naming the file, the directory or the lock; a lock is never
+  deleted.
+* K4 (`internal/cli/choice.go`, `models.go`): `readKept` and `writeKept` report a file fault, the directory's included, through
+  `reportCatalogFault`, which lets one through per run; `writePrivate` returns D1's error naming its file.
+* K5, K5g (`internal/config/resolve.go`, `edit.go`, `update.go`, `internal/cli/settings.go`, `modelsjson.go`,
+  `permission/store.go`, `trust.go`, `mcpclient/config.go`, `file.go`): the settings diagnostic, `config set`'s lock, read,
+  write and directory, the template's warning, the seed's log record, `permissions.json`'s, `trust.json`'s and `mcp.json`'s
+  reads, locks and writes, and `models.json`'s read (its warning, so `auth status` and `--json` too) carry D1's text.
+  Completion stays silent.
+* K6 (`internal/cli/choice.go`, `refusal.go`, `observation.go`, `editor/external.go`, `internal/logging/rolling.go`,
+  `tool/builtin/output.go`, `builtin.go`, `shell.go`, `internal/cli/agent.go`, `internal/appdirs/ensure_unix.go`,
+  `ensure_windows.go`, `security_windows.go`): the recent models', reasoning refusals' and output caps' reads and writes, the
+  `/edit` temporary file, the log file's open (the "no log file" warning), `<state>/output` (the model told D1's text, and
+  `ReportOutput` warned once), and `EnsurePrivateDir`'s create, chmod and owner refusal carry D1's text. A file fault is warned
+  once per path per run through `reportFileFault` (`warnFile`); a file that does not parse is warned as before.
+* K7a, K7b (`prompt/context.go`): the config directory's context candidates (a `stat` seam beside `readFile`) and its
+  `SYSTEM.md` and `APPEND_SYSTEM.md` give one diagnostic each with D1's text for an error other than not-exist; the project's
+  keep today's.
+* K7c, K7d, package side (`skill/skill.go`, `prompt/template.go`): `skill.Source.Config` and `prompt.TemplateDir.Config`
+  (`LoadTemplateDirs`; `LoadTemplates` is it over unmarked directories) mark the config directory's source, whose directory,
+  ignore files, entries and files give one diagnostic each with D1's text; other sources keep today's. Each walker lists its
+  directory before reading the ignore files in it, so an unreadable directory is one diagnostic.
+* Step 10: `TestSeedModelsJSONFails_0079` and `TestSeedModelsJSONQuiet_0079/readonly_existing_install` expect
+  `cannot create <path>: ` (D1's text); `TestSeedModelsJSONTempLeft_0079` is unchanged (D1's text does not reach the leftover
+  record). Also changed: `choice_test.go`'s five calls take the new report argument (`nil`); `TestProcessSettingsReachTools`
+  asserts `ReportOutput` is set and clears it before its compare (a func compares only with nil); `prompt/context_test.go`'s
+  two `fromDir` calls take `false`.
+
+**Choices inside the rows, recorded for review.**
+
+* `fsaccess.SetForeignOwner` (`testhook.go`), a test hook like `fsx.SetRemoveTemp`: the owner cases of K2d, K3e and K5d live
+  in other packages, which cannot make a file another account owns.
+* `fsaccess.ExplainOS`: D1 for an `*fs.PathError` or `*os.LinkError` only, so a lock another gobble holds, or a cancelled wait,
+  keeps its text (L2).
+* `EnsurePrivateDir`'s owner refusal wraps `fs.ErrPermission`, so D1 classifies it as an owner cause; its action word is
+  `write`.
+* `mcpclient.Load` explains its read for every caller: each loads gobble's own `mcp.json` (`mcpConfigPath`).
+* Under `gobble acp` the tools get no `OutputDir`, so `<state>/output` is not used there and `ReportOutput` is nil
+  (`TestProcessSettingsReachTools` shows it); X11 holds for every site that warns.
+* The Windows rows K3f and K5e run in `internal/fsaccess`'s external test package, which reaches `session/jsonl`, `config`
+  and `permission`; `export_windows_test.go` exports the EV1 harness to it, and `TestMain`'s EV1a check covers it.
+
+**Scope note (2026-12-22), ratified: see the deviation entry below.** Files the rows cite but the PLAN's Scope does not name, edited here:
+`internal/cli/agent.go`, `sessions.go`, `models.go`, `refusal.go`, `observation.go`, `editor/external.go`,
+`permission/store.go`, `trust.go`, `mcpclient/config.go`, `file.go`, `internal/config/update.go`, `tool/builtin/output.go`,
+`builtin.go`, `shell.go`, and `internal/appdirs/ensure_unix.go`, `ensure_windows.go`, `security_windows.go` (Scope names them
+for P4; P3 step 6 names `EnsurePrivateDir`'s refusal); new: `internal/fsaccess/testhook.go`; tests beside each. No other
+record's file was touched.
+
+**Red, then green.** RG5's red is on P2's code: `TestCheckRoleDirMacCaseVariants` over `2851de8`'s `explain.go`, this macOS
+machine, exit 1: `FAIL upper-library: CheckRoleDir(/LIBRARY/gobble-0092-absent) = <nil>, want it refused as inside the system
+folder /Library`, the same for the other four, and `FAIL link-upper-private-etc:` (registered, and `run sudo chown -R <user>
+'/PRIVATE/ETC'`). Every other new test's red is its plant below: each plant puts one site back as `2851de8` has it, so the
+test is seen failing on a planted copy (Rules, "Red, then green"). K3f and K5e change no code (MADR: "none (unchanged code)");
+their red is a planted input, their real-layout directory given 0.13.0's private DACL.
+
+| Row | Test |
+| --- | --- |
+| RG5 | `TestCheckRoleDirMacCaseVariants` (macOS) |
+| K2b, K2d | `TestHistoryOpenDeniedWarnsWithFix` |
+| K2c, K2c-r | `TestHistorySaveFailureReported` |
+| K3b, K3b-r | `TestListReportsUnreadableSessionDir` |
+| K3c, K3e | `TestOpenDeniedNamesPathAndFix` |
+| K3d | `TestCreateDeniedNamesPathAndFix` |
+| K3f | `TestSessionUsableAfterElevatedCreate` (Windows) |
+| K4b, K4b-r | `TestKeptListingDeniedReported` |
+| K4c, K4c-r | `TestKeptListingWriteDeniedReported` |
+| K4d, K6c | `TestEnsurePrivateDirForeignOwnerFix` (Unix; ~~its Windows case is P4's~~ *2026-12-22, P3 pass 2: its Windows case is P3's, K4d-w and K6c-w, `TestEnsurePrivateDirForeignOwnerFixWindows`*) || K5b, K5d | `TestSettingsUnreadableDiagnosticFix`, `TestGlobalConfigFilesUnreadableFix` |
+| K5c | `TestConfigSetDeniedNamesFix`, `TestSettingsTemplateWarningFix`, `TestModelsJSONSeedLogFix` |
+| K5e | `TestConfigUsableAfterElevatedCreate` (Windows) |
+| K5g | `TestModelsJSONUnreadableNamesFix`, `TestCompletionModelsJSONUnreadableQuiet`; `TestModelsJSONRefusesFIFO` (existing) green |
+| K6b, K6b-r | `TestStateFileErrorsCarryFix` (in `internal/cli`, `internal/logging`, `tool/builtin`) |
+| L3 | `TestLockDeniedNamesPathAndFix` |
+| X11 | `TestACPWarningsLogOnly` |
+| K7a, K7b | `TestConfigContextFileUnreadableFix`, `TestConfigSystemFilesUnreadableFix` (seams; every system) |
+| K7c, K7d | `TestConfigSkillsUnreadableFix`, `TestConfigPromptsUnreadableFix` (Unix) |
+
+Each Q4 test also asserts that a cause that is not a permission names no command: the file's place taken by a directory
+(history, the kept listing), a store directory that is a file (sessions), a link loop (K7c, K7d's entries), an I/O error
+through the seam (K7a).
+
+**Green, final files.** This macOS machine, the changed packages (`go test -count=1` over `internal/fsaccess`, `appdirs`,
+`internal/cli/...`, `session/...`, `internal/config`, `permission`, `mcpclient`, `internal/logging`, `tool/builtin`, `prompt`,
+`skill`, `internal/filelock`, `internal/archtest`), exit 0. The Linux machine and the Windows laptop: CI's steps, below.
+The Windows laptop, `go test -count=1 -v` of `TestSessionUsableAfterElevatedCreate` (K3f), `TestConfigUsableAfterElevatedCreate` (K5e) and `TestEV1ThreadsHaveNoPrivileges`, under EV1a, exit 0, all three PASS, none skipped: the session directory, `.jsonl` and lock, and `settings.yaml` with its lock, `permissions.json` and `models.json`, each made by EV1's simulated administrator and checked to be owned by Administrators first, were listed, opened, appended, locked, rewritten and created beside by the harness token.
+
+**Plants** (go-shared `plant.py`, byte-identical to the copy P1 and P2 used; each scoped to its row's test, each `want` the
+test's own failure text; the plants files in the pass's scratch directory). The Linux machine: `plants: 55 run, 52 caught, 3
+not caught` on the first run. The three not caught (`K5b-settings-site`, `K5b-mcp-site`, `K5g-config-validate-site`) did not
+build: each removed the file's only use of `fsaccess`, an unused import; each now keeps a use, and on this macOS machine each
+was caught (`FAIL diagnostic:`, `FAIL mcp.json:`, `FAIL config-validate:`). After the lint fix below, the plants whose anchors
+it touched were re-run there and caught (`K5c-lock-site`, `K5c-template-lock-site`, `K3b-silent-skip`, `K5c-write-site`). This
+macOS machine, the macOS-only plants: `plants: 2 run, 2 caught` (RG5 back to the Windows-only fold, `FAIL upper-library:`;
+the data volume by spelling alone, `FAIL upper-data-volume-library:`). The Windows laptop: `plants: 4 run, 4 caught` (K7a's
+three, K7b's one, through the seams), and the two planted inputs `plants: 2 run, 2 caught` (the real layout's data and config directories given 0.13.0's private DACL: `FAIL K3f: reported cannot list <data>…`, `FAIL K5e: config set: cannot lock <config>…`). In all 63 plants, 63 caught (55 Unix, 2 macOS-only, 4 Windows seams, 2 Windows inputs), three after the corrected rebuild.
+
+**Gates (CI's steps, `.github/workflows/ci.yml` and `docs.yml`),** spread over the hosts, never all on one:
+
+* The Linux machine: `go test -count=1 ./...` exit 0; `go -C acpext test -count=1 ./...` exit 0; `make archtest` exit 0;
+  `go mod tidy -diff` and `go -C acpext mod tidy -diff` exit 0, no diff (`go.mod` and `go.sum` unchanged);
+  `make check-test-isolation` exit 0 (`files written above the temp roots: 0`, `entries left in the temp roots: 0`); `make check-records` and `make markdownlint` exit 0; `make preflight` first exit 2, five lint findings in this pass's code (three
+  `errorlint` on `explained != err`, now `isExplained`; `gosec` G703 on `isDirEntry`'s `os.Stat`, now a reasoned
+  `nolint`; `revive` confusing-naming of `list` beside `List`, now `entries`), then on the final files, with `go test` of the three packages the fix touched, exit 0 (`0 issues` for both modules, check-records `rows=164 fail=0 skipped=16`, markdownlint `0 issues`).
+* The Windows laptop: `go test -count=1 ./...` exit 0; `go -C acpext test -count=1 ./...` exit 0; `make archtest` exit 0;
+  `make preflight` first exit 2 (the same five findings), then, on the final files, exit 0 (`0 issues` for both modules,
+  check-records `rows=164 fail=0 skipped=16`, markdownlint `0 issues`).
+* This macOS machine: `make race` exit 0 (both modules); `golangci-lint run` over the changed packages, `0 issues`;
+  `go build` for darwin, and with `CGO_ENABLED=0` for linux and windows, exit 0; `GOOS=windows go vet ./internal/fsaccess/`
+  exit 0; `make check-records` and `make markdownlint` on the records with this entry, exit 0 each.
+* Not run: the Linux `make race` (the coordinator's pre-push run), `actionlint` (no workflow changed).
+
+**Not done.**
+
+* ~~K7c and K7d are built in `skill` and `prompt` but not wired: `acpserver/sysprompt.go` must mark the config directory's
+  source (`Config: true`) and call `LoadTemplateDirs`. That file is 0089 P5's now (PLAN P3 step 9: wait). The patch is in the
+  pass's scratch directory (`k7cd-sysprompt-wiring.patch`); until it lands, a refused config `skills/` or `prompts/` file is
+  silent as at `2851de8`.~~ *(2026-12-22: wired by the owner's ruling, "P3 pass 1, the owner's rulings" below.)*
+* *(2026-12-22: amended in the MADR, below.)* K7c's "`Expand`'s read (`:267`) keeps its error, with D1's text" has nothing to carry: `skill.Expand` returns `(text, false)`
+  and drops the error, so no surface shows it. Left unchanged; put to the owner.
+* The Linux `-race` run is the coordinator's pre-push run; `make race` ran on this macOS machine.
+* `docs/README.md` needs no change: the pair's rows and status at HEAD are still true.
+
+
+### P3, pass 1: the owner's rulings and the follow-up (2026-12-22)
+
+**The owner's rulings on pass 1's three questions, verbatim, 2026-12-22.**
+
+* K7c and K7d's wiring: "Land with 0092 P3 now (Recommended)". `acpserver/sysprompt.go` joins P3's files (Scope, dated
+  note). 0089 P5, not yet built, builds on top of it; its records-only pass notes the patch.
+* **Deviation, ratified 2026-12-22.** The owner, verbatim: "Ratify, then review (Recommended)". The 17 files pass 1's scope
+  note lists (`internal/cli/agent.go`, `sessions.go`, `models.go`, `refusal.go`, `observation.go`, `editor/external.go`,
+  `permission/store.go`, `trust.go`, `mcpclient/config.go`, `file.go`, `internal/config/update.go`, `tool/builtin/output.go`,
+  `builtin.go`, `shell.go`, `internal/appdirs/ensure_unix.go`, `ensure_windows.go`, `security_windows.go`) and the new
+  test-only hook `internal/fsaccess/testhook.go` (`SetForeignOwner`) join P3's files, with the tests beside each. The
+  coordinator runs P3's full code review next.
+* K7c's `Expand` read: "Amend the row (Recommended)". MADR K7c carries a dated note: `skill.Expand` discards its read's error by
+  design (`skill/skill.go:267` at `2851de8`), so "keeps its error" does not apply to that read.
+
+**The wiring built.** `acpserver/sysprompt.go`, as pass 1's patch gave it: the config directory's skills source is
+`skill.Source{…, Config: true}`, and `templates` loads through `sysprompt.LoadTemplateDirs` with the config directory's
+prompts marked `Config: true`; the project's are unmarked (N2). The session's existing `note` shows each diagnostic once
+(log-only under ACP, X11). Test, `TestConfigSkillsAndPromptsNoted` (`acpserver`, Unix): a config `skills/bad/SKILL.md` and a
+config `prompts/bad.md`, each mode 000; after one prompt the log holds a note for each with D1's text, `cannot read <path>:
+access denied`, and `gobble doctor permissions --fix`. Red is its plants: each mark dropped (pass 1's behaviour, as at
+`2851de8`).
+
+**Plants** (the Linux machine, `run-on-host --need linux --no-wsl --with-git`): `plants: 12 run, 12 caught, 0 not caught`:
+the two wiring plants (`K7c-wiring-unmarked`, `FAIL skills:`; `K7d-wiring-unmarked`, `FAIL prompts:`) and pass 1's ten K7c and
+K7d package plants again. In all for P3, 65 plants, 65 caught.
+
+**Gates.** The Linux machine: `go test -count=1 ./acpserver/ ./skill/ ./prompt/`, exit 0. This macOS machine:
+`golangci-lint run ./acpserver/` for darwin, and with `CGO_ENABLED=0` for `GOOS=linux` and `GOOS=windows`, `0 issues` each;
+`go vet ./acpserver/` for the three, exit 0 each; `make check-records` and `make markdownlint` on a scratch copy holding
+these records, exit 0 each.
+
+### P3, pass 2 (2026-12-22)
+
+**Deviation, 2026-12-22 (dated entry).** P3's full code review returned FIX REQUIRED. Found: (1) a scratch plants file,
+`p3-plants-k7.json`, at the repository's top, on pass 1's staging list; (2) the Windows owner refusal and the DACL-failure
+message (`internal/appdirs/security_windows.go`, both rewritten through `fsaccess.Explain` in pass 1) had no test and no
+plant, the PLAN placing that case in P4 (step 7's table, "its Windows case is P4's"); (3a) `mcpclient/config.go`'s error
+printed the path twice, D1's text already starting `cannot read <path>:`; (3b) the test hook `SetForeignOwner` was exported
+from a production file, with no build tag and an unguarded swap; (4) two behaviour changes of P3's code that no row decided.
+Decided: (1) no ruling, the file moved out of the tree; (2) the owner, verbatim, "Add the Windows leg now (Recommended)";
+(3) the owner, verbatim, "Fix both in pass 2 (Recommended)"; (4) rows, no ruling, recorded as built. MADR "Rulings of
+2026-12-22, P3 pass 2" carries the rows K4d-w, K6c-w, K6b-w, K5b-p, TH1, K3b-g, K6b-f, K6b-d; P3 step 12 carries the work;
+step 7's table has the ~~struck~~ Windows case moved. Files added to P3's scope: `internal/fsaccess/privatedir_windows_test.go`,
+`export_windows_test.go` (a `SetSecurity` export), `fsaccesstest/` and `internal/seam/` (new, `internal/fsaccess`),
+`internal/archtest/check.go`, `check_test.go`, `doc.go` (rule 14), `mcpclient/fileaccess_0092_test.go`,
+`session/jsonl/literal_0092_test.go`, `tool/builtin/spillfirst_0092_test.go`. `internal/fsaccess/testhook.go`, which pass 1's
+scope note named as new, is deleted.
+
+**Base.** HEAD `2851de8` and pass 1's uncommitted files in the shared tree; every run used a scratch clone of the tree's
+files (`git clone --shared`, then the tree laid over it); the other sessions' uncommitted records were not touched. Nothing
+staged or committed.
+
+**What was done.**
+
+1. *The stray file.* `p3-plants-k7.json` moved out of the repository's top to the pass's evidence directory and off the
+   staging list. The copy script (`copy_to_tree.py`, scratch) now skips any untracked file at the clone's top and any
+   `p*-plants-*.json`, so a plants file cannot reach the tree again; this pass's runs sync the tree to the clone one way, and
+   nothing is copied back.
+2. *The Windows leg (K4d-w, K6c-w, K6b-w).* `privatedir_windows_test.go`, in `internal/fsaccess`'s external test package (it
+   reaches `appdirs`, and has EV1's harness): `TestEnsurePrivateDirForeignOwnerFixWindows` makes the directory as EV1's
+   simulated administrator, so Administrators owns it on every host, the CI runner's included, and asserts, under the
+   unprivileged harness token, `cannot write <dir>: owned by …Administrators, not by you; run "gobble doctor permissions
+   --fix" from an administrator terminal …`, no `not owned by current user`, and the owner unchanged (a refusal, never a
+   repair). `TestEnsurePrivateDirDACLFailureFix` makes the user's own directory with an OWNER RIGHTS entry granting read alone
+   (`SetSecurity`, owner and DACL in one call, so it holds on a host whose files default to Administrators), which takes
+   away the owner's implicit right to change the DACL, and asserts the error is exactly `cannot write <dir>: access denied;
+   run "gobble doctor permissions --fix"`. Both PASS natively on the Windows laptop, none skipped, under EV1a (no privilege
+   enabled).
+3. *`mcp.json`'s doubled path (K5b-p).* Red on pass 1's code: `TestLoadUnreadableNamesPathOnce`, this macOS machine, exit 1:
+   `FAIL once: the path appears 2 times in "<path>: cannot read <path>: access denied; …"`. `mcpclient.Load` now returns
+   D1's text alone; green.
+4. *The hook (TH1).* `fsaccess.SetForeignOwner` and `testhook.go` are gone. `internal/fsaccess/fsaccesstest.SetForeignOwner`
+   sets the owner in `internal/fsaccess/internal/seam`, which only `fsaccess` and `fsaccesstest` can import; the seam holds it
+   under an `RWMutex`, a restore puts back what was set before, and `fsaccess`'s `lookup` reads the seam, then the real owner
+   lookup. The two callers (`internal/cli/fileaccess_p3_0092_test.go`, `session/jsonl/fileaccess_0092_test.go`) import it. The
+   `fsaccess` package's own tests still replace `inspect` directly, as before: they are in the package and run one at a time.
+   Archtest rule 14: no non-test code imports `fsaccesstest`; `TestImportRules` has the cases (a production package, `fsaccess`
+   itself, a test importing it, the real graph).
+5. *The two rows nobody decided (K3b-g, K6b-f).* The session store's `match` reads directories (`os.ReadDir`,
+   `filepath.Match`) where `filepath.Glob` read the store's own path as a pattern, so a store directory holding `[`, `*` or
+   `?` is now listed and found; `TestStoreDirWithPatternCharactersListedLiterally`, nested and flat. `spill` keeps the first
+   error, which is what its field said; `TestSpillKeepsFirstError`.
+6. *The review's question, K6b-d: can `spill.fail` deadlock by calling `report` with `s.mu` held? No.* `fail` runs only under
+   `s.mu` (`save`, `open`, `close`, each called from `Write` or `close`, which lock it). `report` is `Agent.reportFileFault`
+   (`internal/cli/credentials.go`): `fsaccess.Reporter.Report` takes the reporter's own mutex for its `seen` map and releases
+   it before it calls the sink (`report.go`, `r.mu.Unlock()` then `r.sink(err)`); the sink is `runEnv.warnf`, which logs
+   through `slog` (ACP) or writes one line to stderr through `Output.diag`, which takes no lock. None of them calls a method
+   of the spill that takes `s.mu` (`Write` and `close` do; `lines`, `outputResult`'s reader, takes none, and runs after the
+   command ended). So the lock order is `spill.mu` then `Reporter.mu` released, then the sink's own, and no path takes them in
+   the other order: no cycle. A sink that blocks (a stuck stderr) would hold `s.mu` and so stall the command's output writer:
+   back-pressure, not a deadlock, and at most once per spill, as only the first error is reported. Evidence beyond the read:
+   `go test -race -count=50` of `TestStateFileErrorsCarryFix` and `TestSpillKeepsFirstError` with `GOMAXPROCS=2` on this macOS
+   machine, exit 0, no race and no hang. Not a stop.
+
+**Red, then green.** The two mcpclient and Windows-leg tests are red on pass 1's code through their plants (below); K5b-p's red
+was seen directly on pass 1's code, above. Each new test is seen failing on a planted copy, a scratch clone of the tree.
+
+**Plants** (go-shared `plant.py`, the copy P1 to P3 used; files in the pass's evidence directory). The Linux machine
+(`run-on-host --need linux --no-wsl --race --with-git`): `plants: 7 run, 7 caught, 0 not caught`: `K5b-p-path-twice`
+(`FAIL once: the path appears 2 times`), `TH1-lookup-ignores-seam` (`FAIL set:`), `TH1-seam-read-unlocked` and
+`TH1-seam-restore-unlocked` (`WARNING: DATA RACE`, under `-race`), `TH1-production-import` (`rule 14: …/internal/fsaccess
+imports …/fsaccesstest`), `K3b-g-glob` (`FAIL list: 0 sessions listed in "…/sessions[1]", want 1`), `K6b-f-last-error`
+(`FAIL keep: the spill's error is second, want the first`). The Windows laptop (`--need windows`): `plants: 2 run, 2 caught,
+0 not caught`: `K4d-w-no-explain` (`FAIL foreign-owner: EnsurePrivateDir(…) = "appdirs: …`) and `K6b-w-no-explain` (`FAIL dacl:
+… = "appdirs: set private DACL on …`). In all for P3, 74 plants, 74 caught (65, and these 9).
+
+**Gates (CI's steps, `.github/workflows/ci.yml` and `docs.yml`), final files, each host given the steps it runs.** The Windows
+laptop, natively: the five Windows tests (`TestEnsurePrivateDirForeignOwnerFixWindows`, `TestEnsurePrivateDirDACLFailureFix`,
+`TestSessionUsableAfterElevatedCreate`, `TestConfigUsableAfterElevatedCreate`, `TestEV1ThreadsHaveNoPrivileges`) all PASS,
+none skipped; `go test -count=1 ./...` exit 0; `go -C acpext test -count=1 ./...` exit 0; `make archtest` exit 0; `make
+preflight` exit 0 (`0 issues` for both modules, check-records `rows=164 fail=0 skipped=16`). The Linux machine: `go test
+-count=1 ./...` exit 0; `go -C acpext test -count=1 ./...` exit 0; `make archtest` exit 0; `go mod tidy -diff` and `go -C
+acpext mod tidy -diff` exit 0, no diff; `make check-test-isolation` exit 0; `make preflight` exit 0 (`0 issues` both
+modules, `No vulnerabilities found`, check-records `rows=164 fail=0 skipped=16`); `make check-records` exit 0; `make
+markdownlint` exit 0 (`0 issues`). This macOS machine: `make race` exit 0 (both modules);
+`golangci-lint run` over the changed packages for darwin, linux and windows, `0 issues` each (the first run, `errorlint` on
+`TestSpillKeepsFirstError`'s `!=`, is fixed: `errors.Is`); `GOOS=windows go vet` of `internal/fsaccess`, `internal/appdirs`
+and `mcpclient`, exit 0; `go test -race -count=50` with `GOMAXPROCS=2` of `TestSetForeignOwnerRestores` and
+`TestSetForeignOwnerConcurrent` (the new goroutine test) and of `TestStateFileErrorsCarryFix` with `TestSpillKeepsFirstError`,
+exit 0. **A first `make preflight` run, on each of the two hosts, exit 2, was the shared tree's `docs/README.md` and other
+sessions' records at that moment** (`check-records`: `0091-*` and `0092-*` not indexed, readme and record statuses
+differing, the README being another session's uncommitted edit): the steps' own files were clean. They were run again in the
+scratch clone with every other session's record put back to HEAD and this pass's 0092 pair kept, the result above. Not run:
+`actionlint` and `shellcheck` (no workflow or shell file changed), the Linux `make race` (the coordinator's pre-push run),
+`govulncheck` beyond preflight's.
+
+**Not done.** Nothing in the review's list. The `fsaccess` package's own tests still replace the `inspect` seam without a
+lock (in-package, one test at a time, not the hook the review named). The `Reporter`-with-a-blocking-sink case (a stuck
+stderr) is not tested: it is back-pressure, K6b-d.

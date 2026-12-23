@@ -9,6 +9,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/maccavelli/gobble-cli/internal/fsaccess"
 	"github.com/maccavelli/gobble-cli/jsonx"
 	"github.com/maccavelli/gobble-cli/llm"
 )
@@ -81,7 +82,7 @@ func (e *runEnv) loadObservations() []savedObservation {
 	}
 	list, bad, err := readObservations(path, time.Now())
 	if err != nil {
-		e.out.Warnf("%s: %v; the saved output caps are not read", observationFileName, err)
+		e.warnFile(observationFileName, err, "; the saved output caps are not read")
 	}
 	if bad > 0 {
 		e.out.Warnf("%s: %d saved output caps lack a provider, a model, a cap or a time; they are not read", observationFileName, bad)
@@ -102,7 +103,9 @@ func readObservations(path string, now time.Time) (list []savedObservation, bad 
 		return nil, 0, nil
 	}
 	var f observationFile
-	if err == nil {
+	if err != nil {
+		err = fsaccess.Explain(path, fsaccess.Read, err) // 0092-MADR K6b
+	} else {
 		err = jsonx.UnmarshalStrict(b, &f)
 	}
 	if err != nil {
@@ -206,7 +209,7 @@ func (e *runEnv) writeObservations(list []savedObservation) {
 		}
 	}
 	if err != nil {
-		e.out.Warnf("%s: %v", observationFileName, err)
+		e.warnFile(observationFileName, err, "")
 	}
 }
 

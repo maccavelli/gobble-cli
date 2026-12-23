@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/maccavelli/gobble-cli/internal/appdirs"
+	"github.com/maccavelli/gobble-cli/internal/fsaccess"
 )
 
 // The bounds of magic-cli-remote 0157-MADR D5, as 0008-MADR D14 states them:
@@ -74,7 +75,8 @@ func newRolling(path string, warn io.Writer, limit int64, now func() time.Time,
 func (r *rolling) open() error {
 	f, err := os.OpenFile(r.path, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
 	if err != nil {
-		return fmt.Errorf("open log file: %w", err)
+		// D1's text, which the "no log file" warning carries (0092-MADR K6b).
+		return fmt.Errorf("open log file: %w", fsaccess.Explain(r.path, fsaccess.Write, err))
 	}
 	fi, err := f.Stat()
 	if err != nil {
@@ -128,7 +130,7 @@ func (r *rolling) rotate() {
 		err = r.rename(r.path, backup)
 	}
 	if err != nil {
-		r.report(fmt.Errorf("rotate %s: %w", r.path, err))
+		r.report(fmt.Errorf("rotate %s: %w", r.path, fsaccess.Explain(r.path, fsaccess.Replace, err)))
 	}
 	if err := r.open(); err != nil {
 		r.report(err)

@@ -259,7 +259,7 @@ func TestSettledWaitsForAStaleListing(t *testing.T) {
 	t.Setenv("OPENAI_API_KEY", "test-only")
 	t.Setenv("ANTHROPIC_API_KEY", "test-only")
 	writeKept("claude", keptKey, keptFingerprint(keptKey, "test-only"), provider.Listing{Live: true, Source: "live", Models: []string{"c1"},
-		Usable: []string{"c1"}, FetchedAt: time.Now().Add(-time.Hour)})
+		Usable: []string{"c1"}, FetchedAt: time.Now().Add(-time.Hour)}, nil)
 	release := make(chan struct{})
 	withLister(t, func(ctx context.Context, id, _ string, _ provider.Options) (provider.Listing, error) {
 		if id == "claude" {
@@ -289,14 +289,14 @@ func TestReadKeptCreatesNothing(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("GOBBLE_HOME", home)
 	fp := keptFingerprint(keptKey, "k")
-	if k := readKept("claude", keptKey, fp, time.Now()); k.models != nil || !k.at.IsZero() {
+	if k := readKept("claude", keptKey, fp, time.Now(), nil); k.models != nil || !k.at.IsZero() {
 		t.Fatalf("a kept listing %+v in a fresh home", k)
 	}
 	if _, err := os.Stat(filepath.Join(home, "catalog")); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("readKept made %s/catalog: %v", home, err)
 	}
-	writeKept("claude", keptKey, fp, provider.Listing{Live: true, Source: "live", Models: []string{"c1"}, FetchedAt: time.Now()})
-	if k := readKept("claude", keptKey, fp, time.Now()); len(k.models) != 1 {
+	writeKept("claude", keptKey, fp, provider.Listing{Live: true, Source: "live", Models: []string{"c1"}, FetchedAt: time.Now()}, nil)
+	if k := readKept("claude", keptKey, fp, time.Now(), nil); len(k.models) != 1 {
 		t.Fatalf("the kept listing written is read as %+v", k)
 	}
 }
@@ -342,7 +342,7 @@ func TestKeptListingV1File(t *testing.T) {
 	}
 	writeFile(t, path, string(b))
 	at := time.Date(2026, 10, 31, 9, 30, 0, 123456789, time.FixedZone("", -4*60*60))
-	k := readKept("claude", keptKey, fp, at.Add(time.Hour))
+	k := readKept("claude", keptKey, fp, at.Add(time.Hour), nil)
 	if !slices.Equal(k.models, []string{"c1", "c2"}) || k.usable != nil || !k.at.Equal(at) {
 		t.Fatalf("kept %q, usable %q, at %s; want [c1 c2], none, at %s", k.models, k.usable, k.at, at)
 	}

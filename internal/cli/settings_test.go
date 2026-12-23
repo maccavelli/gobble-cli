@@ -89,6 +89,12 @@ func TestProcessSettingsReachTools(t *testing.T) {
 		t.Errorf("chat's OutputDir %q", chat.OutputDir)
 	}
 	chat.OutputDir = ""
+	// A failure to keep the output in <state>/output is reported (0092-MADR
+	// K6b-r); a func compares only with nil.
+	if chat.ReportOutput == nil {
+		t.Errorf("chat's ReportOutput is nil, want the run's file-fault report")
+	}
+	chat.ReportOutput = nil
 	// No file under personalities/prompts: no description of the user's
 	// (0022-PLAN P5).
 	if len(chat.Descriptions) != 0 || len(acp.Descriptions) != 0 {

@@ -11,6 +11,7 @@ import (
 	"slices"
 
 	"github.com/maccavelli/gobble-cli/internal/filelock"
+	"github.com/maccavelli/gobble-cli/internal/fsaccess"
 	"github.com/maccavelli/gobble-cli/internal/fsx"
 	"github.com/maccavelli/gobble-cli/jsonx"
 )
@@ -66,7 +67,7 @@ func (s RuleStore) Load() (map[string][]StoredRule, error) {
 		return map[string][]StoredRule{}, nil
 	}
 	if err != nil {
-		return nil, fmt.Errorf("%s: %w", PermissionsFile, err)
+		return nil, fmt.Errorf("%s: %w", PermissionsFile, fsaccess.Explain(s.Path, fsaccess.Read, err)) // 0092-MADR K5b
 	}
 	m := map[string][]StoredRule{}
 	if err := jsonx.UnmarshalStrict(data, &m); err != nil {
@@ -162,12 +163,14 @@ func keyOf(m map[string][]StoredRule, p string) string {
 // keys sorted and indented two spaces, owner-only, when change reports a
 // change.
 func (s RuleStore) modify(ctx context.Context, change func(map[string][]StoredRule) bool) (err error) {
+	// A refusal of the file system is D1's error; a lock another gobble holds
+	// keeps its text (0092-MADR K5c, L2, L3).
 	if err := os.MkdirAll(filepath.Dir(s.Path), 0o700); err != nil {
-		return fmt.Errorf("%s: %w", PermissionsFile, err)
+		return fmt.Errorf("%s: %w", PermissionsFile, fsaccess.Explain(filepath.Dir(s.Path), fsaccess.Create, err))
 	}
 	release, err := filelock.Lock(ctx, s.Path+".lock", filelock.EditPolicy)
 	if err != nil {
-		return fmt.Errorf("%s: %w", PermissionsFile, err)
+		return fmt.Errorf("%s: %w", PermissionsFile, fsaccess.ExplainOS(s.Path+".lock", fsaccess.Lock, err))
 	}
 	defer func() { err = errors.Join(err, release()) }()
 	m, err := s.Load()
@@ -181,5 +184,5 @@ func (s RuleStore) modify(ctx context.Context, change func(map[string][]StoredRu
 	if err != nil {
 		return fmt.Errorf("%s: %w", PermissionsFile, err)
 	}
-	return fsx.WriteFileMode(s.Path, append(data, '\n'), 0o600)
+	return fsaccess.ExplainOS(s.Path, fsaccess.Write, fsx.WriteFileMode(s.Path, append(data, '\n'), 0o600))
 }

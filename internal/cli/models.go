@@ -338,7 +338,7 @@ func (e *runEnv) modelListing(sel provider.Selection) *modelListing {
 	// The listing an earlier run kept is shown while this one runs, and
 	// served after a transient failure (0025-MADR D4).
 	kind, fp, plan := e.keptIdentity(sel.ID, key, login)
-	k := readKept(sel.ID, kind, fp, time.Now())
+	k := readKept(sel.ID, kind, fp, time.Now(), e.reportCatalogFault)
 	o.LastGood, o.LastGoodAt = k.usable, k.at
 	// fallback is what a listing that was not made offers: gobble's static
 	// models, and for a plan session none, since the plan refuses them
@@ -367,7 +367,7 @@ func (e *runEnv) modelListing(sel provider.Selection) *modelListing {
 			e.log().InfoContext(e.ctx, listingWords(sel.ID, r, plan), slog.String("provider", sel.ID), slog.String("kind", provider.ErrorKind(r.Err))) //nolint:sloglint // the record's words name the reason (0085-MADR S14)
 		}
 		if r.Live && r.Source == "live" {
-			writeKept(sel.ID, kind, fp, r)
+			writeKept(sel.ID, kind, fp, r, e.reportCatalogFault)
 		}
 		return r
 	}, time.Now, e.goListing)

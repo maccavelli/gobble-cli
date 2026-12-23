@@ -10,6 +10,8 @@ import (
 	"slices"
 	"strings"
 	"sync"
+
+	"github.com/maccavelli/gobble-cli/internal/fsaccess/internal/seam"
 )
 
 // What gobble was doing when the file refused it (0092-MADR D1). Replace is a
@@ -197,6 +199,16 @@ var (
 	resolve     = resolvePath
 )
 
+// lookup is the facts of path: those of a foreign owner a test of another
+// package set through fsaccesstest, else the owner lookup's. The foreign
+// owner is read under a mutex.
+func lookup(path string) facts {
+	if owner, ok := seam.Owner(); ok {
+		return facts{at: path, ownerKnown: true, owner: owner}
+	}
+	return inspect(path)
+}
+
 var roles struct {
 	sync.Mutex
 	// dirs are the registered role directories, cleaned.
@@ -265,15 +277,67 @@ func CheckRoleDir(dir string) error {
 		return &RoleDirError{Dir: dir, Reason: "cannot be resolved"}
 	}
 	vp := firmPath(rd)
+	if goos == darwinOS {
+		vp = firmByIdentity(vp)
+	}
 	if isVolumeRoot(vp) {
 		return &RoleDirError{Dir: dir, Resolved: rd, Reason: "the root of a volume"}
 	}
 	for _, t := range systemTrees() {
-		if rt, ok := resolve(t, false); ok && under(vp, rt) {
+		rt, ok := resolve(t, false)
+		if !ok {
+			continue
+		}
+		// On macOS, whose file names ignore case, the spelling alone does not
+		// tell: /LIBRARY is /Library. Each existing ancestor of the path is
+		// compared with the tree by identity (0092-MADR RG5).
+		if under(vp, rt) || (goos == darwinOS && ancestorIs(vp, rt)) {
 			return &RoleDirError{Dir: dir, Resolved: rd, Reason: "inside the system folder " + rt}
 		}
 	}
 	return nil
+}
+
+// ancestorIs reports whether p, or an existing directory above it, is the
+// same file as dir by identity (os.SameFile), whatever their spelling: on a
+// file system that ignores case, /USR/local is below /usr (0092-MADR RG5). A
+// path or a tree that cannot be read is not compared.
+func ancestorIs(p, dir string) bool {
+	di, err := os.Stat(dir)
+	if err != nil {
+		return false
+	}
+	for a := p; ; a = filepath.Dir(a) {
+		if ai, err := os.Stat(a); err == nil && os.SameFile(ai, di) {
+			return true
+		}
+		if filepath.Dir(a) == a {
+			return false
+		}
+	}
+}
+
+// firmByIdentity is firmPath by identity: when an existing directory above p,
+// or p itself, is the data volume's root however it is spelled
+// (/SYSTEM/Volumes/Data), p is taken without that prefix, so the rest of p
+// is checked as the entry it is the same as (0092-MADR RG3, RG5).
+func firmByIdentity(p string) string {
+	dv, err := os.Stat(dataVolume)
+	if err != nil {
+		return p
+	}
+	for a := p; ; a = filepath.Dir(a) {
+		if ai, err := os.Stat(a); err == nil && os.SameFile(ai, dv) {
+			rest, err := filepath.Rel(a, p)
+			if err != nil || rest == "." {
+				return string(filepath.Separator)
+			}
+			return string(filepath.Separator) + rest
+		}
+		if filepath.Dir(a) == a {
+			return p
+		}
+	}
 }
 
 // darwinOS is runtime.GOOS on macOS; dataVolume is the volume that holds the
@@ -512,6 +576,21 @@ func Explain(path, action string, err error) error {
 	return e
 }
 
+// ExplainOS is Explain for an error of the file system, an *fs.PathError or
+// an *os.LinkError, as a lock file's open or a write's create gives one. Any
+// other error, as a lock another process holds or a wait that was
+// cancelled, is returned as it is, so its text and its handling stay
+// (0092-MADR L2, L3).
+func ExplainOS(path, action string, err error) error {
+	if _, ok := errors.AsType[*fs.PathError](err); ok {
+		return Explain(path, action, err)
+	}
+	if _, ok := errors.AsType[*os.LinkError](err); ok {
+		return Explain(path, action, err)
+	}
+	return err
+}
+
 // classify sets e's cause, and its owner when the lookup read one.
 func classify(e *Error) {
 	switch {
@@ -528,7 +607,7 @@ func classify(e *Error) {
 		e.Cause = CauseOther
 		return
 	}
-	f := inspect(e.Path)
+	f := lookup(e.Path)
 	switch {
 	case !f.ownerKnown && goos == windowsOS:
 		e.Cause = CauseOwnerUnknown

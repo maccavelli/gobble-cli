@@ -13,6 +13,7 @@ import (
 
 	"go.yaml.in/yaml/v3"
 
+	"github.com/maccavelli/gobble-cli/internal/fsaccess"
 	"github.com/maccavelli/gobble-cli/internal/fsx"
 )
 
@@ -28,9 +29,9 @@ func Init(file string) (err error) {
 	case err == nil:
 		return fmt.Errorf("%s already exists; gobble config update adds the settings it lacks", file)
 	case !errors.Is(err, fs.ErrNotExist):
-		return err
+		return fsaccess.Explain(file, fsaccess.Read, err) // 0092-MADR K5c
 	}
-	return fsx.WriteFileMode(file, Template(), 0o644)
+	return fsaccess.ExplainOS(file, fsaccess.Create, fsx.WriteFileMode(file, Template(), 0o644))
 }
 
 // Update adds the template's blocks for keys the file lacks, active or

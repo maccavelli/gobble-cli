@@ -338,7 +338,7 @@ func (e *runEnv) sessionStore() session.Store {
 	// configureStore, wins (0018-MADR D17). The process settings are
 	// resolved by now, for the run's cwd.
 	if dir := e.processSettings("").Settings.SessionDir; dir != "" {
-		e.store = jsonl.New(expandHome(dir), jsonl.Options{Flat: true, Logger: e.log()})
+		e.store = jsonl.New(expandHome(dir), jsonl.Options{Flat: true, Logger: e.log(), Report: e.reportFileFault})
 		return e.store
 	}
 	dirs, _, err := systemDirs()
@@ -347,7 +347,9 @@ func (e *runEnv) sessionStore() session.Store {
 		e.store = session.NewMemoryStore()
 		return e.store
 	}
-	e.store = jsonl.New(filepath.Join(dirs.Data, "sessions"), jsonl.Options{Logger: e.log()})
+	// A session directory it cannot list is warned once per path per run
+	// (0092-MADR K3b, K3b-r).
+	e.store = jsonl.New(filepath.Join(dirs.Data, "sessions"), jsonl.Options{Logger: e.log(), Report: e.reportFileFault})
 	return e.store
 }
 
@@ -462,6 +464,9 @@ func (e *runEnv) builtinTools(s config.Settings) []tool.Tool {
 	o := builtinOptions(s)
 	if dirs, _, err := systemDirs(); err == nil {
 		o.OutputDir = filepath.Join(dirs.State, "output")
+		// A failure to keep the output is warned once per path per run, and
+		// the model is told it with D1's text (0092-MADR K6b-r).
+		o.ReportOutput = e.reportFileFault
 	}
 	o.Descriptions = e.prompts().descriptions // the user's (0022-PLAN P5)
 	return toolsWith(o)

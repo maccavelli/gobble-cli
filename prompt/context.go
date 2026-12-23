@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/maccavelli/gobble-cli/internal/fsaccess"
 	"github.com/maccavelli/gobble-cli/internal/fsx"
 )
 
@@ -32,23 +33,43 @@ var candidates = []string{"AGENTS.override.md", "AGENTS.md", "AGENTS.MD", "CLAUD
 // (0005-PLAN F6-1 decision 9).
 const TrustNote = "not loaded: the project is not trusted (gobble trust, or /trust)"
 
-// readFile is the context files' reader; tests replace it.
-var readFile = os.ReadFile
+// readFile is the context files' reader, and stat their stat; tests replace
+// them.
+var (
+	readFile = os.ReadFile
+	stat     = os.Stat
+)
+
+// configFault is the diagnostic of a file in the config directory that
+// exists and cannot be used: D1's text, the path, the cause and, for a
+// permission cause, the fix (0092-MADR K7a, K7b).
+func configFault(path, action string, err error) Diagnostic {
+	return Diagnostic{Path: path, Message: fsaccess.Explain(path, action, err).Error()}
+}
 
 // fromDir is dir's context file, or none: the first candidate that is a
 // regular file. One that cannot be read is a diagnostic, and the next is
-// tried.
-func fromDir(dir string) (File, []Diagnostic, bool) {
+// tried. In the config directory, config, a candidate that cannot be
+// checked, or read, is a diagnostic with D1's text; a project's keeps
+// today's (0092-MADR K7a, N2).
+func fromDir(dir string, config bool) (File, []Diagnostic, bool) {
 	var diags []Diagnostic
 	for _, name := range candidates {
 		p := filepath.Join(dir, name)
-		info, err := os.Stat(p)
+		info, err := stat(p)
+		if err != nil && config && !errors.Is(err, fs.ErrNotExist) {
+			diags = append(diags, configFault(p, fsaccess.Read, err))
+		}
 		if err != nil || !info.Mode().IsRegular() {
 			continue
 		}
 		b, err := readFile(p)
 		if err != nil {
-			diags = append(diags, Diagnostic{Path: p, Message: "could not read: " + err.Error()})
+			if config {
+				diags = append(diags, configFault(p, fsaccess.Read, err))
+			} else {
+				diags = append(diags, Diagnostic{Path: p, Message: "could not read: " + err.Error()})
+			}
 			continue
 		}
 		return File{Path: p, Content: string(bytes.TrimPrefix(b, []byte("\ufeff")))}, diags, true
@@ -68,7 +89,7 @@ func ContextFiles(configDir, cwd string) ([]File, []Diagnostic) {
 	var diags []Diagnostic
 	seen := map[string]bool{}
 	if configDir != "" {
-		f, d, ok := fromDir(configDir)
+		f, d, ok := fromDir(configDir, true)
 		diags = append(diags, d...)
 		if ok {
 			out, seen[f.Path] = append(out, f), true
@@ -80,7 +101,7 @@ func ContextFiles(configDir, cwd string) ([]File, []Diagnostic) {
 		if fsx.AtWalkCeiling(dir) {
 			break
 		}
-		f, d, ok := fromDir(dir)
+		f, d, ok := fromDir(dir, false)
 		diags = append(diags, d...)
 		if ok && !seen[f.Path] && (shadowed == "" || canonical(f.Path) != shadowed) {
 			ancestors, seen[f.Path] = append([]File{f}, ancestors...), true
@@ -120,7 +141,7 @@ func shadowedFile(cwd string) string {
 	if canonical(filepath.Join(main, ".git")) != common {
 		return ""
 	}
-	f, _, ok := fromDir(worktree)
+	f, _, ok := fromDir(worktree, false)
 	if !ok {
 		return ""
 	}
@@ -156,7 +177,7 @@ func Nested(cwd, path string) []File {
 	dir := cwd
 	for part := range strings.SplitSeq(rel, string(filepath.Separator)) {
 		dir = filepath.Join(dir, part)
-		if f, _, ok := fromDir(dir); ok {
+		if f, _, ok := fromDir(dir, false); ok {
 			out = append(out, f)
 		}
 	}
@@ -168,13 +189,21 @@ func Nested(cwd, path string) []File {
 // directory's (0005-MADR's row; 0005-PLAN F6-1 decision 8); an untrusted
 // project's copies are held back, each with a note (Pi's
 // resource-loader.ts:1201-1227; 0005-MADR, amendment of 2026-10-10, item 3).
+//
+// The config directory's copy that exists and cannot be read is no text,
+// gobble's own then used, and a diagnostic with D1's text among waiting's,
+// which the session warns of once (0092-MADR K7b).
 func SystemFiles(configDir, cwd string, trusted bool) (system, appended string, waiting []Diagnostic) {
 	read := func(dir, name string) string {
 		if dir == "" {
 			return ""
 		}
-		b, err := readFile(filepath.Join(dir, name))
+		p := filepath.Join(dir, name)
+		b, err := readFile(p)
 		if err != nil {
+			if !errors.Is(err, fs.ErrNotExist) {
+				waiting = append(waiting, configFault(p, fsaccess.Read, err))
+			}
 			return ""
 		}
 		return string(bytes.TrimPrefix(b, []byte("\ufeff")))

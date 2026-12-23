@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/maccavelli/gobble-cli/internal/filelock"
+	"github.com/maccavelli/gobble-cli/internal/fsaccess"
 	"github.com/maccavelli/gobble-cli/internal/fsx"
 	"github.com/maccavelli/gobble-cli/jsonx"
 )
@@ -144,7 +145,7 @@ func (s TrustStore) Load() (map[string]bool, error) {
 		return map[string]bool{}, nil
 	}
 	if err != nil {
-		return nil, fmt.Errorf("%s: %w", TrustFile, err)
+		return nil, fmt.Errorf("%s: %w", TrustFile, fsaccess.Explain(s.Path, fsaccess.Read, err)) // 0092-MADR K5b
 	}
 	m := map[string]bool{}
 	if err := jsonx.UnmarshalStrict(data, &m); err != nil {
@@ -223,12 +224,14 @@ func (s TrustStore) Forget(ctx context.Context, dir string) (string, bool, error
 // modify changes the saved decisions under the file's lock, and writes
 // them, sorted and indented two spaces, when change reports a change.
 func (s TrustStore) modify(ctx context.Context, change func(map[string]bool) bool) (err error) {
+	// A refusal of the file system is D1's error; a lock another gobble holds
+	// keeps its text (0092-MADR K5c, L2, L3).
 	if err := os.MkdirAll(filepath.Dir(s.Path), 0o700); err != nil {
-		return fmt.Errorf("%s: %w", TrustFile, err)
+		return fmt.Errorf("%s: %w", TrustFile, fsaccess.Explain(filepath.Dir(s.Path), fsaccess.Create, err))
 	}
 	release, err := filelock.Lock(ctx, s.Path+".lock", filelock.EditPolicy)
 	if err != nil {
-		return fmt.Errorf("%s: %w", TrustFile, err)
+		return fmt.Errorf("%s: %w", TrustFile, fsaccess.ExplainOS(s.Path+".lock", fsaccess.Lock, err))
 	}
 	defer func() { err = errors.Join(err, release()) }()
 	m, err := s.Load()
@@ -242,7 +245,7 @@ func (s TrustStore) modify(ctx context.Context, change func(map[string]bool) boo
 	if err != nil {
 		return fmt.Errorf("%s: %w", TrustFile, err)
 	}
-	return fsx.WriteFileMode(s.Path, append(data, '\n'), 0o600)
+	return fsaccess.ExplainOS(s.Path, fsaccess.Write, fsx.WriteFileMode(s.Path, append(data, '\n'), 0o600))
 }
 
 // TooBroad reports whether p, a real path, is home or a filesystem root,

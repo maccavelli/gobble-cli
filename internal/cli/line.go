@@ -331,10 +331,34 @@ func (ls *lineSession) history() editor.History {
 		h, err = editor.OpenHistory(filepath.Join(dirs.State, "history"))
 	}
 	if err != nil {
+		// D1's text: the path, the cause and, for a permission cause, the fix
+		// (0092-MADR K2b, K2d).
 		ls.e.out.Warnf("no history: %v", err)
 		return nil
 	}
-	return h
+	return reportingHistory{savedHistory: h, report: ls.e.reportFileFault}
+}
+
+// savedHistory is a History whose saves can fail: Err is the last save's
+// error, or nil.
+type savedHistory interface {
+	editor.History
+	Err() error
+}
+
+// reportingHistory reads Err after each Add and reports a failed save once
+// per path per run, with D1's text; the session goes on (0092-MADR K2c,
+// K2c-r).
+type reportingHistory struct {
+	savedHistory
+	report func(error)
+}
+
+func (h reportingHistory) Add(entry string) {
+	h.savedHistory.Add(entry)
+	if err := h.Err(); err != nil {
+		h.report(err)
+	}
 }
 
 // turn sends one prompt. session/new goes with the first one: nothing

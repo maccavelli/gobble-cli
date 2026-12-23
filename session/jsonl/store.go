@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"iter"
 	"log/slog"
 	"os"
@@ -13,6 +14,7 @@ import (
 	"sync"
 
 	"github.com/maccavelli/gobble-cli/internal/filelock"
+	"github.com/maccavelli/gobble-cli/internal/fsaccess"
 	"github.com/maccavelli/gobble-cli/jsonx"
 	"github.com/maccavelli/gobble-cli/session"
 )
@@ -25,6 +27,10 @@ type Options struct {
 	Flat bool
 	// Logger receives one warning per skipped line. Nil discards them.
 	Logger *slog.Logger
+	// Report receives a directory the store cannot list, as D1's error
+	// (0092-MADR K3b); the caller reports it once per path per run. Nil
+	// discards it.
+	Report func(error)
 }
 
 // Store keeps sessions as Pi-compatible JSONL files under one directory.
@@ -58,6 +64,9 @@ var _ session.Store = (*Store)(nil)
 func New(dir string, o Options) *Store {
 	if o.Logger == nil {
 		o.Logger = slog.New(slog.DiscardHandler)
+	}
+	if o.Report == nil {
+		o.Report = func(error) {}
 	}
 	return &Store{dir: dir, o: o, creating: map[session.ID]bool{}, openFile: openOSFile, truncate: os.Truncate}
 }
@@ -101,11 +110,7 @@ func (s *Store) dirFor(cwd string) string {
 
 // files lists the store's session files.
 func (s *Store) files() ([]string, error) {
-	pattern := filepath.Join(s.dir, "*", "*.jsonl")
-	if s.o.Flat {
-		pattern = filepath.Join(s.dir, "*.jsonl")
-	}
-	return filepath.Glob(pattern)
+	return s.match("*.jsonl")
 }
 
 // find is the file of session id, or "".
@@ -113,15 +118,64 @@ func (s *Store) find(id session.ID) (string, error) {
 	if !session.ValidID(id) {
 		return "", fmt.Errorf("%w: invalid id %q", session.ErrNotFound, id)
 	}
-	pattern := filepath.Join(s.dir, "*", "*_"+string(id)+".jsonl")
-	if s.o.Flat {
-		pattern = filepath.Join(s.dir, "*_"+string(id)+".jsonl")
-	}
-	m, err := filepath.Glob(pattern)
+	m, err := s.match("*_" + string(id) + ".jsonl")
 	if err != nil || len(m) == 0 {
 		return "", err
 	}
 	return m[0], nil
+}
+
+// match is the session files whose name matches pattern: in the store's
+// directory when it is flat, else in each of its directories, in name
+// order, as filepath.Glob gives them. Unlike Glob, a directory that cannot
+// be listed is not skipped silently: it is reported with D1's text, and the
+// others are still listed (0092-MADR K3b, K3b-r).
+func (s *Store) match(pattern string) ([]string, error) {
+	dirs := []string{s.dir}
+	if !s.o.Flat {
+		dirs = nil
+		for _, e := range s.entries(s.dir) {
+			if p := filepath.Join(s.dir, e.Name()); isDirEntry(p, e) {
+				dirs = append(dirs, p)
+			}
+		}
+	}
+	var out []string
+	for _, d := range dirs {
+		for _, e := range s.entries(d) {
+			ok, err := filepath.Match(pattern, e.Name())
+			if err != nil {
+				return nil, err
+			}
+			if ok {
+				out = append(out, filepath.Join(d, e.Name()))
+			}
+		}
+	}
+	return out, nil
+}
+
+// entries is dir's entries in name order. An absent directory has none; one
+// that cannot be listed has none and is reported (0092-MADR K3b).
+func (s *Store) entries(dir string) []os.DirEntry {
+	es, err := os.ReadDir(dir)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		s.o.Report(fsaccess.Explain(dir, fsaccess.List, err))
+	}
+	return es
+}
+
+// isDirEntry reports whether e, at p, is a directory or a link to one, as
+// filepath.Glob follows a link.
+func isDirEntry(p string, e os.DirEntry) bool {
+	if e.IsDir() {
+		return true
+	}
+	if e.Type()&fs.ModeSymlink == 0 {
+		return false
+	}
+	info, err := os.Stat(p) //nolint:gosec // G703: an entry of the store's own directory, as Glob read it
+	return err == nil && info.IsDir()
 }
 
 // Create starts a session. Its file is written with its first user or
@@ -153,7 +207,9 @@ func (s *Store) Open(_ context.Context, id session.ID) (session.Log, error) {
 		if held, ok := errors.AsType[*filelock.HeldError](err); ok {
 			return nil, &session.ErrLocked{ID: id, PID: held.PID}
 		}
-		return nil, fmt.Errorf("session: lock: %w", err)
+		// D1's error naming the lock; the lock is never deleted (0092-MADR
+		// K3d, L3).
+		return nil, fsaccess.Explain(path+".lock", fsaccess.Lock, err)
 	}
 	h, entries, _, b, err := s.readFile(path)
 	if err != nil {
@@ -189,7 +245,7 @@ func (s *Store) Read(_ context.Context, id session.ID) (session.Header, []sessio
 func (s *Store) readFile(path string) (h session.Header, entries []session.Entry, skipped int, b []byte, err error) {
 	b, err = os.ReadFile(path) //nolint:gosec // G304: a file of the store's own directory
 	if err != nil {
-		return h, nil, 0, nil, fmt.Errorf("session: read: %w", err)
+		return h, nil, 0, nil, fsaccess.Explain(path, fsaccess.Read, err) // 0092-MADR K3c
 	}
 	h, entries, skipped, err = parse(b)
 	if err != nil {
@@ -321,7 +377,7 @@ func (l *fileLog) cutTornTail(b []byte) error {
 		return nil
 	}
 	if err := l.s.truncate(l.path, int64(start)); err != nil {
-		return fmt.Errorf("session: cut torn line: %w", err)
+		return fmt.Errorf("session: cut torn line: %w", fsaccess.Explain(l.path, fsaccess.Write, err))
 	}
 	l.s.o.Logger.Warn("session: torn last line cut", slog.String("file", filepath.Base(l.path)), slog.Int("bytes", len(tail)))
 	l.size = int64(start)
@@ -394,15 +450,17 @@ func (l *fileLog) Append(_ context.Context, e session.Entry) error {
 // released: the log stays unwritten and its id pending, so the next Append
 // creates it again (0037-MADR D37).
 func (l *fileLog) create() error {
+	// Each failure below is D1's error naming the file or directory gobble
+	// was making (0092-MADR K3d, L3).
 	if err := os.MkdirAll(filepath.Dir(l.path), 0o700); err != nil {
-		return fmt.Errorf("session: %w", err)
+		return fsaccess.Explain(filepath.Dir(l.path), fsaccess.Create, err)
 	}
 	release, err := filelock.TryLock(l.path + ".lock")
 	if err != nil {
 		if held, ok := errors.AsType[*filelock.HeldError](err); ok {
 			return &session.ErrLocked{ID: l.header.ID, PID: held.PID}
 		}
-		return fmt.Errorf("session: lock: %w", err)
+		return fsaccess.Explain(l.path+".lock", fsaccess.Lock, err)
 	}
 	var buf bytes.Buffer
 	for _, v := range append([]any{l.header}, entriesAny(l.entries)...) {
@@ -414,12 +472,12 @@ func (l *fileLog) create() error {
 	}
 	f, err := l.s.openFile(l.path, os.O_CREATE|os.O_EXCL|os.O_WRONLY|os.O_APPEND, 0o600)
 	if err != nil {
-		return errors.Join(fmt.Errorf("session: create: %w", err), release())
+		return errors.Join(fsaccess.Explain(l.path, fsaccess.Create, err), release())
 	}
 	if _, err := f.Write(buf.Bytes()); err != nil {
 		// Close before Remove: Windows does not remove an open file.
 		cerr := f.Close()
-		return errors.Join(fmt.Errorf("session: write: %w", err), cerr, os.Remove(l.path), release())
+		return errors.Join(fsaccess.Explain(l.path, fsaccess.Write, err), cerr, os.Remove(l.path), release())
 	}
 	l.file, l.release, l.written, l.size = f, release, true, int64(buf.Len())
 	l.s.mu.Lock()
@@ -444,12 +502,12 @@ func (l *fileLog) write(b []byte) error {
 	if l.file == nil {
 		f, err := l.s.openFile(l.path, os.O_WRONLY|os.O_APPEND, 0o600)
 		if err != nil {
-			return fmt.Errorf("session: open: %w", err)
+			return fsaccess.Explain(l.path, fsaccess.Write, err) // 0092-MADR K3d
 		}
 		l.file = f
 	}
 	if _, err := l.file.Write(b); err != nil {
-		err = fmt.Errorf("session: write: %w", err)
+		err = fsaccess.Explain(l.path, fsaccess.Write, err)
 		if cerr := l.s.truncate(l.path, l.size); cerr != nil {
 			l.torn = true
 			return errors.Join(err, fmt.Errorf("session: cut failed write: %w", cerr))

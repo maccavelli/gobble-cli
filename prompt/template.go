@@ -1,6 +1,8 @@
 package prompt
 
 import (
+	"errors"
+	"io/fs"
 	"math"
 	"os"
 	"path/filepath"
@@ -11,6 +13,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/maccavelli/gobble-cli/internal/frontmatter"
+	"github.com/maccavelli/gobble-cli/internal/fsaccess"
 	"github.com/maccavelli/gobble-cli/internal/fsx"
 )
 
@@ -48,11 +51,33 @@ var templateIgnoreFiles = []string{".gitignore", ".ignore", ".fdignore"}
 //
 // A directory that does not exist gives nothing.
 func LoadTemplates(dirs []string) ([]Template, []Diagnostic) {
+	sources := make([]TemplateDir, 0, len(dirs))
+	for _, d := range dirs {
+		sources = append(sources, TemplateDir{Dir: d})
+	}
+	return LoadTemplateDirs(sources)
+}
+
+// TemplateDir is one prompts directory. Config marks gobble's config
+// directory's: there a file or directory that exists and cannot be read is
+// a diagnostic with D1's text, the path, the cause and, for a permission
+// cause, the fix, where another directory skips it as before (0092-MADR
+// K7d, N2).
+type TemplateDir struct {
+	Dir    string
+	Config bool
+}
+
+// LoadTemplateDirs is LoadTemplates over dirs, each marked as the config
+// directory's or not.
+func LoadTemplateDirs(dirs []TemplateDir) ([]Template, []Diagnostic) {
 	var all []Template
 	var diags []Diagnostic
 	for _, dir := range dirs {
-		for _, path := range templateFiles(dir) {
-			t, d, ok := loadTemplate(path)
+		files, faults := templateFiles(dir.Dir, dir.Config)
+		diags = append(diags, faults...)
+		for _, path := range files {
+			t, d, ok := loadTemplate(path, dir.Config)
 			if ok {
 				all = append(all, t)
 			}
@@ -73,16 +98,31 @@ func LoadTemplates(dirs []string) ([]Template, []Diagnostic) {
 }
 
 // templateFiles are a prompts directory's template files, in name order.
-func templateFiles(dir string) []string {
-	var ig fsx.Ignore
-	for _, name := range templateIgnoreFiles {
-		if b, err := os.ReadFile(filepath.Join(dir, name)); err == nil { //nolint:gosec // G304: a file of the prompts directory
-			ig.Add("", 0, string(b))
+// For the config directory's, config, each path that exists and cannot be
+// read, listed or checked is also a diagnostic with D1's text (0092-MADR
+// K7d).
+func templateFiles(dir string, config bool) ([]string, []Diagnostic) {
+	var diags []Diagnostic
+	fault := func(path, action string, err error) {
+		if config && err != nil && !errors.Is(err, fs.ErrNotExist) {
+			diags = append(diags, configFault(path, action, err))
 		}
 	}
+	// The directory is listed first, so one that cannot be read is one
+	// diagnostic, not one more for each ignore file in it.
 	entries, err := os.ReadDir(dir)
 	if err != nil {
-		return nil
+		fault(dir, fsaccess.List, err)
+		return nil, diags
+	}
+	var ig fsx.Ignore
+	for _, name := range templateIgnoreFiles {
+		p := filepath.Join(dir, name)
+		b, err := os.ReadFile(p) //nolint:gosec // G304: a file of the prompts directory
+		if err == nil {
+			ig.Add("", 0, string(b))
+		}
+		fault(p, fsaccess.Read, err)
 	}
 	var out []string
 	for _, e := range entries {
@@ -92,18 +132,24 @@ func templateFiles(dir string) []string {
 		}
 		path := filepath.Join(dir, name)
 		info, err := os.Stat(path)
+		fault(path, fsaccess.Read, err)
 		if err != nil || !info.Mode().IsRegular() {
 			continue
 		}
 		out = append(out, path)
 	}
-	return out
+	return out, diags
 }
 
 // loadTemplate is Pi's loadTemplateFromFile (prompt-templates.ts:105-153).
-func loadTemplate(path string) (Template, []Diagnostic, bool) {
+// A template of the config directory's, config, that cannot be read is
+// warned with D1's text; another's with the system's (0092-MADR K7d, N2).
+func loadTemplate(path string, config bool) (Template, []Diagnostic, bool) {
 	b, err := os.ReadFile(path) //nolint:gosec // G304: a template file the scan found
 	if err != nil {
+		if config {
+			return Template{}, []Diagnostic{configFault(path, fsaccess.Read, err)}, false
+		}
 		return Template{}, []Diagnostic{{Path: path, Message: err.Error()}}, false
 	}
 	fields, body, err := frontmatter.Parse(string(b))

@@ -9,6 +9,8 @@ import (
 	"strings"
 
 	"github.com/maccavelli/go-tui-lib/v2/lineedit"
+
+	"github.com/maccavelli/gobble-cli/internal/fsaccess"
 )
 
 // maxHistory is the number of entries kept.
@@ -26,6 +28,8 @@ type FileHistory struct {
 }
 
 // OpenHistory loads the history at path. A missing file is an empty history.
+// Any other failure is D1's error: the path, the cause and, for a permission
+// cause, the fix (0092-MADR K2b, K2d).
 func OpenHistory(path string) (*FileHistory, error) {
 	h := &FileHistory{path: path, mem: lineedit.MemHistory{Max: maxHistory}}
 	f, err := os.Open(path) //nolint:gosec // G304: gobble's own <state>/history, chosen by the caller
@@ -33,11 +37,11 @@ func OpenHistory(path string) (*FileHistory, error) {
 	case errors.Is(err, fs.ErrNotExist):
 		return h, nil
 	case err != nil:
-		return nil, fmt.Errorf("read history: %w", err)
+		return nil, fsaccess.Explain(path, fsaccess.Read, err)
 	}
 	_, err = h.mem.ReadFrom(f)
 	if err = errors.Join(err, f.Close()); err != nil {
-		return nil, fmt.Errorf("read history: %w", err)
+		return nil, fsaccess.Explain(path, fsaccess.Read, err)
 	}
 	return h, nil
 }
@@ -62,6 +66,9 @@ func (h *FileHistory) At(idx int) string { return h.mem.At(idx) }
 // Err returns the error of the last save, or nil.
 func (h *FileHistory) Err() error { return h.err }
 
+// save rewrites the file. A failure is D1's error naming the history file:
+// the temporary file beside it and the rename are the history's own write
+// (0092-MADR K2c).
 func (h *FileHistory) save() (err error) {
 	var b strings.Builder
 	if _, err := h.mem.WriteTo(&b); err != nil {
@@ -69,7 +76,7 @@ func (h *FileHistory) save() (err error) {
 	}
 	tmp, err := os.CreateTemp(filepath.Dir(h.path), ".history-*")
 	if err != nil {
-		return fmt.Errorf("save history: %w", err)
+		return fsaccess.Explain(h.path, fsaccess.Write, err)
 	}
 	name := tmp.Name()
 	defer func() {
@@ -78,16 +85,16 @@ func (h *FileHistory) save() (err error) {
 		}
 	}()
 	if _, err := tmp.WriteString(b.String()); err != nil {
-		return errors.Join(fmt.Errorf("save history: %w", err), tmp.Close())
+		return errors.Join(fsaccess.Explain(h.path, fsaccess.Write, err), tmp.Close())
 	}
 	if err := tmp.Chmod(0o600); err != nil && !errors.Is(err, errors.ErrUnsupported) {
-		return errors.Join(fmt.Errorf("save history: %w", err), tmp.Close())
+		return errors.Join(fsaccess.Explain(h.path, fsaccess.Write, err), tmp.Close())
 	}
 	if err := tmp.Close(); err != nil {
-		return fmt.Errorf("save history: %w", err)
+		return fsaccess.Explain(h.path, fsaccess.Write, err)
 	}
 	if err := os.Rename(name, h.path); err != nil {
-		return fmt.Errorf("save history: %w", err)
+		return fsaccess.Explain(h.path, fsaccess.Replace, err)
 	}
 	return nil
 }

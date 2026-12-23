@@ -274,6 +274,19 @@ func TestImportRules(t *testing.T) {
 			{ImportPath: modulePath + "/internal/config", Imports: []string{modulePath + "/internal/modelmatch"}},
 			{ImportPath: modulePath + "/subagent", Imports: []string{modulePath + "/internal/modelmatch"}},
 		}},
+		{name: "rule 14 module", rule: 14},
+		{name: "rule 14 production code", rule: 14, want: "internal/cli imports " + fsaccessTestPath, pkgs: []modPkg{{
+			ImportPath: modulePath + "/internal/cli",
+			Imports:    []string{fsaccessTestPath},
+		}}},
+		{name: "rule 14 fsaccess itself", rule: 14, want: "internal/fsaccess imports " + fsaccessTestPath, pkgs: []modPkg{{
+			ImportPath: modulePath + "/internal/fsaccess",
+			Imports:    []string{fsaccessTestPath},
+		}}},
+		{name: "rule 14 tests may import it", rule: 14, pkgs: []modPkg{
+			{ImportPath: modulePath + "/internal/cli", TestImports: []string{fsaccessTestPath}},
+			{ImportPath: modulePath + "/session/jsonl", XTestImports: []string{fsaccessTestPath}},
+		}},
 		{name: "rule 10 acpext is another module, not one of jsonx's", rule: 10, pkgs: []modPkg{{
 			ImportPath: modulePath + "/jsonx",
 			Imports:    []string{acpextPath},

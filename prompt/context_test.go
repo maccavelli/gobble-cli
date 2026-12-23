@@ -33,11 +33,11 @@ func TestCandidates(t *testing.T) {
 		t.Fatal(err)
 	}
 	write(t, filepath.Join(dir, "CLAUDE.md"), "claude")
-	if f, _, ok := fromDir(dir); !ok || filepath.Base(f.Path) != "CLAUDE.md" {
+	if f, _, ok := fromDir(dir, false); !ok || filepath.Base(f.Path) != "CLAUDE.md" {
 		t.Fatalf("got %+v, want CLAUDE.md", f)
 	}
 	write(t, filepath.Join(dir, "AGENTS.md"), "\ufeffagents")
-	if f, _, ok := fromDir(dir); !ok || filepath.Base(f.Path) != "AGENTS.md" || f.Content != "agents" {
+	if f, _, ok := fromDir(dir, false); !ok || filepath.Base(f.Path) != "AGENTS.md" || f.Content != "agents" {
 		t.Fatalf("got %+v, want AGENTS.md without its BOM", f)
 	}
 }
