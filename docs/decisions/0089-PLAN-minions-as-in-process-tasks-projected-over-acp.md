@@ -793,6 +793,26 @@ are deleted.
   `acpserver/minionbg3_0076_test.go`, `acpserver/minionbg5_0076_test.go`, `acpserver/minionbg7_0076_test.go`, `acpserver/minionentries_0076_test.go`,
   `acpserver/minionreleased_0076_test.go`, `acpserver/minionshare_0076_test.go` (each names a deleted symbol: rewritten against the tree's hooks, assertions
   kept)
+* added 2026-12-22 by P5 pass 2 (BR55 to BR60): `acpserver/miniontree_0089_test.go` (BR57's legs, each kept, restated or retired as
+  that row says; BR59's `start_window_parent_call`; BR60's `spawn_held_past_deadline` legs `background_released` and
+  `foreground_released`), `acpserver/minion_0076_test.go` (the helper `minionFixture.standIn` only, BR56), `subagent/doc.go` (its
+  package comment, which still names `Levels`, deleted in P4), `session/jsonl/store.go` (`fileLog.closed`, set in `fileLog.Close` and
+  read in `fileLog.Append`, BR60), `session/jsonl/fileclosed_0089_test.go` (new, `TestFileLogClosed_0089`, BR60); in files already
+  listed: `acpserver/agent.go` (`liveSession.minions`, read by `Agent.sessionFor`, and the test hook `afterEndWritten`, BR55),
+  `acpserver/minionreleased_0076_test.go` (R459's leg restated, BR55 item (2)), and a new leg `TestMinionRun_0089/own_close_keeps_readable`
+  (BR55). ~~BR61's files are not added: that row is open~~ *(2026-12-22, P5 pass 3: BR61 is decided, BR61p's files below)*
+* added 2026-12-22 by P5 pass 3 (BR61a to BR61p, BR62): `acpserver/minionsession.go` (production: `Agent.openMinion` drops `linkFor`
+  and reads the root's `liveSession.minionConn` and `liveSession.minions`, BR61a), `acpserver/minionask_0076_test.go` (BR61b; BR61d's
+  R21 legs), `acpserver/minionbg2_0076_test.go` and `acpserver/minionbg6_0076_test.go` (BR61c's call only), `acpserver/minionrun_0076_test.go`
+  (BR61b, BR61c), `acpserver/miniontask_0089_test.go` (BR61b, BR61c; BR61d's BR30, BR31 and BR17 legs; BR61n, BR61o),
+  `acpserver/turn_0089_test.go` (BR61b); `acpserver/minion_0076_test.go` widened from the helper alone to BR61b, BR61c and BR61d (R331,
+  R332, R335 legs); in files already listed: `acpserver/agent.go` (`liveSession.minionConn`; every root's `runs` made at its open; the
+  step (5) sweep of the root's minions; `CloseBy` called through an unexported interface at step (5) and at `Agent.Close`, BR62),
+  `acpserver/minion.go` (`minionTask` as the `subagent.Runner`, BR61c), `acpserver/minionbg3_0076_test.go`,
+  `acpserver/minionbg5_0076_test.go`, `acpserver/minionbg7_0076_test.go`, `acpserver/minionentries_0076_test.go`,
+  `acpserver/minionreleased_0076_test.go` and `acpserver/minionshare_0076_test.go` (BR61b to BR61m, each leg as its row says),
+  `session/jsonl/store.go` (`fileLog.CloseBy`, `ErrCloseDeferred`, the hook `fileLog.beforeWrite`, `fileLog.closed` set before the
+  mutex, BR62), `session/jsonl/fileclosed_0089_test.go` (BR62's legs) and `acpserver/minionclose_0089_test.go` (BR62's wired leg)
 
 **Rows.** K6, MR1, MR2, MR4, MR6 (its P5 half), A13, B2, B5, B12, B13, B15, B16, B17, B18, B19, B20, B21, B23, B25, B26, B27, B28, B29,
 B30 (its `Ending` half), T4, T5, T9, T10, T11, T12, T13, L1 to L6, L10 to L18, L20 to L24, L26, E1 to E5, E8, E9, E10, MR10 and RS5 (the seal), W1,
@@ -816,6 +836,27 @@ window (`usageOwnEndNotStopping`, whose hook this phase deletes).)*
 `TestMinionQueued_0089/cancelled_never_opens` (B2) and T14's `minion_cancel`; P5's step 0 re-reads P4's caller when it builds
 `Agent.cancelTurn`.)*
 From 2026-12-21: BR1 (its P5 half: PLL4 on L4's wired test), BR2 (its P5 half: `Runner`'s comment).
+*(2026-12-22, P5 pass 2, the owner's rulings on pass 1's five cases, quoted: **"Readable until closed (Recommended)"** (Q1, BR55),
+**"Test helper ends the node (Recommended)"** (Q2, BR56), **"Record pass first (Recommended)"** (Q3, BR57 and BR58), **"Same leg,
+catchable plant (Recommended)"** (Q4, BR59) and **"Store refuses after close (Recommended)"** (Q5, BR60). The BR38 and BR48 notes
+above are answered by BR55, the BR43 note by BR56, and the BR54 hand-off (P4, pass 7, "Commit now, leg in P5 (Recommended)") by BR59.
+Rows BR55 to BR60 join this phase. BR61 and BR62 are open (the MADR's "Open rows"): the build does not start until the owner rules
+them.)*
+*(2026-12-22, P5 pass 2, a routing note from the coordinator: gobble 0092's P3 has a ready patch, not applied, that wires its K7c and
+K7d into `acpserver/sysprompt.go` `Agent.skills` and `Agent.templates` (the config directory's skills source and prompt directory
+marked as config, the templates loaded through 0092's new directory loader), at `<scratch>/gobble-0092-p3a/k7cd-sysprompt-wiring.patch`, made against `2851de8`. The coordinator
+routes it; P5 must not conflict with it: P5 changes neither function, and a P5 change anywhere in `acpserver/sysprompt.go` is a
+deviation that stops for the coordinator. Likewise `session/jsonl/store.go` holds 0092 P3's uncommitted change to `fileLog.create`,
+`fileLog.write` and `Store.Open` (D1's errors); BR60's change touches `fileLog.Append`, `fileLog.Close` and the type only, and is built
+on the tree with 0092 P3 committed, or P5 stops.)*
+*(2026-12-22, P5 pass 3, the owner's rulings on pass 2's open rows, quoted: **"One more record pass (Recommended)"** (BR61) and
+**"Bound it by the deadline (Recommended)"** (BR62); and on pass 2's two additions, **"Accept both; mark proposed until closed
+(Recommended)"**. BR61 is decided in rows BR61a to BR61p and BR62 in its row; both join this phase, with the Files bullet above. BR62
+adds one line to `fileLog.write`, the hook `fileLog.beforeWrite`, a function 0092 P3 changes: like BR60, it is built on the tree with
+0092 P3 committed, or P5 stops. `TestMinionClose_0089`'s BR30 legs retire (BR61d), so that function leaves
+`acpserver/miniontask_0089_test.go` and the name is free for this phase's `acpserver/minionclose_0089_test.go`. BR61d's PLBR17c moves
+to `TestMinionRun_0089/closed_before_claim/root_closed`; if the build finds it uncatchable there, P5 stops for the owner before its
+commit.)*
 
 | Row | Test | Red at base because | Plant |
 | :--- | :--- | :--- | :--- |
@@ -877,6 +918,36 @@ From 2026-12-21: BR1 (its P5 half: PLL4 on L4's wired test), BR2 (its P5 half: `
 | DF3 | `TestMinionClose_0089/queued_at_close_interrupted` | D3 on the branch; at the base a queued run's open after close | PLDF3 |
 | G11 | `TestMinionClose_0089/question_pending_at_close` | new name | PLG11 |
 | M8 | the `_0076` suite, before and after | a guard | their 0076 plants where re-run |
+| BR55 *(2026-12-22, P5 pass 2)* | `TestMinionRun_0089/own_close_keeps_readable` (new); the seven legs as BR55 lists them: `clientLimitsAfterEnd`, R459's `TestMinionReleased_0076/turn_ends_after_claim` (restated: the run's own end, `cancelled`, no "dropped" warning, clone served), R465's clone leg, `TestMinionClientLimits_0089/ended_reachable`, `…/queue_after_end`, `…/unknown_id/closed` (~~while BR61 is open~~ *2026-12-22, P5 pass 3: closed by its root's `session/close`, BR61d*), R447's `usageOwnEndNotStopping` at hook `afterEndWritten` | new name; at the base an ended minion's session lives in the holder P5 deletes | PLBR55a, PLBR55b; PLBR38 |
+| BR56 | `TestMinionStandIn_0089/close_sweeps_no_stand_in`; the four stand-in legs (R68, R384, R365's, R73's), unchanged *(2026-12-22, P5 pass 3: three; R365's retires, BR61d)* | a guard: P4's close never waited for a stand-in; red at P5's close without the helper's goroutine | PLBR43b (restated: the helper's goroutine removed) |
+| BR57 | `TestMinionSpend_0089`: `own_end` kept; `background_close`, `foreground_close` restated (BR58); `background_expiry`, `background_close_wait`, `foreground_close_wait` retired. `TestMinionCloseClaims_0089`: `foreground_opening` restated onto W1; `spawn_fails_in_close`, `spawn_held_past_deadline` kept, the stop observed at `OnStop`; `start_window` kept. `TestMinionEndGap_0089`, `TestMinionUsageLine_0089/end_written_shows_status` kept at `afterEndWritten` | guards on the kept legs; the restated close legs as BR58 | PLBR58; PLW1; PLBR53a; PLL3a, PLBR60; PLBR57; PLBR45a, PLBR45b (restated). Retired with the claimant: PLBR50, PLBR50-wait, PLBR51, PLBR53b, PLBR54 |
+| BR58 | `TestMinionSpend_0089/background_close`, `…/foreground_close` (restated) | at the base the claimant writes the roll-up and keeps the spend | PLBR58 |
+| BR59 | `TestMinionCloseClaims_0089/start_window_parent_call` | new name; at the base the claimant may complete the call | PLBR59 |
+| BR60 | `TestMinionCloseClaims_0089/spawn_held_past_deadline`, legs `background_released`, `foreground_released`; `TestFileLogClosed_0089` (`session/jsonl/fileclosed_0089_test.go`), legs `written`, `unwritten` | PR1: at the base an append after `fileLog.Close` reopens the file, or makes it with a lock no one releases | PLBR60 |
+| BR61a *(2026-12-22, P5 pass 3)* | BR55's `own_close_keeps_readable`; BR15's `TestMinionConn_0089/negotiated`; bg6's `root_closed`; the holder's readers as BR61b | a placement: at the base the members live on `minionLink` | PLBR55a, PLBR55b; PLBR15 |
+| BR61b | the ten files' legs that read `f.link()`, assertions unchanged; `TestMinionLinkClosed_0076/link_after_root_closed` restated (refused by the fence with A7's text, nothing written) | guards; the restated leg new on the fence | M8; PLA7 on `link_after_root_closed` |
+| BR61c | the 33 `Start` calls on `minionTask`, assertions unchanged | a placement: `minionTask` is not a `subagent.Runner` at the base | none: a placement |
+| BR61d | L9's `unknown_id/closed` (closed by the root's `session/close`); BR31's `unknown_parent` (root closed first); R332's `TestMinionListHidden_0076/closed` (a run's own end); R21's `fsTerminalForeignID` (root's close) and `fsTerminalReleased` (first part retired); R354's `minion_close` (call dropped); BR17's `closed_before_claim/root_closed` (waits on `Done`). Retired: BR30's `claim_in_close`, `claimed_first_cancelled`; R335's `children_closed`, `child_opening_as_parent_closes`; R365's four `abandoned_turn` legs; BR17's `minion_closed` | guards; the restated legs new on P5's closes | PLBR55b (as PLL9), PLBR31p, PLA8, PLBR17c (moved; a stop if uncatchable). Retired: PLBR30a, PLBR30b |
+| BR61e | `lifecycleExpiryFreesSlot`, restated onto `session/cancel` | at the base the expiry's claim ends the run | PLB20 |
+| BR61f, BR61h, BR61j, BR61l | retired: `lifecycleClaimantHeld`, `lifecycleExpiryEndsEveryStuckRun`, `usageStoppingWhileTracked`, `lifecycleCloseVsGoroutine` (X5) | — | — |
+| BR61g | `compactionStopping`, restated onto `session/cancel` (`stopping`, then `cancelled`) | at the base the claimant's mark shows `stopping` | PLE6, PLBR45a |
+| BR61i | `backgroundNoTurnNoCall`, its last `expireRun` step removed | a guard | M8 |
+| BR61k | `releasedNoCallAfterClaim`, restated onto `session/cancel` | at the base the expiry's claim cancels the turn | M8 |
+| BR61m | `rollUpNeverClaimed`, its three `waitTurn` checks removed | a guard | M8 |
+| BR61n | `TestMinionRun_0089/panic_per_step/claimed_before_panic`, restated onto abandonment and the seal | at the base the close's claim writes the end | PLL3b |
+| BR61o | `TestMinionRun_0089/end_write_panics/foreground_reentered` at `afterEndWritten` | a guard: the hook moves | PLBR29e |
+| BR61p | step 0's Files mode over the deletion row's names, `Agent.closeMinion`, `Agent.afterMinionTaken`, `Agent.afterForegroundEnd` and `minionFixture.link`, exit 0 against this Files list | a placement | none: a placement |
+| BR62 | `TestFileLogClosed_0089/held_past_deadline`, `…/free_closes_at_once`; `TestMinionClose_0089/log_write_stuck_at_deadline`; each `-race -count=50` | at the base `fileLog.Close` waits for the stuck write without bound | PLBR62a, PLBR62b, PLBR62c |
+
+*(2026-12-22, P5 pass 2: each new or restated plant, named in the MADR's row. PLBR55a: the own close takes the session out of
+`liveSession.minions`. PLBR55b: the root's close leaves its minions in the set. PLBR57: the run's own end skips `Inbox.Finished` when the
+seal refuses its report's append. PLBR58: `noteSpend` taken only once the roll-up's append has landed. PLBR59: the run's own end
+completes the held call only when its report's append has landed. PLBR60: the closed check removed from `fileLog.Append`. PLBR43b:
+the stand-in helper's goroutine removed. PLBR45b: `Tree.End` before `afterEndWritten`. Each is caught on its own leg before P5's
+commit, as every plant of this phase.)*
+*(2026-12-22, P5 pass 3: BR62's plants, named in the MADR's row. PLBR62a: `CloseBy` waits for `fileLog.mu` without bound. PLBR62b:
+the deferred close's goroutine dropped. PLBR62c: `fileLog.Append` reads `fileLog.closed` only under `fileLog.mu`. PLBR17c moves to
+`closed_before_claim/root_closed` (BR61d). Retired with `Agent.closeMinion`: PLBR30a, PLBR30b.)*
 
 **Gates.** g1, g2, g3, g4, g5, g6, g7, g10, g11, g13, g15, g16. **Docs rows.** `docs/architecture.md` (closes, cancel, exit,
 persistence); `acpserver` doc comments; the doc comments of `acpclient/conn.go` `closeTimeout` and `internal/cli/print.go` `closeWait`.
@@ -2835,4 +2906,75 @@ recommended (Recommended)"**. This pass recorded the rulings, re-ran step 0 and 
   (Recommended)".** P4 commits at pass 7; P5's first task is a `start_window` variant with a running parent turn and
   `ParentCall` set, asserting the call completes with the report, plus its plant (the call set after the mark). One
   Minor, not taken: the stack match in `waitClosed` is not run-scoped; no acpserver test runs in parallel, so a false
-  hit is not reachable today.
+  hit is not reachable today. *(2026-12-22, P5 pass 2: that plant cannot be caught; the variant is BR59's, with PLBR59.)*
+
+### P5, pass 1 (2026-12-22)
+
+Step (A) only, read-only: P5's re-ground and a missing-case review at `2851de8` (P4 at `5589366`). Logs are in
+`<scratch>/gobble-0089-p5a/` (`reground.log`, `report.txt`). Nothing written in the repository, nothing staged.
+
+* **Re-ground** (a scratch script, `reground.py`): P5's section read; every production file it lists present; every symbol it deletes still
+  present and every symbol it adds absent, as expected; the tree P5 builds on present (`subagent/tree.go` `Tree.Shutdown`,
+  `Tree.Wait`, `Tree.Stop`, `Tree.BeginTurn`, `Hooks`).
+* **Stops**, five, before any code (`report.txt`, three options each): Q1, the seven legs on "an ended minion not yet closed" (BR38,
+  BR48); Q2, the stand-in's answer to a stop (BR43); Q3, P4's claim-path legs and plants against P5's deletions, and the spend of an
+  abandoned run; Q4, BR54's held-call plant, uncatchable as ruled (the review's form passed the whole `acpserver` suite, `q5b.log`);
+  Q5, an append in flight past the seal at the close's deadline (`session/jsonl/store.go` `fileLog.Close` against `fileLog.write`).
+* **Not done.** Step (B), the build: no code, test, plant or gate.
+
+### P5, pass 2 (2026-12-22)
+
+A record pass, before any code, as the owner's Q3 ruling says. The owner ruled pass 1's five cases, quoted: **"Readable until closed
+(Recommended)"**, **"Test helper ends the node (Recommended)"**, **"Record pass first (Recommended)"**, **"Same leg, catchable plant
+(Recommended)"** and **"Store refuses after close (Recommended)"**. Logs and the staging list are in `<scratch>/gobble-0089-p5b/`.
+No Go file was written; nothing is staged.
+
+* **Base.** `main` at `2851de8`. Another session's uncommitted 0092 P3 work (`internal/**`, `session/jsonl/store.go` and the other
+  files it lists, the 0092 records), the 0090 records and `docs/README.md` are untouched.
+* **Records.** The MADR: the amendment paragraph; the section "BR, continued. The owner's rulings on P5's step 0" with BR55 to BR60,
+  decided, and BR61 and BR62, open; dated notes on L16, L23, E9, BR38, BR43, BR48, BR50, BR51, BR53 and BR54; the names table's two
+  rows (`Agent.afterEndWritten`; `fileLog.closed`), `liveSession.minions` on P5's row, and their note; "Open rows" with BR61's and
+  BR62's options. This PLAN: P5's Files bullet, its two notes (the rulings; the 0092 routing note), six table rows and the plants
+  note, the BR54 note above.
+* **Missing-case check over P5 as amended** (read-only; `scan_deleted.py`, a name scan of every Go file for the names P5 deletes):
+  two open rows. BR61: eight files outside P5's Files use a name P5 deletes (`acpserver/minionsession.go` among them, a production
+  file), `Agent.closeMinion` is called by kept legs in six files and by production's open-failure path, and kept `_0076` legs in P5's
+  Files rest on the expiry claim. BR62: `fileLog.Close` takes the mutex a stuck write holds, so the close's log close can outlast its
+  deadline. BR55 also moves the holder's map onto the root (`liveSession.minions`), a consequence of the ruling that the coordinator
+  may put to the owner with BR61.
+* **Gates.** `make check-records` and markdownlint over scratch copies of both records; their results are in the hand-back, since
+  this entry cannot hold the result of a lint of itself.
+* **Not done.** The build. P5 waits for the owner's ruling on BR61 and BR62.
+
+### P5, pass 3 (2026-12-22)
+
+A record pass, before any code: BR61's, as the owner ruled. The owner's rulings, quoted: **"Accept both; mark proposed until closed
+(Recommended)"** (pass 2's two additions), **"One more record pass (Recommended)"** (BR61) and **"Bound it by the deadline
+(Recommended)"** (BR62). Logs, scripts and the staging list are in `<scratch>/gobble-0089-p5c/` (`scan.log`, `scan_deleted.py`) and
+`<scratch>/gobble-0089-p5b/` (`staging-list.txt`). No Go file was written; nothing is staged.
+
+* **Base.** `main` at `2851de8`, read from an archive of `HEAD` in the scratch directory. The other session's uncommitted 0092 P3 work,
+  the 0090 records and `docs/README.md` are untouched.
+* **Status.** The MADR was set `proposed` with a dated note on the first ruling, then back to `accepted`, dated 2026-12-22, once BR61
+  and BR62 were decided and this pass's missing-case check left no row open.
+* **Scan** (`scan_deleted.py`, read-only, every Go file at `2851de8`): each name the names table's P5 deletion row lists, `closeMinion`,
+  `afterMinionTaken`, `afterForegroundEnd`, the fields `afterRunEnd` and `expiry`, `spawnWritten`, `keptSpend`, `keepSpend`, `stopOf`,
+  the holder's helpers, and the fixture's accessor `.link()`; control `minionTask` = 22 (an empty tree: 0, exit 1, the scan's failing
+  input). Seven `acpserver` files outside P5's Files: `minionsession.go` (production), `minionask_0076_test.go`,
+  `minionbg2_0076_test.go`, `minionbg6_0076_test.go`, `minionrun_0076_test.go`, `miniontask_0089_test.go`, `turn_0089_test.go`. Pass
+  2's count of eight included `acpserver/minion_0076_test.go`, which P5's Files already named for the helper; its "six files" calling
+  `Agent.closeMinion` are five, with thirteen test calls (a count of `closeMinion(` per file). Every other hit is a generic word
+  (`deferred`, `links`, `expiry`, `stopOf`) in prose or another package's own symbol, each read.
+* **Records.** The MADR: the status line and two head notes; the section "BR, continued. The owner's rulings on P5 pass 2's open
+  rows" with BR61a to BR61p; BR61 and BR62 decided in place; dated notes on L9, BR55, BR56, BR60, the `minionTask` and `liveSession`
+  bullets, "Open rows" and the names table (four `session/jsonl` names, `liveSession.minionConn`, rows for `minionFixture.link` and
+  `minionRunner.admit`, and their note). This PLAN: P5's Files bullet, its pass 3 note, the table rows BR61a to BR61p and BR62, and the
+  plants note.
+* **Missing-case check over P5 as amended** (read-only, against the new rows): two cases, both inside the new rows and fixed there:
+  BR61a first had the root's close close every minion session at its step (5), an abandoned one under its still-running run included
+  (against RS4 and L16), now closed by that run's `Ending`; and BR62 first read `fileLog.closed` only under the mutex, so an append
+  begun after a deferred close could win the mutex once the stuck write returned, now refused before it waits (PLBR62c). One
+  conditional stop is recorded for the build: PLBR17c on `root_closed` (BR61d (10)). No open row.
+* **Gates.** `make check-records` and markdownlint over a scratch copy of `HEAD` with both records dropped in; their results are in the
+  hand-back, since this entry cannot hold the result of a lint of itself.
+* **Not done.** The build.
