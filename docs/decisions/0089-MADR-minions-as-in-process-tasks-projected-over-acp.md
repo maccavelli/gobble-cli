@@ -188,6 +188,16 @@ P5d, each with its own rows, plants, Files, exit and commit). Each is a PLAN mat
 E5's test still reads "a golden file" that `v0.13.0` wrote, and BR61p's outcome stands. The record stays `accepted`. A row this
 record assigns to P5 is built in the sub-phase the PLAN's "The split into P5a to P5d" names.)*
 
+*(2026-12-23, amendment, a record pass before P5b's code: P5b pass 1 stopped at its step 0 (the PLAN's "P5b, pass 1"). The owner
+ruled, quoted: **"Move P5 rows onto P5a-P5d now (Recommended)"**, **"Record pass: row BR64 (Recommended)"** and **"Confirm (a); add the
+export now (Recommended)"**. Four rows join, each decided by those words: BR64 (the eight kept `_0076` legs P5b's close contradicts,
+each retired or restated; a probe over the whole module found no other), BR65 (the names table's P5 rows on their sub-phases, with
+`Agent.linkFor`), BR66 (P5b builds `Agent.closingRoots` inside its close's steps; L26's legs stay P5c's) and BR67 (`Node.Signal`,
+P5c). The names table carries a dated note. No other row's outcome changes, and the record stays `accepted`; ~~one names-table
+placement, `askGate`'s, is open ("Open rows") and blocks no step of P5b~~ *(2026-12-23: the owner ruled it, quoted, **"Keep it
+(Recommended)"**: `askGate` leaves the deletion row and stays, per G1; and BR64's window, quoted, **"Accept the window
+(Recommended)"**: `close_deepest_first`'s order has no guard between P5b's commit and P5c's, whose E8 test restores it)*.)*
+
 Supersedes [0076-MADR-minion-sub-agents-on-any-model-over-in-process-acp.md](0076-MADR-minion-sub-agents-on-any-model-over-in-process-acp.md)
 and its PLAN, by the owner's ruling of 2026-12-17, "New pair superseding 0076 (Recommended)". 0076 stays as history: what it built in
 P0 to P6b (`v0.13.0`) is the base this record changes, and every 0076 ruling is either carried here as a row by its 0076 label or
@@ -1155,9 +1165,9 @@ or `Ending` (0076 R447, read from the tree). The line CLI as a spec client is P1
 | `minionConn`, `minionTask` | `acpserver` | P3 | — |
 | `minionNewMeta`, `readMinion`, `minionClient`, `minionClient.target`, `minionClient.terminalOf`, `peer.internal`, `Agent.linkMu`, `Agent.linkGrace`, `minionMember` | `acpserver` | — | P3 |
 | `Agent.claimMinionTurn`, `Agent.beforeMinionClaim` | `acpserver` | P3 | — |
-| `Agent.closeMinion` | `acpserver` | P3 | P5 |
-| `Agent.afterMinionTaken` | `acpserver` | P3 | P5 |
-| `Agent.afterForegroundEnd` | `acpserver` | P3 | P5 |
+| `Agent.closeMinion` | `acpserver` | P3 | P5b |
+| `Agent.afterMinionTaken` | `acpserver` | P3 | P5b |
+| `Agent.afterForegroundEnd` | `acpserver` | P3 | P5b |
 | `liveSession.runs`, `Agent.sessionFor` | `acpserver` | P4 | — |
 | `Tree.Lookup`, `Tree.WaitSlot`, `Tree.MarkWritten`, `Tree.Written`, `Node.Done`, `WrittenOpened`, `WrittenReport`, `WrittenRollUp`, `WrittenEnd` | `subagent` | P4 | — |
 | `Agent.beforeMinionEnd`, `Agent.treeHooks` | `acpserver` | P4 | — |
@@ -1166,16 +1176,21 @@ or `Ending` (0076 R447, read from the tree). The line CLI as a spec client is P1
 | `Agent.minionIDs`, `takeMinions` | `acpserver` | — | P4 |
 | `minionLink.pools` | `acpserver` | — | P4 |
 | `Agent.afterMinionSpend` | `acpserver` | P4 | — |
-| `Agent.afterEndWritten` | `acpserver` | P5 | — |
-| `fileLog.closed`, `fileLog.CloseBy`, `fileLog.beforeWrite`, `ErrCloseDeferred` | `session/jsonl` | P5 | — |
-| `BeforeWrite`, `SetBeforeWrite` (the internal seam; only the store's package and those below it import it) | `session/jsonl/internal/seam` | P5 | — |
-| `SetBeforeWrite` (test support; only tests import it, archtest rule 15) | `session/jsonl/jsonltest` | P5 | — |
-| `checkRule15`, `jsonlTestPath` | `internal/archtest` | P5 | — |
-| `Options.treeHooks`, `minionConn.ctx`, `Agent.newRunTree`, `Agent.connFor`, `Agent.closeLiveBy`, `Agent.closeLogBy`, `logCloserBy`, `minionFixture.rootConn` (a test helper, in `acpserver/minion_0076_test.go`) | `acpserver` | P5 | — |
-| `minionFixture.link` (a test helper, in `acpserver/minion_0076_test.go`) | `acpserver` | — | P5 |
-| `minionRunner.admit` | `acpserver` | P4 | P5 |
-| `liveSession.minionConn`, `liveSession.minions`, `liveSession.sealed`, `liveSession.turnReq`, `liveSession.turnBegun`, `liveSession.cancelEarly`, `Agent.abandoned`, `Agent.closingRoots`, `Agent.inputEnded`, `Agent.outerConn`, `Agent.cancelTurn`, `Agent.endConnection`, `Agent.observe`, `requestKey`, `exitWait` | `acpserver` | P5 | — |
-| `linkFor`, `minionLink`, `closeLink`, `closeLinkBy`, `closeChildren`, `endTurns`, `deferMCP`, `minionRunner`, `minionRunner.Start`, `minionRunner.startBackground`, `runBackground`, `minionRun.claim`, `claimRun`, `expireRun`, `turnExpiry`, `endRuns`, `awaitRuns`, `waitTurn`, `Agent.deferred`, `liveSession.leftTurns`, `Agent.links`, `askGate` | `acpserver` | — | P5 |
+| `Agent.afterEndWritten` | `acpserver` | P5b | — |
+| `fileLog.closed`, `fileLog.CloseBy`, `fileLog.beforeWrite`, `ErrCloseDeferred` | `session/jsonl` | P5a | — |
+| `BeforeWrite`, `SetBeforeWrite` (the internal seam; only the store's package and those below it import it) | `session/jsonl/internal/seam` | P5a | — |
+| `SetBeforeWrite` (test support; only tests import it, archtest rule 15) | `session/jsonl/jsonltest` | P5a | — |
+| `checkRule15`, `jsonlTestPath` | `internal/archtest` | P5a | — |
+| `Options.treeHooks`, `minionConn.ctx`, `Agent.newRunTree`, `Agent.connFor`, `Agent.closeLiveBy`, `Agent.closeLogBy`, `logCloserBy`, `minionFixture.rootConn` (a test helper, in `acpserver/minion_0076_test.go`) | `acpserver` | P5a | — |
+| `minionFixture.link` (a test helper, in `acpserver/minion_0076_test.go`) | `acpserver` | — | P5a |
+| `minionRunner.admit` | `acpserver` | P4 | P5a |
+| `liveSession.minionConn`, `liveSession.minions`, `liveSession.sealed` | `acpserver` | P5a | — |
+| `Agent.abandoned`, `Agent.closingRoots` | `acpserver` | P5b | — |
+| `liveSession.turnReq`, `liveSession.turnBegun`, `liveSession.cancelEarly`, `Agent.inputEnded`, `Agent.outerConn`, `Agent.cancelTurn`, `Agent.endConnection`, `Agent.observe`, `requestKey`, `exitWait` | `acpserver` | P5c | — |
+| `Node.Signal` | `subagent` | P5c | — |
+| `linkFor`, `Agent.linkFor`, `minionLink`, `closeLink`, `minionRunner`, `minionRunner.Start`, `minionRunner.startBackground`, `runBackground`, `Agent.links` | `acpserver` | — | P5a |
+| `closeLinkBy`, `closeChildren`, `endTurns`, `deferMCP`, `endRuns`, `Agent.deferred`, `liveSession.leftTurns` | `acpserver` | — | P5b |
+| `minionRun.claim`, `claimRun`, `expireRun`, `turnExpiry`, `awaitRuns`, `waitTurn` | `acpserver` | — | P5c |
 | `Starter` | `tool` | P6 | — |
 | `Config.MaxToolCalls`, `closeAtCap` | `agent` | P6 | — |
 | `Request.ToolChoice` | `llm` | P6 | — |
@@ -1304,6 +1319,25 @@ claimant in P5b and P5c. The row also names what P5a pass 3 built in their place
 tree made at its open; `Agent.connFor`, `linkFor`'s successor, which makes the root's `minionConn` and `minions` once; `Agent.closeLiveBy`
 and `Agent.closeLogBy` with the interface `logCloserBy`, BR62's wiring of `CloseBy`; and the test helper `minionFixture.rootConn`,
 which reads the root's `minionConn` where `minionFixture.link` read the holder (BR61b). No exported name is added.)*
+
+*(2026-12-23, BR65 to BR67, the owner's rulings on P5b pass 1's stop, quoted: **"Move P5 rows onto P5a-P5d now (Recommended)"** and
+**"Confirm (a); add the export now (Recommended)"**: every row that said `P5` names its sub-phase. P5a built the `session/jsonl`,
+seam, `jsonltest` and archtest rows, BR61a's amendment row and `liveSession.minionConn`, `liveSession.minions` and
+`liveSession.sealed`, and deleted `minionFixture.link`, `minionRunner.admit`, `linkFor` with `Agent.linkFor` (now named: its two cites
+had no row), `minionLink`, `minionRunner`, `minionRunner.Start`, `minionRunner.startBackground` and `Agent.links`; `closeLink` and
+`runBackground` join P5a's deletion row, both gone before it (`closeLink` in P3, the note above; `5cc4f77`'s `Agent.runBackground`
+replaced in P3 by `minionTask.runBackground`, which follows `minionTask`'s row). P5b: `Agent.closeMinion`, `Agent.afterMinionTaken`
+and `Agent.afterForegroundEnd` deleted, `Agent.afterEndWritten`, `Agent.abandoned` and `Agent.closingRoots` built (BR66), and
+`closeLinkBy`, `closeChildren`, `endTurns`, `deferMCP`, `endRuns`, `Agent.deferred` and `liveSession.leftTurns` deleted (P5b's Goal).
+P5c: the turn, cancel and exit names built, `liveSession.turnReq`, `liveSession.turnBegun`, `liveSession.cancelEarly`,
+`Agent.inputEnded`, `Agent.outerConn`, `Agent.cancelTurn`, `Agent.endConnection`, `Agent.observe`, `requestKey` and `exitWait`, and
+the expiry's and claims' names deleted, `minionRun.claim`, `claimRun`, `expireRun`, `turnExpiry`, `awaitRuns` and `waitTurn`. One row
+joins: `Node.Signal`, `subagent`, P5c (BR67), one exported name. ~~`askGate` keeps `P5`: no sub-phase's Goal or row deletes it, and
+"Open rows" puts it to the owner.~~)*
+
+*(2026-12-23, BR65's dated amendment, the owner's ruling on `askGate`, quoted: **"Keep it (Recommended)"**: `askGate` leaves the P5
+deletion row, which had no sub-phase to build it. The root keeps its question gate, `minionConn.gate`, per G1 ("through the root's gate
+by direct call"); it exists at `5cc4f77` and at the working tree, and a kept name needs no row. No P5 row of the table is left.)*
 
 A row's names follow S7: a name built in a phase is checked at the working tree once that phase is among the built phases, and skipped
 before; a name deleted in a phase is checked at `5cc4f77` once that phase is built, and at the working tree before; a cited member
@@ -1853,6 +1887,21 @@ an unexported field of `session/jsonl`'s unexported `fileLog`, and the names tab
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
 | BR63 | a test of another package (BR62's wired leg in `acpserver`) must hold a `session/jsonl` log's write under `fileLog.mu`, and `session/jsonl` exports no hook | decided: **"Test-only package, like 0092 (Recommended)"** | `session/jsonl/internal/seam` holds one hook, `func(path string)`, read by `seam.BeforeWrite` and swapped by `seam.SetBeforeWrite`, which returns a restore putting back what was set before; both take one `sync.RWMutex`, so a swap and a write's read never race. `fileLog.write`, under `fileLog.mu`, runs `fileLog.beforeWrite` when set, then the seam's hook when set, with the file's path, before it writes. `session/jsonl/jsonltest.SetBeforeWrite` is the seam's swap for other packages' tests. Archtest rule 15 refuses any import of `session/jsonl/jsonltest` from non-test code, as rule 14 does `internal/fsaccess/fsaccesstest`'s; Go's internal-directory rule keeps every package outside `session/jsonl` from importing the seam. Outside tests the hook is nil and a write reads it once under the read lock | `TestImportRules`' rule 15 cases (`rule 15 module`, `rule 15 production code`, `rule 15 jsonl itself`, `rule 15 tests may import it`); `TestSetBeforeWriteRestores` (the hook sees a written log's write with its path; nested sets restore in order; after the last restore no hook runs) and `TestSetBeforeWriteConcurrent` (sets, writes and restores from several goroutines, under `-race`), in `session/jsonl/jsonltest/jsonltest_test.go`; BR62's wired leg through `jsonltest.SetBeforeWrite` | PLBR63a: `checkRule15` returns no violation (`rule 15 production code` fails); PLBR63b: a production file of `acpserver` imports `jsonltest`, leaving the seam settable from production code (`rule 15 module` fails on the real module) | P5 (P5a) |
 
+#### BR, continued. The owner's rulings on P5b pass 1's stop (2026-12-23)
+
+P5b pass 1 stopped at its step 0, before code (the PLAN's "P5b, pass 1 (2026-12-23)"): g10 failed on names P5a deleted, eight kept
+`_0076` legs contradict P5b's close and no row named them, and two readings were put with them. The owner ruled, quoted: **"Move P5 rows
+onto P5a-P5d now (Recommended)"** (BR65), **"Record pass: row BR64 (Recommended)"** (BR64) and **"Confirm (a); add the export now
+(Recommended)"** (BR66, BR67). Each cite below was re-grounded at `9086ba6`. BR64's legs are all in `acpserver/minionbg3_0076_test.go`,
+`TestMinionLifecycle_0076`, already in P5b's Files.
+
+| Row | Condition | Status | Outcome | Test | Plant | Phase |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| BR64 | with no claim at a close (K6) and a close-cancelled run ending `interrupted` (L2), eight kept legs fail (a probe on a scratch clone of `9086ba6`, the PLAN's "P5b record pass"): each awaits an end the close's claim wrote, or `cancelled` from the close; X5 retires their rows' claim, and no row named the legs | decided: **"Record pass: row BR64 (Recommended)"** | each leg retired or restated, its assertions otherwise kept. (1) `close_wait_expired_entries/background_deaf` and `…/foreground_deaf` (R137, R417; `lifecycleCloseWaitExpired`): **retired** with X5 (R137's close-written end and estimated roll-up, R417's claim); a deaf run past the deadline is abandoned (K6), held by L3's `TestMinionClose_0089/deaf_tool_abandoned`. (2) `agent_close_writes_entries` (R417; `lifecycleAgentCloseWritesEntries`): **retired** with X5; `Agent.Close` writes no entry for an abandoned run, held by L6's `TestAgentClose_0089/many_roots_one_deadline` and L15's `…/abandoned_returns_nil`. (3) `close_deepest_first` (R421; `lifecycleCloseDeepestFirst`): **retired**: both runs are deaf, so under K6 no one writes the ends whose order it checks; the depth-2-first order is held by structure, E8's `TestMinionClose_0089/depth2_before_depth1_rollup` (B16, P5c), and is unguarded between P5b's commit and P5c's. (4) `close_cancels_and_waits` (R84; `lifecycleCloseCancelsAndWaits`): **restated** to L2 and B13: the end is `interrupted`; the close answers after the model call was cancelled, with one end, one report and one roll-up, as before. (5) `close_drops_queued` (R429; `lifecycleCloseDropsQueued`): **restated** to K6, L2 and DF3: `closeWait` set to 5 s, a bound a pass never reaches (the queued run's own end is written on its cancel); the queued run never opens and makes no model call, and its one end, written by its own goroutine, is `interrupted`; the deaf `s2` is abandoned and its end is not awaited. (6) `reconcile_skips_tracked` (R429; `lifecycleReconcileSkipsTracked`): its reconcile half unchanged (no end and no roll-up of the tracked queued run at the prompt); its close half **restated** as (5): `closeWait` 5 s, the queued run's own `interrupted` end awaited, `s2`'s not. (7) `reload_after_close_no_second_rollup` (R406; `lifecycleReloadAfterClose`): **restated** to K6 and L3: the deaf `s2` is abandoned at the close and the root's file sealed; once the close has answered, the root's file holds no end of `s2`; `s2` is then released and its run awaited, its late writes refused by the seal; the reloaded root's prompt reconciles it, and R406's check stands, one roll-up and one end of `s2` in the root's file | the eight legs as the outcome says, in `TestMinionLifecycle_0076`; retired legs are deleted with their helpers' last callers | PLBR64a: a run the close cancels writes `cancelled` (leg 4 fails on its status); PLBR64b: a run cancelled while `Queued` writes no end of its own (legs 5 and 6 fail on "no end of the queued minion"); PLL3b, the seal check removed (leg 7 fails: the released run's end is in the closed root's file before the reload) | P5 (P5b) |
+| BR65 | P5a's commit (`9086ba6`): g10 with `--built` through `P5a` fails on the names P5a deleted, since the names table gave each P5 name the phase `P5`, which no sub-phase's step 0 can list as built; and `Agent.linkFor`, cited twice, had no row (the bare `linkFor` does not cover a method) | decided: **"Move P5 rows onto P5a-P5d now (Recommended)"** | each P5 name in the names table carries its sub-phase (the table's dated note lists them); `Agent.linkFor` joins P5a's deletion row beside `linkFor`; `closeLink` and `runBackground` go on P5a's deletion row, each already gone at P5a's commit (`closeLink` in P3, the P3 pass 1 note; `5cc4f77`'s `Agent.runBackground` replaced in P3 by `minionTask.runBackground`, which follows `minionTask`'s row); each sub-phase's step 0 runs g10 with `--built` listing the sub-phases committed before it. ~~`askGate`, which no sub-phase's Goal or row deletes, keeps `P5` and is open ("Open rows")~~ *(2026-12-23, **"Keep it (Recommended)"**: `askGate` leaves the deletion row and stays, per G1)* | g10 with `--built P0,P1,P2,P3,P4,P5a` over both records at `9086ba6`: exit 0; before the move, exit 1 with seven `FAIL` lines (`minionRunner.admit`'s row, `minionRunner.Start` twice, `Agent.linkFor` twice, `minionRunner.startBackground` twice) | none: a placement; the red run is g10's failing input | P5 (P5b's step 0) |
+| BR66 | P5b's Goal names `closeSessionOn`'s steps (1) to (8), whose step (1) adds the root to `Agent.closingRoots` (L26), which L5's PLL5b leg and L13's `mcp_of_undrained_tree` need, while P5c's Goal and rows hold L26 | decided: **"Confirm (a); add the export now (Recommended)"**, its part (a) | P5b builds `Agent.closingRoots` inside steps (1) to (8), as L26 states it (keyed by `*liveSession`, two marks, added in the section that takes the root out of `Agent.sessions`, removed by whichever of step (8) and the drain hook runs second), and `Agent.Close` reaches a closing root through it (L5, L13); L26's legs stay P5c's; step (3)'s `inputEnded` half stays P5c's | L5's `TestMinionClose_0089/two_closers` (its `afterRemove` leg) and L13's `TestAgentClose_0089/mcp_of_undrained_tree` (P5b); L26's `TestAgentClose_0089/closing_roots` (P5c) | PLL5b, PLL13 (P5b); PLL26a to PLL26e (P5c) | P5 (P5b; L26's legs P5c) |
+| BR67 | a minion's run in `acpserver` must read its node's stop signal (B12: "the run reads the cause from its signal"; B13; MR14's waits, T4, T5, T14), but `Node.stop` is unexported, `Tree.Lookup`'s copy leaves unexported fields zero (BR33) and `Node.Done` gives only the end: no export reaches it, a forecast stop of P5c | decided: **"Confirm (a); add the export now (Recommended)"**, its part (b) | `subagent` exports `func (n *Node) Signal() *StopSignal` in `subagent/tree.go`, beside `Node.Done`: the node's one stop signal, made at `Tree.Admit`'s registration and never replaced, read without `Tree.mu` (its own lock guards its fields, as `Node`'s doc comment says); the same pointer on every call; read on the `*Node` that `Guard.Commit` returns, while a `Tree.Lookup` copy's is nil. A run reads `Signal().Stopped()` and `Signal().Cause()`; nothing else is exported (the node's context stays unexported). Built in P5c, which first reads it | `TestTreeAPI_0089/node_signal` (in `subagent/tree_0089_test.go`): after `Guard.Commit` the signal is open with `CauseNone`; `Tree.Stop(id, CauseUser)` closes it with `CauseUser`; another node's, closed by `Tree.Shutdown(CauseClose)`, carries `CauseClose`; two calls give the same pointer; a `Tree.Lookup` copy's is nil | PLBR67: `Node.Signal` returns a fresh `&StopSignal{}`, not the node's (the leg fails: not closed after `Tree.Stop`) | P5 (P5c) |
+
 #### RS. Resuming a run that is still stopping (MR10)
 
 The owner asked for option 3, "Resume under a new id", to be evaluated with the original driven to a full stop and cleaned up. The
@@ -1900,6 +1949,18 @@ build waits for the owner's ruling on both. Recommended first, each with its cos
 *(2026-12-22, P5 pass 3: both closed by the owner's rulings, option 1 of each, quoted: **"One more record pass (Recommended)"** (BR61,
 decided in BR61a to BR61p) and **"Bound it by the deadline (Recommended)"** (BR62, decided in its row). No row is open. Their questions
 stay below as history.)*
+
+*(2026-12-23, P5b's record pass: no state-table row is open. One names-table placement is: `askGate` (`acpserver/minionconn.go`, the
+root's one-question-at-a-time gate, `minionConn.gate`) is on the P5 deletion row, but no sub-phase's Goal or row deletes it, G1 keeps
+"the root's gate by direct call", and "Locks and lock order" retires only its pipe hop, which P3 removed. It keeps `P5` until ruled;
+g10 checks it at the working tree, where it exists, so P5b's step 0 is not blocked. Recommended first, each with its cost: (1) it
+stays: it leaves the deletion row, as a name kept from `5cc4f77` needs no row (one names-table edit); (2) P5c deletes it, a row deciding
+what serialises the fallback questions in its place (a design row and its test before P5c); (3) 0086's question queue replaces it
+(G1's "0086's queue from its P2"), the deletion moving to a follow-up for that record (a cross-record item). Doing nothing: the table
+names a deletion no phase builds, and P5d's exit, P5 whole, would find `askGate` still in the tree.)*
+
+*(2026-12-23, closed by the owner's ruling, option 1, quoted: **"Keep it (Recommended)"**: `askGate` left the deletion row; the root
+keeps its question gate, per G1. Nothing is open.)*
 
 **BR61, closed by "One more record pass (Recommended)": kept legs and files that use names P5 deletes.**
 
