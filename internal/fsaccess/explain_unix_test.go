@@ -142,6 +142,91 @@ func TestExplainFollowsSymlink(t *testing.T) {
 	})
 }
 
+// SL5: a ".." after a component that is a link is taken as the system takes
+// it. A link inside the role directory to a directory of the system's, with
+// a leaf link "a/../<file>" through it, is read at the system's file, owned
+// by root, and gets no command; the path "<role>/a/../<file>" itself is the
+// system's file, outside every role directory, and gets no command; through
+// a folder link inside the role directory, the one-entry chown names the
+// resolved path (0092-MADR SL5).
+func TestExplainDotDotThroughLink(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("running as root: root owns the links too, so a target's owner cannot be told from the link's")
+	}
+	target := rootOwnedFile(t)
+	sysDir := filepath.Dir(target)
+	entries, err := os.ReadDir(sysDir)
+	if err != nil {
+		t.Fatalf("FAIL setup: read %s: %v", sysDir, err)
+	}
+	sub := ""
+	for _, en := range entries {
+		if en.IsDir() {
+			sub = filepath.Join(sysDir, en.Name())
+			break
+		}
+	}
+	if sub == "" {
+		t.Fatalf("FAIL setup: no directory in %s", sysDir)
+	}
+	role := filepath.Join(t.TempDir(), "role")
+	if err := os.MkdirAll(filepath.Join(role, "data", "inner"), 0o700); err != nil {
+		t.Fatalf("FAIL setup: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(role, "data", "kept.json"), nil, 0o600); err != nil {
+		t.Fatalf("FAIL setup: %v", err)
+	}
+	link := func(dest, name string) string {
+		p := filepath.Join(role, name)
+		if err := os.Symlink(dest, p); err != nil {
+			t.Fatalf("FAIL setup: symlink %s -> %s: %v", p, dest, err)
+		}
+		return p
+	}
+	link(sub, "a")
+	dd := link("a/../"+filepath.Base(target), "dd")
+	link(filepath.Join(role, "data", "inner"), "b")
+	dd2 := link("b/../kept.json", "dd2")
+	withRoleDirs(t, role)
+	sysFile := mustResolve(t, target)
+	t.Run("link-dotdot-through-folder-link", func(t *testing.T) {
+		err := Explain(dd, Read, denied(dd))
+		e, ok := errors.AsType[*Error](err)
+		if !ok || e.Cause != CauseOwner || e.Owner != "root" || e.OwnerOf != sysFile {
+			t.Fatalf("FAIL link-dotdot-through-folder-link: Explain: %#v, want CauseOwner root read at %s", err, sysFile)
+		}
+		if e.Fix != outsideLinkFix {
+			t.Errorf("FAIL link-dotdot-through-folder-link: fix %q, want %q", e.Fix, outsideLinkFix)
+		}
+		wantNotIn(t, "link-dotdot-through-folder-link", err.Error(), "chown", "sudo", "doctor")
+	})
+	t.Run("path-dotdot-through-folder-link", func(t *testing.T) {
+		p := role + "/a/../" + filepath.Base(target)
+		err := Explain(p, Read, denied(p))
+		e, ok := errors.AsType[*Error](err)
+		if !ok || e.Cause != CauseOwner || e.Owner != "root" {
+			t.Fatalf("FAIL path-dotdot-through-folder-link: Explain: %#v, want CauseOwner root", err)
+		}
+		if want := outsidePathFix(p); e.Fix != want {
+			t.Errorf("FAIL path-dotdot-through-folder-link: fix %q, want %q", e.Fix, want)
+		}
+		wantNotIn(t, "path-dotdot-through-folder-link", err.Error(), "chown", "sudo", "doctor")
+	})
+	t.Run("link-dotdot-inside", func(t *testing.T) {
+		withRootOwner(t)
+		err := Explain(dd2, Read, denied(dd2))
+		e, ok := errors.AsType[*Error](err)
+		if !ok || e.Cause != CauseOwner {
+			t.Fatalf("FAIL link-dotdot-inside: Explain: %#v, want CauseOwner", err)
+		}
+		want := `run sudo chown ` + shellWord(userName()) + ` ` + shellQuote(mustResolve(t, filepath.Join(role, "data", "kept.json"))) +
+			`, then "gobble doctor permissions" to check`
+		if e.Fix != want {
+			t.Errorf("FAIL link-dotdot-inside: fix\n got %s\nwant %s", e.Fix, want)
+		}
+	})
+}
+
 // withRootOwner keeps the real owner lookup, so links are followed on the
 // disk, and reports each owner it reads as root's: a root-owned file inside
 // a temporary directory needs root to make. The resolution stays the real

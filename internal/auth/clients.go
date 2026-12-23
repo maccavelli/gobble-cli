@@ -7,11 +7,9 @@ import (
 	"fmt"
 	"io/fs"
 	"maps"
-	"os"
-	"path/filepath"
 	"slices"
 
-	"github.com/maccavelli/gobble-cli/internal/filelock"
+	"github.com/maccavelli/gobble-cli/internal/fsaccess"
 	"github.com/maccavelli/gobble-cli/internal/fsx"
 	"github.com/maccavelli/gobble-cli/jsonx"
 	"github.com/maccavelli/gobble-cli/llm/provider"
@@ -76,12 +74,9 @@ func (c Clients) saveIfAbsent(ctx context.Context, id string, r ClientRecord) (b
 // under the lock, and writes them when change reports a change, as auth.json
 // is written. A file that cannot be read is an error and is not replaced.
 func (c Clients) update(ctx context.Context, change func(map[string]ClientRecord) bool) (changed bool, err error) {
-	if err := os.MkdirAll(filepath.Dir(c.Path), 0o700); err != nil {
-		return false, fmt.Errorf("clients.json: %w", err)
-	}
-	release, err := filelock.Lock(ctx, c.Path+".lock", authPolicy)
+	release, err := lockDir(ctx, c.Path, "clients.json")
 	if err != nil {
-		return false, fmt.Errorf("clients.json: %w", err)
+		return false, err
 	}
 	defer func() { err = errors.Join(err, release()) }()
 	m, err := c.read()
@@ -124,7 +119,7 @@ func (c Clients) read() (map[string]ClientRecord, error) {
 		return m, nil
 	}
 	if err != nil {
-		return nil, fmt.Errorf("clients.json: %w", err)
+		return nil, fsaccess.Explain(c.Path, fsaccess.Read, err) // 0092-MADR D1, K6s
 	}
 	if len(bytes.TrimSpace(data)) == 0 {
 		return m, nil

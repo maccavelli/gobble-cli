@@ -260,6 +260,19 @@ Exit: as every phase; the Windows tests green on a Windows host.
 8. *(2026-12-22, P1 pass 3, MADR RD1, the review's hand-off.)* `internal/cli/main.go`: once `appdirs` resolves the four role
    directories, call `fsaccess.SetRoleDirs` with them, before any call site can explain a fault. Test, red first:
    `TestMainRegistersRoleDirs`; plant: drop the call.
+9. *(2026-12-22, P2 pass 1, MADR RG1 and SL5, the owner's "Guard at registration (Recommended)" and "Fold into P2
+   (Recommended)".)* `internal/fsaccess`: `SetRoleDirs` resolves each directory and refuses one that resolves to a system
+   tree or a volume root (`CheckRoleDir`, exported for P5's doctor); the fix for a path only a refused directory holds
+   names no command and says why. A `..` in a link target or a path is taken after the components before it are resolved,
+   in the owner lookup and in the held check. Tests, each red first: `TestSetRoleDirsGuard`, `TestCheckRoleDirLists`,
+   `TestExplainDotDotThroughLink`; plants as the MADR's rows give them.
+10. *(2026-12-22, P2 pass 2, MADR RG2 to RG4, X10w, X10s, X10k, X10l, X10t; the owner's "Pass 2: add the tests
+    (Recommended)" and "Allow the data volume (Recommended)".)* A leg and a plant each for the scope check's re-check
+    (`TestSetRoleDirsGuardSwappedLink`), four of X10's five untested sites (`TestSignInRunReturnsStoreFaults` for the wait and
+    the save, `TestKeyRunReturnsStoreFault`, `TestLogins_LockRefreshNamesFileAndFix`); `systemTrees` reads the `goos`
+    seam (`TestSystemTreesFollowTheSeam`); on macOS a path on the data volume is checked without the volume's prefix
+    (`TestCheckRoleDirDataVolume`, `TestCheckRoleDirMacDataVolume`), and `TestExplainNamesDoctor`'s set-up is as it was.
+    X10t, `llm/provider/signinrun.go`'s start site, is not reachable and waits for the owner.
 
 Exit: as every phase.
 
@@ -1027,3 +1040,215 @@ them; `make pre-add-check` and the final macOS run cover the final files.
 **Not done.** P2's RD1 and P4's DA1 are recorded, not built. No call site uses `Explain` yet, so SL4's consequence (no
 Unix `chown` before P2 registers the role directories) reaches no user until P2. A real root-owned file inside a role
 directory still needs root to make; the real-link test replaces only the owner. `docs/README.md` needs no change.
+
+### P2, pass 1 (2026-12-22)
+
+**Base.** HEAD `214b5a2` (P1). Every run used a scratch clone of it holding this pass's files only; another session's
+uncommitted 0089, 0090 and 0091 work in the shared tree was not touched or run. Nothing staged or committed.
+
+**Rulings recorded first (2026-12-22, owner, quoted), before any code.** P1 pass 5's delta review raised two points:
+"Guard at registration (Recommended)" (MADR RG1) and "Fold into P2 (Recommended)" (MADR SL5), under the MADR's "Rulings of
+2026-12-22, P2 pass 1", with dated notes on SL1, SL3, SL4, RD1 and DR2. P2 step 9 is their work.
+
+**Step 0, re-ground.** The lines the MADR cites for P2, read at `214b5a2`: F5's `internal/cli/credentials.go:63-69` and
+`:77-82`; F6's `line.go:132` and `login.go:327-358` (`firstRun`) with `:274-276` (the round's `Error:`); F7's
+`llm/provider/signin.go:365-367` (the `ownError` return) and `:151-159` (`SignInError`'s text); D4's `list.go:217-230`
+(`ErrorKind`); F12's `internal/auth/store.go:362` (the lock) and `logins.go:72-78`; F15's `auth.go:517-569`; F20's
+`credentials.go:240-256` and `modelflags.go:190-200`; F4's `store.go:412-433`, `clients.go:115`, `hostid.go:95`,
+`migrate.go:314`; P2 step 7's `internal/auth/regular_test.go:36` and `internal/cli/regular_test.go:68`; RD1's
+`internal/cli/main.go` (Main's `run`, before `migrateAuth`); RG1's and SL5's `internal/fsaccess/explain.go:264`, `:277`,
+`:394` and `explain_unix.go:30-33`. All the same, none moved.
+
+**What was built.**
+
+* RG1 (`internal/fsaccess/explain.go`): `CheckRoleDir`, exported for P5's doctor, resolves a directory as SL3 does and
+  refuses a volume root, a path inside DR2's system trees (each tree resolved, so `/etc` is `/private/etc` on macOS;
+  Windows from `SystemRoot`, `ProgramFiles`, `ProgramFiles(x86)`, `ProgramData`), or one that cannot be resolved.
+  `SetRoleDirs` registers only what it accepts and keeps the refused ones for the reason; the scope check applies the guard
+  again as it resolves each registered directory. A path only a refused directory holds gets no command on either system,
+  and the fix says why. `under` compares case-folded on Windows. `RoleDirs` reports the registered directories (RD1's test).
+* SL5 (`explain.go`, `explain_unix.go`): `physical` takes each `..` after resolving the components before it; the owner
+  lookup reads the path and each link target so resolved (a relative target is joined to its link's directory without
+  cleaning), and the held check resolves the path's entry so; a component before a `..` that cannot be resolved leaves the
+  owner unread and the path unheld.
+* K1 (`internal/auth`): `Load`'s read error, `modify`'s directory and lock (`lockDir`, a held lock or an ended context keeps
+  its label, L2), `write`'s create, write and replace, `clients.json`'s and `host-id`'s reads, writes and locks, the
+  refresh lock, and the migration backup's file steps all go through `fsaccess.Explain`, naming the file itself (K6s:
+  `clients.json` no longer says "auth.json:"). `CheckWrite` is D5's check: the directory and lock, `Load`, a temporary
+  file beside `auth.json` secured as a save secures one, removed; never `auth.json` opened for writing.
+* D4, X4, X10 (`llm/provider`): a sign-in's store is `ownStoreOf(store)`, whose every error is the caller's own, so
+  `SignIn` returns the store's error as it is; `StartSignIn` returns `store.Load`'s error as it is, and `signInFailure`
+  unwraps the store's own error from the engine's start, wait and save.
+* `internal/cli`: the line session's start reads `authJSONError()` first and, when set, shows one error block and offers no
+  sign-in (K1b-fr-r, K1h); the resolver's warning goes to the log file alone in the line session, so the block is the one
+  terminal statement. `signIn` and `signInTo` run D5's check before any question or wizard (X1, K1c, K1h); a store fault
+  from the wizard or `SetKey` gains "; the sign-in was not saved" (X2, X2b) and ends `firstRun`'s loop (D2, X2;
+  `signInRound` reports a local fault). `noCredentialMessage` and `authMessage` add `auth.json`'s error (A1); an ACP
+  prompt's no-credential error carries it too (`withAuthJSONError` in `modelProvider` and `providerFor`). `e.logins()`
+  reports a failed save, a refresh's included, once per path per run (K1c, X6, X11). The ACP device key's `SetKey` fault
+  is returned as it is (X10). `config validate`'s read error is D1's text (step 7). `run` calls `registerRoleDirs()` before
+  `migrateAuth` (RD1).
+
+**Choices inside the rows, recorded for review.**
+
+* D5's check also runs at the top of `signIn`, before the provider question: D5 says "before any question", and `/login`,
+  `gobble setup` and the first run ask which provider first.
+* The wording for X2 ("says nothing was saved") and X2b ("the session was not saved") is one suffix, "; the sign-in was not
+  saved": X2b's issued client is kept, so "nothing" would be false there.
+* `TestMainRegistersRoleDirs` runs `Main` on a scratch home in the real layout and asserts, through `fsaccess.RoleDirs`,
+  that the four role directories are registered; the `chown` naming the role directory is `fsaccess`'s own tested
+  behaviour (SL3's and RG1's tests, through the owner seam, which `internal/cli` cannot reach). RD1's plant, the call
+  dropped, is caught by it.
+* `config validate`'s read loop (`internal/cli/config.go:366-371`) serves `auth.json` (P2 step 7) and K5b's and K5g's
+  files (P3) alike, so D1's text now reaches all of them there; P3's K5b and K5g tests still pin those files.
+* The P2 tests in `internal/cli` and `internal/auth` make their faults by mode (0o000, 0o500), so they are Unix-only
+  (`//go:build unix`) and skip as root; the Windows cases of these rows are P4's (K1e-r and the rest).
+
+**Scope note (2026-12-22).** Files the rows of P2 cite but the PLAN's Scope list did not name, edited here:
+`internal/cli/agent.go` and `modelflags.go` (A1, F20), `agentauth.go` and `llm/provider/signinrun.go` (X10),
+`internal/auth/logins.go` (F12's refresh lock) and `migrate.go` (K6s, F4's `:314`), `internal/cli/config.go` (P2 step 7).
+No other record's file was touched. **Deviation, ratified 2026-12-22. Owner, verbatim: "Ratify, then delta review
+(Recommended)".** These seven files join P2's Files, and the change to `TestStartSignInErrorsAreSignInErrors` below is
+accepted as following from X10; a delta review checks both before the commit.
+
+**Existing tests changed (step 7, and one more).** `TestLoadRefusesFIFO` (the prefix is now `cannot read <path>: `, no
+command) and `TestConfigValidateRefusesFIFO` (`<path>: cannot read <path>: not a regular file`, no command), as step 7
+names. One P0's inventory did not list: `TestStartSignInErrorsAreSignInErrors`'s unreadable-store case
+(`llm/provider/signinrun_test.go:447-448`) pinned the old wrapping in a `*SignInError`, which X10 reverses; it now asserts
+the store's own error, unwrapped, of kind "other". `TestExplainNamesDoctor` registers its made-up role directory after its
+seams, as its other paths are resolved: on the disk `/home` is a link into `/System` on macOS, which RG1 refuses.
+
+**Red, then green.** Red: this pass's tests over `214b5a2`'s sources (a scratch-only shim declaring `CheckRoleDir`,
+`RoleDirError`, `systemTrees` and `RoleDirs` with no behaviour), this macOS machine, single packages, every new test red
+but one. First lines, paths shortened to `<tmp>` and the account to `<user>`:
+
+| Test (row) | Red line |
+| --- | --- |
+| `TestSetRoleDirsGuard` (RG1) | `FAIL link-to-etc: registered ["<tmp>/etc-link"], want it refused`; `FAIL root: registered ["/"]` |
+| `TestCheckRoleDirLists` (RG1) | `FAIL volume-root /: want it refused` (the shim; new behaviour) |
+| `TestExplainDotDotThroughLink` (SL5) | `FAIL link-dotdot-through-folder-link: … Cause:1 …, want CauseOwner root read at /private/etc/passwd`; `FAIL path-dotdot-through-folder-link: fix "run sudo chown -R <user> '<tmp>/role'…"` |
+| `TestAuthUnreadableNamesPathAndFix` (K1b, K1f) | `FAIL auth-login: exit 1, wizard called 1 times`; `FAIL logout: … not in "auth.json: open …"`; the others likewise |
+| `TestAuthStatusJSONUnreadableHasFix` (X5) | `FAIL json: "cannot read <tmp>/auth.json: access denied" not in "auth.json: open …"` |
+| `TestSignInRefusedBeforeWizardWhenAuthUnreadable` (X1) | `FAIL wizard: called 1 times, want 0`; `FAIL questions: "Sign in to which provider?" in …` |
+| `TestSignInRefusedBeforeWizardWhenAuthUnwritable` (K1c) | `FAIL unwritable: the wizard ran, wizard called 1 times` |
+| `TestSignInRefusedWhenAuthCorrupt` (K1h) | `FAIL corrupt: "<tmp>/auth.json" not in "cancelled (EOF)"` |
+| `TestSignInSaveFailsAfterBrowserEndsLoop` (X2) | `the save's error: not within 5 s` (the base prints the store's old text, with no D1) |
+| `TestSignInPartialStateKeptClient` (X2b) | `FAIL partial: auth.json: open <tmp>/.auth.json.….tmp: permission denied, want D1's error` (first form of the test) |
+| `TestRefreshSaveFailureWarnsOnce` (K1c) | `FAIL refresh: the warning … was printed 0 times, want once` |
+| `TestLineStartUnreadableAuthOpensWithOneError` (K1b-fr-r) | `condition not met within 5 s` (the offer waits), then the path named 0 times |
+| `TestLineStartCorruptAuthNoDoctor` (K1h) | `condition not met within 5 s`; the offer shown |
+| `TestNoCredentialMessageNamesUnreadableAuth` (A1) | `FAIL print:`, `FAIL line-with-a-variable:`, `FAIL acp-prompt: … not in "llm: authentication failed: no model credential…"` |
+| `TestACPSignInStoreFaultCarriesFix` (X10) | `FAIL acp: *provider.SignInError grok sign-in failed (other), want D1's error` |
+| `TestMainRegistersRoleDirs` (RD1) | `FAIL register: GOBBLE_CONFIG_DIR (…) not registered; registered []` |
+| `TestSecuredFilesNameThemselves` (K6s) | `FAIL clients.json-write: … "auth.json: open <tmp>/.auth.json.….tmp: permission denied"`; host-id and backup likewise |
+| `TestSignInReturnsStoreErrorUnwrapped` (X4) | `FAIL load: SignIn returned a *SignInError (openai sign-in failed (other))` |
+| `TestSignInCheckLeavesAbsentAuthAbsent` (K1a) | green at the base, which has no check: its red is its plant |
+
+Two test setups were corrected after that run, neither an assertion: the pipe's write end is closed before a call that
+could ask a question (on the base the questions waited on the pipe and the run had to be stopped), and X2b's save fails on
+a directory at `auth.json`'s path rather than a read-only directory, so its plant (remove `clients.json`) can act.
+
+Green, on the final files: the Windows laptop through `run-on-host --need windows`, `go test -count=1 ./internal/fsaccess/
+./internal/auth/ ./internal/cli/`, exit 0; the Linux machine through `run-on-host --need linux --no-wsl`, `go test
+-count=1 ./internal/fsaccess/ ./internal/auth/ ./llm/provider/ ./internal/cli/... ./internal/archtest/`, exit 0; this
+macOS machine, `go test -count=1 ./internal/fsaccess/`, exit 0 (the `/private/etc` cases). A first Windows run (pick-host's
+choice for `--need any`) failed one existing test, `TestSignInWithoutHostID` (its warning must name `host-id`): the
+directory step's error named the directory, not the file it was making; `lockDir` and `placeHostID` now name the file, and
+the next runs are green.
+
+**Plants** (go-shared `plant.py`, the copy P1 used; each scoped to its row's test, each `want` the test's own failure
+text; P1's plants re-run unchanged, all anchors still unique). The Windows laptop, through `run-on-host --need windows
+--with-git`: `plants: 9 run, 9 caught, 0 not caught` (P1's eight and RG1's). The Linux machine, through `run-on-host --need linux --no-wsl --with-git`: `plants: 58 run, 58 caught, 0 not caught` (P1's 36 and 22 new), on the final files. The first full Unix run caught 56: X2's plant did not build (`declared and not used: local`; it now reads `case local && false`), and K1b-fr-r's test ended in `toPrompt`'s generic wait before its own assertion. `noFurtherOffer` now fails a re-offer with the test's own line before that wait, in the X2, K1b-fr-r and line-start K1h tests: an assertion added, none loosened.
+New for P2: RG1 the guard dropped (`FAIL link-to-etc:`, `FAIL tree /etc:`, on Windows `FAIL volume-root:`) and checked
+lexically (`FAIL link-to-etc:`); SL5 a relative target joined lexically (`FAIL link-dotdot-through-folder-link:`) and the
+held check cleaned lexically (`FAIL path-dotdot-through-folder-link:`); K1b and X5 `Load`'s old label (`FAIL auth-status:`,
+`FAIL json:`); K1b-fr-r the sign-in offered (`FAIL no-variable:`); K1h the doctor command named, at the line's start and at
+the sign-in (`FAIL corrupt:`); X1 D5 removed (`FAIL signIn:`); K1c the write check made elsewhere (`FAIL unwritable:`) and
+the refresh warned every time (`FAIL refresh:`); K1a the check creating `auth.json` (`FAIL absent:`); X2 the offer made
+again after a local fault (`FAIL loop:`); X2b `clients.json` removed on failure (`FAIL partial:`); X4 and X10 wrapped
+again (`FAIL load:`, `FAIL acp:`); A1 the addition skipped, in the message and for the ACP prompt (`FAIL print:`, `FAIL
+acp-prompt:`); K6s the "auth.json:" label (`FAIL clients.json-write:`); RD1 the call dropped (`FAIL register:`).
+
+**Gates.** `make pre-add-check`'s script, `scripts/go-precheck.sh` over the 27 files, through `run-on-host --need linux --no-wsl`: exit 0, `27 file(s) clean (gofmt, golangci-lint, govulncheck)`. golangci-lint and `go vet` over the four packages for darwin, linux and windows with `CGO_ENABLED=0`, on the Linux machine: exit 0 each (the first run found two, both fixed: `modernize` embedlit at `internal/cli/credentials.go`, `depguard` on `encoding/json` in the CLI test, now `jsonx`). `./internal/archtest/` green in the Linux run. `check_test_isolation.py --run` over P1's and this pass's tests, on the Linux machine: exit 0, `files written above the temp roots: 0`, `entries left in the temp roots: 0`. On the scratch clone with the two records: `make check-records` exit 0, `make markdownlint` exit 0. The Windows plants ran before the last two edits, which touched
+`internal/cli` only; `internal/fsaccess`, which they cover, is unchanged since.
+
+**Not done.** RD1's `chown` text through `Main` is asserted in `fsaccess`, not in `internal/cli` (above). P3's rows are not
+built; P4's DA1 is recorded, not built. `docs/README.md` needs no change: the pair's rows and status at HEAD are still true.
+
+### P2, pass 2 (2026-12-22)
+
+**Deviation, 2026-12-22 (opened before any code).** P2 pass 1's full review returned FIX REQUIRED on tests only: the code
+was correct, but RG1's re-check in the scope check (`internal/fsaccess/explain.go`, `scopeFor`) and five of X10's sites
+(`llm/provider/signinrun.go` `:138`, `:193`, `:224`; `internal/cli/agentauth.go:110`; `internal/auth/logins.go:76`) could be
+removed with every test green, and `systemTrees` read `runtime.GOOS` where its neighbours read the `goos` seam. The review
+also found that on macOS `/home` links to `/System/Volumes/Data/home`, which RG1's `/System` entry refused. This pass is a
+second build pass of P2, a deviation. **Owner, verbatim: "Pass 2: add the tests (Recommended)"** and **"Allow the data
+volume (Recommended)"**. Recorded first, as MADR rows under "Rulings of 2026-12-22, P2 pass 2": RG2 (the swapped-link leg),
+RG3 (the data volume), RG4 (the seam), X10w, X10s, X10k, X10l (a leg each) and X10t (open); with dated notes on RG1 and DR2.
+**Files added to the pass:** none beyond P2's. The new tests are in `internal/fsaccess/guard_test.go`,
+`internal/fsaccess/explain_test.go` (the set-up restored), `llm/provider/storeerr_0092_test.go`,
+`internal/cli/fileaccess_0092_test.go` and `internal/auth/secured_0092_test.go`; the code is `internal/fsaccess/explain.go`
+only.
+
+**Base.** HEAD `5589366`, a scratch clone holding the 29 paths of P2 only; the other sessions' uncommitted files were not
+touched or run. Nothing staged or committed.
+
+**X10's reachability (probe, scratch clone, the real engine, SDK v1.35.2).** The SDK keeps the store's `*ownError`
+reachable through `errors.As`: a `LoadClient` fault in the run ends `Wait` with the store's own error (`signinrun.go:193`
+live), and a `Save` fault after the listing does (`:224`, gobble's own call). `signin.Start` returns only option checks;
+`signinflow.Start` runs the sign-in on its own goroutine and reads the store there (`signinflow.go:489`), so **`:138` cannot
+meet an `*ownError` and is not tested** (MADR row X10t, open). No fake test was written. **Decision needed, three options:**
+(1) *recommended:* keep the site and record why, in row X10t as a note, at no cost to the code: if the engine's contract moves
+a store read into the start, D1's text still reaches the client; (2) remove the site, so the start's error is always a
+`*SignInError`: one line less, and a future engine that reads the store at the start would hide D1's text again; (3) test it
+through the `startSignIn` seam with a fake engine that returns the store's own error: pins the branch, not the engine.
+A `SaveClient` fault never reaches the caller at all (the engine ignores it): X2b's, not X10's.
+
+**What was built.** `internal/fsaccess/explain.go` only: `systemTrees` reads the `goos` seam (RG4); `firmPath` and
+`CheckRoleDir` take a resolved path on macOS's data volume without the volume's prefix (RG3), so `/home`'s firmlink
+target is allowed, the data copy of `/Library`, `/usr` and `/etc`, the volume's root and `/System/Library` are refused,
+and another system has no such rule. `TestExplainNamesDoctor`'s set-up is **restored** to P1's (its role directory
+registered before the per-case seams, on the real disk): the pass-1 workaround is no longer needed, and the test is green on
+this macOS machine with `/home` resolving into the data volume. DR2's doctor guard in P5 shares the rule through
+`CheckRoleDir` (MADR note on DR2).
+
+**New legs and the failure each plant gave** (a plant is each site reverted on a scratch copy; paths shortened, the account
+`<user>`):
+
+| Test (row) | Plant | Failure line |
+| --- | --- | --- |
+| `TestSetRoleDirsGuardSwappedLink` (RG2) | drop `CheckRoleDir(d) == nil` | `FAIL swapped-link: "chown" in "cannot read <tmp>/role/auth.json: owned by root, not by you; run sudo chown -R <user> '/…` (the reviewer's `'/private/etc'`) |
+| `TestCheckRoleDirDataVolume` (RG3) | exemption dropped | `FAIL data-volume-home: CheckRoleDir(/System/Volumes/Data/home/gobble) = … inside the system folder /System, want it allowed` |
+| `TestCheckRoleDirDataVolume` (RG3) | whole volume exempt | `FAIL data-volume-library: CheckRoleDir(/System/Volumes/Data/Library/gobble) = <nil>, want it refused as "inside the system folder /Library"` |
+| `TestCheckRoleDirMacDataVolume` (RG3, macOS) | exemption dropped | `FAIL mac-home: CheckRoleDir(/home/gobble-0092-absent) = … resolves to /System/Volumes/Data/home/gobble-0092-absent, inside the system folder /System, want it allowed` |
+| `TestSystemTreesFollowTheSeam` (RG4) | `runtime.GOOS` again | Unix: `FAIL as-windows: systemTrees = ["/etc" …`; Windows: `FAIL as-linux:` |
+| `TestSignInRunReturnsStoreFaults/wait` (X10w) | `NewSignInError` at `:193` | `FAIL wait: Wait returned a *SignInError (openai sign-in failed (other)), want the store's error as it is` |
+| `TestSignInRunReturnsStoreFaults/save` (X10s) | `NewSignInError` at `:224` | `FAIL save: Wait returned a *SignInError (openai sign-in failed (other)), want …` |
+| `TestKeyRunReturnsStoreFault` (X10k) | the `fsaccess.Error` branch off | `FAIL key-store-fault: *provider.SignInError kilo sign-in failed (other), want the store's own error` |
+| `TestLogins_LockRefreshNamesFileAndFix` (X10l) | the label `auth.json: grok refresh lock: …` again | `FAIL lock-fault: "cannot lock <tmp>/auth.json.grok.refresh.lock: access denied" not in "auth.json: grok refre…` |
+
+Each leg passes on the final files: this macOS machine (`internal/fsaccess`, `internal/auth`, and the two single tests),
+the Linux machine and the Windows laptop (below). The Windows laptop runs `TestSystemTreesFollowTheSeam` and
+`TestExplainNamesDoctor`; the others are Unix tests (a mode or a link makes their fault) and skip there, as pass 1's do.
+Red-first: the code for RG2, X10 and RG4's seam existed, so each test's red is its plant above; RG3's red is the
+dropped-exemption plant, which is pass 1's behaviour.
+
+**Green, final files.** Linux machine (`run-on-host --need linux --no-wsl --with-git`): `go test -count=1 ./internal/fsaccess/
+./internal/auth/ ./llm/provider/ ./internal/cli/... ./internal/archtest/`, exit 0. Windows laptop (`--need windows --with-git`):
+`./internal/fsaccess/ ./internal/auth/ ./internal/cli/`, exit 0. This macOS machine: `./internal/fsaccess ./internal/auth` and
+the new tests in `llm/provider` and `internal/cli`, exit 0.
+
+**Plants.** All 67 of pass 1 re-run unchanged with every anchor unique, plus 10 new: **77 plants, 77 caught.** The Linux
+machine: `plants: 66 run, 66 caught, 0 not caught` (pass 1's 58 and 8 new). The Windows laptop: `plants: 10 run, 10 caught,
+0 not caught` (pass 1's 9 and `RG4-runtime-goos-windows`). This macOS machine: `plants: 9 run, 9 caught, 0 not caught` (the
+new Unix ones and the macOS-only `RG3-mac-drop-exemption`, which a Linux run cannot catch).
+
+**Gates** (once each, final files). `scripts/go-precheck.sh` over the 27 Go files, on the Linux machine: exit 0, `27 file(s)
+clean (gofmt, golangci-lint, govulncheck)`. golangci-lint and `go vet` over the four packages for darwin, linux and windows,
+`CGO_ENABLED=0`, on the Linux machine: exit 0 each (six). `./internal/archtest/`: green in the Linux run. `check_test_isolation.py
+--run` over the P1 and P2 tests and the seven new: exit 0, `files written above the temp roots: 0`, `entries left in the temp
+roots: 0`. `make check-records` and `make markdownlint` on the scratch clone with the two records: both exit 0 (`rows=164 fail=0 skipped=16`; `0 issues in 0 files`).
+
+**Not done.** X10t (`signinrun.go:138`), above, waits for the owner. A Windows case of RG2: a directory link there needs a
+privilege, so the leg is Unix; RG1's Windows registration cases pin the same guard. RG3's data-volume rule is tested on macOS
+and, through the seams, on Linux; no Windows case applies. P3 is not built.

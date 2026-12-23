@@ -15,6 +15,7 @@ import (
 
 	"github.com/maccavelli/gobble-cli/internal/cli/editor"
 	"github.com/maccavelli/gobble-cli/internal/config"
+	"github.com/maccavelli/gobble-cli/internal/fsaccess"
 	"github.com/maccavelli/gobble-cli/internal/fsx"
 	"github.com/maccavelli/gobble-cli/jsonx"
 	"github.com/maccavelli/gobble-cli/llm/catalog"
@@ -368,7 +369,9 @@ func jsonDiagnostics(files []jsonConfigFile, ids []string) []config.Diagnostic {
 		case errors.Is(err, fs.ErrNotExist):
 			continue
 		case err != nil:
-			ds = append(ds, config.Diagnostic{File: f.path, Severity: config.SeverityError, Text: "could not read: " + err.Error()})
+			// D1's text: the path, the cause and, for a permission cause, the
+			// fix (0092-MADR K1b for auth.json; K5b, K5g for the others).
+			ds = append(ds, config.Diagnostic{File: f.path, Severity: config.SeverityError, Text: fsaccess.Explain(f.path, fsaccess.Read, err).Error()})
 			continue
 		}
 		if f.models {

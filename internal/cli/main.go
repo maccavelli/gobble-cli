@@ -20,6 +20,7 @@ import (
 	"github.com/maccavelli/gobble-cli/internal/cli/complete"
 	"github.com/maccavelli/gobble-cli/internal/cli/term"
 	"github.com/maccavelli/gobble-cli/internal/config"
+	"github.com/maccavelli/gobble-cli/internal/fsaccess"
 	"github.com/maccavelli/gobble-cli/internal/logging"
 	"github.com/maccavelli/gobble-cli/llm/provider"
 	"github.com/maccavelli/gobble-cli/personality"
@@ -88,6 +89,7 @@ func run(ctx context.Context, k *kong.Kong, root *Root, args []string, stdin *os
 	if strings.HasPrefix(kctx.Command(), "acp") {
 		logs.stderr = nil // stdio is the protocol (0004-PLAN Phase 2 step 4)
 	}
+	registerRoleDirs()
 	e := &runEnv{ctx: ctx, out: out, stdin: stdin, logs: logs, intr: intr, now: clock, overrides: overrides}
 	e.ownListings()
 	if !logFree(kctx.Command()) {
@@ -106,6 +108,20 @@ func run(ctx context.Context, k *kong.Kong, root *Root, args []string, stdin *os
 		out.Warnf("close log file: %v", err)
 	}
 	return code
+}
+
+// registerRoleDirs hands the four role directories, as appdirs resolves
+// them, to fsaccess before any call site can explain a fault, so a Unix
+// owner fault below one names its chown; a directory that resolves to a
+// system tree or a volume root is refused there. When they cannot be
+// resolved, none is registered (0092-MADR RD1, RG1).
+func registerRoleDirs() {
+	d, _, err := systemDirs()
+	if err != nil {
+		fsaccess.SetRoleDirs()
+		return
+	}
+	fsaccess.SetRoleDirs(d.Config, d.Data, d.State, d.Cache)
 }
 
 // logFree reports whether command is one that creates no state directory
@@ -239,6 +255,10 @@ type runEnv struct {
 	out   *Output
 	stdin *os.File
 	logs  *lazyLog
+	// fileFaults reports each path's file fault once per run, made on first
+	// use under fileFaultsOnce (0092-MADR X6, K1c).
+	fileFaultsOnce sync.Once
+	fileFaults     *fsaccess.Reporter
 	// intr lets a line-session turn take the first Ctrl+C (0008-MADR D5).
 	intr *interrupts
 	// termIn is the process's one terminal input, which every prompt reads

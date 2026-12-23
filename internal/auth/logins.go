@@ -2,10 +2,10 @@ package auth
 
 import (
 	"context"
-	"fmt"
 	"time"
 
 	"github.com/maccavelli/gobble-cli/internal/filelock"
+	"github.com/maccavelli/gobble-cli/internal/fsaccess"
 	"github.com/maccavelli/gobble-cli/llm/provider"
 )
 
@@ -70,9 +70,10 @@ func (l Logins) Delete(ctx context.Context, id string) error {
 // LockRefresh takes id's refresh lock, auth.json.<id>.refresh.lock beside
 // the file, waiting up to 60 s.
 func (l Logins) LockRefresh(ctx context.Context, id string) (func(), error) {
-	release, err := filelock.Lock(ctx, l.Path+"."+id+".refresh.lock", refreshPolicy)
+	lock := l.Path + "." + id + ".refresh.lock"
+	release, err := filelock.Lock(ctx, lock, refreshPolicy)
 	if err != nil {
-		return nil, fmt.Errorf("auth.json: %s refresh lock: %w", id, err)
+		return nil, explainFile(lock, fsaccess.Lock, "auth.json: "+id+" refresh lock", err) // 0092-MADR D1, K1
 	}
 	return func() { _ = release() }, nil //nolint:errcheck // the SDK's unlock reports nothing; the OS frees the lock with the file
 }

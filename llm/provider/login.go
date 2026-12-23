@@ -215,4 +215,61 @@ var (
 	_ auth.RefreshLocker = sdkStore{}
 	_ auth.ClientStore   = sdkClientStore{}
 	_ auth.RefreshLocker = sdkClientStore{}
+	_ LoginStore         = ownStore{}
+	_ ClientStore        = ownClientStore{}
 )
+
+// ownStore is a sign-in's store: each error of the caller's LoginStore is an
+// *ownError, so the sign-in returns it as it is, with the path, the cause
+// and the fix gobble's store gave it, not as a *SignInError that hides them
+// (0092-MADR D4, X4, X10).
+type ownStore struct{ s LoginStore }
+
+func (o ownStore) Load(ctx context.Context, id string) (*Login, error) {
+	l, err := o.s.Load(ctx, id)
+	return l, own(err)
+}
+
+func (o ownStore) Save(ctx context.Context, id string, l *Login) error {
+	return own(o.s.Save(ctx, id, l))
+}
+
+func (o ownStore) Delete(ctx context.Context, id string) error { return own(o.s.Delete(ctx, id)) }
+
+func (o ownStore) LockRefresh(ctx context.Context, id string) (func(), error) {
+	unlock, err := o.s.LockRefresh(ctx, id)
+	return unlock, own(err)
+}
+
+// ownClientStore is an ownStore whose LoginStore is also a ClientStore, its
+// errors the caller's own too.
+type ownClientStore struct {
+	ownStore
+	c ClientStore
+}
+
+func (o ownClientStore) LoadClient(ctx context.Context, id string) (ClientRecord, error) {
+	r, err := o.c.LoadClient(ctx, id)
+	return r, own(err)
+}
+
+func (o ownClientStore) SaveClient(ctx context.Context, id string, r ClientRecord) error {
+	return own(o.c.SaveClient(ctx, id, r))
+}
+
+// ownStoreOf is store as a sign-in's store, a ClientStore exactly when store
+// is one (0092-MADR D4).
+func ownStoreOf(store LoginStore) LoginStore {
+	if c, ok := store.(ClientStore); ok {
+		return ownClientStore{ownStore{store}, c}
+	}
+	return ownStore{store}
+}
+
+// own is err as the caller's own error; nil for nil.
+func own(err error) error {
+	if err == nil {
+		return nil
+	}
+	return &ownError{err}
+}

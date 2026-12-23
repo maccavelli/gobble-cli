@@ -33,8 +33,11 @@ func TestLoadRefusesFIFO(t *testing.T) {
 	}()
 	select {
 	case err := <-done:
-		if !errors.Is(err, fsx.ErrNotRegular) || !strings.HasPrefix(err.Error(), "auth.json: ") {
-			t.Errorf("Load of a FIFO = %v, want fsx.ErrNotRegular naming auth.json", err)
+		// D1's text names the path, and a FIFO is not a permission cause, so
+		// no command (0092-MADR D1, X7; 0092-PLAN P2 step 7).
+		if !errors.Is(err, fsx.ErrNotRegular) || !strings.HasPrefix(err.Error(), "cannot read "+path+": ") ||
+			strings.Contains(err.Error(), "gobble doctor") {
+			t.Errorf("Load of a FIFO = %v, want fsx.ErrNotRegular naming %s, with no command", err, path)
 		}
 	case <-time.After(time.Second):
 		t.Fatal("still blocked after 1s")

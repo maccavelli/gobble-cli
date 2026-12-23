@@ -347,7 +347,7 @@ func SignIn(ctx context.Context, id string, p Prompter, o SignInOptions, store L
 		Existing:         wizard.Result{Provider: d.ID, BaseURL: o.BaseURL, Workspace: o.Workspace},
 		Discover:         true,
 		ProviderOptions:  listing,
-		TokenStore:       tokenStore(store),
+		TokenStore:       tokenStore(ownStoreOf(store)), // the store's errors returned as they are (0092-MADR D4)
 		HostID:           o.HostID,
 		HTTPClient:       o.HTTPClient,
 		OpenURL:          open,

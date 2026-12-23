@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/maccavelli/gobble-cli/internal/filelock"
+	"github.com/maccavelli/gobble-cli/internal/fsaccess"
 	"github.com/maccavelli/gobble-cli/internal/fsx"
 )
 
@@ -68,11 +69,12 @@ func placeHostIDAfter(ctx context.Context, dir, id string, afterRead func()) (go
 		afterRead()
 	}
 	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return "", false, fmt.Errorf("host-id: %w", err)
+		return "", false, explainFile(path, fsaccess.Create, "host-id", err) // the file it was making, host-id
 	}
-	release, err := filelock.Lock(ctx, filepath.Join(dir, hostIDLock), authPolicy)
+	lock := filepath.Join(dir, hostIDLock)
+	release, err := filelock.Lock(ctx, lock, authPolicy)
 	if err != nil {
-		return "", false, fmt.Errorf("host-id: %w", err)
+		return "", false, explainFile(lock, fsaccess.Lock, "host-id", err)
 	}
 	defer func() { err = errors.Join(err, release()) }()
 	if got, err := readHostID(path); err != nil || got != "" {
@@ -87,16 +89,17 @@ func placeHostIDAfter(ctx context.Context, dir, id string, afterRead func()) (go
 // renameHostID writes id to a temporary file in dir and renames it onto
 // dir/host-id; the temporary file is removed on any failure.
 func renameHostID(dir, id string) error {
+	path := filepath.Join(dir, hostIDFile)
 	tmp, err := os.CreateTemp(dir, ".host-id.*.tmp")
 	if err != nil {
-		return fmt.Errorf("host-id: %w", err)
+		return fsaccess.Explain(path, fsaccess.Write, err) // 0092-MADR D1, K6s
 	}
 	name := tmp.Name()
 	if err := writeTemp(tmp, []byte(id+"\n")); err != nil {
-		return errors.Join(fmt.Errorf("host-id: %w", err), os.Remove(name))
+		return errors.Join(fsaccess.Explain(path, fsaccess.Write, err), os.Remove(name))
 	}
-	if err := os.Rename(name, filepath.Join(dir, hostIDFile)); err != nil {
-		return errors.Join(fmt.Errorf("host-id: %w", err), os.Remove(name))
+	if err := os.Rename(name, path); err != nil {
+		return errors.Join(fsaccess.Explain(path, fsaccess.Replace, err), os.Remove(name))
 	}
 	return nil
 }
@@ -109,7 +112,7 @@ func readHostID(path string) (string, error) {
 		return "", nil
 	}
 	if err != nil {
-		return "", fmt.Errorf("host-id: %w", err)
+		return "", fsaccess.Explain(path, fsaccess.Read, err) // 0092-MADR D1, K6s
 	}
 	id := strings.TrimSpace(string(data))
 	if id == "" {

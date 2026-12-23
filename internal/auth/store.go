@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/maccavelli/gobble-cli/internal/filelock"
+	"github.com/maccavelli/gobble-cli/internal/fsaccess"
 	"github.com/maccavelli/gobble-cli/internal/fsx"
 	"github.com/maccavelli/gobble-cli/jsonx"
 )
@@ -76,7 +77,8 @@ func Load(path string) (*File, error) {
 		return &File{}, nil
 	}
 	if err != nil {
-		return nil, fmt.Errorf("auth.json: %w", err)
+		// The path, the cause and the fix (0092-MADR D1, K1b).
+		return nil, fsaccess.Explain(path, fsaccess.Read, err)
 	}
 	f, err := parse(data)
 	if err != nil {
@@ -356,12 +358,9 @@ func Delete(ctx context.Context, path, provider string) (bool, error) {
 // modify applies change to the file under its lock, and writes it when
 // change reports a change.
 func modify(ctx context.Context, path string, change func(*File) bool) (err error) {
-	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-		return fmt.Errorf("auth.json: %w", err)
-	}
-	release, err := filelock.Lock(ctx, path+".lock", authPolicy)
+	release, err := lockDir(ctx, path, "auth.json")
 	if err != nil {
-		return fmt.Errorf("auth.json: %w", err)
+		return err
 	}
 	defer func() { err = errors.Join(err, release()) }()
 	f, err := Load(path)
@@ -372,6 +371,64 @@ func modify(ctx context.Context, path string, change func(*File) bool) (err erro
 		return nil
 	}
 	return write(path, f.encode())
+}
+
+// lockDir makes path's directory, 0700, and takes path's lock, path+".lock",
+// under authPolicy. A file-system refusal is D1's error naming path, the
+// file it was making a place for, or the lock; another process holding the
+// lock, or the context ending, is label's error as before (0092-MADR D1, L2,
+// L3).
+func lockDir(ctx context.Context, path, label string) (func() error, error) {
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return nil, explainFile(path, fsaccess.Create, label, err)
+	}
+	release, err := filelock.Lock(ctx, path+".lock", authPolicy)
+	if err != nil {
+		return nil, explainFile(path+".lock", fsaccess.Lock, label, err)
+	}
+	return release, nil
+}
+
+// explainFile is err, a failure to act on path, as D1's error when the file
+// system refused it, and otherwise as label's error, as before: a lock
+// another process holds or an ended context is not a file's fault
+// (0092-MADR D1, L2).
+func explainFile(path, action, label string, err error) error {
+	var pe *fs.PathError
+	var le *os.LinkError
+	if errors.As(err, &pe) || errors.As(err, &le) {
+		return fsaccess.Explain(path, action, err)
+	}
+	return fmt.Errorf("%s: %w", label, err)
+}
+
+// CheckWrite runs, before a sign-in, what a save of auth.json at path runs
+// but the replace: it makes the directory, takes auth.json's lock, reads the
+// file, creates a temporary file beside it, secures it as a save secures
+// one, and removes it, then releases the lock. It never opens auth.json for
+// writing, which could refuse where the replace succeeds (0092-MADR F18),
+// and an absent auth.json is neither opened nor created. Its error is the
+// one the save would meet, D1's for a file-system refusal, or the parse
+// error of a file gobble does not overwrite (0092-MADR D5, X1, K1c, K1h).
+func CheckWrite(ctx context.Context, path string) (err error) {
+	release, err := lockDir(ctx, path, "auth.json")
+	if err != nil {
+		return err
+	}
+	defer func() { err = errors.Join(err, release()) }()
+	if _, err := Load(path); err != nil {
+		return err
+	}
+	tmp, err := os.CreateTemp(filepath.Dir(path), ".auth.json.*.tmp")
+	if err != nil {
+		return fsaccess.Explain(path, fsaccess.Write, err)
+	}
+	name := tmp.Name()
+	serr := securePrivate(name)
+	if err := errors.Join(serr, tmp.Close(), os.Remove(name)); err != nil {
+		return fsaccess.Explain(path, fsaccess.Write, err)
+	}
+	return nil
 }
 
 // encode is the file in Pi's layout, two spaces deep, each kept entry's
@@ -408,18 +465,20 @@ func indented(v jsontext.Value) jsontext.Value {
 }
 
 // write replaces path with data through a temporary file in its directory,
-// owner-only before its first byte (0005-PLAN F4-3a decision 4).
+// owner-only before its first byte (0005-PLAN F4-3a decision 4). Its errors
+// are D1's, naming path itself, so clients.json's name clients.json, not
+// auth.json (0092-MADR D1, K6s).
 func write(path string, data []byte) error {
 	tmp, err := os.CreateTemp(filepath.Dir(path), ".auth.json.*.tmp")
 	if err != nil {
-		return fmt.Errorf("auth.json: %w", err)
+		return fsaccess.Explain(path, fsaccess.Write, err)
 	}
 	name := tmp.Name()
 	if err := writeTemp(tmp, data); err != nil {
-		return errors.Join(fmt.Errorf("auth.json: %w", err), os.Remove(name))
+		return errors.Join(fsaccess.Explain(path, fsaccess.Write, err), os.Remove(name))
 	}
 	if err := fsx.ReplaceFile(name, path); err != nil {
-		return errors.Join(fmt.Errorf("auth.json: %w", err), os.Remove(name))
+		return errors.Join(fsaccess.Explain(path, fsaccess.Replace, err), os.Remove(name))
 	}
 	return nil
 }

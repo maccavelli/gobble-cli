@@ -47,6 +47,16 @@ func NewSignInError(id string, err error) error {
 	return &SignInError{ID: id, err: mapError(err)}
 }
 
+// signInFailure is err as the sign-in's failure: an error of the caller's
+// store as it is, so its path, cause and fix reach the failure step, and
+// any other as NewSignInError (0092-MADR D4, X10).
+func signInFailure(id string, err error) error {
+	if own, ok := errors.AsType[*ownError](err); ok {
+		return own.err
+	}
+	return NewSignInError(id, err)
+}
+
 // MethodCommand is the host command that signs in to provider id with the
 // method whose contract id is methodID: gobble auth login <id> --method
 // <word>, or the bare gobble auth login <id> for a method --method has no
@@ -91,8 +101,10 @@ func kindOfSession(s *auth.OAuthSession) string { return string(s.SessionKind())
 // ACP client: signin.Start with the options MADR D3 lists. It opens no
 // browser on the host and asks nothing itself. Every error is a
 // *SignInError, so ErrorKind reads the SDK's word for it, an offline failure
-// included (0051-MADR D6). A stored session of the kind the method signs in
-// to is Previous, so a re-sign-in with an answer asks no consent again.
+// included (0051-MADR D6), except an error of store's, which is returned as
+// it is, so its text names the file and the fix (0092-MADR D4, X10). A
+// stored session of the kind the method signs in to is Previous, so a
+// re-sign-in with an answer asks no consent again.
 func StartSignIn(ctx context.Context, id, method string, o SignInOptions, store LoginStore) (*SignInRun, error) {
 	m, ok := offeredByID(id, method)
 	if !ok {
@@ -106,13 +118,15 @@ func StartSignIn(ctx context.Context, id, method string, o SignInOptions, store 
 		ConsentText: ConsentText,
 		NoLoopback:  o.Remote,
 	}
-	ts := tokenStore(store)
+	ts := tokenStore(ownStoreOf(store))
 	if cs, ok := ts.(auth.ClientStore); ok {
 		so.ClientStore = cs
 	}
 	l, err := store.Load(ctx, id)
 	if err != nil {
-		return nil, NewSignInError(id, fmt.Errorf("the stored sign-in: %w", err))
+		// gobble's store's own error, as it is: its path, cause and fix
+		// reach the client's failure step (0092-MADR D4, X10).
+		return nil, err
 	}
 	if l != nil {
 		if kind := SessionKindOf(id, l); kind != "" && kind == string(sessionKinds[sessionKey{id, m.ClientIdentity}]) {
@@ -121,7 +135,7 @@ func StartSignIn(ctx context.Context, id, method string, o SignInOptions, store 
 	}
 	run, err := startSignIn(ctx, llmprovider.ProviderID(id), llmprovider.AuthMethodID(method), so)
 	if err != nil {
-		return nil, NewSignInError(id, err)
+		return nil, signInFailure(id, err)
 	}
 	return &SignInRun{id: id, run: run, method: run.Method(), store: store, o: o}, nil
 }
@@ -176,7 +190,7 @@ func (r *SignInRun) Wait(ctx context.Context) (SignInResult, error) {
 func (r *SignInRun) finish(ctx context.Context) (SignInResult, error) {
 	cred, err := r.run.Wait(ctx)
 	if err != nil {
-		return SignInResult{}, NewSignInError(r.id, err)
+		return SignInResult{}, signInFailure(r.id, err)
 	}
 	res := SignInResult{Yields: cred.Yields()}
 	var key string
@@ -206,8 +220,8 @@ func (r *SignInRun) finish(ctx context.Context) (SignInResult, error) {
 		return SignInResult{}, NewSignInError(r.id, err)
 	}
 	if sess != nil {
-		if err := tokenStore(r.store).Save(ctx, llmprovider.ProviderID(r.id), sess); err != nil {
-			return SignInResult{}, NewSignInError(r.id, err)
+		if err := tokenStore(ownStoreOf(r.store)).Save(ctx, llmprovider.ProviderID(r.id), sess); err != nil {
+			return SignInResult{}, signInFailure(r.id, err)
 		}
 	}
 	return res, nil

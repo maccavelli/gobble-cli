@@ -3,6 +3,8 @@ package cli
 import (
 	"cmp"
 	"context"
+	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"os"
@@ -46,7 +48,7 @@ var modelProvider = func(e *runEnv) func(data *provider.ModelData, sessionID str
 			}
 		}
 		p, _, err := ambientProvider(e.credentialKey, e.chosenProvider(), o)
-		return p, err
+		return p, e.withAuthJSONError(err)
 	}
 }
 
@@ -63,13 +65,27 @@ var providerFor = func(e *runEnv) func(data *provider.ModelData, id, sessionID s
 			o.CredentialSource = string(src)
 		}
 		p, _, err := ambientProvider(e.credentialKey, id, o)
-		return p, err
+		return p, e.withAuthJSONError(err)
 	}
 }
 
 // ambientProvider builds the ambient provider; a test replaces it to see
 // the options it is given.
 var ambientProvider = provider.AmbientWith
+
+// withAuthJSONError is err with auth.json's error after it when err is
+// provider.ErrNoCredential's and auth.json exists but could not be read or
+// parsed, so a prompt over ACP, or a print run, names the path and the fix
+// (0092-MADR A1). Any other err is returned as it is.
+func (e *runEnv) withAuthJSONError(err error) error {
+	if !errors.Is(err, provider.ErrNoCredential) {
+		return err
+	}
+	if aerr := e.authJSONError(); aerr != nil {
+		return fmt.Errorf("%w; %w", err, aerr)
+	}
+	return err
+}
 
 // modelFacts is what the catalog knows of a model, for the agent's ModelInfo
 // hook, with the run's options: its key, workspace and login, and its cache,

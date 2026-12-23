@@ -129,10 +129,19 @@ func (ls *lineSession) run(first Prompt) error {
 	// authentication error (0008-MADR D1). On a terminal with no credential
 	// at all, the sign-in is offered before the first prompt (0025-MADR
 	// D7); otherwise the warning names the variables.
-	setup := e.out.caps.In && !slices.ContainsFunc(provider.KeyProviders(), e.hasCredential)
+	// An auth.json that exists but cannot be read or parsed is not "no
+	// credential": the session opens, offers no sign-in, and shows one error
+	// block naming its path, the cause and, for a permission or ownership
+	// cause, the fix; a provider variable's key still works (0092-MADR D2,
+	// K1b-fr-r, K1h).
+	authErr := e.authJSONError()
+	if authErr != nil {
+		e.out.Errorf("%v", authErr)
+	}
+	setup := e.out.caps.In && authErr == nil && !slices.ContainsFunc(provider.KeyProviders(), e.hasCredential)
 	if _, err := e.chooseWith(e.chosenProvider()); err != nil && !setup {
 		e.out.Lead(ls.spoken(), personality.LeadNoCredential)
-		e.out.Warnf("%s", e.noCredentialMessage())
+		e.out.Warnf("%s", e.noCredentialVars()) // auth.json's error is the block above
 	}
 	// A resumed session opens at once, from its file, and says so; a new one
 	// is created with the first prompt (D5).

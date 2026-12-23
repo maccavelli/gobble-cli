@@ -186,8 +186,23 @@ func (e *runEnv) defaultModel(id string, ids []string) string {
 
 // noCredentialMessage names the variable the run's provider needs: --model's,
 // the defaultProvider setting's, or, with neither, the variables the
-// ambient provider reads.
+// ambient provider reads; and, when auth.json exists but could not be read
+// or parsed, its error, which names the path and the fix (0092-MADR A1).
 func (e *runEnv) noCredentialMessage() string {
+	return e.noCredentialVars() + e.authJSONSuffix()
+}
+
+// authJSONSuffix is "; " and auth.json's error when the run's resolver has
+// no auth.json although the file exists, else "" (0092-MADR A1).
+func (e *runEnv) authJSONSuffix() string {
+	if err := e.authJSONError(); err != nil {
+		return "; " + err.Error()
+	}
+	return ""
+}
+
+// noCredentialVars is noCredentialMessage without auth.json's error.
+func (e *runEnv) noCredentialVars() string {
 	if v := provider.CredentialVar(e.pick.Provider); v != "" {
 		return "no model credential: --model is " + e.pick.Provider + "/" + e.pick.Model + "; set " + v
 	}

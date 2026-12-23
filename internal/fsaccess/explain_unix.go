@@ -20,17 +20,32 @@ const maxLinks = 40
 // directory cannot be searched, of the nearest directory above it that can
 // be read. A symlink is followed to its target, whose owner is the one that
 // refuses gobble, and target says where it led (0092-MADR SL1). A mode-only
-// fault is the user's own entry (0092-MADR D1).
+// fault is the user's own entry (0092-MADR D1). A ".." in path or in a
+// link's target is taken as the system takes it, after the components
+// before it are resolved; when one of those cannot be resolved, no owner is
+// read (0092-MADR SL5).
 func inspectPath(path string) facts {
-	p, target, walked := path, "", false
+	p, ok := physical(path, false)
+	if !ok {
+		return facts{at: path}
+	}
+	target, walked := "", false
 	for hops := 0; ; {
 		fi, err := os.Lstat(p)
 		if err == nil && fi.Mode()&fs.ModeSymlink != 0 && hops < maxLinks {
 			if dest, rerr := os.Readlink(p); rerr == nil {
 				if !filepath.IsAbs(dest) {
-					dest = filepath.Join(filepath.Dir(p), dest)
+					// Not filepath.Join, which cleans a ".." lexically.
+					dest = filepath.Dir(p) + string(filepath.Separator) + dest
 				}
-				p = filepath.Clean(dest)
+				next, ok := physical(dest, false)
+				if !ok {
+					if walked {
+						return facts{at: filepath.Clean(dest), target: target}
+					}
+					return facts{at: filepath.Clean(dest), target: filepath.Clean(dest)}
+				}
+				p = next
 				if !walked {
 					// A link on the path itself, not a directory met while
 					// walking up from a path that does not exist.

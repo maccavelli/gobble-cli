@@ -10,6 +10,7 @@ import (
 
 	"github.com/maccavelli/gobble-cli/acpserver"
 	"github.com/maccavelli/gobble-cli/internal/auth"
+	"github.com/maccavelli/gobble-cli/internal/fsaccess"
 	"github.com/maccavelli/gobble-cli/llm/catalog"
 	"github.com/maccavelli/gobble-cli/llm/provider"
 )
@@ -106,6 +107,12 @@ func (r *keyRun) Wait(ctx context.Context) (provider.SignInResult, error) {
 			return
 		}
 		if err := auth.SetKey(ctx, r.path, r.id, key, ""); err != nil {
+			if _, local := errors.AsType[*fsaccess.Error](err); local {
+				// The store's own fault, as it is: its path and fix reach
+				// the client's failure step (0092-MADR D4, X10).
+				r.res, r.err = provider.SignInResult{}, err
+				return
+			}
 			r.res, r.err = provider.SignInResult{}, provider.NewSignInError(r.id, err)
 		}
 	})

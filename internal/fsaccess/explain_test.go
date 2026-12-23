@@ -281,6 +281,8 @@ func TestExplainChownFixShellSafe(t *testing.T) {
 func TestExplainNamesDoctor(t *testing.T) {
 	const roleDir = "/home/alice/.cache/gobble"
 	p := roleDir + "/catalog/kept.json"
+	// Registered on the real disk, as before RG1: on macOS /home is a link
+	// into the data volume, which RG1 allows (0092-MADR RG3).
 	withRoleDirs(t, roleDir)
 	never := []string{"icacls", "attrib", "chmod", "setowner"}
 	cases := []struct {

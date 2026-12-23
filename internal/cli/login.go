@@ -12,6 +12,7 @@ import (
 
 	"github.com/maccavelli/gobble-cli/internal/auth"
 	"github.com/maccavelli/gobble-cli/internal/cli/editor"
+	"github.com/maccavelli/gobble-cli/internal/fsaccess"
 	"github.com/maccavelli/gobble-cli/llm/catalog"
 	"github.com/maccavelli/gobble-cli/llm/provider"
 	"github.com/maccavelli/gobble-cli/personality"
@@ -70,6 +71,10 @@ func (e *runEnv) signInHint(id string) string {
 // login does (0051-MADR D3; 0051-PLAN P7): /login, gobble setup, the first
 // run and gobble acp --login all come through here.
 func (e *runEnv) signIn(ctx context.Context, q *questions, want string) (string, error) {
+	// auth.json is checked before any question (0092-MADR D5, X1).
+	if err := e.checkAuthWrite(ctx); err != nil {
+		return "", err
+	}
 	id := want
 	if id == "" {
 		ids := provider.KeyProviders()
@@ -112,6 +117,11 @@ func (e *runEnv) signInTo(ctx context.Context, p provider.Prompter, id string, o
 	if path == "" {
 		return failf("auth.json: the config directory cannot be resolved")
 	}
+	// What a save runs but the replace, before the wizard, so a file fault
+	// is refused before any browser or device code (0092-MADR D5, X1, K1c).
+	if err := e.checkAuthWrite(ctx); err != nil {
+		return err
+	}
 	o.Options = e.providerOptions(id, provider.Options{ClientName: appName, ClientVersion: identity().Version})
 	store, hostID, warn := hostSignIn(path)
 	if warn != nil {
@@ -120,6 +130,12 @@ func (e *runEnv) signInTo(ctx context.Context, p provider.Prompter, id string, o
 	o.HostID = hostID
 	c, err := signInWith(ctx, id, p, o, store)
 	if err != nil {
+		if _, local := errors.AsType[*fsaccess.Error](err); local {
+			// gobble's store's own fault, returned as it is (D4): what the
+			// browser step issued, clients.json and host-id, is kept, and
+			// the session is not (0092-MADR X2, X2b).
+			return fmt.Errorf("%w; the sign-in was not saved", err)
+		}
 		return err
 	}
 	if js != nil && c.Yields != "" {
@@ -134,9 +150,22 @@ func (e *runEnv) signInTo(ctx context.Context, p provider.Prompter, id string, o
 		p.Notify("%s lists its models without a key, so the key was not checked.", provider.Label(id))
 	}
 	if err := auth.SetKey(ctx, path, id, c.Key, c.Workspace); err != nil {
+		if _, local := errors.AsType[*fsaccess.Error](err); local {
+			return fmt.Errorf("%w; the sign-in was not saved", err) // a local fault ends the first run (0092-MADR X2)
+		}
 		return failf("%v", err)
 	}
 	return e.saved(js, id, auth.TypeAPIKey)
+}
+
+// checkAuthWrite is auth.CheckWrite on the run's auth.json: nil when the
+// config directory cannot be resolved, which signInTo refuses itself.
+func (e *runEnv) checkAuthWrite(ctx context.Context) error {
+	path := authPath()
+	if path == "" {
+		return nil
+	}
+	return auth.CheckWrite(ctx, path)
 }
 
 // storedCredentials are the key providers auth.json holds a credential
@@ -248,7 +277,7 @@ func (ls *lineSession) login(arg string, turn func(Prompt) error) error {
 		}
 		want = id
 	}
-	_, err := ls.signInRound(want, turn)
+	_, _, err := ls.signInRound(want, turn)
 	return err
 }
 
@@ -256,10 +285,11 @@ func (ls *lineSession) login(arg string, turn func(Prompt) error) error {
 // line: the cancel line, or `Error: ` and the sign-in's error; or, signed
 // in, the credentials read again, the provider listed, and its models shown
 // by the agent's /models through turn, numbered for /model N. It reports
-// whether it signed in; err is only that turn's. A round, whatever its
-// outcome, marks the session's next prompt to flush the terminal's queue
-// (0063-MADR D17, rows R103, R106).
-func (ls *lineSession) signInRound(want string, turn func(Prompt) error) (signedIn bool, err error) {
+// whether it signed in, and whether it failed on a local file fault, an
+// error D1 explained (0092-MADR D2, X2); err is only that turn's. A round,
+// whatever its outcome, marks the session's next prompt to flush the
+// terminal's queue (0063-MADR D17, rows R103, R106).
+func (ls *lineSession) signInRound(want string, turn func(Prompt) error) (signedIn, local bool, err error) {
 	e := ls.e
 	var id string
 	serr := ls.ask(func(ctx context.Context, q *questions) (err error) {
@@ -270,14 +300,15 @@ func (ls *lineSession) signInRound(want string, turn func(Prompt) error) (signed
 	switch {
 	case errors.Is(serr, errCancelled):
 		e.out.Notef("Sign-in cancelled; nothing was saved.")
-		return false, nil
+		return false, false, nil
 	case serr != nil:
 		e.out.Errorf("%v", serr)
-		return false, nil
+		_, local = errors.AsType[*fsaccess.Error](serr)
+		return false, local, nil
 	}
 	e.refreshCredentials(id)
 	e.modelListing(provider.Selection{ID: id}).get()
-	return true, turn(Prompt{Text: "/models " + id})
+	return true, false, turn(Prompt{Text: "/models " + id})
 }
 
 // logout is /logout [provider] in the line session (0025-MADR D6).
@@ -344,13 +375,15 @@ func (ls *lineSession) firstRun() error {
 			ls.noCredential()
 			return nil
 		}
-		signedIn, err := ls.signInRound("", ls.turn)
+		signedIn, local, err := ls.signInRound("", ls.turn)
 		switch {
 		case signedIn:
 			return err
 		case e.ctx.Err() != nil:
 			return context.Cause(e.ctx)
-		case ls.keys.ended():
+		case local, ls.keys.ended():
+			// A local file fault is not answered by offering the same
+			// failing step again (0092-MADR D2, X2).
 			ls.noCredential()
 			return nil
 		}

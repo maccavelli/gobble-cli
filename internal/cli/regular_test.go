@@ -65,7 +65,12 @@ func TestConfigValidateRefusesFIFO(t *testing.T) {
 	fifo(t, path)
 	var r result
 	within(t, time.Second, func() { r = c.run("config", "validate") })
-	c.want(r, ExitFailure, path+": could not read: open "+path+": not a regular file", "")
+	// D1's text names the path; a FIFO is not a permission cause, so no
+	// command (0092-MADR D1, X7; 0092-PLAN P2 step 7).
+	c.want(r, ExitFailure, path+": cannot read "+path+": not a regular file", "")
+	if strings.Contains(r.stdout+r.stderr, "gobble doctor") {
+		t.Errorf("config validate on a FIFO named the doctor command: %q", r.stdout+r.stderr)
+	}
 }
 
 // Completion's models.json read returns at once on a FIFO, with no models,

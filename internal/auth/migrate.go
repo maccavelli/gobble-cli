@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/maccavelli/gobble-cli/internal/filelock"
+	"github.com/maccavelli/gobble-cli/internal/fsaccess"
 	"github.com/maccavelli/gobble-cli/internal/fsx"
 	"github.com/maccavelli/gobble-cli/jsonx"
 )
@@ -299,9 +300,10 @@ func (o MigrateOptions) backup(target string, data []byte) (name string, err err
 	}
 	dir := filepath.Dir(target)
 	name = "auth.json.bak-" + now().UTC().Format("20060102T150405Z")
+	dst := filepath.Join(dir, name)
 	tmp, err := os.CreateTemp(dir, ".auth.json.bak-*.tmp")
 	if err != nil {
-		return "", fmt.Errorf("auth.json: backup: %w", err)
+		return "", fmt.Errorf("auth.json: backup: %w", fsaccess.Explain(dst, fsaccess.Create, err)) // 0092-MADR K6s
 	}
 	tmpName := tmp.Name()
 	defer func() {
@@ -312,21 +314,20 @@ func (o MigrateOptions) backup(target string, data []byte) (name string, err err
 		}
 	}()
 	if err := writeTemp(tmp, data); err != nil {
-		return "", fmt.Errorf("auth.json: backup: %w", err)
+		return "", fmt.Errorf("auth.json: backup: %w", fsaccess.Explain(dst, fsaccess.Write, err))
 	}
 	if h := migrateHooks.failBackup; h != nil {
 		if err := h(); err != nil {
 			return "", fmt.Errorf("auth.json: backup: %w", err)
 		}
 	}
-	dst := filepath.Join(dir, name)
 	if _, err := os.Lstat(dst); err == nil {
 		return "", fmt.Errorf("auth.json: backup: %s already exists; auth.json is not migrated", name)
 	} else if !errors.Is(err, fs.ErrNotExist) {
-		return "", fmt.Errorf("auth.json: backup: %w", err)
+		return "", fmt.Errorf("auth.json: backup: %w", fsaccess.Explain(dst, fsaccess.Create, err))
 	}
 	if err := os.Rename(tmpName, dst); err != nil {
-		return "", fmt.Errorf("auth.json: backup: %w", err)
+		return "", fmt.Errorf("auth.json: backup: %w", fsaccess.Explain(dst, fsaccess.Create, err))
 	}
 	return name, nil
 }

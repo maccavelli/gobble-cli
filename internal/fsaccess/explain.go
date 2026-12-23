@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 )
@@ -198,23 +199,159 @@ var (
 
 var roles struct {
 	sync.Mutex
+	// dirs are the registered role directories, cleaned.
 	dirs []string
+	// refused are the directories SetRoleDirs refused (0092-MADR RG1).
+	refused []*RoleDirError
 }
 
 // SetRoleDirs records gobble's role directories. A Unix ownership fix names
 // a command only for a path one of them holds, and names the role directory
 // that holds it, both resolved (0092-MADR D1, SL3, SL4); until they are
-// recorded, no path is held. Empty entries are ignored.
+// recorded, no path is held. A directory CheckRoleDir refuses, one that
+// resolves to a system tree or a volume root, is not registered; a path only
+// it holds is given no command, and the fix says why (0092-MADR RG1). Empty
+// entries are ignored.
 func SetRoleDirs(dirs ...string) {
 	var clean []string
+	var refused []*RoleDirError
 	for _, d := range dirs {
-		if d != "" {
-			clean = append(clean, filepath.Clean(d))
+		if d == "" {
+			continue
 		}
+		if err := CheckRoleDir(d); err != nil {
+			if re, ok := errors.AsType[*RoleDirError](err); ok {
+				refused = append(refused, re)
+			}
+			continue
+		}
+		clean = append(clean, filepath.Clean(d))
 	}
 	roles.Lock()
-	roles.dirs = clean
+	roles.dirs, roles.refused = clean, refused
 	roles.Unlock()
+}
+
+// RoleDirs are the role directories SetRoleDirs registered, cleaned, in its
+// order; a refused one is not among them (0092-MADR RD1, RG1).
+func RoleDirs() []string {
+	roles.Lock()
+	defer roles.Unlock()
+	return slices.Clone(roles.dirs)
+}
+
+// RoleDirError is a role directory CheckRoleDir refuses: Dir as given,
+// Resolved what it resolves to ("" when it cannot be resolved), and Reason
+// in words (0092-MADR RG1).
+type RoleDirError struct {
+	Dir, Resolved, Reason string
+}
+
+func (e *RoleDirError) Error() string {
+	if e.Resolved == "" {
+		return e.Dir + " " + e.Reason
+	}
+	return e.Dir + " resolves to " + e.Resolved + ", " + e.Reason
+}
+
+// CheckRoleDir refuses dir as one of gobble's folders when it resolves, as
+// SL3 resolves a path, to a volume root or to a path inside a system tree,
+// each tree resolved too, or when it cannot be resolved; nil otherwise. It
+// is the one guard: SetRoleDirs and the doctor both call it (0092-MADR RG1,
+// DR2). It reads no file's contents and changes nothing.
+func CheckRoleDir(dir string) error {
+	rd, ok := resolve(dir, false)
+	if !ok {
+		return &RoleDirError{Dir: dir, Reason: "cannot be resolved"}
+	}
+	vp := firmPath(rd)
+	if isVolumeRoot(vp) {
+		return &RoleDirError{Dir: dir, Resolved: rd, Reason: "the root of a volume"}
+	}
+	for _, t := range systemTrees() {
+		if rt, ok := resolve(t, false); ok && under(vp, rt) {
+			return &RoleDirError{Dir: dir, Resolved: rd, Reason: "inside the system folder " + rt}
+		}
+	}
+	return nil
+}
+
+// darwinOS is runtime.GOOS on macOS; dataVolume is the volume that holds the
+// user's files there (0092-MADR RG3).
+const (
+	darwinOS   = "darwin"
+	dataVolume = "/System/Volumes/Data"
+)
+
+// firmPath is the resolved path p as the system shows it. On macOS the data
+// volume, which /System holds, is joined to the system volume by firmlinks,
+// so `/home` resolves to `/System/Volumes/Data/home`, the same entry as
+// `/home`: p without the volume's prefix, the volume's root being `/`. Taken
+// so, RG1's `/System` entry no longer refuses the data volume, while the data
+// copy of any other system tree is still that tree's (0092-MADR RG3).
+func firmPath(p string) string {
+	if goos != darwinOS {
+		return p
+	}
+	if p == dataVolume {
+		return string(filepath.Separator)
+	}
+	if rest, ok := strings.CutPrefix(p, dataVolume+string(filepath.Separator)); ok {
+		return string(filepath.Separator) + rest
+	}
+	return p
+}
+
+// isVolumeRoot reports a clean path that is a volume's root: "/" on Unix,
+// `C:\` or a share's root on Windows.
+func isVolumeRoot(p string) bool {
+	vol := filepath.VolumeName(p)
+	rest := p[len(vol):]
+	return rest == "" || rest == string(filepath.Separator)
+}
+
+// unixSystemTrees are DR2's Unix system trees (0092-MADR DR2, RG1).
+var unixSystemTrees = []string{"/etc", "/usr", "/bin", "/sbin", "/lib", "/boot", "/System", "/Library"}
+
+// windowsSystemVars are the variables that name DR2's Windows system trees.
+var windowsSystemVars = []string{"SystemRoot", "ProgramFiles", "ProgramFiles(x86)", "ProgramData"}
+
+// systemTrees are DR2's system trees on this system, unresolved.
+func systemTrees() []string {
+	if goos != windowsOS {
+		return unixSystemTrees
+	}
+	var out []string
+	for _, v := range windowsSystemVars {
+		if p := os.Getenv(v); p != "" && filepath.IsAbs(p) {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+// refusedFix is the fix for path when a refused role directory holds it and
+// no registered one does: no command, and why (0092-MADR RG1). ok is false
+// when no refused directory holds it.
+func refusedFix(path string) (string, bool) {
+	p, ok := entryOf(path)
+	if !ok {
+		return "", false
+	}
+	roles.Lock()
+	refused := roles.refused
+	roles.Unlock()
+	var best *RoleDirError
+	for _, re := range refused {
+		if re.Resolved != "" && under(p, re.Resolved) && (best == nil || len(re.Resolved) > len(best.Resolved)) {
+			best = re
+		}
+	}
+	if best == nil {
+		return "", false
+	}
+	return path + " is in " + best.Dir + ", which resolves to " + best.Resolved + ", " + best.Reason +
+		"; gobble does not take that as one of its folders, so it gives no command for it", true
 }
 
 // resolvePath is p with every symlink on it resolved: filepath.EvalSymlinks
@@ -262,7 +399,10 @@ func scopeFor(resolved string) (string, bool) {
 	best := ""
 	for _, d := range dirs {
 		rd, ok := resolve(d, false)
-		if ok && under(resolved, rd) && len(rd) > len(best) {
+		// The guard again, as the directory resolves now: one that became a
+		// link into a system tree after registration holds nothing either
+		// (0092-MADR RG1).
+		if ok && CheckRoleDir(d) == nil && under(resolved, rd) && len(rd) > len(best) {
 			best = rd
 		}
 	}
@@ -271,21 +411,79 @@ func scopeFor(resolved string) (string, bool) {
 
 // heldBy is the resolved role directory that holds path's own entry: its
 // directory resolved, past a component the user may not search, and its name
-// kept, so a link at path is not followed here. ok is false when no
-// registered role directory holds it (0092-MADR SL4).
+// kept, so a link at path is not followed here. A ".." in path is taken as
+// the system takes it (0092-MADR SL5). ok is false when no registered role
+// directory holds it (0092-MADR SL4).
 func heldBy(path string) (string, bool) {
-	path = filepath.Clean(path)
+	entry, ok := entryOf(path)
+	if !ok {
+		return "", false
+	}
+	return scopeFor(entry)
+}
+
+// entryOf is path's own entry resolved: its directory resolved, past a
+// component the user may not search, and its name kept; a ".." in path taken
+// as the system takes it (0092-MADR SL4, SL5).
+func entryOf(path string) (string, bool) {
+	path, ok := physical(path, true)
+	if !ok {
+		return "", false
+	}
 	dir, ok := resolve(filepath.Dir(path), true)
 	if !ok {
 		return "", false
 	}
-	return scopeFor(filepath.Join(dir, filepath.Base(path)))
+	return filepath.Join(dir, filepath.Base(path)), true
+}
+
+// physical is p with each ".." taken as the system takes it: after the
+// components before it are resolved through resolve, so "a/.." is the
+// parent of what a resolves to, never a lexical step back. The other
+// components are joined as they are, so a link at p's last name is not
+// followed. ok is false when a component before a ".." cannot be resolved
+// (0092-MADR SL5).
+func physical(p string, pastDenied bool) (string, bool) {
+	isSep := func(r rune) bool { return r == filepath.Separator || r == '/' }
+	if filepath.VolumeName(p) == "" && (p == "" || !isSep(rune(p[0]))) {
+		// Relative: joined to the working directory as the system joins
+		// it, not by filepath.Abs, which cleans a ".." lexically.
+		wd, err := os.Getwd()
+		if err != nil {
+			return "", false
+		}
+		p = wd + string(filepath.Separator) + p
+	}
+	vol := filepath.VolumeName(p)
+	rest := p[len(vol):]
+	cur := vol
+	if rest != "" && isSep(rune(rest[0])) {
+		cur += string(filepath.Separator)
+	}
+	for _, c := range strings.FieldsFunc(rest, isSep) {
+		switch c {
+		case ".":
+		case "..":
+			r, ok := resolve(cur, pastDenied)
+			if !ok {
+				return "", false
+			}
+			cur = filepath.Dir(r)
+		default:
+			cur = filepath.Join(cur, c)
+		}
+	}
+	return filepath.Clean(cur), true
 }
 
 // under reports whether path is dir or below it, component by component:
 // dir followed by a separator begins path, so a sibling that shares dir's
-// name as a prefix is not below it. Both are clean (0092-MADR SL3).
+// name as a prefix is not below it. Both are clean; on Windows, whose file
+// names ignore case, they are compared case-folded (0092-MADR SL3, RG1).
 func under(path, dir string) bool {
+	if goos == windowsOS {
+		path, dir = strings.ToLower(path), strings.ToLower(dir)
+	}
 	if path == dir {
 		return true
 	}
@@ -356,6 +554,14 @@ func fix(e *Error) string {
 	if !e.Cause.Permission() {
 		return ""
 	}
+	role, held := heldBy(e.Path)
+	if !held {
+		// A path only a refused role directory holds: no command on either
+		// system, and why (0092-MADR RG1).
+		if why, ok := refusedFix(e.Path); ok {
+			return why
+		}
+	}
 	if goos == windowsOS {
 		if e.Cause == CauseOwner || e.Cause == CauseOwnerUnknown {
 			return `run "` + doctorFix + `" ` + asAdmin
@@ -366,7 +572,6 @@ func fix(e *Error) string {
 		user := shellWord(currentUser())
 		// No command for a path no registered role directory holds, a link
 		// or not (0092-MADR SL4).
-		role, held := heldBy(e.Path)
 		if e.Target != "" {
 			// A link to another account's file: the fix names the path whose
 			// owner was read, the link's target or the directory above a

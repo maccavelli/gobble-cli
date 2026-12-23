@@ -443,9 +443,16 @@ func TestStartSignInErrorsAreSignInErrors(t *testing.T) {
 		_, err = run.Wait(t.Context())
 		wantKind("an offline sign-in", err, authcontract.FailureOffline)
 	}
-	// A store that cannot be read.
+	// A store that cannot be read: the store's own error, as it is, so its
+	// path and fix reach the client, of the kind llm.Kind gives it, other
+	// (0092-MADR D4, X10; before 0092 a *SignInError that hid its text).
 	_, err = StartSignIn(t.Context(), "grok", "device_code", SignInOptions{}, &unreadable{})
-	wantKind("an unreadable store", err, authcontract.FailureOther)
+	if _, ok := errors.AsType[*SignInError](err); ok || err == nil || err.Error() != "disk" {
+		t.Errorf("an unreadable store: %T (%v), want the store's own error, unwrapped", err, err)
+	}
+	if got := ErrorKind(err); got != string(authcontract.FailureOther) {
+		t.Errorf("an unreadable store: kind %q, want %q", got, authcontract.FailureOther)
+	}
 	// A method gobble does not offer for the provider.
 	_, err = StartSignIn(t.Context(), "grok", "no_such_method", SignInOptions{}, &memLogins{})
 	wantKind("a method not offered", err, authcontract.FailureInvalidRequest)

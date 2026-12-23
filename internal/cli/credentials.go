@@ -1,6 +1,8 @@
 package cli
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -13,6 +15,7 @@ import (
 
 	"github.com/maccavelli/gobble-cli/acpserver"
 	"github.com/maccavelli/gobble-cli/internal/auth"
+	"github.com/maccavelli/gobble-cli/internal/fsaccess"
 	"github.com/maccavelli/gobble-cli/llm/provider"
 )
 
@@ -63,7 +66,14 @@ func (e *runEnv) newResolver(runtime map[string]string) *auth.Resolver {
 	if path := authPath(); path != "" {
 		f, err := auth.Load(path)
 		if err != nil {
-			e.log().Warn("auth.json", slog.String("message", err.Error()+"; the file is not used"))
+			// D1's text: the path, the cause and the fix (0092-MADR K1b). The
+			// line session shows it as its one error block at start, so there
+			// it goes to the log file alone (0092-MADR K1b-fr-r).
+			logger := e.log()
+			if e.inLine && e.logs != nil {
+				logger = e.logs.fileOnly()
+			}
+			logger.Warn("auth.json", slog.String("message", err.Error()+"; the file is not used"))
 			e.authErr = err
 		} else {
 			r.File = f
@@ -176,12 +186,37 @@ func (e *runEnv) knownLogin(id string) bool {
 }
 
 // logins is auth.json's OAuth logins, or nil when the config directory
-// cannot be resolved (0005-PLAN F4-3b).
+// cannot be resolved (0005-PLAN F4-3b). A save that fails on a file fault,
+// a token refresh's included, is warned once per path per run with D1's
+// text; the SDK keeps the session and goes on (0092-MADR K1c, X6).
 func (e *runEnv) logins() provider.LoginStore {
 	if path := authPath(); path != "" {
-		return auth.Logins{Path: path}
+		return reportingLogins{Path: path, report: e.reportFileFault}
 	}
 	return nil
+}
+
+// reportingLogins is auth.json's logins whose failed saves are reported.
+type reportingLogins struct {
+	auth.Logins
+	report func(error)
+}
+
+func (r reportingLogins) Save(ctx context.Context, id string, l *provider.Login) error {
+	err := r.Logins.Save(ctx, id, l)
+	if _, ok := errors.AsType[*fsaccess.Error](err); ok {
+		r.report(err)
+	}
+	return err
+}
+
+// reportFileFault warns err, a file fault D1 explained, once per path per
+// run: on stderr, or under `gobble acp` in the log alone (0092-MADR X6, X11).
+func (e *runEnv) reportFileFault(err error) {
+	e.fileFaultsOnce.Do(func() {
+		e.fileFaults = fsaccess.NewReporter(func(err error) { e.warnf("%v", err) })
+	})
+	e.fileFaults.Report(err)
 }
 
 // credentialKey is the provider's key for building it, resolved now, as
@@ -248,9 +283,9 @@ func (e *runEnv) authMessage() string {
 	case ok && c.Login:
 		return provider.LoginRejected(sel.ID)
 	case err != nil:
-		return fmt.Sprintf("%s's API key from %s could not be resolved: %v", sel.ID, src, err)
+		return fmt.Sprintf("%s's API key from %s could not be resolved: %v", sel.ID, src, err) + e.authJSONSuffix()
 	case ok:
-		return sel.ID + " rejected the API key from " + string(src)
+		return sel.ID + " rejected the API key from " + string(src) + e.authJSONSuffix()
 	}
 	return e.noCredentialMessage()
 }
