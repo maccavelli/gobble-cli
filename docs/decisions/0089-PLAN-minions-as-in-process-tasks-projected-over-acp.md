@@ -1183,17 +1183,19 @@ writes after a panic (MR6, B16, B30); the expiry and the claims deleted (`turnEx
 `claimRun`, `minionRun.claim`, `claimsOf`, `waitTurn`, `awaitRuns`, `Agent.afterRunEnd`) and the `_0076` legs on them restated
 (BR61e, BR61g, BR61i, BR61k, BR61m); the hooks `beforeCancel`, `beforeClaim`, `afterClaim`, `beforePublish`, `beforeAgentClose` and
 `watcherWoke`.
+*(2026-12-24, P5c's record pass 2: and `Tree.Await` for the close's wait at the input's end (BR100, BR102); `claimTurn`'s cause read before the claim (BR103); the held response on `turnBackground.Outstanding` (BR101); the inbox woken by a stop (BR107); `Agent.observe` by `turnReq` alone (BR109); `minionRun.cancelled` and `minionRun.marked` deleted (BR105, BR108); the legs BR95 to BR98 restate.)*
 
-**Rows** ~~(34)~~ ~~(35, from 2026-12-23, BR67)~~ ~~(38, from 2026-12-24, BR78 to BR80)~~ (46, from 2026-12-24, BR87 to BR94): `B2`; `B5`; `B12`; `B13`; `B15`; `B16, E8`; `B17`; `B18`; `B19`; `B20`; `B21, T12, L12`; `B23`; `B25, L17`; `B26`;
+**Rows** ~~(34)~~ ~~(35, from 2026-12-23, BR67)~~ ~~(38, from 2026-12-24, BR78 to BR80)~~ ~~(46, from 2026-12-24, BR87 to BR94)~~ (62, from 2026-12-24, BR95 to BR110): `B2`; `B5`; `B12`; `B13`; `B15`; `B16, E8`; `B17`; `B18`; `B19`; `B20`; `B21, T12, L12`; `B23`; `B25, L17`; `B26`;
 `B27`; `B28`; `B29`; `B30, MR6`; `T4, MR1, MR13`; `T5, MR1, MR13`; `T14, MR14`; `T9`; `T10`; `T11`; `T13, MR4`; `L21, MR2, W5`;
-`L22, MR2, MR13`; `L26, MR13, MR14`; `MR15`; `BR61e`; `BR61g`; `BR61i`; `BR61k`; `BR61m`; `BR67`; `BR78`; `BR79`; `BR80`; `BR87`; `BR88`; `BR89`; `BR90`; `BR91`; `BR92`; `BR93`; `BR94`.
+`L22, MR2, MR13`; `L26, MR13, MR14`; `MR15`; `BR61e`; `BR61g`; `BR61i`; `BR61k`; `BR61m`; `BR67`; `BR78`; `BR79`; `BR80`; `BR87`; `BR88`; `BR89`; `BR90`; `BR91`; `BR92`; `BR93`; `BR94`; `BR95`; `BR96`; `BR97`; `BR98`; `BR99`; `BR100`; `BR101`; `BR102`; `BR103`; `BR104`; `BR105`; `BR106`; `BR107`; `BR108`; `BR109`; `BR110`.
 
 B26's test is K6's `deaf_tool_abandoned`, built in P5b; P5c's exit re-runs it. *(2026-12-23, **"R459 to P5c; BR60 in P5b (Recommended)"**: BR55 item (2), R459's restated `TestMinionReleased_0076/turn_ends_after_claim`, is built here beside BR61k; BR55 stays P5b's row.)*
 *(2026-12-24, **"Record C1 now; run pass 5 (Recommended)"**: BR78 restates R465's legs `past_closewait_stopping` and `past_closewait_close_one_end` onto T4, T5 and T13's `Stopping` node, since P5c deletes the `waitTurn`, `claimsOf` and written mark they stand on; BR79 holds BR72's rule for `exitWait` and L21's and L22's legs; BR80 keeps BR71's order through B16's join and B30's panic path, with PLBR71 re-run at P5c's exit. Two of the review's P5c items, C2's L5 half and C5, are stops for P5c's record pass (the MADR's "Open rows"): P5c's step 0 does not start until they are ruled.)*
 *(2026-12-24, P5c's record pass at `36dbb7f`: seven MADR rows are open, BR87 to BR93 (C2b, C5, PLBR71's delay, the ctx-derived `cancelled` at `acpserver/minionbg.go:330` to `334`, `closeRoot`'s minion step past the deadline, deletions the names table does not list, and the kept expiry legs with PLB30c). Each joins this sub-phase's rows once ruled; P5c's step 0 does not start before. The execution record's "P5c, record pass" holds the evidence.)*
 *(2026-12-24, the owner's rulings, quoted: **"Set both deadlines + a leg (Recommended)"** (BR87), **"Wait skips abandoned nodes (Recommended)"** (BR88), **"afterNodeEnd hook (Recommended)"** (BR89), **"P5c's, with a test (Recommended)"** (BR90), **"Bound the whole step (Recommended)"** (BR91), **"Add them to the deletion row (Recommended)"** (BR92), **"Restate onto T4"** (BR93, not the recommended option) and **"Restate onto T5/T13 like BR78 (Recommended)"** (BR94). BR87 to BR94 join the rows, decided; `acpserver/minionconn.go` joins the Files (BR91); 46 rows and 62 plants. No row is open.)*
+*(2026-12-24, P5c's record pass 2, the owner's rulings on pass 1's four stops and the full P5c review, quoted: **"Restate onto Agent.Cancel (Recommended)"** (stop 1), **"Fixture uses Concurrent (Recommended)"** (stop 2), **"Restate both (Recommended)"** (stops 3 and 4, with BR34's spelling), **"C1 with a new Tree method"** (C1, not the recommended option; C3 and C4 on their recommended options), **"All three as recommended (Recommended)"** (C2, C5, C8), **"Late-cancel rule, plus a leg (Recommended)"** (C6) and **"All as recommended (Recommended)"** (the deaf `minion_cancel`, `acpserver/minionusage.go`'s dead read, the three dead plants and C7). BR95 to BR110 join the rows, decided; `acpserver/minionrun_0076_test.go`, `acpserver/minionbg6_0076_test.go` (BR95), `acpserver/minion_0076_test.go` (BR96) and `acpserver/minionusage.go` (BR108) join the Files; `acpserver/extensions.go` does not (BR106: the compaction leg needs no seam there); one exported name joins the names table, `subagent`'s `Tree.Await` (BR100); 62 rows and 69 plants. No row is open. The execution record's "P5c, record pass 2" holds the evidence.)*
 
-**Plants** ~~(54)~~ ~~(55, from 2026-12-23, BR67's `PLBR67`)~~ ~~(57, from 2026-12-24, `PLBR78` and `PLBR79`; `PLBR70` and `PLBR71` re-run, not added)~~ (62, from 2026-12-24: `PLBR87`, `PLBR88`, `PLBR90` and `PLBR91` added; `PLB30c`, B18's, re-aimed onto BR93's restated legs and run here; `PLBR71` restated by BR89, `PLBR17c` re-run by BR92 and `PLBR78` re-run by BR94, not added): `PLBR87`, `PLBR88`, `PLBR90`, `PLBR91`, `PLB30c`, `PLBR78`, `PLBR79`, `PLBR67`, `PLB2`, `PLB5`, `PLB12`, `PLB13`, `PLI4`, `PLB16`, `PLB16b`, `PLB17`, `PLB18`, `PLB19`, `PLB20`, `PLB21`,
+**Plants** ~~(54)~~ ~~(55, from 2026-12-23, BR67's `PLBR67`)~~ ~~(57, from 2026-12-24, `PLBR78` and `PLBR79`; `PLBR70` and `PLBR71` re-run, not added)~~ ~~(62, from 2026-12-24: `PLBR87`, `PLBR88`, `PLBR90` and `PLBR91` added; `PLB30c`, B18's, re-aimed onto BR93's restated legs and run here; `PLBR71` restated by BR89, `PLBR17c` re-run by BR92 and `PLBR78` re-run by BR94, not added)~~ (69, from 2026-12-24, P5c's record pass 2: `PLBR95`, `PLBR100`, `PLBR102`, `PLBR103`, `PLBR106`, `PLBR107` and `PLBR108` added; `PLBR90` (BR105) and `PLT14h`, `PLT14j`, `PLT14o` (BR109) re-aimed, not added; `PLI4` (BR95), `PLB30c` (BR97), `PLBR88` (BR98) and `PLT13` (BR101) re-run on the restated legs, not added): `PLBR95`, `PLBR100`, `PLBR102`, `PLBR103`, `PLBR106`, `PLBR107`, `PLBR108`, `PLBR87`, `PLBR88`, `PLBR90`, `PLBR91`, `PLB30c`, `PLBR78`, `PLBR79`, `PLBR67`, `PLB2`, `PLB5`, `PLB12`, `PLB13`, `PLI4`, `PLB16`, `PLB16b`, `PLB17`, `PLB18`, `PLB19`, `PLB20`, `PLB21`,
 `PLB23`, `PLB25`, `PLB27`, `PLB28`, `PLB29`, `PLB30`, `PLT4a`, `PLT4b`, `PLT4c`, `PLT5`, `PLT5b`, `PLT14a`, `PLT14b`, `PLT14c`,
 `PLT14d`, `PLT14e`, `PLT14f`, `PLT14g`, `PLT14h`, `PLT14i`, `PLT14j`, `PLT14m`, `PLT14n`, `PLT14o`, `PLT14p`, `PLT14q`, `PLT14r`,
 `PLT14s`, `PLI6a`, `PLT10`, `PLT11`, `PLT13`, `PLL21`, `PLL22`, `PLL22b`, `PLL26a`, `PLL26b`, `PLL26c`, `PLL26d`, `PLL26e`,
@@ -1206,7 +1208,7 @@ B26's test is K6's `deaf_tool_abandoned`, built in P5b; P5c's exit re-runs it. *
 `acpserver/miniontask_0089_test.go`, `internal/cli/exit_0089_test.go`, `acpserver/minionask_0076_test.go`,
 `acpserver/minionbg3_0076_test.go`, `acpserver/minionbg5_0076_test.go`, `acpserver/minionbg7_0076_test.go`,
 `acpserver/minionentries_0076_test.go`, `acpserver/minionreleased_0076_test.go`; *(2026-12-23, BR67)* `subagent/tree.go`,
-`subagent/tree_0089_test.go`; *(2026-12-24, BR91)* `acpserver/minionconn.go`.
+`subagent/tree_0089_test.go`; *(2026-12-24, BR91)* `acpserver/minionconn.go`; *(2026-12-24, P5c's record pass 2: BR95)* `acpserver/minionrun_0076_test.go`, `acpserver/minionbg6_0076_test.go`; *(BR96)* `acpserver/minion_0076_test.go`; *(BR108)* `acpserver/minionusage.go`. *(BR106: `acpserver/extensions.go` does not join: `TestStopPaths_0089/compaction_cancel` holds the compaction through a test-side provider, so it needs no seam there.)*
 
 **The `depth1_inbox` measure.** `TestMinionDelivery_0076/depth1_inbox` (`acpserver/minionbg2_0076_test.go`), a Linux flake before P5
 (about 1 run in 50 at `cfabac2`), passes through `settleTurn`, `backgroundOf` and `awaitRuns`, which P5c rewrites or deletes. Its rate
@@ -1215,7 +1217,7 @@ exit, both counts recorded in P5c's execution entry. No row decides it; a rate h
 
 **Exit.** The phase criterion; the review's cases 1 to 3 and 5 shown gone by T4, T5, L21, L22, T13 and B30. **Leaves working.**
 Every stop path, the exit and the cancel as the MADR states them; reconcile as at P4. **Commit.** One, at its exit. **Size.** L
-~~(34 rows, 54 plants)~~ ~~(38 rows, 57 plants, 2026-12-24)~~ (46 rows, 62 plants, 2026-12-24).
+~~(34 rows, 54 plants)~~ ~~(38 rows, 57 plants, 2026-12-24)~~ ~~(46 rows, 62 plants, 2026-12-24)~~ (62 rows, 69 plants, 2026-12-24, P5c's record pass 2).
 
 #### P5d. Reconcile, the `_0076` guards and the docs
 
@@ -1227,6 +1229,8 @@ comments of `acpclient/conn.go` `closeTimeout` and `internal/cli/print.go` `clos
 **Rows** (9): `L10`; `L14`; `E1`; `E2`; `E3`; `E4`; `E5`; `E10`; `M8`.
 
 **Plants** (6): `PLL10`, `PLL14`, `PLI6b`, `PLE2`, `PLE3`, `PLE5`.
+
+*(2026-12-24, P5d notes from P5c's record pass 2, the full P5c review's two P5d-only items; neither is a row yet. (1) `subagent/tool.go` `runForeground`'s doc comment says a cancelled call cancels its run, while `run.Cancel()` is inert from P5c (BR95, BR104): P5d's docs rows gain that comment. (2) The deferred tail of `minionTask.runBackground`: pass 1 moved `minionTask.joinChildren` and the outcome's read into the deferred function after `recover()`, so a panic there is not recovered; the review's options, recommended first: keep `settle` on the normal path and only read the outcome in the tail; a second guard around the tail (B30's); leave it. P5d's record pass puts it to the owner if P5c pass 2 leaves the tail so.)*
 
 **E5's golden.** The directory `acpserver/testdata/minion/TestMinionEntries_0089/v0_13_0_file/` holds the two session files `v0.13.0`
 wrote, their names kept, and `PROVENANCE.txt` naming the tag, its commit, the fixture, the command and each file's sha256; the lock
@@ -4221,3 +4225,158 @@ clone of HEAD.
   other edits. On a scratch clone of `36dbb7f` with the two records and that patch: g10 with `--built P0,P1,P2,P3,P4,P5a,P5b`,
   `make check-records` and `make markdownlint` (the hand-back gives the exits).
 * **Deviation (2026-12-24): the owner's rulings on BR87 to BR94**, each brought separately, quoted: **"Set both deadlines + a leg (Recommended)"** (BR87), **"Wait skips abandoned nodes (Recommended)"** (BR88), **"afterNodeEnd hook (Recommended)"** (BR89), **"P5c's, with a test (Recommended)"** (BR90), **"Bound the whole step (Recommended)"** (BR91), **"Add them to the deletion row (Recommended)"** (BR92), **"Restate onto T4"** (BR93, not the recommended option) and **"Restate onto T5/T13 like BR78 (Recommended)"** (BR94). Each MADR row is decided with its outcome, test and plant; BR93's plant PLB30c is re-aimed at a second writer of the end at the cancelled turn's end (the expiry's writes without a claim), caught on both restated legs; BR94 restates its three legs onto T5 and T13 with PLBR78 re-run. P5c's section now counts 46 rows and 62 plants, and `acpserver/minionconn.go` joins its Files. The names table gains five P5c deletions and the hook `Agent.afterNodeEnd`. The MADR is `accepted` again, no row open; the README's 0089-MADR row reads `accepted` through the coordinator's patch.
+
+### P5c, pass 1 (2026-12-24)
+
+The first build pass of P5c, on the owner's rulings BR87 to BR94 (P5c's record pass, above). HEAD `3459f19`. Nothing is staged or
+committed. Scripts and logs are in `<scratch>/gobble-0089-p5c-build/`. The pass **stopped** under "Rules for every phase", whose stop
+rule reads: "**Stops**, each a stop and a prompt: a file outside Files; an existing test, golden or fixture needing a change no row
+names; an exported name this PLAN does not name; a row that cannot be met as written; a lint finding fixable only by a suppression; the
+same step failing twice." Four of its stops are below, each for the owner with three options.
+
+* **Step 0** (`tools/step0.py`, `step0.log`; this macOS machine, go-shared at `dc7de41`, gopls v0.23.0). g10, `--built
+  P0,P1,P2,P3,P4,P5a,P5b --deleted-at 5cc4f77`, both records: exit 0, MADR "92 of 127 pass, 1 skipped, 34 other", PLAN "40 of 43 pass, 3
+  skipped". The Files mode over the 32 symbols P5c changes or deletes, `--phase P5` (the split's rule): exit 0, "63 files from 32
+  symbols, 0 not in P5's Files list". The same scan with `--phase P5c`, a diagnostic only, names 48 files outside P5c's own list, each
+  one of P5's 67 read-and-unchanged files (among them `acpserver/minionusage.go`, `acpserver/extensions.go`, `acpserver/peer.go`,
+  `acpserver/minionrun_0076_test.go` and `acpserver/minion_0076_test.go`); the build writes none of them. Re-grounding: every P5c cite
+  read at HEAD holds as the record pass left it.
+* **Built** (every file in P5c's Files). `subagent/tree.go`: `Node.Signal` (BR67); `Tree.Wait` skips a node an earlier `Wait`
+  abandoned (BR88). `acpserver`: `exitWait` (1.5 s) and `Agent.Close` on it, with the hook `beforeAgentClose` (L21, MR2); `claimTurn` in
+  two sections of `Agent.mu` with `Tree.BeginTurn` between them, `liveSession.turnReq` (by `requestKey`), `liveSession.turnBegun`,
+  `liveSession.cancelEarly`, the hooks `beforeClaim` and `afterClaim`, and the release's `EndTurn` (T14, MR15); `Agent.Cancel` through
+  `Agent.cancelTurn` (`Tree.Stop(root, CauseTurn)`, then each stopped run cancelled through its binding, `minionConn.cancelStopped`) for a
+  root, and `Tree.Stop(id, CauseUser)` for a minion, with the hook `beforeCancel` (MR1, T4); `Agent.observe` and `requestKey`;
+  `Agent.endConnection`, `Agent.inputEnded`, `Agent.outerConn`; `Serve`'s input wrapper, watcher (hook `watcherWoke`), `bound`,
+  `served` and observer, the watcher joined before `Agent.Close`; the publish of a root after the input's end shut down at once (hook
+  `beforePublish`); a session/close's wait ended by `inputEnded`, after which it stops at its step (3) (L22); `closeRoot`'s minion step
+  bounded by the close's deadline (BR91); a run's status read from its node's signal's cause, never its context (B12, B13, BR90), its
+  prompt context no longer the parent call's; `minionRun.Cancel` inert, as T5 needs (see stop 1); a foreground run's call answered by
+  its signal (`minionTask.awaitTurn`: at once for a close's cause, within `closeWait` or at `inputEnded` for a cancel's, else at the
+  bound with the node `Stopping` until its turn returns and writes its own end, BR78, BR94); `settleTurn` on the turn's signal, with a
+  cancel's drain (`drainRuns`) and T13's `turnBackground`; B16's join at `Ending` and on B30's panic path (`minionTask.joinChildren`, a
+  root's `abandon`); the hook `afterNodeEnd` after `Tree.End` (BR89); the minions list shows a `Stopping` run `stopping` (BR61g, E6).
+  Deleted, the names table's P5c row in full: `minionRun.claim`, `claimRun`, `expireRun`, `turnExpiry`, `awaitRuns`, `waitTurn`,
+  `watchTurn`, `endWatch`, `claimsOf`, `minionRun.mark`, `Agent.afterRunEnd`; with them the claimant's helpers no row names that had no
+  caller left (`settleRun`, `reportRun`, `rollRun`, `minionRun.keepSpend`, `keptSpend`, `claimSpend`, `kept`, `claimed`,
+  `minionTask.claimEnd`, `owns`). Restated as their rows say: BR61g (`compactionStopping`), BR61i (`backgroundNoTurnNoCall`), BR61m and
+  BR92 (`rollUpNeverClaimed`, `runClosedBeforeClaim`, `liveSession.claims` read under `Agent.mu`); two `run.isCancelled` reads in kept
+  legs (`closeOpeningInterrupted`, `runClosedBeforeClaim`) read the run's context's end, their meaning. `gofmt -l` clean; `go vet
+  ./acpserver/ ./subagent/` exit 0.
+* **Rows red to green: 2 of 46 whole** (BR67's `node_signal`; BR88's core `wait_skips_abandoned`, its wired leg not built), and the
+  restated legs of BR61g, BR61i, BR61m and BR92 green. Not built: every other row's new leg (T4, T5, T14's 17 legs, L21, L22, L26,
+  B2 to B30, T9 to T13, MR15), BR78's, BR93's and BR94's restatements, BR61e's and BR61k's, R459's, BR87's five `two_closers` legs,
+  BR89's restated `late_update_dropped`, BR90's variant and BR91's two legs.
+* **Plants: 2 run, 2 caught** (`plants-core.json`, `plants-core.log`; go-shared's `plant.py`, this macOS machine): PLBR67, caught on
+  "--- FAIL: TestTreeAPI_0089/node_signal"; PLBR88's core half, caught on "[BR88] a second Wait on an abandoned node waited for its
+  deadline, want at once". The other 60 and the earlier phases' plants on changed files: not run.
+* **What the suite shows** (`acpserver.test` built once; `tools/per_test.py` ran each of its 490 top-level tests alone, 90 s each,
+  `per-test.log`; `go test ./subagent/`). Ten `acpserver` tests fail or hang. Row-named, awaiting their restatement: `expiry_frees_slot`
+  (BR61e), `turn_past_closewait`, `past_closewait_stopping`, `past_closewait_close_one_end`, `foreground_turn_after_cancel`,
+  `claim_released_at_turn_end` (BR78, BR94), `turn_ends_after_claim` (R459, BR55 item (2)). Named by no row: stops 1 to 3. In
+  `subagent`, one: stop 4. `TestServeClosesConnection` failed once on the input wrapper, which did not pass the SDK's close to the pipe;
+  the wrapper's `Close` fixed it (a guard caught a pass-1 defect, not a stop).
+* **Stop 1: legs that cancel a run through `subagent.Run.Cancel`.** T5 (MR1, MR14) has the call's context's end decide nothing, and
+  `subagent/tool.go` `runForeground` (read and unchanged) calls `run.Cancel()` at that end, then waits for `run.Done()`; so
+  `minionRun.Cancel` cannot stop the run, or T5's `session_cancel_held` and `session_close_held` legs see the run end while
+  `Agent.Cancel` or `closeSessionOn` is held (PLT5's and PLT5b's behaviour). Eight kept legs no row restates cancel a run with
+  `run.Cancel()` as the user's cancel of a minion and fail or hang: `TestMinionQuestion_0076/late_always_after_cancel` (B15's guard) and
+  `…/queued_never_sent`, `TestMinionForwardsFS_0076/terminal_released` (`acpserver/minionask_0076_test.go`);
+  `TestMinionRollUp_0076/cancel_waits_for_turn` (`acpserver/minionentries_0076_test.go`); `TestMinionRun_0089/cancel_before_claim`;
+  `TestMinionBackground_0076/start_fails/run_cancel` (`acpserver/minionbg6_0076_test.go`, outside P5c's Files); and
+  `TestMinionResult_0076/cancelled` and `…/cancelled_before_turn` (`acpserver/minionrun_0076_test.go`, outside P5c's Files). Options: (a, recommended) restate the
+  eight onto `Agent.Cancel` naming the minion's id (`CauseUser`, T14's `minion_cancel` path), assertions unchanged, `minionRun.Cancel`
+  inert as built; the two files join P5c's Files; B15 a dated note; cost: a record pass and eight small test edits. (b) keep
+  `minionRun.Cancel` effective and amend T5: the call's end cancels the minion's turn, its done and status still by its signal, the
+  held legs' "the run has not ended" restated and PLT5, PLT5b re-aimed; cost: a record pass reopening MR1's rule for foreground calls.
+  (c) change the tool's foreground wait to cancel nothing at its context's end (`subagent/tool.go` joins the Files; R24's "a cancelled
+  call cancels it" retired), `minionRun.Cancel` left effective for direct callers; cost: a record pass and a `subagent` change.
+  Doing nothing: P5c cannot pass, its suite red on eight legs.
+* **Stop 2: the test fixture's prompt-overlap policy.** `startMinionsWith` (`acpserver/minion_0076_test.go`, outside P5c's Files)
+  serves the agent with the SDK's default, `PromptOverlapSupersede`, not `Serve`'s `PromptOverlapConcurrent`; so a second prompt
+  supersedes the first (path 4 of "The stop signal", which MR15 calls unreachable through `Serve`), whose context ends with no `Agent`
+  method called; its signal never closes, and `settleTurn` waits for it: `TestMinionDelivery_0076/prompt_while_waiting_refused`
+  (`acpserver/minionbg2_0076_test.go`, outside P5c's Files) hangs. Options: (a, recommended) the fixture passes
+  `acp.WithPromptOverlapPolicy(acp.PromptOverlapConcurrent)`, as `Serve` does; `acpserver/minion_0076_test.go` joins P5c's Files;
+  the leg unchanged (the second prompt refused by `claimTurn`); cost: a record note and one line. (b) production reads a superseded
+  turn's cause (it wraps `acp.ErrPromptCancelled` and is not it) as `CauseTurn` in `claimTurn`'s or `settleTurn`'s context read, a
+  second decision from a context's cause beside `$/cancel_request`'s; cost: MR1 and T14 amended. (c) restate the leg over `Serve`;
+  cost: a record row and a new fixture. Doing nothing: the leg hangs the package's suite.
+* **Stop 3: an expiry leg no row names.** `TestMinionLifecycle_0076/cancel_waits_bounded` (`lifecycleCancelWaitsBounded`,
+  `acpserver/minionbg3_0076_test.go`, R419) asserts the expiry's `interrupted` end, report and estimated roll-up at the cancel's bound,
+  which P5c deletes (X5, K6); BR61e, BR61f/h/j/l and BR93 name the other expiry legs, not this one. It fails ("the minion's end is "",
+  want interrupted at the expiry"). Options: (a, recommended) restate onto T4 and T11, as BR93 restates its siblings: the cancelled
+  turn answers after its drain with no end written; once let go, one end `cancelled`, one report and one roll-up, by the run's own
+  goroutine; cost: a record row, one leg. (b) retire it with the expiry, as BR61f; cost: a record row, R419's bound left unasserted. (c)
+  keep its assertions with a writer at the bound; cost: K6 reversed. Doing nothing: the leg stays red.
+* **Stop 4: L5's core leg against BR88.** `TestTree_0089/wait_abandons` (`subagent/tree_0089_test.go`, P1, L5) has two closers each
+  get the abandoned `m2` back from `Wait`; BR88 rules that a second `Wait` "neither waits on its done nor returns it again". It fails
+  ("[L5] Wait past its deadline abandoned 0 nodes, want m2 alone", the second call). Options: (a, recommended) restate the leg's
+  second call to expect none, BR88's rule, its marks and `abandon` checks unchanged; L5 and BR88 dated notes; cost: a record note, one
+  assertion. (b) `Wait` returns an already-abandoned node again without waiting, and `Agent.abandonRest` skips a run already in
+  `Agent.abandoned`, so BR88's one warning holds; cost: BR88's wording amended. (c) leave L5 and drop BR88's "nor returns it again";
+  cost: two warnings per run at `Agent.Close` after a close, against BR88. Doing nothing: `go test ./subagent/` is red.
+* **A record item for the record pass.** g10 with `--built` through P5c (`g10-p5c.log`) exits 1 on one cite: BR34 names
+  `Agent.claimRun`, and the names table's deletion row spells it `claimRun`, so the deleted method is checked at the working tree. The
+  row's spelling, or the cite's, is the record pass's to fix before P5c's exit.
+* **A follow-up, not a stop.** `minionRun.marked` stays: `runStopping` (`acpserver/minionusage.go`, read and unchanged) reads it, and
+  with BR92's `mark` deleted nothing sets it, so that read is dead. Removing it writes a file outside P5c's Files.
+* **Not run**, the pass having stopped: the race repeats, the soak, the CI steps on the three hosts, the pre-add check, check-records
+  and markdownlint on a gate tree, g15.
+* **Passes.** This is P5c's first build pass. The tree holds its uncommitted code, kept for pass 2.
+
+### P5c, record pass 2 (2026-12-24)
+
+A record pass after P5c pass 1's stops and the full P5c review, records only: no Go code, nothing staged. HEAD `3459f19`; P5c pass
+1's code stays uncommitted in the tree, untouched. Scripts and logs are in `<scratch>/gobble-0089-p5c-rec2/`; the review's in
+`<scratch>/gobble-0089-p5c-review/`.
+
+* **The review** (read-only, every run on a scratch copy of the tree, `.git` included). `go test ./acpserver -count=1 -timeout 20m -v`
+  hung at `TestMinionDelivery_0076/prompt_while_waiting_refused` (stop 2): the log's last line unchanged across two reads eight
+  minutes apart, the command bounded by its own `-timeout`. The same with the three hanging tests skipped: exit 1, 163.5 s, 13 leaf
+  FAILs in 6 tests, each held by a ruling or a row (BR61e, BR78, BR94, R459, stops 1 and 3). The three tests alone, their hung legs
+  skipped: exit 0, 28 PASS. `go test ./internal/cli/...`: exit 0. Kept legs the built code contradicts and no row or ruling covers:
+  none. It found three code defects against decided rows (C1, C3, C4), record items (C2, C5 to C8), three plants that cannot fail
+  (PLT14h, PLT14j, PLT14o), one undecided input (a deaf minion's cancel while the root's turn waits on it), one dead read outside the
+  Files (`acpserver/minionusage.go` `Agent.runStopping`), and two P5d-only items.
+* **Deviation (2026-12-24): the owner's rulings**, each quoted: **"Restate onto Agent.Cancel (Recommended)"** (stop 1, BR95),
+  **"Fixture uses Concurrent (Recommended)"** (stop 2, BR96), **"Restate both (Recommended)"** (stops 3 and 4 and BR34's spelling:
+  BR97, BR98, BR99), **"C1 with a new Tree method"** (C1, the review's option 2, not the recommended one, BR100; C3 and C4 on their
+  recommended options, BR101 and BR102), **"All three as recommended (Recommended)"** (C2, C5, C8: BR103, BR104, BR105), **"Late-cancel
+  rule, plus a leg (Recommended)"** (C6, BR106) and **"All as recommended (Recommended)"** (the deaf minion's cancel, BR107;
+  `Agent.runStopping`'s dead read, BR108; the three dead plants, BR109; C7, BR110). Each MADR row is decided with its outcome, test
+  and plant; B15, T5, T13, T14, L5, L22, MR1, BR34, BR88 and BR90 carry dated notes.
+* **The new `Tree` method.** `Tree.Await` (`subagent`, P5c): it waits for a snapshot's `done`s until a channel closes, skips a node
+  already `Abandoned`, marks nothing and closes nothing, and returns the nodes not done. A `session/close`'s wait uses it until the
+  first of its deadline and `inputEnded`; `Tree.Wait`, which marks, is called only when the close's own deadline fires first (BR100).
+  BR88 is unchanged.
+* **Files.** Joining P5c: `acpserver/minionrun_0076_test.go` and `acpserver/minionbg6_0076_test.go` (BR95),
+  `acpserver/minion_0076_test.go` (BR96), `acpserver/minionusage.go` (BR108). Not joining: `acpserver/extensions.go` (BR106): the
+  compaction leg holds the compaction in its summary request through a test-side provider in `acpserver/stoppaths_0089_test.go`, as
+  `holdSummary` in `acpserver/compactupdate_test.go` does, so it needs no seam there. `subagent/tool.go` stays unchanged (BR104).
+* **Names (BR110).** Read from the working tree's names against `3459f19` (`names_diff.py`, funcs, methods, struct fields and
+  package-level names of `acpserver` and `subagent`) and pass 1's entry. Built, 30, unlisted until now: the test hooks
+  `Agent.beforeCancel`, `Agent.beforeClaim`, `Agent.afterClaim`, `Agent.beforePublish`, `Agent.beforeAgentClose`, `Agent.watcherWoke`;
+  `Options.onNew`, `Agent.endOnce`, `Agent.connectionDone`, `Agent.watch`, `endingReader`, `eitherDeadline`, `Agent.drainRuns`,
+  `signalContext`, `cancelCause`, `Agent.turnSignal`, `turnBackground`, `Agent.stoppingRuns`, `Agent.runIsStopping`, `rootOf`,
+  `minionConn.childrenOf`, `minionConn.cancelStopped`, `minionConn.releaseTerminalsBy`, `minionTask.joinChildren`,
+  `minionTask.awaitTurn`, `minionRun.signal`, `minionRun.stopped`, `minionRun.stopStatus`, `liveSession.abandon`,
+  `liveSession.abandonOnce`. Deleted, 13, unlisted until now, with the phase that built each (by `git log -G` from `5cc4f77`): at
+  `5cc4f77`, `settleRun`, `reportRun`, `rollRun`, `minionRun.claimed`, `liveSession.expiry`; P4 (`5589366`), `minionRun.isCancelled`,
+  `minionRun.spawnWritten`, `minionRun.keepSpend`, `minionRun.keptSpend`, `minionRun.claimSpend`, `minionRun.kept`; P3 (`e33e8ad`),
+  `minionTask.claimEnd`, `minionTask.owns`. Pass 2 deletes two more, both at `5cc4f77`: `minionRun.cancelled` (BR105) and
+  `minionRun.marked` (BR108). Joining the build rows: `Tree.Await` (BR100).
+* **Recount.** P5c: 62 rows (46, and BR95 to BR110) and 69 plants (62, and PLBR95, PLBR100, PLBR102, PLBR103, PLBR106, PLBR107,
+  PLBR108; PLBR90, PLT14h, PLT14j and PLT14o re-aimed; PLI4, PLB30c, PLBR88 and PLT13 re-run on restated legs). No row is open; the
+  MADR stays `accepted`.
+* **P5d notes.** The review's two P5d-only items, `subagent/tool.go` `runForeground`'s doc comment and the unrecovered deferred tail of
+  `minionTask.runBackground`, are noted under P5d; neither is a row.
+* **Gates** (this macOS machine; go-shared's `check_claims.py` at `dc7de41`). On a fresh clone of `3459f19` with only the two records
+  and the README patch (the 0089-MADR row's status note, applied by the coordinator, since the working tree's `docs/README.md` holds
+  other edits): g10 `--built P0,P1,P2,P3,P4,P5a,P5b --deleted-at 5cc4f77`, exit 0, MADR "95 of 130 pass, 1 skipped, 34 other", PLAN
+  "44 of 47 pass, 3 skipped"; `make check-records`, exit 0 ("rows=164 fail=0 skipped=16"); `make markdownlint`, exit 0; the two
+  records linted with the record excludes removed, against `3459f19`'s: no new finding but MD004 (the records' `*` list markers, the
+  MADR format's), 867 to 889. On a scratch copy of the working tree (pass 1's code and these records): g10 `--built
+  P0,P1,P2,P3,P4,P5a,P5b,P5c --deleted-at 5cc4f77`, exit 1 on one FAIL line, the names row's `Tree.Await`, which pass 2 builds; BR34's
+  cite passes.
+* **Passes.** P5c pass 2 is P5c's second and last build pass under "Passes"; a third is a record failure.
