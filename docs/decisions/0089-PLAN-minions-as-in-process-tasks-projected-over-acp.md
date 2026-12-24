@@ -1184,14 +1184,16 @@ writes after a panic (MR6, B16, B30); the expiry and the claims deleted (`turnEx
 (BR61e, BR61g, BR61i, BR61k, BR61m); the hooks `beforeCancel`, `beforeClaim`, `afterClaim`, `beforePublish`, `beforeAgentClose` and
 `watcherWoke`.
 
-**Rows** ~~(34)~~ ~~(35, from 2026-12-23, BR67)~~ (38, from 2026-12-24, BR78 to BR80): `B2`; `B5`; `B12`; `B13`; `B15`; `B16, E8`; `B17`; `B18`; `B19`; `B20`; `B21, T12, L12`; `B23`; `B25, L17`; `B26`;
+**Rows** ~~(34)~~ ~~(35, from 2026-12-23, BR67)~~ ~~(38, from 2026-12-24, BR78 to BR80)~~ (46, from 2026-12-24, BR87 to BR94): `B2`; `B5`; `B12`; `B13`; `B15`; `B16, E8`; `B17`; `B18`; `B19`; `B20`; `B21, T12, L12`; `B23`; `B25, L17`; `B26`;
 `B27`; `B28`; `B29`; `B30, MR6`; `T4, MR1, MR13`; `T5, MR1, MR13`; `T14, MR14`; `T9`; `T10`; `T11`; `T13, MR4`; `L21, MR2, W5`;
-`L22, MR2, MR13`; `L26, MR13, MR14`; `MR15`; `BR61e`; `BR61g`; `BR61i`; `BR61k`; `BR61m`; `BR67`; `BR78`; `BR79`; `BR80`.
+`L22, MR2, MR13`; `L26, MR13, MR14`; `MR15`; `BR61e`; `BR61g`; `BR61i`; `BR61k`; `BR61m`; `BR67`; `BR78`; `BR79`; `BR80`; `BR87`; `BR88`; `BR89`; `BR90`; `BR91`; `BR92`; `BR93`; `BR94`.
 
 B26's test is K6's `deaf_tool_abandoned`, built in P5b; P5c's exit re-runs it. *(2026-12-23, **"R459 to P5c; BR60 in P5b (Recommended)"**: BR55 item (2), R459's restated `TestMinionReleased_0076/turn_ends_after_claim`, is built here beside BR61k; BR55 stays P5b's row.)*
 *(2026-12-24, **"Record C1 now; run pass 5 (Recommended)"**: BR78 restates R465's legs `past_closewait_stopping` and `past_closewait_close_one_end` onto T4, T5 and T13's `Stopping` node, since P5c deletes the `waitTurn`, `claimsOf` and written mark they stand on; BR79 holds BR72's rule for `exitWait` and L21's and L22's legs; BR80 keeps BR71's order through B16's join and B30's panic path, with PLBR71 re-run at P5c's exit. Two of the review's P5c items, C2's L5 half and C5, are stops for P5c's record pass (the MADR's "Open rows"): P5c's step 0 does not start until they are ruled.)*
+*(2026-12-24, P5c's record pass at `36dbb7f`: seven MADR rows are open, BR87 to BR93 (C2b, C5, PLBR71's delay, the ctx-derived `cancelled` at `acpserver/minionbg.go:330` to `334`, `closeRoot`'s minion step past the deadline, deletions the names table does not list, and the kept expiry legs with PLB30c). Each joins this sub-phase's rows once ruled; P5c's step 0 does not start before. The execution record's "P5c, record pass" holds the evidence.)*
+*(2026-12-24, the owner's rulings, quoted: **"Set both deadlines + a leg (Recommended)"** (BR87), **"Wait skips abandoned nodes (Recommended)"** (BR88), **"afterNodeEnd hook (Recommended)"** (BR89), **"P5c's, with a test (Recommended)"** (BR90), **"Bound the whole step (Recommended)"** (BR91), **"Add them to the deletion row (Recommended)"** (BR92), **"Restate onto T4"** (BR93, not the recommended option) and **"Restate onto T5/T13 like BR78 (Recommended)"** (BR94). BR87 to BR94 join the rows, decided; `acpserver/minionconn.go` joins the Files (BR91); 46 rows and 62 plants. No row is open.)*
 
-**Plants** ~~(54)~~ ~~(55, from 2026-12-23, BR67's `PLBR67`)~~ (57, from 2026-12-24, `PLBR78` and `PLBR79`; `PLBR70` and `PLBR71` re-run, not added): `PLBR78`, `PLBR79`, `PLBR67`, `PLB2`, `PLB5`, `PLB12`, `PLB13`, `PLI4`, `PLB16`, `PLB16b`, `PLB17`, `PLB18`, `PLB19`, `PLB20`, `PLB21`,
+**Plants** ~~(54)~~ ~~(55, from 2026-12-23, BR67's `PLBR67`)~~ ~~(57, from 2026-12-24, `PLBR78` and `PLBR79`; `PLBR70` and `PLBR71` re-run, not added)~~ (62, from 2026-12-24: `PLBR87`, `PLBR88`, `PLBR90` and `PLBR91` added; `PLB30c`, B18's, re-aimed onto BR93's restated legs and run here; `PLBR71` restated by BR89, `PLBR17c` re-run by BR92 and `PLBR78` re-run by BR94, not added): `PLBR87`, `PLBR88`, `PLBR90`, `PLBR91`, `PLB30c`, `PLBR78`, `PLBR79`, `PLBR67`, `PLB2`, `PLB5`, `PLB12`, `PLB13`, `PLI4`, `PLB16`, `PLB16b`, `PLB17`, `PLB18`, `PLB19`, `PLB20`, `PLB21`,
 `PLB23`, `PLB25`, `PLB27`, `PLB28`, `PLB29`, `PLB30`, `PLT4a`, `PLT4b`, `PLT4c`, `PLT5`, `PLT5b`, `PLT14a`, `PLT14b`, `PLT14c`,
 `PLT14d`, `PLT14e`, `PLT14f`, `PLT14g`, `PLT14h`, `PLT14i`, `PLT14j`, `PLT14m`, `PLT14n`, `PLT14o`, `PLT14p`, `PLT14q`, `PLT14r`,
 `PLT14s`, `PLI6a`, `PLT10`, `PLT11`, `PLT13`, `PLL21`, `PLL22`, `PLL22b`, `PLL26a`, `PLL26b`, `PLL26c`, `PLL26d`, `PLL26e`,
@@ -1204,7 +1206,7 @@ B26's test is K6's `deaf_tool_abandoned`, built in P5b; P5c's exit re-runs it. *
 `acpserver/miniontask_0089_test.go`, `internal/cli/exit_0089_test.go`, `acpserver/minionask_0076_test.go`,
 `acpserver/minionbg3_0076_test.go`, `acpserver/minionbg5_0076_test.go`, `acpserver/minionbg7_0076_test.go`,
 `acpserver/minionentries_0076_test.go`, `acpserver/minionreleased_0076_test.go`; *(2026-12-23, BR67)* `subagent/tree.go`,
-`subagent/tree_0089_test.go`.
+`subagent/tree_0089_test.go`; *(2026-12-24, BR91)* `acpserver/minionconn.go`.
 
 **The `depth1_inbox` measure.** `TestMinionDelivery_0076/depth1_inbox` (`acpserver/minionbg2_0076_test.go`), a Linux flake before P5
 (about 1 run in 50 at `cfabac2`), passes through `settleTurn`, `backgroundOf` and `awaitRuns`, which P5c rewrites or deletes. Its rate
@@ -1213,7 +1215,7 @@ exit, both counts recorded in P5c's execution entry. No row decides it; a rate h
 
 **Exit.** The phase criterion; the review's cases 1 to 3 and 5 shown gone by T4, T5, L21, L22, T13 and B30. **Leaves working.**
 Every stop path, the exit and the cancel as the MADR states them; reconcile as at P4. **Commit.** One, at its exit. **Size.** L
-~~(34 rows, 54 plants)~~ (38 rows, 57 plants, 2026-12-24).
+~~(34 rows, 54 plants)~~ ~~(38 rows, 57 plants, 2026-12-24)~~ (46 rows, 62 plants, 2026-12-24).
 
 #### P5d. Reconcile, the `_0076` guards and the docs
 
@@ -4188,3 +4190,34 @@ Nothing is staged or committed. Scripts and logs are in `<scratch>/gobble-0089-p
 * **Not run.** g15, the review, which is the coordinator's.
 * **Passes.** This is P5b's seventh build pass, on the owner's word. Every P5b row is decided and tested, and every plant is caught;
   P5b is ready for the coordinator's review and commit.
+
+### P5c, record pass (2026-12-24)
+
+A record pass before P5c's build, records only: no Go code, nothing staged. HEAD `36dbb7f` (P5b committed); every probe on a scratch
+clone of HEAD.
+
+* **Re-grounding.** P5c's 38 rows were read at HEAD. They cite no file line of their own; each name they cite exists at HEAD, is one
+  the names table gives P5c to build, an SDK name, a leg name or struck text. BR83's cites hold. Moved: BR86's `Agent.closeSessionID`
+  (`acpserver/agent.go:2377`, now line 2384) and `Agent.stopRoot` (line 685, now 697); BR85's `afterRunEnd` declaration (line 360, now
+  364). Each carries a dated note in its row.
+* **Baseline.** `go test ./acpserver -count=1` on the scratch clone: exit 0, 72.25 s.
+* **Uses of what P5c deletes, at HEAD.** Production: `claimsOf` and `waitTurn` in `runForeground` (`acpserver/minion.go:311`, `321`,
+  `337`) and `runBackground` (`acpserver/minionbg.go:322`, `338`); `run.mark` (`acpserver/minion.go:323`), read by `runStopping`
+  (`acpserver/minionusage.go:282`); `minionRun.claim` (`acpserver/minionbg.go:357`, `426`; `acpserver/miniontask.go:185`); the expiry
+  (`acpserver/minionbg.go:397` to `440`, `665` to `790`). Tests: `expireRun` in `compactionStopping` (BR61g) and
+  `backgroundNoTurnNoCall` (BR61i); `claimsOf` and `waitTurn` in `rollUpNeverClaimed` (BR61m); `claimsOf` in `runClosedBeforeClaim`
+  (no row, BR92); `runsOf` in `deliveryDepth1Runs` and `backgroundNoTurnNoCall` (kept: `runsOf` is not deleted).
+* **Missing cases.** Seven MADR rows, open: BR87 (C2b), BR88 (C5; `Tree.Wait` does not skip an abandoned node at HEAD,
+  `subagent/tree.go:562` to `571`), BR89 (PLBR71's delay), BR90 (`acpserver/minionbg.go:330` to `334`), BR91 (`closeRoot`'s minion step,
+  `acpserver/agent.go:801` to `809`), BR92 (names-table deletions) and BR93 (`lifecycleRealEndAfterExpiry`'s two legs and PLB30c).
+  The MADR is `proposed` until they are ruled.
+* **The R375 bound** *(the owner, quoted: **"Finish the probe, then a row (Recommended)"**)*. Probe P-R375, `waitTurn` with no bound
+  in `runForeground`, `go test ./acpserver -count=1` to its end: exit 1, exactly five legs fail (`turn_past_closewait`,
+  `past_closewait_stopping`, `past_closewait_close_one_end`, `panic_recovered/foreground_turn_after_cancel`,
+  `claim_released_at_turn_end`). BR78 holds two; BR94, open, holds the other three.
+* **Gates** *(the owner, quoted: **"Fix both in this record pass (Recommended)"**)*. g10 at HEAD's own records with `--built` through
+  P5b gave seven FAIL lines, cites of test functions P5b retired; they are marked "until P5b retired it". The README's 0089-MADR
+  status becomes `proposed` through a patch against HEAD, applied by the coordinator, since the working tree's `docs/README.md` holds
+  other edits. On a scratch clone of `36dbb7f` with the two records and that patch: g10 with `--built P0,P1,P2,P3,P4,P5a,P5b`,
+  `make check-records` and `make markdownlint` (the hand-back gives the exits).
+* **Deviation (2026-12-24): the owner's rulings on BR87 to BR94**, each brought separately, quoted: **"Set both deadlines + a leg (Recommended)"** (BR87), **"Wait skips abandoned nodes (Recommended)"** (BR88), **"afterNodeEnd hook (Recommended)"** (BR89), **"P5c's, with a test (Recommended)"** (BR90), **"Bound the whole step (Recommended)"** (BR91), **"Add them to the deletion row (Recommended)"** (BR92), **"Restate onto T4"** (BR93, not the recommended option) and **"Restate onto T5/T13 like BR78 (Recommended)"** (BR94). Each MADR row is decided with its outcome, test and plant; BR93's plant PLB30c is re-aimed at a second writer of the end at the cancelled turn's end (the expiry's writes without a claim), caught on both restated legs; BR94 restates its three legs onto T5 and T13 with PLBR78 re-run. P5c's section now counts 46 rows and 62 plants, and `acpserver/minionconn.go` joins its Files. The names table gains five P5c deletions and the hook `Agent.afterNodeEnd`. The MADR is `accepted` again, no row open; the README's 0089-MADR row reads `accepted` through the coordinator's patch.
