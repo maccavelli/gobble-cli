@@ -21,40 +21,6 @@ import (
 // The branch audit's probes: each case here is one a branch of P6a's code
 // holds, reached by the input that tells it from the branch beside it.
 
-// A cancelled response ends every minion that outlasts closeWait by the
-// claim, the later ones after the first, and their goroutines, still blocked
-// and tracked, are no longer the session's runs (R419, R429).
-func lifecycleExpiryEndsEveryStuckRun(t *testing.T) {
-	setCloseWait(t, 1)
-	call := func(id string) [3]string {
-		return [3]string{id, "minion", `{"description":"look","prompt":"the task"}`}
-	}
-	b := newBG(t, "R419", Options{}, replyOf(call("c1"), call("c2")), llmtest.Text("ok"))
-	first := b.minion("s2", llmtest.Text("late"))
-	releaseFirst := first.holdDeaf(1)
-	defer releaseFirst()
-	other := newProbe(llmtest.Text("late"))
-	releaseOther := other.holdDeaf(1)
-	defer releaseOther()
-	b.mu.Lock()
-	b.probes["s3"], b.probes["s4"] = other, other // the second minion's id, whichever the counter gives
-	b.mu.Unlock()
-	done := b.promptAsync(t, "go")
-	<-b.rootModel().reached(2)
-	b.waitsFor(t, "R419", done)
-	second := b.secondID(t)
-	<-first.reached(1)
-	<-other.reached(1)
-	b.cancelRoot(t, "R419")
-	answered(t, "R419", done)
-	if got := b.ends(); got["s2"] != statusInterrupted || got[second] != statusInterrupted {
-		t.Errorf("[R419] the ends are %v, want both stuck minions interrupted at the expiry", got)
-	}
-	if runs := b.a.runsOf(b.root); len(runs) != 0 {
-		t.Errorf("[R429] %d run(s) of the root after its ends were written, want none", len(runs))
-	}
-}
-
 // A cancel during the hold of a turn that stopped without an error answers
 // with the stop reason it had (R147).
 func lifecycleCancelWhileHeldStop(t *testing.T) {

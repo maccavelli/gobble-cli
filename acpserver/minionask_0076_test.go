@@ -730,9 +730,10 @@ func fsTerminalForeignID(t *testing.T) {
 	}
 	f.checkRootIDs(t, ask, "create", "output", "wait_for_exit", "kill", "release")
 	// A terminal its minion released is no longer its, so its close
-	// releases nothing again.
-	if err := f.a.closeMinion(t.Context(), f.session("m1")); err != nil {
-		t.Fatalf("[R21] close m1: %v", err)
+	// releases nothing again: restated by 0089-MADR BR61d (7), the closer is
+	// the root's session/close, which releases its minions' terminals.
+	if _, err := f.c.Client.CloseSession(t.Context(), acp.CloseSessionRequest{SessionId: f.root.id}); err != nil {
+		t.Fatalf("[R21] close the root: %v", err)
 	}
 	var releases int
 	for _, call := range f.outer.Terminals.Calls() {
@@ -747,21 +748,11 @@ func fsTerminalForeignID(t *testing.T) {
 
 func fsTerminalReleased(t *testing.T) {
 	released := func(f *minionFixture) bool { return slices.Contains(f.outer.Terminals.Calls(), "release") }
-	// Its close releases a minion's terminal.
-	f := askRoot(t, "R21", Options{}, fsCaps, nil)
-	f.outer.Terminals = &acptest.Terminals{Output: "hi"}
-	f.open(t, "R21", f.root, minionJob("bash"), "m1")
-	if _, err := f.rootConn().CreateTerminal(t.Context(), acp.CreateTerminalRequest{SessionId: "m1", Command: "echo"}); err != nil {
-		t.Fatalf("[R21] m1's terminal: %v", err)
-	}
-	if err := f.a.closeMinion(t.Context(), f.session("m1")); err != nil {
-		t.Fatalf("[R21] close m1: %v", err)
-	}
-	if !released(f) {
-		t.Errorf("[R21] the terminal a closed minion left: calls %q, want it released", f.outer.Terminals.Calls())
-	}
+	// Its own close's part is retired with Agent.closeMinion: a run's end
+	// releasing its terminal, the fourth part, holds its outcome (0089-MADR
+	// BR61d (7), L16).
 	// Its root's close releases a minion's terminal.
-	f = askRoot(t, "R21", Options{}, fsCaps, nil)
+	f := askRoot(t, "R21", Options{}, fsCaps, nil)
 	f.outer.Terminals = &acptest.Terminals{Output: "hi"}
 	f.open(t, "R21", f.root, minionJob("bash"), "m1")
 	if _, err := f.rootConn().CreateTerminal(t.Context(), acp.CreateTerminalRequest{SessionId: "m1", Command: "echo"}); err != nil {

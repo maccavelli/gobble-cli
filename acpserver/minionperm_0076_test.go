@@ -475,8 +475,12 @@ func TestMinionPlanConsent_0076(t *testing.T) {
 		// As R71's test: over m2's threshold after the first turn.
 		f.scripts["s2"] = llmtest.NewScript(full("first "+p1, 70000), llmtest.Text("SUMMARY"), llmtest.Text("second"))
 		f.mu.Unlock()
-		run := startMinion(t, "R93", f, m2Job("read"))
-		id := acp.SessionId(run.Session())
+		// Restated by 0089-MADR BR68 (2): s2 is opened directly (no run, so no
+		// own close seals it), and both its turns are direct turns.
+		id := f.open(t, "R93", f.root, m2Job("read"), "s2").id
+		if _, err := f.directTurn(t.Context(), id, "the task"); err != nil {
+			t.Fatalf("[R93] the minion's first prompt: %v", err)
+		}
 		if _, err := f.directTurn(t.Context(), id, "again "+p2); err != nil {
 			t.Fatalf("[R93] the minion's second prompt: %v", err)
 		}

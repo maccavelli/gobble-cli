@@ -7,6 +7,7 @@ import (
 
 	acp "github.com/maccavelli/acp-go-sdk2"
 
+	"github.com/maccavelli/gobble-cli/acpext"
 	"github.com/maccavelli/gobble-cli/compaction"
 	"github.com/maccavelli/gobble-cli/jsonx"
 	"github.com/maccavelli/gobble-cli/llm/llmtest"
@@ -81,7 +82,10 @@ func backgroundStartFails(t *testing.T) {
 		}
 	})
 	// A run whose session opens and whose opened mark cannot be written ends
-	// failed, its session closed (R424).
+	// failed, its session closed (R424). Restated by 0089-MADR BR68 (6):
+	// "sealed and closed, still in its root's set, readable": its own close at
+	// its Ending (L16, L23, BR21) seals and closes it, and BR55 keeps it in its
+	// root's liveSession.minions, where _gobble/get_state of its id is served.
 	t.Run("opened_append_fails", func(t *testing.T) {
 		st := newRollStore()
 		b := newBG(t, "R424", Options{Store: st, Logger: slog.New(slog.DiscardHandler)}, llmtest.Text("ok"))
@@ -97,8 +101,27 @@ func backgroundStartFails(t *testing.T) {
 		if o := run.Outcome(); o.Status != "failed" || o.Err == nil {
 			t.Errorf("[R424] the outcome %+v, want failed with the append's error", o)
 		}
-		if b.session(acp.SessionId(run.Session())) != nil {
-			t.Error("[R424] the minion's session stays open after its opened mark failed")
+		id := acp.SessionId(run.Session())
+		// Its own close runs after its Done, before its node's Tree.End: the
+		// node's end is awaited (0089-MADR BR55).
+		if !eventually(func() bool { _, live := b.root.runs.Lookup(string(id)); return !live }) {
+			t.Fatalf("[R424,BR68] the minion %s's node never ended", id)
+		}
+		b.a.mu.Lock()
+		ms := b.root.minions[id]
+		b.a.mu.Unlock()
+		switch {
+		case ms == nil:
+			t.Errorf("[R424,BR68] the minion %s is not in its root's set after its opened mark failed, want it kept, readable (BR55)", id)
+		case !ms.sealed.Load():
+			t.Errorf("[R424,BR68] the minion %s's session is not sealed after its run ended, want its own close to have sealed it", id)
+		default:
+			if l, ok := ms.log.(*rollLog); !ok || !l.closed.Load() {
+				t.Errorf("[R424,BR68] the minion %s's log (%T) is not closed after its run ended, want its own close to have closed it", id, ms.log)
+			}
+		}
+		if _, err := b.c.Client.CallExtension(t.Context(), acpext.MethodGetState, map[string]any{"sessionId": string(id)}); err != nil {
+			t.Errorf("[R424,BR68] _gobble/get_state of the ended minion %s: %v, want it served", id, err)
 		}
 		if b.root.inbox.Outstanding() != 0 || b.root.inbox.Pending() != 1 {
 			t.Errorf("[R424] Outstanding %d, pending %d, want 0 and the failed report", b.root.inbox.Outstanding(), b.root.inbox.Pending())

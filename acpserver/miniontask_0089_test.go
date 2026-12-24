@@ -1,12 +1,13 @@
 package acpserver
 
 import (
+	"bytes"
 	"context"
 	"encoding/json/jsontext"
 	"errors"
 	"log/slog"
+	"os"
 	"os/exec"
-	"path/filepath"
 	"reflect"
 	"slices"
 	"strconv"
@@ -18,14 +19,15 @@ import (
 
 	acp "github.com/maccavelli/acp-go-sdk2"
 
+	"github.com/maccavelli/gobble-cli/acpext"
 	"github.com/maccavelli/gobble-cli/compaction"
 	"github.com/maccavelli/gobble-cli/jsonx"
 	"github.com/maccavelli/gobble-cli/llm"
 	"github.com/maccavelli/gobble-cli/llm/llmtest"
 	"github.com/maccavelli/gobble-cli/llm/provider"
+	"github.com/maccavelli/gobble-cli/mcpclient/mcptest"
 	"github.com/maccavelli/gobble-cli/session"
 	"github.com/maccavelli/gobble-cli/session/jsonl"
-	"github.com/maccavelli/gobble-cli/session/jsonl/jsonltest"
 	"github.com/maccavelli/gobble-cli/subagent"
 	"github.com/maccavelli/gobble-cli/tool"
 )
@@ -209,6 +211,33 @@ func TestMinionSpawn_0089(t *testing.T) {
 		t.Run("drop_at_before_commit", spawnDropAtBeforeCommit)
 		t.Run("drop_after_commit_noop", spawnDropAfterCommitNoop)
 	})
+	t.Run("sealed_parent_refused", spawnSealedParentRefused)
+}
+
+// spawnSealedParentRefused: a depth-1 parent whose log is sealed, as its own
+// close seals it (L16), its node still live (a stand-in, BR56): a depth-2
+// start under it is refused with A7's text before admission, nothing written
+// to the parent's file, no node in the tree and no session opened (0089-MADR
+// A13).
+func spawnSealedParentRefused(t *testing.T) {
+	f := minionRoot(t, "A13", Options{})
+	m1 := f.open(t, "A13", f.root, minionJob("read"), "m1")
+	f.standIn(t, "A13", m1)
+	m1.sealed.Store(true)
+	before := len(m1.log.Entries())
+	job := minionJob("read")
+	job.Depth = 2
+	next := f.a.newID() // the counter's id before the start's
+	_, err := (&minionTask{a: f.a, parent: m1}).Start(t.Context(), job, nil)
+	if err == nil || err.Error() != "The session is closing; no minion can start." {
+		t.Errorf("[A13] a start under the sealed parent gave %v, want A7's refusal", err)
+	}
+	if got := len(m1.log.Entries()); got != before {
+		t.Errorf("[A13] %d entries written to the sealed parent's file, want none", got-before)
+	}
+	if held := heldIDs(f.root, f.a.newID()); len(held) != 0 {
+		t.Errorf("[A13] the tree holds %v after the refused start, want no node of it (after %s)", held, next)
+	}
 }
 
 // slotFree says root's level 1, of one slot, has it free: a probe admitted
@@ -231,9 +260,12 @@ func slotFree(t *testing.T, row string, root *liveSession) bool {
 func spawnAppendFails(t *testing.T) {
 	for _, background := range []bool{false, true} {
 		st := newRollStore()
-		f := rollRoot(t, "A9", st, &syncBuffer{})
-		f.a.limits.MaxConcurrent = 1
-		f.open(t, "A9", f.root, minionJob("read"), "m0") // the root's holder and its tree of one slot
+		// The limit is set before the root opens, so the tree made at its open
+		// has one slot at level 1 and slotFree can fail (0089-PLAN P5b, "P5b
+		// restores two failing checks" (2), as BR61a's amendment passes hooks).
+		f := minionRoot(t, "A9", Options{ModelInfo: pricedInfo, Store: st, Logger: slog.New(slog.NewTextHandler(&syncBuffer{}, nil)),
+			Subagents: SubagentLimits{MaxConcurrent: 1}})
+		f.open(t, "A9", f.root, minionJob("read"), "m0") // the root's holder; its tree, of one slot, was made at its open
 		st.set(func(e session.Entry) bool {
 			return e.CustomType == customMinion && strings.Contains(string(e.Data), `"call"`)
 		}, "")
@@ -403,6 +435,140 @@ func TestMinionRun_0089(t *testing.T) {
 	t.Run("closed_before_claim", runClosedBeforeClaim)
 	t.Run("open_steps", runOpenSteps)
 	t.Run("failed_line_names_reason", runFailedLineNamesReason)
+	t.Run("own_log_sealed", runOwnLogSealed)
+	t.Run("own_close_ends_discovery_and_title", runOwnCloseEndsDiscovery)
+	t.Run("own_close_keeps_readable", runOwnCloseKeepsReadable)
+}
+
+// nodeEnded waits until minion id's node has left root's tree: its own close
+// has run, which comes after its Done and before its Tree.End (0089-MADR
+// BR55).
+func nodeEnded(t *testing.T, row string, root *liveSession, id string) {
+	t.Helper()
+	if !eventually(func() bool { _, live := root.runs.Lookup(id); return !live }) {
+		t.Fatalf("[%s] %s's node never ended", row, id)
+	}
+}
+
+// runOwnLogSealed: a background minion that ends by itself is sealed and its
+// log closed by its own close at its Ending, after its writes into its
+// parent's file; a later append to it is refused (0089-MADR L16).
+func runOwnLogSealed(t *testing.T) {
+	st := newRollStore()
+	b := newBG(t, "L16", Options{Store: st}, llmtest.Text("ok"))
+	run := b.startRun(t, b.root, 1)
+	waitRun(t, "L16", run)
+	nodeEnded(t, "L16", b.root, "s2")
+	if n, _ := b.endsOf("s2"); n != 1 {
+		t.Fatalf("[L16] the root's file holds %d end(s) of s2, want its one, written before its own close", n)
+	}
+	b.a.mu.Lock()
+	ms := b.root.minions["s2"]
+	b.a.mu.Unlock()
+	if ms == nil {
+		t.Fatal("[L16] the ended minion s2 is not in its root's set")
+	}
+	if !ms.sealed.Load() {
+		t.Error("[L16] the ended minion s2's session is not sealed: its own close never ran")
+	}
+	if l, ok := ms.log.(*rollLog); !ok || !l.closed.Load() {
+		t.Errorf("[L16] the ended minion s2's log (%T) is not closed by its own close", ms.log)
+	}
+	e, err := customEntry(customMinionOpened, minionOpened{Session: "late", Parent: "s2"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ms.appendEntry(t.Context(), time.Now(), e); err == nil {
+		t.Error("[L16] an append to the ended minion's log succeeded, want it refused by its seal")
+	}
+}
+
+// runOwnCloseEndsDiscovery: a minion's own close at its run's end ends its
+// discovery and its title and keeps its root's MCP servers: the root's echo
+// after the minion's end is answered (0089-MADR L23).
+func runOwnCloseEndsDiscovery(t *testing.T) {
+	url, _ := mcptest.CountingHTTPServer(t)
+	f := minionRoot(t, "L23", Options{MCP: MCPOptions{Config: writeMCP(t, fileServer{name: "web", URL: url})}},
+		minionCall("c1", ""), llmtest.Text("ok"),
+		llmtest.ToolCall("e2", "mcp__web__echo", `{"text":"from the root"}`), llmtest.Text("done"))
+	f.mu.Lock()
+	f.scripts["s2"] = llmtest.NewScript(llmtest.ToolCall("e1", "mcp__web__echo", `{"text":"from the minion"}`), llmtest.Text("echoed"))
+	f.mu.Unlock()
+	f.rootPrompt(t, "L23") // the foreground minion s2 runs and ends, its own close before the call returns
+	ms := f.session("s2")
+	if ms == nil {
+		t.Fatal("[L23] the ended minion s2 is not reachable")
+	}
+	f.a.mu.Lock()
+	ended, titleDone := ms.disc.ended, ms.titleDone
+	f.a.mu.Unlock()
+	if !ended {
+		t.Error("[L23] the ended minion's discovery is still running: its own close did not end it")
+	}
+	if titleDone != nil && !chanClosed(titleDone) {
+		t.Error("[L23] the ended minion's title job is still running: its own close did not end it")
+	}
+	if !ms.sealed.Load() {
+		t.Error("[L23] the ended minion's session is not sealed")
+	}
+	f.rootPrompt(t, "L23")
+	reqs := f.script(string(f.root.id)).Requests()
+	if got := lastText(reqs[len(reqs)-1]); got != "from the root" {
+		t.Errorf("[L23] after its minion's own close, the root's echo answered %q, want its text: the root's MCP server was stopped", got)
+	}
+}
+
+// runOwnCloseKeepsReadable: a background minion that ends by itself stays in
+// its root's set, readable: Store.Open of its id succeeds (its writer lock
+// released); _gobble/get_state and _gobble/clone of its id are served and
+// leave its file's bytes unchanged; after its root's session/close,
+// _gobble/get_state of its id is refused "unknown session" (0089-MADR BR55).
+func runOwnCloseKeepsReadable(t *testing.T) {
+	files := jsonl.New(t.TempDir(), jsonl.Options{})
+	b := newBG(t, "BR55", Options{Store: files}, llmtest.Text("ok"))
+	run := b.startRun(t, b.root, 1)
+	waitRun(t, "BR55", run)
+	nodeEnded(t, "BR55", b.root, "s2")
+	l, err := files.Open(t.Context(), "s2")
+	if err != nil {
+		t.Fatalf("[BR55] Store.Open of the ended minion s2: %v, want its writer lock released", err)
+	}
+	_ = l.Close()
+	path := files.PathOf("s2")
+	before, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("[BR55] the minion's file: %v", err)
+	}
+	for _, method := range []string{acpext.MethodGetState, acpext.MethodClone} {
+		if _, err := b.c.Client.CallExtension(t.Context(), method, extParams(method, "s2")); err != nil {
+			t.Errorf("[BR55] %s of the ended minion s2: %v, want it served", method, err)
+		}
+	}
+	if after, err := os.ReadFile(path); err != nil || !bytes.Equal(after, before) {
+		t.Errorf("[BR55] the ended minion's file changed under its reads (%v): %d bytes before, %d after", err, len(before), len(after))
+	}
+	b.closeRoot(t, "BR55")
+	setCleared(t, "BR55,BR61a", b.a, b.root)
+	_, err = b.c.Client.CallExtension(t.Context(), acpext.MethodGetState, extParams(acpext.MethodGetState, "s2"))
+	if code, reason := rpcRefusal(t, "BR55", err); code != -32602 || !strings.Contains(reason, "unknown session") {
+		t.Errorf("[BR55] _gobble/get_state of s2 after its root's close: %d %q, want -32602 unknown session", code, reason)
+	}
+}
+
+// setCleared checks, under Agent.mu, that the closed root's set of minion
+// sessions and its minionConn are gone: the session leaves the set at its
+// root's close (0089-MADR BR55, BR61a, BR74).
+func setCleared(t *testing.T, tag string, a *Agent, root *liveSession) {
+	t.Helper()
+	a.mu.Lock()
+	n, conn := len(root.minions), root.minionConn
+	a.mu.Unlock()
+	if n != 0 {
+		t.Errorf("[%s] after the root's close its set holds %d minion session(s), want none", tag, n)
+	}
+	if conn != nil {
+		t.Errorf("[%s] after the root's close its minionConn is still set, want nil", tag)
+	}
 }
 
 // runOpenedEntry: a background run's opened mark follows its session's open
@@ -711,16 +877,17 @@ func runEndPanicBackground(t *testing.T) {
 
 // runEndPanicReentered: as foreground_normal, the guard of the end's writes
 // gives up on the normal path; then a panic after it, at the test hook
-// afterForegroundEnd, reaches the top-level recover, which re-enters the end:
-// the store is still asked for the roll-up once, since the writes are never
-// entered again (BR29's first dated amendment).
+// afterEndWritten (0089-MADR BR61o: in place of afterForegroundEnd), reaches
+// the top-level recover, which re-enters the end: the store is still asked
+// for the roll-up once, since the writes are never entered again (BR29's
+// first dated amendment).
 func runEndPanicReentered(t *testing.T) {
 	st, logs := newRollStore(), &syncBuffer{}
 	f := rollRoot(t, "BR29", st, logs)
 	asked := rollUpPanics(st, "s2")
 	const hookPanic = "the hook after the end failed"
 	var hooked atomic.Int32
-	f.a.afterForegroundEnd = func(*minionRun) {
+	f.a.afterEndWritten = func(*minionRun) {
 		hooked.Add(1)
 		panic(hookPanic)
 	}
@@ -873,26 +1040,36 @@ func runPanicAfterOpened(t *testing.T) {
 	}
 }
 
-// runPanicClaimedFirst: a close's claim wrote the run's end before its turn
-// panicked; the recovered run writes nothing more (BR18, R416).
+// runPanicClaimedFirst: restated by 0089-MADR BR61n onto abandonment and the
+// seal: the root's close, its closeWait past, abandons the run whose turn is
+// held; the turn then panics: the recovered run's end writes are refused by
+// the seal (E9, L3), the parent's file holds no end of the run (K6), and the
+// panic is logged once (BR18). It waits for the run's Done, not a hook.
 func runPanicClaimedFirst(t *testing.T) {
 	setCloseWait(t, 50*time.Millisecond)
+	logs := &syncBuffer{}
 	p := &panicTool{entered: make(chan struct{}), release: make(chan struct{})}
-	b := newBG(t, "BR18", Options{Tools: append(minionTestTools(), p)})
+	b := newBG(t, "BR61n", Options{Tools: append(minionTestTools(), p), Logger: slog.New(slog.NewTextHandler(logs, nil))})
 	b.minion("s2", boomCall(), llmtest.Text("never"))
-	ended := make(chan struct{})
-	b.a.afterRunEnd = func(*minionRun) { close(ended) }
 	job := bgJob()
 	job.Tools, job.ParentCall = []string{"boom"}, ""
-	if _, err := (&minionTask{a: b.a, parent: b.root}).Start(t.Context(), job, nil); err != nil {
-		t.Fatalf("[BR18] start: %v", err)
+	run, err := (&minionTask{a: b.a, parent: b.root}).Start(t.Context(), job, nil)
+	if err != nil {
+		t.Fatalf("[BR61n] start: %v", err)
 	}
-	waitClosed(t, "BR18", p.entered, "the tool never started")
-	b.closeRoot(t, "BR18") // its claim writes the end interrupted
+	waitClosed(t, "BR61n", p.entered, "the tool never started")
+	b.closeRoot(t, "BR61n") // the run is abandoned at the deadline; nothing of it is written
+	if n, _ := b.endsOf("s2"); n != 0 {
+		t.Errorf("[BR61n,K6] %d end(s) of the abandoned run in the parent's file at the close's answer, want none", n)
+	}
 	close(p.release)
-	waitClosed(t, "BR18", ended, "the panicking run never ended")
-	if n, status := b.endsOf("s2"); n != 1 || status != statusInterrupted {
-		t.Errorf("[BR18] %d end(s), the last %q; want the close's one interrupted end", n, status)
+	waitClosed(t, "BR61n", run.Done(), "the panicking run never ended")
+	b.untracked(t, "s2")
+	if n, _ := b.endsOf("s2"); n != 0 {
+		t.Errorf("[BR61n,L3,E9] %d end(s) of the recovered run in the closed parent's file, want none: the seal refuses them", n)
+	}
+	if lines := logLines(logs, `panic=boom`); len(lines) != 1 {
+		t.Errorf("[BR61n,BR18] the turn's panic was logged %d time(s), want once: %q", len(lines), lines)
 	}
 }
 
@@ -990,50 +1167,45 @@ func runCancelBeforeClaim(t *testing.T) {
 }
 
 // runClosedBeforeClaim: a minion closed between its open and its claim, by
-// its root's close or by its own: the claim is refused, and nothing is
-// appended to the minion's closed log (BR17, PR1). The root's close also
-// cancels the run, so its leg holds the context check as well; the minion's
-// own close leaves the run's context live, so its leg holds the liveness
-// check alone (PLBR17c).
+// its root's close: the claim is refused, and nothing is appended to the
+// minion's closed log (BR17, PR1). The root's close also cancels the run, so
+// the leg holds the context check as well (PLBR17c, moved here by 0089-MADR
+// BR61d (10)); its sibling minion_closed is retired with Agent.closeMinion.
 func runClosedBeforeClaim(t *testing.T) {
 	t.Run("root_closed", func(t *testing.T) {
-		setCloseWait(t, 50*time.Millisecond)
-		logs := &syncBuffer{}
-		b := newBG(t, "BR17", Options{Logger: slog.New(slog.NewTextHandler(logs, nil))})
-		ms, proceed := heldBeforeClaim(t, b)
-		before := len(logEntries(ms))
-		b.closeRoot(t, "BR17") // its sweep closes the minion, and claims the run past closeWait
-		close(proceed)
-		end := time.Now().Add(defectBound)
-		spin(func() bool { return strings.Contains(logs.String(), "earlier claimant") || time.Now().After(end) })
-		if !strings.Contains(logs.String(), "earlier claimant") {
-			t.Fatal("[BR17] the run never ended after its root closed")
-		}
-		if after := len(logEntries(ms)); after != before {
-			t.Errorf("[BR17] %d entries appended to the closed minion's log, want none", after-before)
-		}
-		if n := b.a.claimsOf(ms); n != 0 {
-			t.Errorf("[BR17] the closed minion claimed %d turn(s), want none", n)
-		}
-	})
-	t.Run("minion_closed", func(t *testing.T) {
-		b := newBG(t, "BR17", Options{})
+		// Re-aimed by 0089-MADR BR61d (10)'s 2026-12-23 note ("Re-aim all
+		// three"): the hold is let go once the close's stop has reached the
+		// run, at the tree hook OnStop, with closeWait an hour, so the claim
+		// meets the close's cancel while the minion is still in its root's set
+		// (the close waits for the run before its step (5)): the context check
+		// alone refuses it.
+		setCloseWait(t, time.Hour)
+		stops := &stopLog{}
+		b := newBG(t, "BR17", Options{treeHooks: stops.hooks()})
 		ms, proceed := heldBeforeClaim(t, b)
 		run := b.a.trackedRun(b.root, string(ms.id))
 		before := len(logEntries(ms))
-		if err := b.a.closeMinion(t.Context(), ms); err != nil { // the root lives; the run's context is not cancelled
-			t.Fatalf("[BR17] close the minion: %v", err)
+		closing := b.closeAsync(t)
+		waitStop(t, "BR17", stops, string(ms.id), subagent.CauseClose)
+		if !eventually(run.isCancelled) {
+			t.Fatal("[BR17] the close never stopped the run held before its claim")
+		}
+		b.a.mu.Lock()
+		live := b.a.liveLocked(ms)
+		b.a.mu.Unlock()
+		if !live {
+			t.Fatal("[BR17] the minion left its root's set before its run ended, want it there until the close's step (5)")
 		}
 		close(proceed)
-		waitClosed(t, "BR17", run.Done(), "the run never ended after its minion closed")
+		// Restated by 0089-MADR BR61d (10): no claimant writes (K6); the leg
+		// waits for the run's Done.
+		waitClosed(t, "BR17", run.Done(), "the run never ended after its root closed")
+		closeReturns(t, "BR17", closing, "it waited past its deadline for the run refused its claim")
 		if after := len(logEntries(ms)); after != before {
 			t.Errorf("[BR17] %d entries appended to the closed minion's log, want none", after-before)
 		}
 		if n := b.a.claimsOf(ms); n != 0 {
 			t.Errorf("[BR17] the closed minion claimed %d turn(s), want none", n)
-		}
-		if o := run.Outcome(); o.Status != statusFailed || o.Err == nil || !strings.Contains(o.Err.Error(), "unknown session") {
-			t.Errorf("[BR17] the run ended %+v, want failed, its claim refused as an unknown session", o)
 		}
 	})
 }
@@ -1109,161 +1281,6 @@ func runFailedLineNamesReason(t *testing.T) {
 	}
 }
 
-// TestMinionClose_0089: closeMinion cancels a minion's running turn and takes
-// it out of the sessions map in one section, so a claim racing the close is
-// either cancelled or refused (0089-MADR BR30). The race is driven by the
-// hook afterMinionTaken, never by a sleep.
-func TestMinionClose_0089(t *testing.T) {
-	t.Run("claim_in_close", func(t *testing.T) {
-		setCloseWait(t, 50*time.Millisecond) // a defect's claimed turn is waited for no longer
-		f := startMinions(t, "BR30", Options{}, acp.ClientCapabilities{}, acp.NewSessionRequest{})
-		ms := f.open(t, "BR30", f.root, minionJob("read"), "m1")
-		before := len(logEntries(ms))
-		var (
-			ran      bool
-			claimed  bool
-			claimErr error
-		)
-		f.a.afterMinionTaken = func(s *liveSession) {
-			ran = true
-			turn, err := f.a.claimMinionTurn(context.WithoutCancel(t.Context()), s, "raced")
-			claimed, claimErr = turn != nil, err
-			if turn != nil {
-				go func() { _, _ = turn() }() // only a defect claims it: it ends on its own
-			}
-		}
-		if err := f.a.closeMinion(t.Context(), ms); err != nil {
-			t.Fatalf("[BR30] close the minion: %v", err)
-		}
-		if !ran {
-			t.Fatal("[BR30] the hook afterMinionTaken never ran")
-		}
-		if claimed || claimErr == nil || !strings.Contains(claimErr.Error(), "unknown session") {
-			t.Errorf("[BR30] a claim made as the minion closed: claimed %v, %v; want refused, unknown session", claimed, claimErr)
-		}
-		if after := len(logEntries(ms)); after != before {
-			t.Errorf("[BR30] %d entries appended to the closed minion's log, want none", after-before)
-		}
-	})
-	t.Run("claimed_first_cancelled", func(t *testing.T) {
-		setCloseWait(t, 50*time.Millisecond) // a turn the close did not cancel is waited for no longer
-		b := newBG(t, "BR30", Options{})
-		s2 := b.minion("s2", llmtest.Text("never"))
-		release := s2.holdCall(1)
-		t.Cleanup(release)
-		ms := b.open(t, "BR30", b.root, minionJob("read"), "s2")
-		type answer struct {
-			resp acp.PromptResponse
-			err  error
-		}
-		done := make(chan answer, 1)
-		go func() {
-			resp, err := b.directTurn(context.WithoutCancel(t.Context()), "s2", "go")
-			done <- answer{resp, err}
-		}()
-		waitClosed(t, "BR30", s2.reached(1), "the minion's model call never began")
-		if err := b.a.closeMinion(t.Context(), ms); err != nil {
-			t.Fatalf("[BR30] close the minion: %v", err)
-		}
-		select {
-		case r := <-done:
-			if r.err == nil && r.resp.StopReason != acp.StopReasonCancelled {
-				t.Errorf("[BR30] the turn claimed before the close answered %q, want cancelled", r.resp.StopReason)
-			}
-		case <-time.After(defectBound):
-			t.Fatal("[BR30] the turn claimed before the close was never cancelled")
-		}
-		select {
-		case <-s2.cancelled(1):
-		default:
-			t.Error("[BR30] the turn's model call was not ended by its context")
-		}
-	})
-	t.Run("log_write_stuck_at_deadline", logWriteStuckAtDeadline)
-}
-
-// logWriteStuckAtDeadline: one of the root's appends is held inside its
-// file's write, under the log's mutex, through jsonltest.SetBeforeWrite; a
-// session/close with closeWait 50 ms returns while the write is still held,
-// one warning naming the root's id; the write let go, the log closes and its
-// writer lock is released, so Store.Open of the root's id succeeds
-// (0089-MADR BR62, BR63).
-func logWriteStuckAtDeadline(t *testing.T) {
-	setCloseWait(t, 50*time.Millisecond)
-	st := jsonl.New(t.TempDir(), jsonl.Options{})
-	logs := &syncBuffer{}
-	f := minionRoot(t, "BR62", Options{Store: st, Logger: slog.New(slog.NewTextHandler(logs, nil))},
-		llmtest.Text("first"), llmtest.Text("second"))
-	f.rootPrompt(t, "BR62") // the root's file is written
-	want := filepath.Base(st.PathOf(session.ID(f.root.id)))
-	if want == "." || want == "" {
-		t.Fatal("[BR62] the root's file has no path after its answered prompt")
-	}
-	entered, release := make(chan struct{}), make(chan struct{})
-	var held atomic.Bool
-	restore := jsonltest.SetBeforeWrite(func(path string) {
-		if filepath.Base(path) != want || !held.CompareAndSwap(false, true) {
-			return
-		}
-		close(entered)
-		<-release
-	})
-	t.Cleanup(restore)
-	var once sync.Once
-	let := func() { once.Do(func() { close(release) }) }
-	t.Cleanup(let)
-	prompted := make(chan struct{})
-	go func() {
-		defer close(prompted)
-		_, _ = f.c.Client.Prompt(context.WithoutCancel(t.Context()), acp.PromptRequest{SessionId: f.root.id,
-			Prompt: []acp.ContentBlock{acp.TextBlock("again")}})
-	}()
-	waitClosed(t, "BR62", entered, "the root's second prompt never reached its file's write")
-	closed := make(chan error, 1)
-	go func() {
-		_, err := f.c.Client.CloseSession(context.WithoutCancel(t.Context()), acp.CloseSessionRequest{SessionId: f.root.id})
-		closed <- err
-	}()
-	select {
-	case err := <-closed:
-		if err != nil {
-			t.Errorf("[BR62] the root's close answered %v, want success", err)
-		}
-	case <-time.After(defectBound):
-		t.Fatal("[BR62] the root's close did not return while its log's write was held")
-	}
-	select {
-	case <-release:
-		t.Fatal("[BR62] the write was let go before the close returned")
-	default:
-	}
-	deferred := 0
-	for line := range strings.SplitSeq(logs.String(), "\n") {
-		if strings.Contains(line, "closes when that write returns") && strings.Contains(line, "session="+string(f.root.id)) {
-			deferred++
-		}
-	}
-	if deferred != 1 {
-		t.Errorf("[BR62] %d warning(s) of the deferred close name the root %s, want one:\n%s", deferred, f.root.id, logs.String())
-	}
-	if l, err := st.Open(t.Context(), session.ID(f.root.id)); err == nil {
-		_ = l.Close()
-		t.Fatal("[BR62] the root's log opened while its write was still held, want its writer lock held")
-	}
-	let()
-	waitClosed(t, "BR62", prompted, "the root's second prompt never returned after its write was let go")
-	if !eventually(func() bool {
-		l, err := st.Open(t.Context(), session.ID(f.root.id))
-		if err != nil {
-			return false
-		}
-		_ = l.Close()
-		return true
-	}) {
-		t.Error("[BR62] the root's log never closed after its held write returned: Store.Open stays refused")
-	}
-}
-
 // TestMinionInfo_0089: the guard of a minion's job refuses an unknown parent,
 // a parent outside its root, a depth other than 1 or 2, and no tools, each
 // -32602 with R328's reason and no minion (0089-MADR BR31). It is called
@@ -1283,8 +1300,10 @@ func TestMinionInfo_0089(t *testing.T) {
 	t.Run("unknown_parent", func(t *testing.T) {
 		f := startMinions(t, "BR31", Options{}, acp.ClientCapabilities{}, acp.NewSessionRequest{})
 		m0 := f.open(t, "BR31", f.root, minionJob("read"), "m0")
-		if err := f.a.closeMinion(t.Context(), m0); err != nil {
-			t.Fatalf("[BR31] close m0: %v", err)
+		// Restated by 0089-MADR BR61d (4): m0's root is closed by its
+		// session/close first, which takes m0 out of its set (BR55).
+		if _, err := f.c.Client.CloseSession(t.Context(), acp.CloseSessionRequest{SessionId: f.root.id}); err != nil {
+			t.Fatalf("[BR31] close m0's root: %v", err)
 		}
 		job := minionJob("read")
 		job.Depth = 2
@@ -1375,9 +1394,12 @@ func TestMinionConn_0089(t *testing.T) {
 		f.mu.Lock()
 		f.scripts["s2"] = llmtest.NewScript(retry, llmtest.Text("SUMMARY"), llmtest.Text("second"))
 		f.mu.Unlock()
-		run := startMinion(t, "BR24", f, m2Job("read"))
-		if o := run.Outcome(); o.Status != "completed" {
-			t.Fatalf("[BR24] the minion that retried ended %q (%v), want completed", o.Status, o.Err)
+		// Restated by 0089-MADR BR68 (4): s2 is opened directly (no run, so no
+		// own close seals it); its first direct turn, which retries, answers
+		// with no error in place of the run's completed.
+		f.open(t, "BR24", f.root, m2Job("read"), "s2")
+		if _, err := f.directTurn(t.Context(), "s2", "the task"); err != nil {
+			t.Fatalf("[BR24] the minion's first turn, which retried: %v, want an answer", err)
 		}
 		if _, err := f.directTurn(t.Context(), "s2", "again "+p2); err != nil {
 			t.Fatalf("[BR24] the minion's second turn, which compacts: %v", err)

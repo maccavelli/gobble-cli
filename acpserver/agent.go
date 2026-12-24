@@ -315,11 +315,45 @@ type Agent struct {
 	// root's tree has taken the run's final spend, before its node's End, with
 	// the spend taken (0089-MADR BR50).
 	afterMinionSpend func(*minionRun, subagent.Spend)
-	// deferred are closed roots' MCP servers kept open for minion turns
-	// that outlived the close, until they end or the Agent closes (R365);
-	// closed says the Agent has closed, after which none is kept.
-	deferred map[*deferredMCP]bool
-	closed   bool
+	// closed says the Agent has closed.
+	closed bool
+	// closingRoots are the roots whose session/close is under way, or ended
+	// with its tree not yet drained, each keyed by its own *liveSession with
+	// its close's entry: added in the section that takes the root out of
+	// sessions, removed by whichever of the close's step (8) and the tree's
+	// drain hook runs second, each deleting only its own entry; taken whole
+	// by Close (0089-MADR L26, BR66).
+	closingRoots map[*liveSession]*closingEntry
+	// abandoned are the runs a close's deadline abandoned in this process, by
+	// id, until each ends (0089-MADR L3, L14).
+	abandoned map[acp.SessionId]bool
+	// beforeClose, afterRemove and afterSeal, set only by tests, run at
+	// closeSessionOn's entry, after its step (1), and after its step (5)
+	// (0089-PLAN "Timing").
+	beforeClose func(acp.SessionId)
+	afterRemove func(*liveSession)
+	afterSeal   func(*liveSession)
+	// beforeShutdown, set only by tests, runs in stopRoot, a close's step
+	// (2), after step (1) has marked the root's runs closed and before
+	// Tree.Shutdown (0089-MADR BR86).
+	beforeShutdown func(*liveSession)
+	// beforeEntry and afterEntry, set only by tests, run around a start's
+	// spawn entry, under its guard (0089-MADR L4, L11); afterOpen, on a
+	// background run's goroutine once openMinion has returned its session and
+	// before writeOpened (W1); beforeBind, on either run's goroutine once its
+	// session is open (a background run's, once its opened mark has landed)
+	// and before the run binds it (BR77).
+	beforeEntry func(acp.SessionId)
+	afterEntry  func(acp.SessionId)
+	afterOpen   func(acp.SessionId)
+	beforeBind  func(acp.SessionId)
+	// afterEndWritten, set only by tests, runs on a run goroutine, background
+	// or foreground, after its end's writes (landed, or refused by a seal) and
+	// its own close, before its node's spend and End (0089-MADR BR55).
+	afterEndWritten func(*minionRun)
+	// closedMCP, set only by tests, runs inside a root's MCP once-guard, as
+	// its servers close (0089-MADR L24).
+	closedMCP func(*liveSession)
 	// offerMinions, set only by tests, offers a root session's minion tool,
 	// which production keeps out of every turn until P12 (0076-MADR R341,
 	// R142).
@@ -332,15 +366,13 @@ type Agent struct {
 	// begins its claim, between the minion's open and the claim (0089-MADR
 	// BR17).
 	beforeMinionClaim func(*liveSession)
-	// afterMinionTaken, set only by tests, runs on closeMinion's goroutine
-	// right after the one section that cancels the minion's turn and takes it
-	// out of the sessions map (0089-MADR BR30).
-	afterMinionTaken func(*liveSession)
-	// afterForegroundEnd, set only by tests, runs on a foreground run's
-	// goroutine right after its normal path's end and before its slot is
-	// given back, so a panic there re-enters the end through the top-level
-	// recover (0089-MADR BR29's 2026-12-22 amendment).
-	afterForegroundEnd func(*minionRun)
+}
+
+// closingEntry is a closing root's entry in Agent.closingRoots: done, its
+// close's step (8) has run; drained, its tree's drain hook has (0089-MADR
+// L26).
+type closingEntry struct {
+	done, drained bool
 }
 
 // liveSession is one open session: its log, the context rebuilt from it, the
@@ -507,10 +539,14 @@ type liveSession struct {
 	// expiry is the one closeWait the background runs of the session's running
 	// turn get after its cancel (0076-MADR R419, R464), under the Agent's mu.
 	expiry *turnExpiry
-	// leftTurns, a root's, under the Agent's mu, are its minions' turns that
-	// a close left running before the root's own close: its servers wait
-	// for them too (0076-MADR R365).
-	leftTurns []leftTurn
+	// closeOnce closes the session once, whichever close comes first, its
+	// error kept in closeErr for every caller: a root's two closers, or a
+	// minion's own close and its root's (0089-MADR L5, L16, L23); mcpOnce
+	// closes a root's MCP servers once, whichever of its close, its tree's
+	// drain hook and Close comes first (L13, L24).
+	closeOnce sync.Once
+	closeErr  error
+	mcpOnce   sync.Once
 	// grants are the user's request_permissions grants, the turn's and the
 	// session's, under mu, replaced rather than changed in place (F6-5).
 	grants []grant
@@ -586,56 +622,49 @@ func New(opts Options) *Agent {
 	return a
 }
 
-// Close closes every open session's log, releasing its writer lock. Serve
-// calls it when the connection ends.
+// Close ends the connection's sessions (0089-MADR "Closes and app exit",
+// L5, L6, L13, L15, L24, L26): under Agent.mu it takes the live roots and
+// the closing ones (Agent.closingRoots) at once, sets closed and marks each
+// root's bound runs closed (minionConn.markClosed, BR86); it shuts
+// every root's tree down with CauseExit and stops each of its runs; it
+// waits for every tree's snapshot within one deadline for all, abandoning
+// the runs still going (K6); then each root is closed as a session/close's
+// step (5) closes it, once (L5's once-guard), and its MCP servers through
+// their once-guard (L24). Serve calls it when the connection ends. It
+// returns only log-close errors: an abandoned run is none (L15). The one
+// deadline is closeWait until exitWait replaces it (L21, P5c).
 func (a *Agent) Close() error {
 	a.mu.Lock()
-	sessions, deferred := a.sessions, a.deferred
-	a.sessions, a.deferred = map[acp.SessionId]*liveSession{}, nil
-	a.closed = true // a root's close still under way closes its servers itself (R365)
-	// Each root's minions and its minionConn are taken with it, so its
-	// minions close with it (0089-MADR BR38, BR61a); every root's tree is
-	// shut, so its fence refuses a start from now on (A7, L4).
-	var roots, held []*liveSession
-	var conns []*minionConn
-	minions := map[acp.SessionId]*liveSession{}
-	for _, s := range sessions {
+	roots := slices.Collect(maps.Values(a.sessions))
+	for s := range a.closingRoots {
 		roots = append(roots, s)
-		if c := s.minionConn; c != nil {
-			held, conns = append(held, s), append(conns, c)
-			maps.Copy(minions, s.minions)
-			s.minionConn, s.minions = nil, nil
-		}
 	}
-	maps.Copy(sessions, minions)
-	a.mu.Unlock()
-	// Tree.mu is taken with Agent.mu free: the two are never nested.
+	a.sessions, a.closingRoots = map[acp.SessionId]*liveSession{}, nil
+	a.closed = true
 	for _, s := range roots {
-		if s.runs != nil {
-			s.runs.Shutdown(subagent.CauseExit)
+		if c := s.minionConn; c != nil {
+			c.markClosed() // BR86: in the section that takes the roots
 		}
 	}
-	// Closed roots' servers still waiting for an abandoned minion turn
-	// close now (0076-MADR R365).
-	for d := range deferred {
-		a.closeDeferred(d)
+	a.mu.Unlock()
+	// Every tree is shut at once, before any wait (L6); Tree.mu is taken
+	// with Agent.mu free: the two are never nested.
+	snaps := make([][]*subagent.Node, len(roots))
+	var turns []minionTurn
+	for i, s := range roots {
+		snaps[i] = a.stopRoot(s, subagent.CauseExit)
+		turns = append(turns, a.cancelMinionTurns(s)...)
 	}
-	var errs []error
-	// The sessions and the roots' minion members are taken in one step, so a
-	// minion or a minionConn made meanwhile finds its root gone and is not
-	// published; the
-	// minions' turns end before their sessions close (0076-MADR R331).
-	// Each run still going gets its end and its roll-up so far before its
-	// parent's file closes, as a session/close gives it (R137, R417), within
-	// one deadline.
 	dl := newDeadline(closeWait)
 	defer dl.stop()
-	for i, s := range held {
-		a.endRuns(conns[i].ctx, s, conns[i], dl)
+	a.awaitMinionTurns(turns, dl)
+	for i, s := range roots {
+		a.abandonRest(s, s.runs.Wait(snaps[i], dl.c))
 	}
-	a.endTurns(slices.Collect(maps.Values(sessions)), dl)
-	for _, s := range sessions {
-		errs = append(errs, a.closeLive(s))
+	var errs []error
+	for _, s := range roots {
+		errs = append(errs, a.closeRoot(s, dl.at))
+		a.closeRootMCP(s)
 	}
 	return errors.Join(errs...)
 }
@@ -645,9 +674,178 @@ func (a *Agent) Close() error {
 func (a *Agent) closeLive(s *liveSession) error { return a.closeLiveKeep(s, false) }
 
 // closeLiveKeep is closeLive, its MCP servers left open with keep: a
-// closed root's, which deferMCP closes later (0076-MADR R365).
+// minion's, which are its root's (0089-MADR L23).
 func (a *Agent) closeLiveKeep(s *liveSession, keep bool) error {
 	return a.closeLiveBy(s, keep, time.Time{})
+}
+
+// closeOnce runs closeLiveBy on s once, whichever of its closers comes
+// first, and gives each the first one's error (0089-MADR L5, L16, L23).
+func (a *Agent) closeOnce(s *liveSession, keep bool, at time.Time) error {
+	s.closeOnce.Do(func() { s.closeErr = a.closeLiveBy(s, keep, at) })
+	return s.closeErr
+}
+
+// stopRoot is a root close's step (2), session/close's or Close's: the
+// root's tree shut down with c, which closes the root's turn signal and
+// every run's and fences out new starts, then each run bound in the root's
+// minionConn stopped through its binding with the close's cause, so it ends
+// interrupted (0089-MADR L2, L4, L11, B13); a run bound later is stopped as
+// it is bound. Step (1), or Close's section, has already marked the runs
+// closed (BR86); the test hook beforeShutdown runs first. It returns the
+// snapshot to wait on.
+func (a *Agent) stopRoot(root *liveSession, c subagent.Cause) []*subagent.Node {
+	if hook := a.beforeShutdown; hook != nil {
+		hook(root)
+	}
+	snap := root.runs.Shutdown(c)
+	a.mu.Lock()
+	conn := root.minionConn
+	a.mu.Unlock()
+	if conn != nil {
+		conn.stopRuns()
+	}
+	return snap
+}
+
+// minionTurn is a minion's claimed turn a root's close cancelled: its
+// session's id and its idle channel, closed as the turn releases.
+type minionTurn struct {
+	id   acp.SessionId
+	idle chan struct{}
+}
+
+// cancelMinionTurns cancels the claimed turn of each minion session in
+// root's set, a run's or a direct one's, and returns them, so a root's close
+// waits for them within its one deadline before it closes their sessions
+// (0076-MADR R331, R421; kept under 0089-MADR M8).
+func (a *Agent) cancelMinionTurns(root *liveSession) []minionTurn {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	var out []minionTurn
+	for _, m := range root.minions {
+		if m.cancel != nil {
+			m.cancel()
+			out = append(out, minionTurn{m.id, m.idle})
+		}
+	}
+	return out
+}
+
+// awaitMinionTurns waits for turns until dl, and names each that did not
+// release in a warning (0076-MADR R337).
+func (a *Agent) awaitMinionTurns(turns []minionTurn, dl *deadline) {
+wait:
+	for _, r := range turns {
+		select {
+		case <-r.idle:
+		case <-dl.c:
+			break wait
+		}
+	}
+	for _, r := range turns {
+		if !chanClosed(r.idle) {
+			a.logger.Warn("minion: a closing minion's turn did not release in time; closing its log",
+				slog.String("session", string(r.id)), slog.Duration("waited", closeWait))
+		}
+	}
+}
+
+// abandonRest is a close's step (4) for root's runs that its deadline
+// abandoned: each logged by id, kept in Agent.abandoned until it ends, and
+// its own log sealed, so every log it would write to refuses its writes
+// (0089-MADR L3, RS5, K6). A run not yet bound to its session is marked
+// abandoned, and seals its session as it binds it (BR77).
+func (a *Agent) abandonRest(root *liveSession, nodes []*subagent.Node) {
+	if len(nodes) == 0 {
+		return
+	}
+	a.mu.Lock()
+	conn := root.minionConn
+	if a.abandoned == nil {
+		a.abandoned = map[acp.SessionId]bool{}
+	}
+	for _, n := range nodes {
+		a.abandoned[acp.SessionId(n.ID)] = true
+	}
+	a.mu.Unlock()
+	for _, n := range nodes {
+		a.logger.Warn("minion: its run did not end by its root's close's deadline; abandoned",
+			slog.String("session", n.ID), slog.String("root", string(root.id)))
+		if conn == nil {
+			continue
+		}
+		if run := conn.runOf(acp.SessionId(n.ID)); run != nil {
+			run.abandon()
+		}
+	}
+}
+
+// closeRoot is a root close's step (5), once (L5): the root's minionConn and
+// minions taken; each minion's terminals released (R21), an abandoned,
+// still-going run's included (0089-MADR BR70), then each minion closed but
+// for one whose run is abandoned and still going, whose session its run's own
+// Ending closes (L16, RS4); then the root sealed and its log closed, waiting
+// for a write in flight only until at (BR62). Its MCP servers are step (6)'s.
+func (a *Agent) closeRoot(s *liveSession, at time.Time) error {
+	a.mu.Lock()
+	c := s.minionConn
+	minions := slices.Collect(maps.Values(s.minions))
+	s.minionConn, s.minions = nil, nil
+	left := map[acp.SessionId]bool{}
+	for id := range a.abandoned {
+		left[id] = true
+	}
+	a.mu.Unlock()
+	var errs []error
+	for _, m := range minions {
+		if c != nil {
+			c.releaseTerminals(c.ctx, m.id) // R21, BR70, under the conn's own context, which has no cancel
+		}
+		if left[m.id] {
+			continue
+		}
+		errs = append(errs, a.closeOnce(m, true, time.Time{}))
+	}
+	errs = append(errs, a.closeOnce(s, true, at))
+	if hook := a.afterSeal; hook != nil {
+		hook(s)
+	}
+	return errors.Join(errs...)
+}
+
+// closeRootMCP closes root's MCP servers once, whichever of its close's step
+// (6), its tree's drain hook and Close comes first (0089-MADR L13, L24).
+func (a *Agent) closeRootMCP(root *liveSession) {
+	root.mcpOnce.Do(func() {
+		if hook := a.closedMCP; hook != nil {
+			hook(root)
+		}
+		a.closeMCP(root.mcp)
+	})
+}
+
+// drained is root's tree's drain hook, on a goroutine of its own, run when
+// its tree is closing and its last run has ended: it marks the root's
+// close's entry drained and, when the close's step (8) has already run,
+// deletes it, by its own key, and closes the root's MCP servers; with no
+// entry of its own (Close has taken the set, or no close is under way) it
+// does nothing (0089-MADR L13, L26, MR15).
+func (a *Agent) drained(root *liveSession) {
+	a.mu.Lock()
+	e := a.closingRoots[root]
+	closeNow := false
+	if e != nil {
+		e.drained = true
+		if e.done {
+			delete(a.closingRoots, root)
+			closeNow = true
+		}
+	}
+	a.mu.Unlock()
+	if closeNow {
+		a.closeRootMCP(root)
+	}
 }
 
 // closeLiveBy is closeLiveKeep whose log close waits for the log's writer
@@ -2157,8 +2355,8 @@ func (a *Agent) CloseSession(ctx context.Context, p acp.CloseSessionRequest) (ac
 }
 
 // closeSessionOn is CloseSession asked by peer pr: a minion's id is refused
-// from a client (0076-MADR R148, R333); a minion is closed directly by
-// closeMinion (0089-MADR BR21).
+// from a client (0076-MADR R148, R333); a minion is closed only by its run's
+// own Ending or with its root (0089-MADR BR61d, L16, L23).
 func (a *Agent) closeSessionOn(ctx context.Context, pr *peer, p acp.CloseSessionRequest) (acp.CloseSessionResponse, error) {
 	if err := a.refuseMinion(pr, p.SessionId); err != nil {
 		return acp.CloseSessionResponse{}, err
@@ -2169,64 +2367,52 @@ func (a *Agent) closeSessionOn(ctx context.Context, pr *peer, p acp.CloseSession
 	return acp.CloseSessionResponse{}, nil
 }
 
-// closeSessionID closes session id, a root's or a minion's: out of the
-// sessions map, its running turn waited for within closeWait, its root's
-// minions or its own closed with it (0076-MADR R331, R335, R365).
+// closeSessionID is a root's session/close, its steps as 0089-MADR "Closes
+// and app exit" numbers them: (1) under Agent.mu, in one section, the root
+// taken out of the sessions map and added to Agent.closingRoots under its
+// own *liveSession (L26, BR66), its minionConn marked closing and the runs
+// bound in it marked closed (BR86); (2) its tree shut down with CauseClose and
+// its runs stopped (stopRoot); (3) one deadline, closeWait, for the root
+// turn's idle and the snapshot's done (L18, R421); (4) the runs not done
+// abandoned (abandonRest; K6, L3); (5) the root's minions and its log
+// closed, once (closeRoot; L5); (6) its MCP servers closed now when its tree
+// drained, else by its drain hook or Close, once (L13, L24); (7) 0087's
+// scopes are 0087's; (8) its entry marked done, and deleted, by its own key,
+// when the drain hook has marked it drained. The test hooks beforeClose,
+// afterRemove and afterSeal run at its entry, after step (1) and after step
+// (5); beforeShutdown, in step (2) before Tree.Shutdown.
 func (a *Agent) closeSessionID(ctx context.Context, id acp.SessionId) error {
+	if hook := a.beforeClose; hook != nil {
+		hook(id)
+	}
 	a.mu.Lock()
-	s, idle, ok := a.takeSession(id)
+	s, ok := a.sessions[id]
+	var e *closingEntry
+	var idle chan struct{}
+	if ok {
+		delete(a.sessions, id)
+		e = &closingEntry{}
+		if a.closingRoots == nil {
+			a.closingRoots = map[*liveSession]*closingEntry{}
+		}
+		a.closingRoots[s] = e
+		idle = s.idle
+		if c := s.minionConn; c != nil {
+			c.markClosed() // BR86: before any run can find its root gone
+		}
+	}
 	a.mu.Unlock()
 	if !ok {
 		return invalidParams(id, "unknown session")
 	}
-	return a.closeTaken(ctx, s, idle)
-}
-
-// takeSession takes session id out of the sessions map, or a minion out of
-// its root's holder (0089-MADR BR38), with its running turn's idle channel,
-// and says whether it was there; closeMinion takes a minion in the same
-// section as it cancels the minion's turn (0089-MADR BR30). a.mu is held.
-func (a *Agent) takeSession(id acp.SessionId) (*liveSession, chan struct{}, bool) {
-	s, ok := a.sessions[id]
-	if ok {
-		delete(a.sessions, id)
-	} else {
-		for _, root := range a.sessions {
-			if s, ok = root.minions[id]; ok {
-				delete(root.minions, id)
-				break
-			}
-		}
+	if hook := a.afterRemove; hook != nil {
+		hook(s)
 	}
-	if !ok {
-		return nil, nil, false
-	}
-	idle := s.idle
-	// A minion's running turn is its root's to wait for before its servers
-	// close, kept on the root as the minion leaves the map, so a root close
-	// during the wait in closeTaken sees it; one that ends is dropped at the
-	// root's close (R365, MADR Amendment 36).
-	if s.minion != nil && idle != nil {
-		s.minion.root.leftTurns = append(running(s.minion.root.leftTurns), leftTurn{s.id, idle})
-	}
-	return s, idle, true
-}
-
-// closeTaken closes session s, which takeSession took out of the sessions
-// map with idle, its running turn's: the turn waited for within closeWait,
-// its root's minions or its own closed with it (0076-MADR R331, R335,
-// R365).
-func (a *Agent) closeTaken(ctx context.Context, s *liveSession, idle chan struct{}) error {
-	id := s.id
-	// A root's tree is shut first, so its fence refuses a start from now on
-	// (0089-MADR A7, BR61a); Tree.mu is taken with Agent.mu free.
-	if s.minion == nil && s.runs != nil {
-		s.runs.Shutdown(subagent.CauseClose)
-	}
-	// The SDK has cancelled a running prompt, as closeMinion cancels a
-	// minion's; its last entries are written before the log closes (0016-MADR
-	// A1). The wait here and the waits for the minions below share one
-	// deadline (0076-MADR R421).
+	snap := a.stopRoot(s, subagent.CauseClose)
+	turns := a.cancelMinionTurns(s)
+	// The SDK has cancelled a running prompt; its last entries are written
+	// before the log closes (0016-MADR A1). The root's turn, its minions'
+	// turns and its runs share one deadline (0076-MADR R421; 0089-MADR L18).
 	dl := newDeadline(closeWait)
 	defer dl.stop()
 	if idle != nil {
@@ -2237,28 +2423,19 @@ func (a *Agent) closeTaken(ctx context.Context, s *liveSession, idle chan struct
 				slog.String("session", string(id)), slog.Duration("waited", closeWait))
 		}
 	}
-	a.releaseMinionTerminals(ctx, s) // R21
-	// A root's minions and its holder close with it, first, so their turns
-	// end before the MCP servers they share with the root close with it
-	// (R331, R362). The close has happened whatever its minions' closes say:
-	// an error is a warning, the minions past closeWait named by endTurns
-	// (R337).
-	left, lerr := a.closeLinkBy(ctx, s, dl)
-	if lerr != nil {
-		a.logger.WarnContext(ctx, "minion: the root's minions closed with an error",
-			slog.String("session", string(s.id)), slog.String("error", lerr.Error()))
+	a.awaitMinionTurns(turns, dl)
+	left := s.runs.Wait(snap, dl.c)
+	a.abandonRest(s, left)
+	err := a.closeRoot(s, dl.at)
+	a.mu.Lock()
+	e.done = true
+	drained := e.drained || len(left) == 0
+	if drained && a.closingRoots[s] == e {
+		delete(a.closingRoots, s)
 	}
-	// The root's servers outlive it while a minion turn its close left still
-	// runs (R365). A root's log waits for a write in flight only until the
-	// close's deadline (0089-MADR BR62, L3).
-	var at time.Time
-	if s.minion == nil {
-		at = dl.at
-	}
-	err := a.closeLiveBy(s, a.deferMCP(s, left), at)
-	// A minion's own minions close with it (0076-MADR R335).
-	if s.minion != nil {
-		err = errors.Join(err, a.closeChildren(ctx, s))
+	a.mu.Unlock()
+	if drained {
+		a.closeRootMCP(s)
 	}
 	if err != nil {
 		return acp.NewInternalError(errData(acpext.ErrorData{Reason: err.Error()}))

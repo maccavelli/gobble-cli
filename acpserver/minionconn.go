@@ -45,6 +45,8 @@ type minionConn struct {
 
 	mu   sync.Mutex
 	runs map[acp.SessionId]*minionRun
+	// closing says its root's close has stopped its runs (stopRuns).
+	closing bool
 	// stops are closed when a minion's run is cancelled, answering its
 	// questions cancelled (R127).
 	stops map[acp.SessionId]chan struct{}
@@ -140,20 +142,55 @@ func (c *minionConn) runOf(id acp.SessionId) *minionRun {
 	return c.runs[id]
 }
 
-// track follows run's updates; untrack stops, and releases the terminals
-// its minion left (R21).
-func (c *minionConn) track(run *minionRun) {
+// track follows run's updates, and says whether its root's close has
+// already stopped the runs, so the caller stops this one too (0089-MADR L4,
+// L11); untrack stops: the run's binding leaves, before its node's End, so a
+// run the tree no longer holds takes no update (BR71, R409). The terminals
+// its minion left are released after the End (releaseTerminals, R21).
+func (c *minionConn) track(run *minionRun) (closing bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.runs[run.id] = run
+	return c.closing
 }
 
-func (c *minionConn) untrack(ctx context.Context, id acp.SessionId) {
+// stopRuns is a root close's stop of every run bound here, through each
+// binding, with the close's cause (stopByClose); from it on, a run bound is
+// stopped as it is bound (track). A second call stops each again, which
+// does nothing more (0089-MADR L2, L4, L5, L11).
+func (c *minionConn) stopRuns() {
 	c.mu.Lock()
+	c.closing = true
+	runs := slices.Collect(maps.Values(c.runs))
+	c.mu.Unlock()
+	for _, r := range runs {
+		r.stopByClose()
+	}
+}
+
+// markClosed is a root close's mark, made in the section of Agent.mu that
+// takes the root out of the sessions map (a session/close's step (1), or
+// Close's): closing set, so a run bound later is stopped as it binds, and
+// every run bound here marked closed, so a run that meets its root gone
+// before stopRuns reaches it ends interrupted (0089-MADR BR86, L4, DF3). The
+// caller holds Agent.mu; the lock order is Agent.mu, then minionConn.mu, then
+// minionRun.mu, and nothing takes Agent.mu under either.
+func (c *minionConn) markClosed() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.closing = true
+	for _, r := range c.runs {
+		r.mu.Lock()
+		r.closed = true
+		r.mu.Unlock()
+	}
+}
+
+func (c *minionConn) untrack(id acp.SessionId) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
 	delete(c.runs, id)
 	delete(c.stops, id)
-	c.mu.Unlock()
-	c.releaseTerminals(ctx, id)
 }
 
 // SessionUpdate takes a minion's update: a tool call starts a step, and

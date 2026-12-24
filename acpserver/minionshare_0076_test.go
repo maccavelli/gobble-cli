@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/json/jsontext"
-	"fmt"
 	"iter"
 	"log/slog"
 	"net/http"
@@ -130,10 +129,10 @@ func TestMinionSharesMCP_0076(t *testing.T) {
 		f.mu.Lock()
 		f.scripts["s2"] = llmtest.NewScript(llmtest.ToolCall("e1", "mcp__web__echo", `{"text":"from the minion"}`), llmtest.Text("echoed"))
 		f.mu.Unlock()
+		// Restated by 0089-MADR BR61d (8): s2 is a run of the root's minion
+		// call, whose own close at its end keeps the root's MCP servers (L23);
+		// the direct close is dropped.
 		f.rootPrompt(t, "R354")
-		if err := f.a.closeMinion(t.Context(), f.session("s2")); err != nil {
-			t.Fatalf("[R354] closing the minion: %v", err)
-		}
 		f.rootPrompt(t, "R354")
 		reqs := f.script(string(f.root.id)).Requests()
 		if got := lastText(reqs[len(reqs)-1]); got != "from the root" {
@@ -183,221 +182,10 @@ func TestMinionSharesMCP_0076(t *testing.T) {
 			t.Errorf("[R362] the root's MCP session ended (%v) with its minion still open (%v), mid-call", deleted.Load(), liveAtEnd.Load())
 		}
 	})
-	// A minion turn that ignores its cancel outlives the root's close
-	// (R337, R340): the root's MCP servers stay open until it ends, then
-	// close; never released, the Agent's close closes them (R365).
-	t.Run("abandoned_turn", func(t *testing.T) {
-		old := closeWait
-		closeWait = 100 * time.Millisecond
-		t.Cleanup(func() { closeWait = old })
-		for _, end := range []abandonEnd{endReleased, endAgentClosed, endLeftEarlier, endLeftEarlierEnded, endAgentClosedMidClose, endLeftDuringClose,
-			endLeftDuringParentClose} {
-			t.Run(string(end), func(t *testing.T) {
-				if end == endLeftDuringClose || end == endLeftDuringParentClose {
-					// The root closes inside a minion's close's wait,
-					// which is long enough to be sure of it; restored after the
-					// fixture's own close.
-					closeWait = 2 * time.Second
-					t.Cleanup(func() { closeWait = 100 * time.Millisecond })
-				}
-				abandonedTurn(t, end)
-			})
-		}
-	})
-}
-
-// abandonEnd is how abandonedTurn's case goes.
-type abandonEnd string
-
-const (
-	// endReleased: the root closes, then the turn ends.
-	endReleased abandonEnd = "released"
-	// endAgentClosed: the root closes, then the Agent closes; the turn never ends.
-	endAgentClosed abandonEnd = "agent_closed"
-	// endLeftEarlier: the minion's own close leaves the turn running, then
-	// the root closes, then the turn ends.
-	endLeftEarlier abandonEnd = "left_earlier"
-	// endLeftEarlierEnded: the minion's own close leaves the turn running,
-	// the turn ends, then the root closes: nothing is left to wait for
-	// (Q113).
-	endLeftEarlierEnded abandonEnd = "left_earlier_ended"
-	// endAgentClosedMidClose: the Agent closes while the root's close is
-	// under way, past its minions' sweep; the turn never ends.
-	endAgentClosedMidClose abandonEnd = "agent_closed_mid_close"
-	// endLeftDuringClose: the root closes while the minion's own close waits
-	// for its turn, then the turn ends (MADR Amendment 36, Q134).
-	endLeftDuringClose abandonEnd = "left_during_close"
-	// endLeftDuringParentClose: the minion is a depth-2 one; the root closes
-	// while its parent minion's close waits for its turn, then the turn ends
-	// (MADR Amendment 36, Q134's closeChildren).
-	endLeftDuringParentClose abandonEnd = "left_during_parent_close"
-)
-
-// stayOpen is R365's warning for a root's servers kept for a minion.
-const stayOpen = "minion: the root's MCP servers stay open until this minion's turn ends"
-
-// abandonedTurn closes a root while its minion's turn ignores its cancel,
-// and checks its MCP servers close only when that turn ends, or when the
-// Agent closes (R365). It judges only what the deferred close adds: the
-// root's own MCP session's end, counted by its session id, and only once
-// the root's close has answered, swept the minion (R331) and named it
-// (R337); else it logs that R365 was not judged (Q112).
-func abandonedTurn(t *testing.T, end abandonEnd) {
-	var (
-		started, deletes atomic.Int32
-		rootSession      atomic.Value // the first MCP session a request names: the root's
-	)
-	url := mcptest.ObservedHTTPServer(t, func(method, session string, body []byte) {
-		if bytes.Contains(body, []byte(`"method":"initialize"`)) {
-			started.Add(1)
-		}
-		if session != "" {
-			rootSession.CompareAndSwap(nil, session)
-		}
-		if method == http.MethodDelete && session != "" && rootSession.Load() == session {
-			deletes.Add(1)
-		}
-	})
-	stuck := &stuckModel{entered: make(chan struct{}), release: make(chan struct{})}
-	released := sync.OnceFunc(func() { close(stuck.release) })
-	t.Cleanup(released)
-	logs := &syncBuffer{}
-	// The stuck minion: the root's first, s2, or for a parent's close m1's
-	// own, which the counter makes s3.
-	stuckID, closing := "s2", acp.SessionId("s2")
-	if end == endLeftDuringParentClose {
-		stuckID, closing = "s3", "m1"
-	}
-	f := minionRoot(t, "R365", Options{MCP: MCPOptions{Config: writeMCP(t, fileServer{name: "web", URL: url})},
-		Logger: slog.New(slog.NewTextHandler(logs, nil)),
-		Provider: func(_ *provider.ModelData, sid string, _ llm.Retry) (llm.Provider, error) {
-			if sid == stuckID {
-				return stuck, nil
-			}
-			return llmtest.NewScript(llmtest.Text("done")), nil
-		}})
-	waitR365(t, "the root's MCP server never started", func() bool { return started.Load() > 0 && rootSession.Load() != nil })
-	parent, job := f.root, minionJob("read")
-	if end == endLeftDuringParentClose {
-		parent = f.open(t, "R365", f.root, minionJob("read"), "m1")
-		f.standIn(t, "R365", parent) // its parent's live node in the tree (0089-MADR BR43)
-		job.Depth, job.ParentCall = 2, "call-2"
-	}
-	run := spawnMinion(t, "R365", f, parent, job)
-	if run.Session() != stuckID {
-		t.Fatalf("[R365] the stuck minion is %s, want %s", run.Session(), stuckID)
-	}
-	waitClosed(t, "R365", stuck.entered, "the minion's turn never started")
-	if end == endLeftDuringClose || end == endLeftDuringParentClose {
-		leftDuringClose(t, f, logs, &deletes, released, closing, stuckID)
-		return
-	}
-	if end == endLeftEarlier || end == endLeftEarlierEnded {
-		if err := f.a.closeMinion(t.Context(), f.session("s2")); err != nil {
-			t.Fatalf("[R365] closing the minion: %v", err)
-		}
-	}
-	if end == endLeftEarlierEnded {
-		released()
-		waitClosed(t, "R365", run.Done(), "the minion's turn never ended")
-	}
-	named := func() bool { return logLine(logs.String(), "did not release in time", "session=s2") }
-	// notJudged logs why R365 was not judged and ends the stuck turn, so
-	// the fixture's own close finds no turn to kill (Q112, Q114).
-	notJudged := func(why string) {
-		t.Log("R365 not judged: " + why)
-		released()
-		waitClosed(t, "R365", run.Done(), "the minion's turn never ended")
-	}
-	closed := make(chan error, 1)
-	go func() {
-		_, err := f.c.Client.CloseSession(t.Context(), acp.CloseSessionRequest{SessionId: f.root.id})
-		closed <- err
-	}()
-	if end == endAgentClosedMidClose {
-		// The root's close has swept its minions when it names the one
-		// whose turn did not release; the Agent closes before it is done.
-		if !eventually(named) {
-			<-closed
-			notJudged("the root's close never named its minion (R337's)")
-			return
-		}
-		if err := f.a.Close(); err != nil {
-			t.Logf("the Agent's close: %v", err) // the abandoned turn's link may answer an error (R337)
-		}
-	}
-	if err := <-closed; err != nil {
-		notJudged(fmt.Sprintf("the root's close answered %v (R337's)", err))
-		return
-	}
-	if f.session("s2") != nil || !named() {
-		notJudged(fmt.Sprintf("the root's close swept its minion %v, named it %v (R331's, R337's)", f.session("s2") == nil, named()))
-		return
-	}
-	if end == endAgentClosedMidClose {
-		waitR365(t, "the root's MCP session never ended, the Agent closed during the root's close",
-			func() bool { return deletes.Load() > 0 })
-		return
-	}
-	if end == endLeftEarlierEnded {
-		// The turn left earlier has ended: the root's close closes its
-		// servers itself, and names no minion it waits for (Q113).
-		if n := deletes.Load(); n != 1 || logLine(logs.String(), stayOpen, "session=s2") {
-			t.Fatalf("[R365] the root's MCP session ended %d time(s) with its close, a wait for s2 warned %v; want once, no warning",
-				n, logLine(logs.String(), stayOpen, "session=s2"))
-		}
-		return
-	}
-	// The servers wait: the warning names the minion and its root, and,
-	// well past the close, the root's MCP session has not ended.
-	waitR365(t, "no warning names the minion the root's servers wait for", func() bool {
-		return logLine(logs.String(), stayOpen, "session=s2 root="+string(f.root.id))
-	})
-	time.Sleep(3 * closeWait)
-	if n := deletes.Load(); n != 0 {
-		t.Fatalf("[R365] the root's MCP session ended %d time(s) under its minion's abandoned turn", n)
-	}
-	if end == endAgentClosed {
-		if err := f.a.Close(); err != nil {
-			t.Logf("the Agent's close: %v", err)
-		}
-	} else {
-		released()
-	}
-	waitR365(t, "the root's MCP session never ended after "+string(end), func() bool { return deletes.Load() > 0 })
-}
-
-// leftDuringClose closes the root while closing's close, the stuck minion's
-// own or its parent's, waits for the stuck minion's turn: the turn, kept on
-// the root as the minion left the sessions, holds the root's MCP servers
-// until it ends (R365's note, MADR Amendment 36, Q134).
-func leftDuringClose(t *testing.T, f *minionFixture, logs *syncBuffer, deletes *atomic.Int32, released func(), closing acp.SessionId,
-	stuckID string,
-) {
-	t.Helper()
-	ms := f.session(closing)
-	minionClosed := make(chan error, 1)
-	go func() {
-		minionClosed <- f.a.closeMinion(t.Context(), ms)
-	}()
-	waitR365(t, "the minion's close never took it out of the sessions", func() bool { return f.session(acp.SessionId(stuckID)) == nil })
-	if _, err := f.c.Client.CloseSession(t.Context(), acp.CloseSessionRequest{SessionId: f.root.id}); err != nil {
-		t.Fatalf("[R365] closing the root: %v", err)
-	}
-	waitR365(t, "no warning names the minion the root's servers wait for, its own close under way", func() bool {
-		return logLine(logs.String(), stayOpen, "session="+stuckID+" root="+string(f.root.id))
-	})
-	if n := deletes.Load(); n != 0 {
-		t.Fatalf("[R365] the root's MCP session ended %d time(s) under the turn its minion's close left", n)
-	}
-	released()
-	waitR365(t, "the root's MCP session never ended after the turn its minion's close left ended", func() bool { return deletes.Load() > 0 })
-	select {
-	case err := <-minionClosed: // the root's close may end the link under it
-		t.Logf("the minion's close: %v", err)
-	case <-time.After(10 * time.Second):
-		t.Fatal("[R365] the minion's close never answered")
-	}
+	// abandoned_turn's seven legs (R365's deferred servers, R337's warning for
+	// them) are retired with R365 (0089-MADR X6) and leftTurns: four named by
+	// BR61d (9), all seven holding R365. L13's mcp_after_drain and
+	// mcp_of_undrained_tree hold the outcome.
 }
 
 // logLine says one line of logs holds every part.
@@ -418,16 +206,6 @@ func eventually(ok func() bool) bool {
 		}
 	}
 	return false
-}
-
-// waitR365 waits up to 15 s for ok, failing the test, tagged R365, with what.
-func waitR365(t *testing.T, what string, ok func() bool) {
-	t.Helper()
-	for deadline := time.Now().Add(15 * time.Second); !ok(); time.Sleep(5 * time.Millisecond) {
-		if time.Now().After(deadline) {
-			t.Fatalf("[R365] %s", what)
-		}
-	}
 }
 
 // liveDoc is an Options.ModelData whose current document a test sets.
@@ -585,21 +363,25 @@ func TestMinionAbortRetry_0076(t *testing.T) {
 		}
 	})
 	t.Run("abort", func(t *testing.T) {
-		// s2 is live after its run; s4 and s6, its own minions at depth 2,
-		// wait offline until the abort ends the wait (R364).
-		f := minionRoot(t, "R73", Options{Provider: offlineMinions("s4", "s6"), Settings: retrySettings})
-		first := startMinion(t, "R73", f, minionJob("read"))
-		// Its ended parent stands in as a live node once its run's node has
-		// gone; the assertions do not read the parent's run (0089-MADR BR43,
-		// BR49).
-		f.standIn(t, "R73", f.session(acp.SessionId(first.Session())))
+		// m1 is a live depth-1 minion; s3 and s5, its own minions at depth 2,
+		// wait offline until the abort ends the wait (R364). Restated by
+		// 0089-MADR BR68 (5): m1 is opened directly and stood in (BR56), as
+		// R68's and R384's parents are, in place of a run's ended session,
+		// which its own close seals (A13 would refuse the depth-2 starts).
+		// Each session's open takes one id from the counter, m1's included,
+		// and each start one more.
+		f := minionRoot(t, "R73", Options{Provider: offlineMinions("s3", "s5"), Settings: retrySettings})
+		parent := f.open(t, "R73", f.root, minionJob("read"), "m1")
+		// The parent stands in as a live node; the assertions do not read the
+		// parent's run (0089-MADR BR43, BR49).
+		f.standIn(t, "R73", parent)
 		job := minionJob("read")
 		job.Depth = 2
 		// The abort comes from the root, then from the depth-1 minion. It is
 		// asked of the handler itself: a minion id's _gobble/* from a client
 		// is R148's.
-		for _, from := range []acp.SessionId{f.root.id, acp.SessionId(first.Session())} {
-			run := spawnMinion(t, "R73", f, f.session(acp.SessionId(first.Session())), job)
+		for _, from := range []acp.SessionId{f.root.id, parent.id} {
+			run := spawnMinion(t, "R73", f, parent, job)
 			waitWaiting(t, "R73", f, acp.SessionId(run.Session()))
 			if _, err := f.a.extAbortRetry(t.Context(), jsontext.Value(`{"sessionId":"`+string(from)+`"}`)); err != nil {
 				t.Fatalf("[R73] abort_retry on %s: %v", from, err)
@@ -684,8 +466,12 @@ func TestMinionCompacts_0076(t *testing.T) {
 	// session is prompted again on its link, and compacts first.
 	f.scripts["s2"] = llmtest.NewScript(full("first "+p1, 70000), llmtest.Text("SUMMARY"), llmtest.Text("second"))
 	f.mu.Unlock()
-	run := startMinion(t, "R71", f, m2Job("read"))
-	id := acp.SessionId(run.Session())
+	// Restated by 0089-MADR BR68 (3): s2 is opened directly (no run, so no
+	// own close seals it), and both its turns are direct turns.
+	id := f.open(t, "R71", f.root, m2Job("read"), "s2").id
+	if _, err := f.directTurn(t.Context(), id, "the task"); err != nil {
+		t.Fatalf("[R71] the minion's first prompt: %v", err)
+	}
 	if _, err := f.directTurn(t.Context(), id, "again "+p2); err != nil {
 		t.Fatalf("[R71] the minion's second prompt: %v", err)
 	}

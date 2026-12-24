@@ -51,6 +51,9 @@ type minionTask struct {
 	run    *minionRun
 	tree   *subagent.Tree
 	node   *subagent.Node
+	// conn is the root's minionConn the run is bound in, whose binding
+	// endNode removes before the node's End (0089-MADR BR71).
+	conn *minionConn
 
 	// owns says this task took the run's end claim (0076-MADR R416), so its
 	// top-level recover writes what its normal path left; gaveUp says a panic
@@ -98,9 +101,10 @@ func (t *minionTask) openInput() subagent.Input {
 	return subagent.OpenFailed
 }
 
-// endNode is the owner's last step: the run's final spend reported, then its
-// node's End on in, which gives its place back, removes it, cancels its
-// context and closes its done (0089-MADR BR3, BR34, BR47). The spend is its
+// endNode is the owner's last step: the run's final spend reported, its
+// binding removed (BR71), then its node's End on in, which gives its place
+// back, removes it, cancels its context and closes its done (0089-MADR BR3,
+// BR34, BR47). The spend is its
 // own roll-up's when its task took the run's claim, and the roll-up's of the
 // claimant that took it otherwise, once that claimant has kept it (BR50). The
 // test hook afterMinionSpend runs once the tree has taken the spend, before
@@ -115,9 +119,15 @@ func (t *minionTask) endNode(in subagent.Input) {
 	} else if hook := t.a.afterMinionSpend; hook != nil {
 		hook(t.run, spent)
 	}
+	if t.conn != nil {
+		t.conn.untrack(t.run.id) // the binding leaves before the End: an ended run takes no update (BR71, R409)
+	}
 	if err := t.tree.End(t.node, in); err != nil {
 		t.a.logger.Error("minion: its node did not end", slog.String("session", string(t.run.id)), slog.String("error", err.Error()))
 	}
+	t.a.mu.Lock()
+	delete(t.a.abandoned, t.run.id) // an abandoned run is no longer one once it ends (0089-MADR L14)
+	t.a.mu.Unlock()
 }
 
 // spendOf is roll-up r's spend: its cost, or one unpriced run when its model
@@ -387,32 +397,4 @@ func (a *Agent) claimMinionTurn(ctx context.Context, ms *liveSession, prompt str
 		defer release()
 		return a.runTurn(turnCtx, ms, req, conn)
 	}, nil
-}
-
-// closeMinion closes minion ms while its root lives, as the link's
-// session/close of it did (0089-MADR BR21): its running turn cancelled first,
-// as the SDK cancelled it before the close's handler ran, then closeSessionID's
-// steps: out of its root's holder, after which its id is unknown (0089-MADR
-// BR38, L9), a running turn kept on its root's leftTurns (0076-MADR R365),
-// its terminals released (R21), its log closed with the root's shared MCP
-// servers kept, and its own minions closed (R335). Its cancel and its
-// removal from its root's holder are one section
-// of the Agent's mu, so a claimMinionTurn racing it either claimed first and
-// is cancelled here, or comes after and is refused "unknown session"
-// (0089-MADR BR30); the test hook afterMinionTaken runs right after that
-// section. P5 replaces it with L16's and L23's own close.
-func (a *Agent) closeMinion(ctx context.Context, ms *liveSession) error {
-	a.mu.Lock()
-	if ms.cancel != nil {
-		ms.cancel()
-	}
-	s, idle, ok := a.takeSession(ms.id)
-	a.mu.Unlock()
-	if hook := a.afterMinionTaken; hook != nil {
-		hook(ms)
-	}
-	if !ok {
-		return invalidParams(ms.id, "unknown session")
-	}
-	return a.closeTaken(ctx, s, idle)
 }

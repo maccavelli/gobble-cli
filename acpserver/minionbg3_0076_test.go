@@ -2,11 +2,9 @@ package acpserver
 
 import (
 	"context"
-	"log/slog"
 	"runtime"
 	"slices"
 	"strings"
-	"sync"
 	"testing"
 	"time"
 
@@ -493,17 +491,9 @@ func lifecycleAppendFailureHolds(t *testing.T) {
 	}
 }
 
-// closeRows are the rows a close's entries answer to: it writes them (R137), as
-// a claimant of the run's end (R416), for Agent.Close alike (R417), deepest
-// first (R421), over the link's tracked runs (R429).
-const closeRows = "R137,R416,R417,R419,R421,R429"
-
 // oneEndRows are the rows a run's one end answers to after a claimant wrote it: the
 // goroutine's real end writes none (R416, R419), and the run is untracked then (R459).
 const oneEndRows = "R416,R419,R459"
-
-// bothRows are the rows of a run's one end when the close claimed it and the goroutine's real end came after.
-const bothRows = closeRows + "," + oneEndRows
 
 // closing sends the root's close on a goroutine of its own and returns what
 // waits for its answer, so that a test can let a held call go once the close
@@ -534,115 +524,18 @@ func (b *bgFixture) awaitEnd(t *testing.T, id, rows string) {
 	}
 }
 
-// closeFixture is a root whose run s2 is held by a deaf model call, started
-// outside any turn, so that only a close reaches it, in the mode fg says: a
-// foreground run, whose goroutine's bound (R375) is an hour, or a background
-// one. The close's own deadline has run out by the time it is sent.
-func closeFixture(t *testing.T, row string, opts Options, fg bool) (b *bgFixture, run *minionRun, release func()) {
-	t.Helper()
-	b = newBG(t, row, opts, llmtest.Text("ok"))
-	s2 := b.minion("s2", llmtest.Text("late"))
-	release, _ = deafBound(t, s2, 1)
-	if fg {
-		setCloseWait(t, time.Hour) // the foreground goroutine reads it at its start
-		run = spawnMinion(t, row, b.minionFixture, b.root, minionJob("read")).(*minionRun)
-	} else {
-		run = b.startRun(t, b.root, 1)
-	}
-	<-s2.reached(1)
-	setCloseWait(t, 1)
-	return b, run, release
-}
+// BR64's legs (0089-MADR BR64): with no claim at a close (K6) and a run the
+// close stops ending interrupted (L2, B13). close_wait_expired_entries (both
+// legs) and agent_close_writes_entries are retired with X5 (R137, R417), held
+// by L3's TestMinionClose_0089/deaf_tool_abandoned and L6's and L15's
+// TestAgentClose_0089 legs; close_deepest_first is retired, its order held by
+// E8's depth2_before_depth1_rollup (P5c); close_vs_goroutine_one_end (BR61l)
+// and claimant_held (BR61f) are retired with X5's claims.
 
-// A close ends a minion that has not ended within closeWait: its end
-// interrupted and its roll-up so far, estimated, are in the parent's file
-// before it closes, and a background run's report too (R137, R417).
-func lifecycleCloseWaitExpired(fg bool) func(*testing.T) {
-	return func(t *testing.T) {
-		b, run, release := closeFixture(t, "R137", Options{}, fg)
-		closing := b.closing(t, "R137")
-		b.awaitEnd(t, "s2", closeRows)
-		release() // let go once the close has claimed the run: the link then closes at once
-		closing()
-		if n, status := b.endsOf("s2"); n != 1 || status != statusInterrupted {
-			t.Errorf("["+closeRows+"] the parent's file holds %d end(s), the last %q, want one, interrupted", n, status)
-		}
-		ups := rollUpsOf(b.root.log.Entries(), "s2")
-		if len(ups) != 1 {
-			t.Fatalf("["+closeRows+"] %d roll-up(s), want one so far", len(ups))
-		}
-		if est, _ := usageFlags(ups[0].Usage); !est {
-			t.Error("[" + closeRows + "] the roll-up of a minion the close ended is not estimated")
-		}
-		wantReports := 1
-		if fg {
-			wantReports = 0 // R413: a foreground run writes no report
-		}
-		if got := len(b.reports()); got != wantReports {
-			t.Errorf("["+closeRows+"] %d report(s), want %d", got, wantReports)
-		}
-		release()
-		waitRun(t, "R137", run) // a background run's Done closed at the claim; a foreground's when its goroutine returns
-	}
-}
-
-// The close and the run's own goroutine write one end between them: the
-// goroutine's real end, coming after the close claimed the run, writes none
-// (R416).
-func lifecycleCloseVsGoroutine(fg bool) func(*testing.T) {
-	return func(t *testing.T) {
-		logs := &syncBuffer{}
-		b := newBG(t, "R416", Options{Logger: slog.New(slog.NewTextHandler(logs, nil))}, llmtest.Text("ok"))
-		s2 := b.minion("s2", llmtest.Text("late"))
-		release, _ := deafBound(t, s2, 1)
-		ended := make(chan struct{})
-		var once sync.Once
-		b.a.afterRunEnd = func(*minionRun) { once.Do(func() { close(ended) }) }
-		var run *minionRun
-		if fg {
-			setCloseWait(t, time.Hour)
-			run = spawnMinion(t, "R416", b.minionFixture, b.root, minionJob("read")).(*minionRun)
-		} else {
-			run = b.startRun(t, b.root, 1)
-		}
-		<-s2.reached(1)
-		setCloseWait(t, 1)
-		closing := b.closing(t, "R416")
-		b.awaitEnd(t, "s2", closeRows)
-		release() // the minion's turn ends for real, after the close's claim
-		closing()
-		if fg {
-			waitRun(t, "R416", run)
-		} else {
-			<-ended
-		}
-		wantReports := 1
-		if fg {
-			wantReports = 0
-		}
-		if ends, reports, rolls := b.countsOf("s2"); ends != 1 || reports != wantReports || rolls != 1 {
-			t.Errorf("["+bothRows+"] %d end(s), %d report(s), %d roll-up(s) after the real end, want 1, %d and 1: the goroutine writes none", ends, reports, rolls, wantReports)
-		}
-		if _, status := b.endsOf("s2"); status != statusInterrupted {
-			t.Errorf("["+bothRows+"] the end is %q, want the close's, interrupted", status)
-		}
-		// The goroutine that lost the claim says so, once, naming the minion, in either mode.
-		const dropped = "its end came after an earlier claimant wrote it"
-		var warns int
-		for line := range strings.SplitSeq(logs.String(), "\n") {
-			if strings.Contains(line, dropped) && strings.Contains(line, "session=s2") {
-				warns++
-			}
-		}
-		if warns != 1 {
-			t.Errorf("["+bothRows+"] %d warning(s) naming minion s2 for the dropped end, want exactly one (fg=%v): %s", warns, fg, logs.String())
-		}
-	}
-}
-
-// A close cancels a minion and waits for it: a cancel it can obey ends cancelled,
-// with its report, roll-up and end in the parent's file before the close
-// answers, whatever closeWait (R84, R421).
+// A close stops a minion and waits for it: a stop it can obey ends it, with
+// its report, roll-up and end in the parent's file before the close answers,
+// whatever closeWait (R84, R421). Restated by BR64 (4): the end is
+// interrupted (L2, B13).
 func lifecycleCloseCancelsAndWaits(t *testing.T) {
 	b := newBG(t, "R84", Options{}, llmtest.Text("ok"))
 	s2 := b.minion("s2", llmtest.Text("never"))
@@ -656,96 +549,18 @@ func lifecycleCloseCancelsAndWaits(t *testing.T) {
 	if ends, reports, rolls := b.countsOf("s2"); ends != 1 || reports != 1 || rolls != 1 {
 		t.Errorf("[R84] %d end(s), %d report(s), %d roll-up(s), want one of each", ends, reports, rolls)
 	}
-	if _, status := b.endsOf("s2"); status != "cancelled" {
-		t.Errorf("[R84] the end is %q, want cancelled: the close cancelled it and waited for it", status)
+	if _, status := b.endsOf("s2"); status != statusInterrupted {
+		t.Errorf("[R84,L2,B13] the end is %q, want interrupted: the close stopped it and waited for it", status)
 	}
 }
 
-// Agent.Close gives a minion still running its end and its estimated roll-up
-// before its parent's file closes, as session/close does (R417).
-func lifecycleAgentCloseWritesEntries(t *testing.T) {
-	st := newRollStore()
-	st.afterClose = true // an entry written after its file closed is lost
-	setCloseWait(t, 1)
-	b := newBG(t, "R417", Options{Store: st, Logger: slog.New(slog.DiscardHandler)}, llmtest.Text("ok"))
-	s2 := b.minion("s2", llmtest.Text("late"))
-	release, _ := deafBound(t, s2, 1)
-	b.startRun(t, b.root, 1)
-	<-s2.reached(1)
-	closing := make(chan error, 1)
-	go func() { closing <- b.a.Close() }()
-	end := time.Now().Add(20 * time.Second) // a bound for a defect to fail at, never for a pass
-	spin(func() bool {                      // the end is in the store: the entries come before the file closes
-		for _, e := range customs[minionEnd](storedEntries(t, st, "s1"), customMinionEnd) {
-			if e.Session == "s2" {
-				return true
-			}
-		}
-		return time.Now().After(end)
-	})
-	release()
-	if err := <-closing; err != nil {
-		t.Logf("["+closeRows+"] the Agent's close: %v", err) // the held turn ends with the link
-	}
-	entries := storedEntries(t, st, "s1")
-	var status string
-	for _, e := range customs[minionEnd](entries, customMinionEnd) {
-		if e.Session == "s2" {
-			status = e.Status
-		}
-	}
-	if status != statusInterrupted {
-		t.Errorf("["+closeRows+"] the parent's file holds the end %q for the minion, want interrupted before it closed", status)
-	}
-	if ups := rollUpsOf(entries, "s2"); len(ups) != 1 {
-		t.Errorf("["+closeRows+"] %d roll-up(s) in the parent's file, want one", len(ups))
-	}
-}
-
-// A depth-2 run's end and roll-up are in its depth-1 parent's file before that
-// parent's roll-up reads it: the roll-up of the depth-1 run goes up to the last
-// entry of its file (R421).
-func lifecycleCloseDeepestFirst(t *testing.T) {
-	setCloseWait(t, 1)
-	b := newBG(t, "R421", Options{Subagents: SubagentLimits{MaxDepth: 2}}, llmtest.Text("ok"))
-	s2 := b.minion("s2", llmtest.Text("late"))
-	grand := newProbe(llmtest.Text("later"))
-	b.mu.Lock()
-	b.probes["s3"], b.probes["s4"] = grand, grand // the depth-2 minion's id, whichever the counter gives
-	b.mu.Unlock()
-	releaseOne, _ := deafBound(t, s2, 1)
-	releaseTwo, _ := deafBound(t, grand, 1)
-	b.startRun(t, b.root, 1)
-	<-s2.reached(1)
-	kid := b.startRun(t, b.session("s2"), 2)
-	<-grand.reached(1)
-	closing := b.closing(t, "R421")
-	b.awaitEnd(t, "s2", closeRows)
-	mine := storedEntries(t, b.a.store, "s2") // before the held call is let go, which writes to the file too
-	releaseTwo()
-	releaseOne()
-	closing()
-	var kidEnd bool
-	for _, e := range customs[minionEnd](mine, customMinionEnd) {
-		kidEnd = kidEnd || e.Session == string(kid.id)
-	}
-	if !kidEnd {
-		t.Error("[" + closeRows + "] the depth-1 minion's file holds no end of its own minion")
-	}
-	ups := rollUpsOf(b.root.log.Entries(), "s2")
-	if len(ups) != 1 {
-		t.Fatalf("["+closeRows+"] %d roll-up(s) of the depth-1 minion, want one", len(ups))
-	}
-	m, _ := markOf(ups[0])
-	if last := mine[len(mine)-1].ID; m.UpTo != last {
-		t.Errorf("["+closeRows+"] the depth-1 roll-up goes up to entry %q, want %q, the last of its file: the depth-2 entries were written after it", m.UpTo, last)
-	}
-}
-
-// A close ends a queued run too: it never starts, and its end is written
-// (R429).
+// A close ends a queued run too: it never starts, and its own end is written
+// (R429). Restated by BR64 (5): closeWait is 5 s, a bound the queued run's end
+// never reaches, since it is written on its stop; its one end, written by its
+// own goroutine, is interrupted (K6, L2, DF3); the deaf s2 is abandoned at
+// the deadline and its end is not awaited.
 func lifecycleCloseDropsQueued(t *testing.T) {
-	setCloseWait(t, 1)
+	setCloseWait(t, 5*time.Second)
 	b := newBG(t, "R429", Options{Subagents: SubagentLimits{MaxConcurrent: 1}}, llmtest.Text("ok"))
 	s2 := b.minion("s2", llmtest.Text("late"))
 	b.fallback = []llmtest.Turn{llmtest.Text("must not run")}
@@ -758,12 +573,11 @@ func lifecycleCloseDropsQueued(t *testing.T) {
 		t.Fatal("[R429] the queued minion's session is open before it has a slot")
 	}
 	closing := b.closing(t, "R429")
-	b.awaitEnd(t, id, closeRows)
-	b.awaitEnd(t, "s2", closeRows)
-	release()
+	b.awaitEnd(t, id, "R429,K6,DF3")
 	closing()
-	if n, status := b.endsOf(id); n != 1 || (status != "cancelled" && status != statusInterrupted) {
-		t.Errorf("["+closeRows+"] the queued minion has %d end(s), the last %q, want one, written by the close", n, status)
+	release()
+	if n, status := b.endsOf(id); n != 1 || status != statusInterrupted {
+		t.Errorf("[R429,K6,DF3] the queued minion has %d end(s), the last %q, want one, interrupted, written by its own goroutine", n, status)
 	}
 	if n := len(b.probeOf(id).Requests()); n != 0 {
 		t.Errorf("[R429] the queued minion made %d model call(s): it started after the close", n)
@@ -771,20 +585,29 @@ func lifecycleCloseDropsQueued(t *testing.T) {
 }
 
 // A root closed and loaded again in this process, while its minion's turn runs
-// on past the close, gets no second roll-up or end: the end the close wrote
-// makes the reconciliation skip it (R406).
+// on past the close, gets no second roll-up or end (R406). Restated by BR64
+// (7): the deaf s2 is abandoned at the close and the root's file sealed; once
+// the close has answered the root's file holds no end of s2 (K6); s2 is then
+// released and its run awaited, its late writes refused by the seal (L3); the
+// reloaded root's prompt reconciles it, one roll-up and one end of s2.
 func lifecycleReloadAfterClose(t *testing.T) {
 	st := newRollStore()
 	setCloseWait(t, 1)
 	b := newBG(t, "R406", Options{Store: st}, llmtest.Text("ok"), llmtest.Text("next"))
 	s2 := b.minion("s2", llmtest.Text("late"))
 	release, _ := deafBound(t, s2, 1)
-	b.startRun(t, b.root, 1)
+	run := b.startRun(t, b.root, 1)
 	<-s2.reached(1)
-	closing := b.closing(t, "R406")
-	b.awaitEnd(t, "s2", closeRows+",R406")
+	b.closeRoot(t, "R406")
+	if n, _ := b.endsOf("s2"); n != 0 {
+		t.Errorf("[R406,K6] the closed root's file holds %d end(s) of the abandoned s2 at the close's answer, want none", n)
+	}
 	release()
-	closing()
+	waitRun(t, "R406", run)
+	nodeEnded(t, "R406,BR72", b.root, run.Session()) // the run's tail, which reads closeWait (BR72)
+	if n, _ := b.endsOf("s2"); n != 0 {
+		t.Errorf("[R406,L3] the closed root's file holds %d end(s) of s2 after its late end, want none: the seal refuses them", n)
+	}
 	loadRoot(t, "R406", b.c, rootCwd(t, st))
 	if _, err := prompt(t, b.c, "s1", "next"); err != nil {
 		t.Fatalf("[R406] the reloaded root's prompt: %v", err)
@@ -797,7 +620,7 @@ func lifecycleReloadAfterClose(t *testing.T) {
 		}
 	}
 	if rolls := len(rollUpsOf(entries, "s2")); rolls != 1 || ends != 1 {
-		t.Errorf("[R406,R416,R419] %d roll-up(s) and %d end(s) of the minion after the reload's prompt, want one of each", rolls, ends)
+		t.Errorf("[R406,K6,L3] %d roll-up(s) and %d end(s) of the minion after the reload's prompt, want one of each", rolls, ends)
 	}
 }
 
@@ -831,74 +654,13 @@ func lifecycleLateUpdateDropped(t *testing.T) {
 	}
 }
 
-// A cancelled turn held by a tool of its own that ignores the cancel has its
-// background run claimed closeWait after the cancel, not when the tool returns:
-// the run is ended and its line `stopping` while the tool is still held, with no
-// settleTurn (R464).
-func lifecycleClaimantHeld(t *testing.T) {
-	setCloseWait(t, 1)
-	b := newBG(t, "R464", Options{Subagents: SubagentLimits{MaxConcurrent: 1}},
-		replyOf([3]string{"c1", "minion", `{"description":"look","prompt":"the task"}`}, [3]string{"h1", "hold", `{}`}), llmtest.Text("ok"))
-	b.hold.deaf = true
-	s2 := b.minion("s2", llmtest.Text("late"))
-	releaseRun, bounded := deafBound(t, s2, 1)
-	done := b.promptAsync(t, "go")
-	<-b.hold.entered
-	<-s2.reached(1)
-	b.cancelRoot(t, "R464")
-	end := time.Now().Add(20 * time.Second)                                              // a bound for a defect to fail at, never for a pass
-	spin(func() bool { n, _ := b.endsOf("s2"); return n == 1 || time.Now().After(end) }) // claimed by the timer: the root's tool still holds its turn
-	if n, _ := b.endsOf("s2"); n == 0 {
-		close(b.hold.release)
-		releaseRun()
-		<-done
-		t.Fatal("[R464] the run was not claimed closeWait after the cancel while the root's own tool holds its turn")
-	}
-	select {
-	case r := <-done:
-		t.Fatalf("[R464] the root's prompt was answered (%v, %v) while its tool is held", r.resp.StopReason, r.err)
-	default:
-	}
-	if _, status := b.endsOf("s2"); status != statusInterrupted {
-		t.Errorf("[R464] the run's end is %q, want interrupted at the expiry", status)
-	}
-	if text, _ := usageExtText(t, b); !strings.Contains(lineOf(blockOf(text), "s2"), "stopping") {
-		t.Errorf("[R464,R447] _gobble/usage's line for the claimed run is %q, want stopping while the tool is held", lineOf(blockOf(text), "s2"))
-	}
-	if b.root.inbox.Outstanding() != 0 {
-		t.Errorf("[R464] %d run(s) outstanding after the claim, want none", b.root.inbox.Outstanding())
-	}
-	// Restated by 0089-MADR BR34: the claim no longer frees the slot, so with
-	// MaxConcurrent 1 a second minion does not end while the claimed run's
-	// turn is held, its node queued in the tree, and ends once it is released.
-	b.minion("s3", llmtest.Text("next"))
-	second := b.startRun(t, b.root, 1)
-	if n, ok := b.root.runs.Lookup(string(second.id)); !ok || n.State != subagent.Queued || chanClosed(second.Done()) {
-		t.Errorf("[R464,BR34] the second minion's node %+v (held %v), done %v; want it Queued and not ended while the claimed run's turn is held",
-			n, ok, chanClosed(second.Done()))
-	}
-	if bounded() { // deafBound's own release came first: s2 ended by itself, not by the test's release
-		close(b.hold.release)
-		<-done
-		t.Fatal("[R464,BR34] the claimed run's turn was released by the test's bound, not the test")
-	}
-	releaseRun()
-	select {
-	case <-second.Done():
-	case <-time.After(20 * time.Second): // a bound for a defect to fail at, never for a pass
-		close(b.hold.release)
-		<-done
-		t.Fatal("[R464,BR34] a second minion did not end once the claimed run's turn ended: its place was never given back")
-	}
-	close(b.hold.release)
-	<-done
-}
-
 // A root's prompt reconciles its unended spawns, but skips a minion some link
 // tracks, a queued one included, whose session is not open: it gets no end and
-// no roll-up from the reconcile (R429).
+// no roll-up from the reconcile (R429). Its close half restated by
+// 0089-MADR BR64 (6), as close_drops_queued: closeWait 5 s, the queued run's
+// own interrupted end awaited, the abandoned s2's not.
 func lifecycleReconcileSkipsTracked(t *testing.T) {
-	setCloseWait(t, 1)
+	setCloseWait(t, 5*time.Second)
 	b := newBG(t, "R429", Options{Subagents: SubagentLimits{MaxConcurrent: 1}}, llmtest.Text("ok"))
 	s2 := b.minion("s2", llmtest.Text("late"))
 	b.fallback = []llmtest.Turn{llmtest.Text("must not run")}
@@ -919,11 +681,13 @@ func lifecycleReconcileSkipsTracked(t *testing.T) {
 		t.Errorf("[R429] the reconcile rolled up the tracked, queued minion %s: %d roll-up(s), want none", id, len(ups))
 	}
 	closing := b.closing(t, "R429")
-	b.awaitEnd(t, id, closeRows)
-	b.awaitEnd(t, "s2", closeRows)
-	release()
+	b.awaitEnd(t, id, "R429,K6,DF3")
 	closing()
+	release()
 	<-done
+	if n, status := b.endsOf(id); n != 1 || status != statusInterrupted {
+		t.Errorf("[R429,K6,DF3] the queued minion has %d end(s), the last %q, want one, interrupted, written by its own goroutine", n, status)
+	}
 }
 
 func TestMinionLifecycle_0076(t *testing.T) {
@@ -939,28 +703,20 @@ func TestMinionLifecycle_0076(t *testing.T) {
 	t.Run("expiry_claim_outstanding_zero", lifecycleRealEndAfterExpiry)
 	t.Run("expiry_frees_slot", lifecycleExpiryFreesSlot)
 	t.Run("cancel_drops_queued", lifecycleCancelDropsQueued)
-	t.Run("expiry_ends_every_stuck_run", lifecycleExpiryEndsEveryStuckRun)
+	// expiry_ends_every_stuck_run is retired with R419's claim (0089-MADR BR61h, X5).
 	t.Run("cancel_while_held_stop", lifecycleCancelWhileHeldStop)
 	t.Run("cleared_holds_no_report", lifecycleClearedHoldsNoReport)
 	t.Run("none_after_response", lifecycleNoneAfterResponse)
 	t.Run("held_error_marks_first", lifecycleHeldErrorMarksFirst)
 	t.Run("append_failure_holds", lifecycleAppendFailureHolds)
-	// P6b's: the close as a claimant, its order, and the turn's own expiry.
-	t.Run("close_wait_expired_entries", func(t *testing.T) {
-		t.Run("background_deaf", lifecycleCloseWaitExpired(false))
-		t.Run("foreground_deaf", lifecycleCloseWaitExpired(true))
-	})
-	t.Run("close_vs_goroutine_one_end", func(t *testing.T) {
-		t.Run("background_deaf", lifecycleCloseVsGoroutine(false))
-		t.Run("foreground_deaf", lifecycleCloseVsGoroutine(true))
-	})
+	// P6b's close legs as BR64 restates or retires them (0089-MADR BR64,
+	// BR61f, BR61l): close_wait_expired_entries, close_vs_goroutine_one_end,
+	// agent_close_writes_entries, close_deepest_first and claimant_held are
+	// retired.
 	t.Run("close_cancels_and_waits", lifecycleCloseCancelsAndWaits)
-	t.Run("agent_close_writes_entries", lifecycleAgentCloseWritesEntries)
-	t.Run("close_deepest_first", lifecycleCloseDeepestFirst)
 	t.Run("close_drops_queued", lifecycleCloseDropsQueued)
 	t.Run("reload_after_close_no_second_rollup", lifecycleReloadAfterClose)
 	t.Run("late_update_dropped", lifecycleLateUpdateDropped)
-	t.Run("claimant_held", lifecycleClaimantHeld)
 	t.Run("reconcile_skips_tracked", lifecycleReconcileSkipsTracked)
 }
 

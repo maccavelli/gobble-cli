@@ -1,9 +1,10 @@
 package acpserver
 
 import (
+	"bytes"
 	"context"
 	"maps"
-	"runtime"
+	"os"
 	"slices"
 	"strings"
 	"sync"
@@ -17,6 +18,7 @@ import (
 	"github.com/maccavelli/gobble-cli/llm"
 	"github.com/maccavelli/gobble-cli/llm/llmtest"
 	"github.com/maccavelli/gobble-cli/session"
+	"github.com/maccavelli/gobble-cli/session/jsonl"
 	"github.com/maccavelli/gobble-cli/subagent"
 )
 
@@ -197,16 +199,18 @@ func clientLimitsNeverOpened(t *testing.T) {
 	unknownRefused(t, "L9", f, "m9")
 }
 
-// clientLimitsClosed: a minion closed by closeMinion is unknown (L9, BR38).
+// clientLimitsClosed: a minion closed is unknown (L9, BR38); restated by
+// 0089-MADR BR61d (2), its closer is its root's session/close (BR55).
 func clientLimitsClosed(t *testing.T) {
 	f := startMinions(t, "L9", Options{}, acp.ClientCapabilities{}, acp.NewSessionRequest{})
-	m1 := f.open(t, "L9", f.root, minionJob("read"), "m1")
+	f.open(t, "L9", f.root, minionJob("read"), "m1")
 	if _, err := f.c.Client.CallExtension(t.Context(), acpext.MethodGetState, map[string]any{"sessionId": "m1"}); err != nil {
 		t.Fatalf("[L9] _gobble/get_state of the open minion: %v, want it served before its close", err)
 	}
-	if err := f.a.closeMinion(t.Context(), m1); err != nil {
-		t.Fatalf("[L9] close m1: %v", err)
+	if _, err := f.c.Client.CloseSession(t.Context(), acp.CloseSessionRequest{SessionId: f.root.id}); err != nil {
+		t.Fatalf("[L9] close m1's root: %v", err)
 	}
+	setCleared(t, "L9,BR55", f.a, f.root) // 0089-MADR BR74
 	unknownRefused(t, "L9", f, "m1")
 }
 
@@ -399,7 +403,7 @@ func TestMinionUsageLine_0089(t *testing.T) {
 		b.minion("s2", llmtest.Text("found it"))
 		hold, inHook := make(chan struct{}), make(chan struct{})
 		var once, closeHold sync.Once
-		b.a.afterRunEnd = func(*minionRun) { once.Do(func() { close(inHook) }); <-hold }
+		b.a.afterEndWritten = func(*minionRun) { once.Do(func() { close(inHook) }); <-hold }
 		t.Cleanup(func() { closeHold.Do(func() { close(hold) }) })
 		b.startRun(t, b.root, 1)
 		waitClosed(t, "BR45", inHook, "the run never reached the window after its end")
@@ -462,13 +466,13 @@ func TestMinionEndGap_0089(t *testing.T) {
 	t.Run("start_refused_queue_full", endGapStartRefused)
 }
 
-// inGap holds minion s2's background run of b at hook afterRunEnd and
+// inGap holds minion s2's background run of b at hook afterEndWritten and
 // returns it once it is there: its Done closed, its node in Ending.
 func inGap(t *testing.T, row string, b *bgFixture, start func() *minionRun) (*minionRun, func()) {
 	t.Helper()
 	hold, inHook := make(chan struct{}), make(chan struct{})
 	var once, closeHold sync.Once
-	b.a.afterRunEnd = func(r *minionRun) {
+	b.a.afterEndWritten = func(r *minionRun) {
 		if r.id == "s2" {
 			once.Do(func() { close(inHook) })
 			<-hold
@@ -479,10 +483,10 @@ func inGap(t *testing.T, row string, b *bgFixture, start func() *minionRun) (*mi
 	run := start()
 	waitClosed(t, row, inHook, "s2 never reached the window after its end")
 	if !chanClosed(run.Done()) {
-		t.Fatalf("[%s] s2's Done is open at hook afterRunEnd, want it closed before its Tree.End", row)
+		t.Fatalf("[%s] s2's Done is open at hook afterEndWritten, want it closed before its Tree.End", row)
 	}
 	if n, ok := b.root.runs.Lookup("s2"); !ok || n.State != subagent.Ending {
-		t.Fatalf("[%s] s2's node %+v (held %v) at hook afterRunEnd, want it in Ending", row, n, ok)
+		t.Fatalf("[%s] s2's node %+v (held %v) at hook afterEndWritten, want it in Ending", row, n, ok)
 	}
 	return run, release
 }
@@ -554,8 +558,69 @@ func TestMinionCloseClaims_0089(t *testing.T) {
 	t.Run("spawn_held_past_deadline", func(t *testing.T) {
 		t.Run("background", closeClaimsSpawnHeld(true))
 		t.Run("foreground", closeClaimsSpawnHeld(false))
+		t.Run("background_released", closeClaimsSpawnReleased(true))
+		t.Run("foreground_released", closeClaimsSpawnReleased(false))
 	})
 	t.Run("start_window", closeClaimsStartWindow)
+	t.Run("start_window_parent_call", closeClaimsStartWindowParentCall)
+}
+
+// closeClaimsStartWindowParentCall: BR54's window with the parent's call held
+// (0089-MADR BR59): a root turn in flight whose background minion call c1
+// starts a run held at the tree hook AfterCommit; the root's close, its
+// closeWait past, sweeps the run and returns. Let go, the start returns the
+// run, which sees its stop's cause and ends without opening (L11); the seal
+// refuses its report's append and the report is delivered from memory (B19,
+// BR29); its own end completes c1 on the root's turn's updates (R91, restated
+// by BR69 to the turn side: c1 no longer held) and finishes its ticket (R425:
+// none outstanding, its one report pending).
+func closeClaimsStartWindowParentCall(t *testing.T) {
+	entered, letGo := make(chan struct{}), make(chan struct{})
+	var once, letOnce sync.Once
+	let := func() { letOnce.Do(func() { close(letGo) }) }
+	b := newBG(t, "BR59", Options{treeHooks: &subagent.Hooks{AfterCommit: func(string) {
+		once.Do(func() {
+			close(entered)
+			<-letGo
+		})
+	}}}, bgCall("c1"), llmtest.Text("ok"))
+	setCloseWait(t, 1)
+	t.Cleanup(let)
+	b.minion("s2", llmtest.Text("must not run"))
+	done := b.promptAsync(t, "go")
+	waitClosed(t, "BR59", entered, "the minion call's start never reached hook AfterCommit")
+	closeReturns(t, "BR59", b.closeAsync(t), "it waited for the run held in its start")
+	setCloseWait(t, time.Hour) // the turn's expiry, made at the run's start, does not claim it
+	let()
+	select {
+	case <-done:
+	case <-time.After(defectBound):
+		t.Fatal("[BR59] the root's prompt never answered once the start was let go")
+	}
+	nodeEnded(t, "BR59", b.root, "s2")
+	if n := len(b.probeOf("s2").Requests()); n != 0 {
+		t.Errorf("[BR59,L11] the run stopped in its start made %d model call(s), want none: it never opens", n)
+	}
+	if _, reports, _ := b.countsOf("s2"); reports != 0 {
+		t.Errorf("[BR59] the sealed root's file holds %d report(s) of the run, want none: delivered from memory", reports)
+	}
+	// BR69: the root's turn, cancelled by the close (L18), may answer before the
+	// run's own end, so the client's final update of c1 is not asserted; the
+	// completion the run's own end makes on the turn's updates is.
+	out := b.a.outOf(b.root)
+	if out == nil {
+		t.Fatal("[BR59,R91] the root's turn has no updates once the run's node has ended")
+	}
+	if !out.isSealed() {
+		t.Errorf("[BR59,ACP-22] the root's turn's updates are not sealed once the turn has answered and the run's node has ended")
+	}
+	if out.isHeld("c1") {
+		t.Errorf("[BR59,R91] the minion call c1 is still held on the turn's updates once the run's node has ended, want it completed by the run's own end")
+	}
+	if outstanding, pending := b.root.inbox.Outstanding(), b.root.inbox.Pending(); outstanding != 0 || pending != 1 {
+		t.Errorf("[BR59,R425] the root's inbox has %d ticket(s) outstanding and %d report(s) pending; want none outstanding and the run's one report pending",
+			outstanding, pending)
+	}
 }
 
 // openHoldStore is a rollStore whose Create of the log of id waits, deaf to
@@ -600,49 +665,42 @@ func closeReturns(t *testing.T, row string, done <-chan error, why string) {
 	}
 }
 
-// closeClaimsForegroundOpening: a foreground run whose open is held, deaf, at
-// the close's deadline is claimed: one end interrupted, one roll-up of
-// nothing, estimated, no report; its goroutine, let go, writes no second end
-// (0089-MADR BR51, R137, R416).
+// closeClaimsForegroundOpening: restated by 0089-MADR BR57 onto W1 and K6: a
+// foreground run whose open is held, deaf, at the close's deadline is
+// abandoned, not claimed: the close, its closeWait past, returns while the
+// open is held; the root's file holds no end and no roll-up of the run at its
+// return, and none once the open is let go and the run's Done has closed.
 func closeClaimsForegroundOpening(t *testing.T) {
 	st := &openHoldStore{rollStore: newRollStore(), id: "s2", entered: make(chan struct{}), release: make(chan struct{})}
 	var letGo sync.Once
 	open := func() { letGo.Do(func() { close(st.release) }) }
 	t.Cleanup(open)
-	b := newBG(t, "BR51", Options{Store: st}, llmtest.Text("ok"))
+	b := newBG(t, "W1", Options{Store: st}, llmtest.Text("ok"))
 	setCloseWait(t, 1) // the close's deadline is past when it is sent
-	run := spawnMinion(t, "BR51", b.minionFixture, b.root, minionJob("read"))
+	run := spawnMinion(t, "W1", b.minionFixture, b.root, minionJob("read"))
 	if run.Session() != "s2" {
-		t.Fatalf("[BR51] the foreground run took id %s, want s2", run.Session())
+		t.Fatalf("[W1] the foreground run took id %s, want s2", run.Session())
 	}
-	waitClosed(t, "BR51", st.entered, "the foreground run's open never began")
-	closeReturns(t, "BR51", b.closeAsync(t), "it waited for the opening run")
-	ends, reports, rolls := b.countsOf("s2")
-	if n, status := b.endsOf("s2"); n != 1 || status != statusInterrupted {
-		t.Errorf("[BR51,R137] the close wrote %d end(s) of the opening foreground run, the last %q, want one, interrupted", n, status)
-	}
-	if reports != 0 {
-		t.Errorf("[BR51,R413] %d report(s) of a foreground run, want none", reports)
-	}
-	if ups := rollUpsOf(b.root.log.Entries(), "s2"); rolls != 1 || len(ups) != 1 || ups[0].Usage == nil || ups[0].Usage.TotalTokens != 0 {
-		t.Errorf("[BR51,R137] %d roll-up(s) %+v of the opening run, want one of nothing", rolls, ups)
-	} else if est, _ := usageFlags(ups[0].Usage); !est {
-		t.Error("[BR51,R137] the claimed opening run's roll-up is not estimated")
+	waitClosed(t, "W1", st.entered, "the foreground run's open never began")
+	closeReturns(t, "W1,K6", b.closeAsync(t), "it waited for the opening run")
+	if ends, reports, rolls := b.countsOf("s2"); ends+reports+rolls != 0 {
+		t.Errorf("[W1,K6] at the close's answer the root's file holds %d end(s), %d report(s), %d roll-up(s) of the opening run, want none",
+			ends, reports, rolls)
 	}
 	open()
-	waitRun(t, "BR51", run)
-	if n, _ := b.endsOf("s2"); n != 1 || ends != 1 {
-		t.Errorf("[BR51,R416] %d end(s) once the run's goroutine ended, want the close's one", n)
+	waitRun(t, "W1", run)
+	nodeEnded(t, "W1,BR72", b.root, run.Session()) // the run's tail, which reads closeWait (BR72)
+	if ends, reports, rolls := b.countsOf("s2"); ends+reports+rolls != 0 {
+		t.Errorf("[W1,E9] once the run ended the sealed root's file holds %d end(s), %d report(s), %d roll-up(s) of it, want none",
+			ends, reports, rolls)
 	}
 }
 
 // spawnHold arms st to hold the next spawn entry's append until the returned
-// release, then fail it: entered closes when the append is held, and stop is
-// the run's question-stop channel in the root's holder, which the run's
-// cancel closes (0089-MADR BR53).
+// release, then fail it: entered closes when the append is held (0089-MADR
+// BR53).
 type spawnHold struct {
 	entered, release chan struct{}
-	stop             chan struct{}
 	id               string
 	letGo            sync.Once
 }
@@ -669,7 +727,6 @@ func holdSpawn(t *testing.T, b *bgFixture, st *rollStore) *spawnHold {
 			var sp minionSpawn
 			_ = jsonx.Unmarshal(e.Data, &sp)
 			h.id = sp.Session
-			h.stop = b.rootConn().stopOf(acp.SessionId(sp.Session))
 			close(h.entered)
 		})
 		<-h.release
@@ -716,17 +773,22 @@ func nothingOf(t *testing.T, row string, b *bgFixture, id string) {
 // closeClaimsSpawnFails: a root's close whose sweep takes a run while its
 // spawn's append is held; the append then fails: the start fails with the
 // append's error alone, the close, its closeWait an hour, returns at once,
-// and nothing of the run is written (0089-MADR BR53, A9).
+// and nothing of the run is written (0089-MADR BR53, A9). Restated by BR57:
+// the leg waits for the run's stop at the tree hook OnStop, passed before the
+// root opens, in place of the holder's question-stop channel.
 func closeClaimsSpawnFails(background bool) func(*testing.T) {
 	return func(t *testing.T) {
 		st := newRollStore()
-		b := newBG(t, "BR53", Options{Store: st}, llmtest.Text("ok"))
+		stopped := make(chan struct{})
+		var once sync.Once
+		hooks := &subagent.Hooks{OnStop: func(string, subagent.Cause, bool) { once.Do(func() { close(stopped) }) }}
+		b := newBG(t, "BR53", Options{Store: st, treeHooks: hooks}, llmtest.Text("ok"))
 		setCloseWait(t, time.Hour)
 		h := holdSpawn(t, b, st)
 		started := b.startAsync(t, jobOf(background))
 		waitClosed(t, "BR53", h.entered, "the spawn's append was never held")
 		closing := b.closeAsync(t)
-		waitClosed(t, "BR53", h.stop, "the close's sweep never cancelled the run whose spawn is held")
+		waitClosed(t, "BR53", stopped, "the close's shutdown never stopped the run whose spawn is held")
 		h.let()
 		if err := <-started; err == nil || !strings.Contains(err.Error(), "append refused") {
 			t.Errorf("[BR53,A9] the start = %v, want the append's error", err)
@@ -755,6 +817,104 @@ func closeClaimsSpawnHeld(background bool) func(*testing.T) {
 			t.Errorf("[BR53,A9] the start = %v, want the append's error", err)
 		}
 		nothingOf(t, "BR53", b, h.id)
+	}
+}
+
+// heldSpawnStore is a session/jsonl store whose logs hold the first spawn
+// entry's append in a session.Log wrapper of the test's: after the seal's
+// check (liveSession.appendEntry) and before fileLog.Append (0089-MADR BR60).
+type heldSpawnStore struct {
+	session.Store
+	h    *spawnHold
+	once sync.Once
+}
+
+func (s *heldSpawnStore) wrap(l session.Log, err error) (session.Log, error) {
+	if err != nil {
+		return nil, err
+	}
+	return &heldSpawnLog{Log: l, s: s}, nil
+}
+
+func (s *heldSpawnStore) Create(ctx context.Context, h session.Header) (session.Log, error) {
+	return s.wrap(s.Store.Create(ctx, h))
+}
+
+func (s *heldSpawnStore) Open(ctx context.Context, id session.ID) (session.Log, error) {
+	return s.wrap(s.Store.Open(ctx, id))
+}
+
+// heldSpawnLog holds the store's first spawn append until its hold is let go,
+// then appends it to the file's log; its close is the file log's, its
+// deadline kept (BR62).
+type heldSpawnLog struct {
+	session.Log
+	s *heldSpawnStore
+}
+
+func (l *heldSpawnLog) Append(ctx context.Context, e session.Entry) error {
+	var sp minionSpawn
+	if e.CustomType == customMinion && jsonx.Unmarshal(e.Data, &sp) == nil && sp.Session != "" {
+		l.s.once.Do(func() {
+			l.s.h.id = sp.Session
+			close(l.s.h.entered)
+			<-l.s.h.release
+		})
+	}
+	return l.Log.Append(ctx, e)
+}
+
+func (l *heldSpawnLog) CloseBy(at time.Time, late func(error)) error {
+	if cb, ok := l.Log.(logCloserBy); ok {
+		return cb.CloseBy(at, late)
+	}
+	return l.Close()
+}
+
+// closeClaimsSpawnReleased: BR60's legs. The root on a session/jsonl store in
+// the test's temporary directory, its file written by one answered prompt;
+// the spawn's append held after the seal's check and before fileLog.Append;
+// the close, its deadline past, returns while it is held, having written
+// nothing of the run; the append is let go and refused by the closed log; the
+// start fails with the refusal (A9); the root's file's bytes after the release
+// equal its bytes at the close's return, and Store.Open of the root's id
+// succeeds (no lock held) (0089-MADR BR60, BR57).
+func closeClaimsSpawnReleased(background bool) func(*testing.T) {
+	return func(t *testing.T) {
+		files := jsonl.New(t.TempDir(), jsonl.Options{})
+		h := &spawnHold{entered: make(chan struct{}), release: make(chan struct{})}
+		t.Cleanup(h.let)
+		st := &heldSpawnStore{Store: files, h: h}
+		b := newBG(t, "BR60", Options{Store: st}, llmtest.Text("ok"))
+		if _, err := prompt(t, b.c, b.root.id, "go"); err != nil {
+			t.Fatalf("[BR60] the root's prompt: %v", err)
+		}
+		path := files.PathOf(session.ID(b.root.id))
+		setCloseWait(t, 1)
+		started := b.startAsync(t, jobOf(background))
+		waitClosed(t, "BR60", h.entered, "the spawn's append was never held")
+		closeReturns(t, "BR60", b.closeAsync(t), "the spawn's append is held, and it waited for it")
+		nothingOf(t, "BR60", b, h.id)
+		atClose, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatalf("[BR60] the root's file at the close's answer: %v", err)
+		}
+		h.let()
+		if err := <-started; err == nil || !strings.Contains(err.Error(), "the log is closed") {
+			t.Errorf("[BR60,A9] the start = %v, want the closed log's refusal", err)
+		}
+		after, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatalf("[BR60] the root's file after the release: %v", err)
+		}
+		if !bytes.Equal(after, atClose) {
+			t.Errorf("[BR60] the root's file changed after the released append: %d bytes at the close, %d after", len(atClose), len(after))
+		}
+		l, err := files.Open(t.Context(), session.ID(b.root.id))
+		if err != nil {
+			t.Fatalf("[BR60] Store.Open of the closed root %s: %v, want its writer lock free", b.root.id, err)
+		}
+		_ = l.Close()
 	}
 }
 
@@ -824,15 +984,15 @@ func spendIsRollUp(t *testing.T, row string, b *bgFixture, l *spendLog, id strin
 }
 
 // TestMinionSpend_0089: the final spend a run's node reports before its
-// Tree.End is its roll-up's, the claimant's when another claimant ended the
-// run (0089-MADR BR50, BR47; R137, R464).
+// Tree.End is its own roll-up's, an abandoned run's included (0089-MADR BR50,
+// BR47, BR58). Restated by BR57: background_close and foreground_close onto
+// P5b's close; background_expiry, background_close_wait and
+// foreground_close_wait retired with the claimant (claimRun's close claim,
+// minionRun.keptSpend).
 func TestMinionSpend_0089(t *testing.T) {
 	t.Run("own_end", spendOwnEnd)
-	t.Run("background_close", spendClaimedByClose(false))
-	t.Run("foreground_close", spendClaimedByClose(true))
-	t.Run("background_expiry", spendClaimedByExpiry)
-	t.Run("background_close_wait", spendClaimedWait(false))
-	t.Run("foreground_close_wait", spendClaimedWait(true))
+	t.Run("background_close", spendAbandonedByClose(false))
+	t.Run("foreground_close", spendAbandonedByClose(true))
 }
 
 // spendOwnEnd: a background run that ends by itself reports its own roll-up's
@@ -846,161 +1006,53 @@ func spendOwnEnd(t *testing.T) {
 	spendIsRollUp(t, "BR50", b, l, "s2")
 }
 
-// spendClaimedByClose: a priced minion that spent in its first call is
-// claimed by the root's close while its second call is held, deaf; once the
-// call is let go and its node ends, its spend is the close's roll-up's (R137).
-func spendClaimedByClose(fg bool) func(*testing.T) {
+// spendAbandonedByClose: a priced minion that spent in its first call has its
+// second call held, deaf; the root's close, its closeWait past, returns while
+// the call is held, and the root's file then holds no roll-up and no end of
+// the run (no claimant writes, K6). Once the call is let go, the run's own
+// goroutine ends, the seal refuses its roll-up and end (E9), and the spend its
+// node reports is above zero and equals the cost of its own roll-up, reckoned
+// from its session, which stays readable (BR55, BR58).
+func spendAbandonedByClose(fg bool) func(*testing.T) {
 	return func(t *testing.T) {
-		b := newBG(t, "BR50", Options{ModelInfo: pricedInfo}, llmtest.Text("ok"))
+		b := newBG(t, "BR58", Options{ModelInfo: pricedInfo}, llmtest.Text("ok"))
 		s2 := b.minion("s2", spentTurn(), usageTurn("late", 1000, 100))
-		release, _ := deafBound(t, s2, 2)
+		release, bounded := deafBound(t, s2, 2)
 		l := watchSpend(b)
 		var run subagent.Run
 		if fg {
 			setCloseWait(t, time.Hour) // the foreground goroutine reads it at its start
-			run = spawnMinion(t, "BR50", b.minionFixture, b.root, minionJob("read"))
+			run = spawnMinion(t, "BR58", b.minionFixture, b.root, minionJob("read"))
 		} else {
 			run = b.startRun(t, b.root, 1)
 		}
 		<-s2.reached(2)
+		ms := b.session("s2")
+		if ms == nil {
+			t.Fatal("[BR58] s2's session is not open while its second call is held")
+		}
 		setCloseWait(t, 1)
-		closing := b.closing(t, "BR50")
-		b.awaitEnd(t, "s2", "BR50,R137")
+		closeReturns(t, "BR58,L3", b.closeAsync(t), "it waited for the deaf run")
+		if bounded() {
+			t.Fatal("[BR58,L3] the close returned only once the test's own bound let the deaf call go")
+		}
+		if ends, _, rolls := b.countsOf("s2"); ends != 0 || rolls != 0 {
+			t.Errorf("[BR57,K6] the root's file holds %d end(s) and %d roll-up(s) of the abandoned run at the close's answer, want none", ends, rolls)
+		}
 		release()
-		closing()
-		waitRun(t, "BR50", run)
-		spendIsRollUp(t, "BR50,R137", b, l, "s2")
-	}
-}
-
-// spendClaimedByExpiry: the same minion's run claimed at its parent's
-// cancelled turn's expiry (R464).
-func spendClaimedByExpiry(t *testing.T) {
-	setCloseWait(t, 1)
-	b := newBG(t, "BR50", Options{ModelInfo: pricedInfo}, bgCall("c1"), llmtest.Text("ok"))
-	s2 := b.minion("s2", spentTurn(), usageTurn("late", 1000, 100))
-	release := s2.holdDeaf(2)
-	t.Cleanup(release)
-	l := watchSpend(b)
-	done := b.promptAsync(t, "go")
-	b.waitsFor(t, "BR50", done)
-	<-s2.reached(2)
-	b.cancelRoot(t, "BR50")
-	answered(t, "BR50", done)
-	if n, status := b.endsOf("s2"); n != 1 || status != statusInterrupted {
-		t.Fatalf("[BR50,R464] %d end(s) of s2, the last %q, want the expiry's one, interrupted", n, status)
-	}
-	release()
-	b.untracked(t, "s2")
-	spendIsRollUp(t, "BR50,R464", b, l, "s2")
-}
-
-// taken says run id's node has reported its spend.
-func (l *spendLog) taken(id string) bool {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	_, ok := l.spent[id]
-	return ok
-}
-
-// rollHold holds the first append of minion id's roll-up, in whatever
-// goroutine makes it, until let: entered closes when it is held (0089-MADR
-// BR50).
-type rollHold struct {
-	entered, release chan struct{}
-	letGo            sync.Once
-}
-
-// let lets the held append go, once.
-func (h *rollHold) let() { h.letGo.Do(func() { close(h.release) }) }
-
-func holdRollUp(t *testing.T, st *rollStore, id string) *rollHold {
-	t.Helper()
-	h := &rollHold{entered: make(chan struct{}), release: make(chan struct{})}
-	var once sync.Once
-	t.Cleanup(h.let)
-	st.mu.Lock()
-	defer st.mu.Unlock()
-	st.before = func(e session.Entry) {
-		if m, ok := markOf(e); !ok || m.Session != id {
-			return
+		waitRun(t, "BR58", run)
+		nodeEnded(t, "BR58,BR72", b.root, run.Session()) // the run's tail, which reads closeWait (BR72)
+		got := l.of(t, "BR58", "s2")
+		if ends, _, rolls := b.countsOf("s2"); ends != 0 || rolls != 0 {
+			t.Errorf("[BR58,E9] the sealed root's file holds %d end(s) and %d roll-up(s) of the abandoned run after its end, want none", ends, rolls)
 		}
-		held := false
-		once.Do(func() { held = true; close(h.entered) })
-		if held {
-			<-h.release
+		want := spendOf(b.a.runRollUp(b.root, ms, "general", false))
+		if want.Cost <= 0 {
+			t.Fatalf("[BR58] s2's own roll-up costs %v, want the first call's spend in it", want.Cost)
 		}
-	}
-	return h
-}
-
-// parkedInKeptSpend says a goroutine is blocked receiving in
-// minionRun.keptSpend: a run goroutine waiting for its claimant's spend
-// (0089-MADR BR50). It reads every goroutine's stack.
-func parkedInKeptSpend() bool {
-	buf := make([]byte, 1<<16)
-	for {
-		n := runtime.Stack(buf, true)
-		if n < len(buf) {
-			buf = buf[:n]
-			break
+		if got != want {
+			t.Errorf("[BR58] the abandoned run's node reported a spend of %+v at its end, want its own roll-up's %+v", got, want)
 		}
-		buf = make([]byte, 2*len(buf))
-	}
-	for g := range strings.SplitSeq(string(buf), "\n\n") {
-		if strings.Contains(g, "[chan receive") && strings.Contains(g, ".(*minionRun).keptSpend(") {
-			return true
-		}
-	}
-	return false
-}
-
-// spendClaimedWait: as spendClaimedByClose, with the claimant's roll-up
-// append held until the run goroutine has reached its end hook (afterRunEnd,
-// or afterForegroundEnd) and then either taken a spend or parked waiting for
-// the claimant's; the append is then let go. The spend taken is the
-// claimant's roll-up's only when the goroutine waited for it (0089-MADR
-// BR50's 2026-12-22 note, R137).
-func spendClaimedWait(fg bool) func(*testing.T) {
-	return func(t *testing.T) {
-		st := newRollStore()
-		b := newBG(t, "BR50", Options{ModelInfo: pricedInfo, Store: st}, llmtest.Text("ok"))
-		s2 := b.minion("s2", spentTurn(), usageTurn("late", 1000, 100))
-		release, _ := deafBound(t, s2, 2)
-		l := watchSpend(b)
-		h := holdRollUp(t, st, "s2")
-		atEnd := make(chan struct{})
-		var once sync.Once
-		hook := func(r *minionRun) {
-			if r.id == "s2" {
-				once.Do(func() { close(atEnd) })
-			}
-		}
-		var run subagent.Run
-		if fg {
-			b.a.afterForegroundEnd = hook
-			setCloseWait(t, time.Hour) // the foreground goroutine reads it at its start
-			run = spawnMinion(t, "BR50", b.minionFixture, b.root, minionJob("read"))
-		} else {
-			b.a.afterRunEnd = hook
-			run = b.startRun(t, b.root, 1)
-		}
-		<-s2.reached(2)
-		setCloseWait(t, 1)
-		closing := b.closing(t, "BR50")
-		waitClosed(t, "BR50", h.entered, "the close's claimant never reached s2's roll-up append")
-		release()
-		waitClosed(t, "BR50", atEnd, "s2's goroutine never reached its end hook")
-		decided := make(chan struct{})
-		go func() {
-			spin(func() bool { return l.taken("s2") || parkedInKeptSpend() })
-			close(decided)
-		}()
-		waitClosed(t, "BR50", decided, "s2's goroutine neither took a spend nor waited for its claimant's")
-		h.let()
-		closing()
-		waitRun(t, "BR50", run)
-		spendIsRollUp(t, "BR50,R137", b, l, "s2")
 	}
 }
 
@@ -1045,6 +1097,7 @@ func closeClaimsStartWindow(t *testing.T) {
 		t.Fatalf("[BR54] the start = %v, want its run", got.err)
 	}
 	waitRun(t, "BR54", got.run)
+	nodeEnded(t, "BR54,BR72", b.root, got.run.Session()) // the run's tail, which reads closeWait (BR72)
 	if outstanding, pending := b.root.inbox.Outstanding(), b.root.inbox.Pending(); outstanding != 0 || pending != 1 {
 		t.Errorf("[BR54,R425] once the run ended the root's inbox has %d ticket(s) outstanding and %d report(s) pending; want none "+
 			"outstanding and the run's one report pending", outstanding, pending)

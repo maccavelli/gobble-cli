@@ -214,8 +214,45 @@ func (f *minionFixture) standIn(t *testing.T, row string, m *liveSession) {
 	if err := tree.Move(n, subagent.Opened); err != nil {
 		t.Fatalf("[%s] stand-in for %s: %v", row, m.id, err)
 	}
+	// Restated by 0089-MADR BR56: a goroutine waits for the node's stop, by
+	// Tree.Shutdown or Tree.Stop, read through the tree's exported API
+	// (Tree.Lookup's Stopping mark), and then ends it as an owner would,
+	// writing nothing; the cleanup ends it only when the goroutine has not,
+	// and joins the goroutine.
+	var mu sync.Mutex
+	ended := false
+	end := func() error {
+		mu.Lock()
+		defer mu.Unlock()
+		if ended {
+			return nil
+		}
+		ended = true
+		return errors.Join(tree.Move(n, subagent.Cancelled), tree.End(n, subagent.EndWritten))
+	}
+	quit, joined := make(chan struct{}), make(chan struct{})
+	go func() {
+		defer close(joined)
+		for {
+			if got, live := tree.Lookup(string(m.id)); !live || got.Stopping {
+				if live {
+					if err := end(); err != nil {
+						t.Errorf("[%s] end the stopped stand-in for %s: %v", row, m.id, err)
+					}
+				}
+				return
+			}
+			select {
+			case <-quit:
+				return
+			case <-time.After(time.Millisecond):
+			}
+		}
+	}()
 	t.Cleanup(func() {
-		if err := errors.Join(tree.Move(n, subagent.Cancelled), tree.End(n, subagent.EndWritten)); err != nil {
+		close(quit)
+		<-joined
+		if err := end(); err != nil {
 			t.Errorf("[%s] end the stand-in for %s: %v", row, m.id, err)
 		}
 	})
@@ -691,8 +728,9 @@ func TestMinionLinkClosed_0076(t *testing.T) {
 	t.Run("turn_ended_before_log", linkClosedTurnEndedBeforeLog)
 	t.Run("ordinary_turn_left", linkClosedOrdinaryTurnLeft)
 	t.Run("turn_not_released", linkClosedTurnNotReleased)
-	t.Run("child_opening_as_parent_closes", linkClosedChildOpeningAsParentCloses)
-	t.Run("children_closed", linkClosedChildrenClosed)
+	// child_opening_as_parent_closes and children_closed (R335) are retired
+	// with closeChildren and Agent.closeMinion: their outcome is B16's and
+	// A8's (0089-MADR BR61d (6)).
 	t.Run("link_after_root_closed", linkClosedLinkAfterRootClosed)
 }
 
@@ -871,60 +909,6 @@ func linkClosedTurnNotReleased(t *testing.T) {
 	}
 	if strings.Contains(text, "session=m2") {
 		t.Errorf("[R337] a warning names m2, whose turn released:\n%s", text)
-	}
-}
-
-func linkClosedChildOpeningAsParentCloses(t *testing.T) {
-	store := &gateStore{Store: session.NewMemoryStore(), id: "m1", entered: make(chan struct{}), release: make(chan struct{})}
-	f := startMinions(t, "R335", Options{Store: store}, acp.ClientCapabilities{}, acp.NewSessionRequest{})
-	m0 := f.open(t, "R335", f.root, minionJob("read"), "m0")
-	deep := minionJob("read")
-	deep.Depth = 2
-	opened := make(chan error, 1)
-	go func() {
-		_, err := f.a.openMinion(context.WithoutCancel(t.Context()), m0, deep, "m1")
-		opened <- err
-	}()
-	<-store.entered // m1's open is past its checks, making its file
-	if err := f.a.closeMinion(t.Context(), m0); err != nil {
-		t.Fatalf("[R335] close m0: %v", err)
-	}
-	close(store.release)
-	if err := <-opened; err == nil || f.session("m1") != nil {
-		t.Errorf("[R335] a minion opened as its parent closed: %v, live %v; want refused, gone", err, f.session("m1") != nil)
-	}
-}
-
-func linkClosedChildrenClosed(t *testing.T) {
-	held := &heldModel{entered: make(chan struct{}), ended: make(chan struct{})}
-	f := startMinions(t, "R335", Options{Provider: func(_ *provider.ModelData, sid string, _ llm.Retry) (llm.Provider, error) {
-		if sid == "m1" {
-			return held, nil
-		}
-		return llmtest.NewScript(llmtest.Text("done")), nil
-	}}, acp.ClientCapabilities{}, acp.NewSessionRequest{})
-	m0 := f.open(t, "R335", f.root, minionJob("read"), "m0")
-	deep := minionJob("read")
-	deep.Depth = 2
-	f.open(t, "R335", m0, deep, "m1")
-	f.open(t, "R335", f.root, minionJob("read"), "m2")
-	go func() {
-		_, _ = f.directTurn(context.WithoutCancel(t.Context()), "m1", "x")
-	}()
-	<-held.entered // m1's turn runs as its parent closes
-	if err := f.a.closeMinion(t.Context(), m0); err != nil {
-		t.Fatalf("[R335] close m0: %v", err)
-	}
-	if f.session("m0") != nil || f.session("m1") != nil {
-		t.Errorf("[R335] after m0's close: m0 live %v, its minion m1 live %v; want both gone", f.session("m0") != nil, f.session("m1") != nil)
-	}
-	select {
-	case <-held.ended:
-	default:
-		t.Error("[R335] m0's close answered with its minion's turn still running")
-	}
-	if f.session("m2") == nil || f.session(f.root.id) == nil {
-		t.Errorf("[R335] m0's close took its sibling (live %v) or its root (live %v)", f.session("m2") != nil, f.session(f.root.id) != nil)
 	}
 }
 
@@ -1181,16 +1165,17 @@ func TestMinionListHidden_0076(t *testing.T) {
 			t.Errorf("[R332] session/list gives %q, want only the root %s", got, f.root.id)
 		}
 	})
+	// Restated by 0089-MADR BR61d (5): m1 is a background minion whose run
+	// ends by itself, closing its own session (L23); an ended minion is in its
+	// root's set, never in the sessions map (BR55).
 	t.Run("closed", func(t *testing.T) {
-		f := startMinions(t, "R332", Options{}, acp.ClientCapabilities{}, acp.NewSessionRequest{})
-		f.open(t, "R332", f.root, minionJob("read"), "m1")
-		f.prompt(t, "R332", "m1")
-		// Directly: the outer client cannot close a minion (R333; 0089-MADR BR21).
-		if err := f.a.closeMinion(t.Context(), f.session("m1")); err != nil {
-			t.Fatalf("[R332] %v", err)
-		}
-		if got := ids(t, f); !slices.Equal(got, []acp.SessionId{f.root.id}) {
-			t.Errorf("[R332] session/list gives %q, want only the root %s", got, f.root.id)
+		b := newBG(t, "R332", Options{})
+		b.minion("s2", llmtest.Text("done"))
+		run := b.startRun(t, b.root, 1)
+		waitRun(t, "R332", run)
+		b.untracked(t, "s2") // its own close has run before its node ended
+		if got := ids(t, b.minionFixture); !slices.Equal(got, []acp.SessionId{b.root.id}) {
+			t.Errorf("[R332] session/list gives %q, want only the root %s", got, b.root.id)
 		}
 	})
 }
