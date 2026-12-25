@@ -510,11 +510,14 @@ func TestTree_0089(t *testing.T) {
 		endNode(t, "L5", tr, m1)
 		deadline := make(chan struct{})
 		close(deadline)
-		for range 2 { // two closers reach the deadline: abandon is closed once
-			got := tr.Wait(snap, deadline)
-			if len(got) != 1 || got[0] != m2 {
-				t.Errorf("[L5] Wait past its deadline abandoned %d nodes, want m2 alone", len(got))
-			}
+		// Two closers reach the deadline: the first abandons m2, and the
+		// second, under BR88, neither waits for m2 nor returns it again;
+		// abandon is closed once (0089-MADR L5, BR98).
+		if got := tr.Wait(snap, deadline); len(got) != 1 || got[0] != m2 {
+			t.Errorf("[L5] Wait past its deadline abandoned %d nodes, want m2 alone", len(got))
+		}
+		if got := tr.Wait(snap, deadline); len(got) != 0 {
+			t.Errorf("[L5,BR98] a second Wait past its deadline returned %d node(s) again, want none", len(got))
 		}
 		tr.mu.Lock()
 		ab1, ab2 := m1.Abandoned, m2.Abandoned
@@ -752,6 +755,102 @@ func TestTreeAPI_0089(t *testing.T) {
 	t.Run("wait_slot", treeAPIWaitSlot)
 	t.Run("written", treeAPIWritten)
 	t.Run("node_done", treeAPINodeDone)
+	t.Run("node_signal", treeAPINodeSignal)
+	t.Run("wait_skips_abandoned", treeAPIWaitSkipsAbandoned)
+	t.Run("await_marks_nothing", treeAPIAwaitMarksNothing)
+}
+
+// treeAPIAwaitMarksNothing awaits a snapshot of a live node and a done one
+// with its channel closed: Await returns the live node alone, marks it not
+// Abandoned and leaves abandon open; a following Wait past its deadline
+// abandons it and returns it (0089-MADR BR100).
+func treeAPIAwaitMarksNothing(t *testing.T) {
+	tr := NewRunTree(t.Context(), TreeConfig{Root: testRoot, PerLevel: 4, MaxDepth: 2})
+	m1 := admitted(t, "BR100", tr, Admission{ID: "m1", Depth: 1})
+	m2 := admitted(t, "BR100", tr, Admission{ID: "m2", Depth: 1})
+	snap := tr.Shutdown(CauseClose)
+	endNode(t, "BR100", tr, m1)
+	stop := make(chan struct{})
+	close(stop)
+	got := tr.Await(snap, stop)
+	if len(got) != 1 || got[0] != m2 {
+		t.Fatalf("[BR100] Await returned %d node(s), want m2 alone", len(got))
+	}
+	tr.mu.Lock()
+	ab1, ab2 := m1.Abandoned, m2.Abandoned
+	tr.mu.Unlock()
+	if ab1 || ab2 {
+		t.Errorf("[BR100] Await marked a node Abandoned, want none (m1 %v, m2 %v)", ab1, ab2)
+	}
+	if isClosed(tr.abandon) {
+		t.Error("[BR100] Await closed the tree's abandon, want it open")
+	}
+	if got := tr.Wait(snap, stop); len(got) != 1 || got[0] != m2 {
+		t.Errorf("[BR100] a Wait past its deadline after Await abandoned %d node(s), want m2 alone", len(got))
+	}
+}
+
+// treeAPINodeSignal reads a node's stop signal through Node.Signal: open
+// with no cause after the commit, closed with CauseUser by Tree.Stop, another
+// node's closed with CauseClose by Tree.Shutdown, the same pointer on every
+// call, and nil on a Lookup copy (0089-MADR BR67).
+func treeAPINodeSignal(t *testing.T) {
+	tr := NewRunTree(t.Context(), TreeConfig{Root: testRoot, PerLevel: 4, MaxDepth: 2})
+	m1 := admitted(t, "BR67", tr, Admission{ID: "m1", Depth: 1})
+	m2 := admitted(t, "BR67", tr, Admission{ID: "m2", Depth: 1})
+	s := m1.Signal()
+	if s == nil {
+		t.Fatal("[BR67] Node.Signal is nil after the commit")
+	}
+	if isClosed(s.Stopped()) || s.Cause() != CauseNone {
+		t.Fatalf("[BR67] m1's signal after the commit: closed %v, cause %s; want open, none", isClosed(s.Stopped()), causeName(s.Cause()))
+	}
+	if m1.Signal() != s {
+		t.Error("[BR67] two calls of Node.Signal gave two pointers, want the same")
+	}
+	tr.Stop("m1", CauseUser)
+	if !isClosed(m1.Signal().Stopped()) || m1.Signal().Cause() != CauseUser {
+		t.Errorf("[BR67] m1's signal after Tree.Stop(m1, CauseUser): closed %v, cause %s; want closed, user",
+			isClosed(m1.Signal().Stopped()), causeName(m1.Signal().Cause()))
+	}
+	tr.Shutdown(CauseClose)
+	if !isClosed(m2.Signal().Stopped()) || m2.Signal().Cause() != CauseClose {
+		t.Errorf("[BR67] m2's signal after Tree.Shutdown(CauseClose): closed %v, cause %s; want closed, close",
+			isClosed(m2.Signal().Stopped()), causeName(m2.Signal().Cause()))
+	}
+	if c, ok := tr.Lookup("m1"); !ok || c.Signal() != nil {
+		t.Errorf("[BR67] a Lookup copy's signal is %v (found %v), want nil", c.Signal(), ok)
+	}
+}
+
+// treeAPIWaitSkipsAbandoned waits twice on one snapshot: the first Wait,
+// its deadline closed, abandons the node; the second, its deadline never
+// closing, returns at once and empty (0089-MADR BR88).
+func treeAPIWaitSkipsAbandoned(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		tr := NewRunTree(t.Context(), TreeConfig{Root: testRoot, PerLevel: 4, MaxDepth: 2})
+		admitted(t, "BR88", tr, Admission{ID: "m1", Depth: 1})
+		snap := tr.Shutdown(CauseClose)
+		past := make(chan struct{})
+		close(past)
+		if got := tr.Wait(snap, past); len(got) != 1 || got[0].ID != "m1" {
+			t.Fatalf("[BR88] the first Wait past its deadline abandoned %v, want [m1]", got)
+		}
+		never := make(chan struct{})
+		back := make(chan []*Node, 1)
+		go func() { back <- tr.Wait(snap, never) }()
+		synctest.Wait()
+		select {
+		case got := <-back:
+			if len(got) != 0 {
+				t.Errorf("[BR88] a second Wait returned %d node(s) again, want none", len(got))
+			}
+		default:
+			close(never) // let the planted Wait go, so the bubble ends
+			<-back
+			t.Error("[BR88] a second Wait on an abandoned node waited for its deadline, want at once")
+		}
+	})
 }
 
 // setSpent sets n's spend, failing the test, tagged row, on a refusal.

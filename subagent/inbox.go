@@ -13,13 +13,16 @@ import (
 // when it would end with a minion outstanding, and a steer's Wake ends that
 // wait. It is safe for use by several goroutines.
 type Inbox struct {
-	mu      sync.Mutex
-	live    map[uint64]string // the tickets not finished, to their minion's session
-	next    uint64
-	pending []llm.Message // the reports, in the order the minions ended (R118)
-	woken   bool          // a Wake no Wait has consumed yet (R426)
-	changed chan struct{} // closed, and replaced, at every change a waiter may be waiting on
-	blocked int           // goroutines blocked in Wait or Drained
+	mu   sync.Mutex
+	live map[uint64]string // the tickets not finished, to their minion's session
+	// stopping are the live tickets whose run a stop made Stopping (Wake's
+	// tickets); Finished drops a ticket's mark with it (0089-MADR BR115).
+	stopping map[uint64]bool
+	next     uint64
+	pending  []llm.Message // the reports, in the order the minions ended (R118)
+	woken    bool          // a Wake no Wait has consumed yet (R426)
+	changed  chan struct{} // closed, and replaced, at every change a waiter may be waiting on
+	blocked  int           // goroutines blocked in Wait or Drained
 }
 
 // Ticket is one run's claim on its Inbox: Started gives it, and Finished
@@ -32,7 +35,7 @@ type Ticket struct {
 
 // NewInbox is an empty Inbox.
 func NewInbox() *Inbox {
-	return &Inbox{live: map[uint64]string{}, changed: make(chan struct{})}
+	return &Inbox{live: map[uint64]string{}, stopping: map[uint64]bool{}, changed: make(chan struct{})}
 }
 
 // signal wakes every waiter, once. b.mu is held.
@@ -66,6 +69,7 @@ func (b *Inbox) Finished(t Ticket, report llm.Message) {
 		return
 	}
 	delete(b.live, t.id)
+	delete(b.stopping, t.id)
 	b.pending = append(b.pending, report)
 	b.signal()
 }
@@ -124,12 +128,30 @@ func (b *Inbox) Outstanding() int {
 	return len(b.live)
 }
 
-// Wake makes the Wait under way, or the next, return at once: a steer or a
-// follow-up has come (0076-MADR R426). It is sticky: a Wake before the Wait
-// is not lost.
-func (b *Inbox) Wake() {
+// Going is the number of background minions started, not finished and not
+// Stopping, counted in one read under the Inbox's lock: a turn's end-of-turn
+// wait and its held response wait on these only (0089-MADR T1, T3, T13,
+// BR115).
+func (b *Inbox) Going() int {
 	b.mu.Lock()
 	defer b.mu.Unlock()
+	return len(b.live) - len(b.stopping)
+}
+
+// Wake makes the Wait under way, or the next, return at once: a steer or a
+// follow-up has come (0076-MADR R426), or a stop has made runs Stopping. It
+// is sticky: a Wake before the Wait is not lost. Each ticket given is marked
+// Stopping first, in the same section, so a waiter woken reads Going without
+// it (0089-MADR BR107, BR115); a zero ticket, one of another Inbox, and one
+// already spent are ignored.
+func (b *Inbox) Wake(stopping ...Ticket) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	for _, t := range stopping {
+		if _, ok := b.live[t.id]; ok && t.in == b {
+			b.stopping[t.id] = true
+		}
+	}
 	b.woken = true
 	b.signal()
 }

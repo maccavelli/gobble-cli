@@ -71,6 +71,12 @@ type Node struct {
 // Guard.Drop before Commit (0089-MADR BR33).
 func (n *Node) Done() <-chan struct{} { return n.done }
 
+// Signal is the node's one stop signal, made at Admit's registration and
+// never replaced: the same pointer on every call, read without Tree.mu (its
+// own lock guards its fields). A run reads its Stopped channel and its Cause.
+// A Lookup copy's is nil (0089-MADR BR67, B12, MR14).
+func (n *Node) Signal() *StopSignal { return n.stop }
+
 // stopErr is the cause a stop cancels a context with.
 type stopErr struct{ c Cause }
 
@@ -558,13 +564,43 @@ func (t *Tree) EndTurn(s *StopSignal) {
 
 // Wait waits for the snapshot until the deadline; the nodes not done are
 // marked Abandoned, abandon is closed once (two closers may both reach a
-// deadline, L5), and they are returned.
+// deadline, L5), and they are returned. A node an earlier Wait already
+// abandoned is skipped: neither waited for nor returned again, so a second
+// closer's Wait over the same snapshot returns at once for it (0089-MADR
+// BR88).
 func (t *Tree) Wait(nodes []*Node, deadline <-chan struct{}) (abandoned []*Node) {
+	t.mu.Lock()
+	nodes = slices.DeleteFunc(slices.Clone(nodes), func(n *Node) bool { return n.Abandoned })
+	t.mu.Unlock()
 	for i, n := range nodes {
 		select {
 		case <-n.done:
 		case <-deadline:
 			return t.abandonRest(nodes[i:])
+		}
+	}
+	return nil
+}
+
+// Await waits for the snapshot's nodes until each is done or until stop
+// closes, and returns the nodes not done. Like Wait it skips a node an
+// earlier Wait already abandoned; unlike Wait it marks nothing and closes
+// nothing, so a later Wait over the same snapshot still waits for the nodes
+// it returns and abandons them at its own deadline (0089-MADR BR100).
+func (t *Tree) Await(nodes []*Node, stop <-chan struct{}) (pending []*Node) {
+	t.mu.Lock()
+	nodes = slices.DeleteFunc(slices.Clone(nodes), func(n *Node) bool { return n.Abandoned })
+	t.mu.Unlock()
+	for i, n := range nodes {
+		select {
+		case <-n.done:
+		case <-stop:
+			for _, m := range nodes[i:] {
+				if !isClosed(m.done) {
+					pending = append(pending, m)
+				}
+			}
+			return pending
 		}
 	}
 	return nil

@@ -317,24 +317,30 @@ func TestMinionCompactionKeepsIDs_0076(t *testing.T) {
 	t.Run("stopping", compactionStopping)
 }
 
-// A run a claimant ended while its turn still runs is listed stopping, and
-// interrupted, its end's status, once its turn has released (R447, R28).
+// A run the root's session/cancel stopped while its turn still runs is
+// listed stopping, its node Stopping, and cancelled, its end's status, once
+// its turn has released (R447, R28; restated by 0089-MADR BR61g: the
+// expiry's claim became the root's session/cancel, T4, B12).
 func compactionStopping(t *testing.T) {
 	setCloseWait(t, 1)
 	b := newBG(t, "R447", Options{}, llmtest.Text("ok"))
 	s2 := b.minion("s2", llmtest.Text("late"))
 	release := s2.holdDeaf(1)
 	defer release()
-	run := b.startRun(t, b.root, 1)
+	b.startRun(t, b.root, 1)
 	<-s2.reached(1)
-	b.a.expireRun(t.Context(), run)
-	if got := b.a.minionLines(b.root); len(got) != 1 || got[0] != "- s2 (general): look [stopping]" {
-		t.Errorf("["+stopRows+"] the minions list %q while the claimed run's turn runs, want s2 stopping", got)
+	b.cancelRoot(t, "BR61g")
+	stopping := func() bool {
+		got := b.a.minionLines(b.root)
+		return len(got) == 1 && got[0] == "- s2 (general): look [stopping]"
+	}
+	if !eventually(stopping) {
+		t.Errorf("["+stopRows+",BR61g] the minions list %q while the stopped run's turn runs, want s2 stopping", b.a.minionLines(b.root))
 	}
 	release()
 	b.untracked(t, "s2")
-	if got := b.a.minionLines(b.root); len(got) != 1 || got[0] != "- s2 (general): look [interrupted]" {
-		t.Errorf("["+stopRows+"] the minions list %q after its turn released, want s2 interrupted", got)
+	if got := b.a.minionLines(b.root); len(got) != 1 || got[0] != "- s2 (general): look [cancelled]" {
+		t.Errorf("["+stopRows+",BR61g] the minions list %q after its turn released, want s2 cancelled", got)
 	}
 }
 

@@ -474,7 +474,7 @@ func TestMinionResult_0076(t *testing.T) {
 			t.Fatalf("[R151] start: %v", err)
 		}
 		<-held.entered
-		run.Cancel()
+		cancelMinion(t, f.a, "R151,BR95", run.Session()) // the user's cancel of the minion (0089-MADR BR95)
 		<-run.Done()
 		if o := run.Outcome(); o.Status != "cancelled" {
 			t.Errorf("[R151] outcome %+v, want cancelled", o)
@@ -508,7 +508,7 @@ func TestMinionResult_0076(t *testing.T) {
 		if err != nil {
 			t.Fatalf("[R24] start: %v", err)
 		}
-		run.Cancel()
+		cancelMinion(t, f.a, "R24,BR95", run.Session()) // the user's cancel of the minion (0089-MADR BR95)
 		select {
 		case <-run.Done():
 		case <-time.After(10 * time.Second):

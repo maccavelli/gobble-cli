@@ -483,7 +483,7 @@ func questionLateAlways(t *testing.T) {
 	f.writeScript("s2")
 	run := spawnMinion(t, "R127", f, f.root, writeJob(""))
 	waitClosed(t, "R127", arrived, "the minion's question never reached the outer client")
-	run.Cancel()
+	cancelMinion(t, f.a, "R127,BR95", run.Session()) // the user's cancel of the minion (0089-MADR BR95)
 	waitClosed(t, "R127", run.Done(), "the cancelled minion did not end")
 	waitClosed(t, "R127", answered, "the client never answered")
 	if !withdrawn.Load() {
@@ -534,7 +534,7 @@ func questionQueuedNeverSent(t *testing.T) {
 	waitClosed(t, "R127", h.first, "the first minion's question never reached the client")
 	second := f.spawnSecond(t, "R127", writeJob(""))
 	f.waitAsked(t, "R127", secondMinion)
-	second.Cancel()
+	cancelMinion(t, f.a, "R127,BR95", second.Session()) // the user's cancel of the minion (0089-MADR BR95)
 	waitClosed(t, "R127", second.Done(), "the cancelled minion did not end")
 	close(h.release)
 	waitClosed(t, "R127", first.Done(), "the first minion did not end")
@@ -785,7 +785,7 @@ func fsTerminalReleased(t *testing.T) {
 	if _, err := f.rootConn().CreateTerminal(t.Context(), acp.CreateTerminalRequest{SessionId: acp.SessionId(run.Session()), Command: "echo"}); err != nil {
 		t.Fatalf("[R21] the running minion's terminal: %v", err)
 	}
-	run.Cancel()
+	cancelMinion(t, f.a, "R21,BR95", run.Session()) // the user's cancel of the minion (0089-MADR BR95)
 	waitClosed(t, "R21", run.Done(), "the cancelled minion did not end")
 	if !eventually(func() bool { return released(f) }) {
 		t.Errorf("[R21] the terminal an ended run left: calls %q, want it released", f.outer.Terminals.Calls())

@@ -237,9 +237,12 @@ func lifecycleHaltHolds(t *testing.T) {
 	}
 }
 
-// The turn's cancel waits for a minion that ignores it, up to closeWait; the
-// claim then ends it interrupted, with its report, roll-up so far and end,
-// and the call completes with the report (R419, R416).
+// The turn's cancel stops a minion that ignores it: the cancelled turn
+// answers after its drain, bounded by closeWait (T4), with no end, report or
+// roll-up of the run written (K6: no claimant writes); once the run is let
+// go, its own goroutine writes one end, cancelled, one report and one roll-up
+// (T11, B12). Restated by 0089-MADR BR97 from R419's expiry, which P5c
+// deletes (X5, K6).
 func lifecycleCancelWaitsBounded(t *testing.T) {
 	setCloseWait(t, 1)
 	b := newBG(t, "R419", Options{}, bgCall("c1"), llmtest.Text("ok"))
@@ -252,26 +255,34 @@ func lifecycleCancelWaitsBounded(t *testing.T) {
 	b.cancelRoot(t, "R419")
 	r := answered(t, "R419", done)
 	if r.resp.StopReason != acp.StopReasonCancelled {
-		t.Errorf("[R419] the response is %q, want cancelled", r.resp.StopReason)
+		t.Errorf("[R419,T4] the response is %q, want cancelled", r.resp.StopReason)
 	}
-	if got := b.ends()["s2"]; got != statusInterrupted {
-		t.Errorf("[R419] the minion's end is %q, want interrupted at the expiry", got)
+	if ends, reports, rolls := b.countsOf("s2"); ends+reports+rolls != 0 {
+		t.Errorf("[R419,K6,BR97] %d end(s), %d report(s), %d roll-up(s) of s2 before its real end, want none", ends, reports, rolls)
 	}
-	if rep, ok := b.reportOf("s2"); !ok || rep.Status != statusInterrupted {
-		t.Errorf("[R419] the minion's report is %+v, want one, interrupted", rep)
+	release() // the minion ends for real: its own goroutine writes its end
+	b.untracked(t, "s2")
+	nodeEnded(t, "R419,BR97", b.root, "s2")
+	if ends, reports, rolls := b.countsOf("s2"); ends != 1 || reports != 1 || rolls != 1 {
+		t.Errorf("[R419,T11,BR97] %d end(s), %d report(s), %d roll-up(s) after the real end, want one of each", ends, reports, rolls)
 	}
-	if ups := rollUpsOf(b.root.log.Entries(), "s2"); len(ups) != 1 {
-		t.Errorf("[R419] %d roll-up(s), want one so far", len(ups))
-	} else if est, _ := usageFlags(ups[0].Usage); !est {
-		t.Error("[R137] the roll-up of a minion past the wait is not estimated")
+	if got := b.ends()["s2"]; got != string(statusCancelled) {
+		t.Errorf("[T11,B12,BR97] the minion's end is %q, want cancelled", got)
+	}
+	if rep, ok := b.reportOf("s2"); !ok || rep.Status != string(statusCancelled) {
+		t.Errorf("[T11,B12,BR97] the minion's report is %+v, want one, cancelled", rep)
 	}
 	if b.root.out.isHeld("c1") {
 		t.Error("[R91] the minion's call is still open after the response")
 	}
 }
 
-// A minion's real end after the claim at the expiry is dropped: no second
-// report, roll-up or end (R416, R419).
+// A minion stopped by the root's session/cancel while its deaf turn is held:
+// the cancelled turn answers (T4) without waiting for the Stopping run (T13);
+// until it is let go the root's file holds no end, report or roll-up of it
+// (K6: no claimant writes); once let go its own goroutine writes one end,
+// cancelled, one report and one roll-up (T11, B12; R416, R419, R425).
+// Restated by 0089-MADR BR93 from the expiry's claim, which P5c deletes.
 func lifecycleRealEndAfterExpiry(t *testing.T) {
 	setCloseWait(t, 1)
 	b := newBG(t, "R419", Options{}, bgCall("c1"), llmtest.Text("ok"))
@@ -282,8 +293,15 @@ func lifecycleRealEndAfterExpiry(t *testing.T) {
 	<-s2.reached(1)
 	b.cancelRoot(t, "R419")
 	answered(t, "R419", done)
-	release() // the minion ends for real, after its end was written
+	if n, _ := b.endsOf("s2"); n != 0 {
+		t.Errorf("[R419,K6] %d end(s) of s2 before its real end, want none", n)
+	}
+	release() // the minion ends for real: its own goroutine writes its end
 	b.untracked(t, "s2")
+	nodeEnded(t, "R419,BR93", b.root, "s2")
+	if got := b.ends()["s2"]; got != string(statusCancelled) {
+		t.Errorf("[T11,B12,BR93] the minion's end is %q, want cancelled", got)
+	}
 	if ends, reports, rolls := b.countsOf("s2"); ends != 1 || reports != 1 || rolls != 1 {
 		t.Errorf("[R419,R416] %d end(s), %d report(s), %d roll-up(s) after the real end, want one of each", ends, reports, rolls)
 	}
@@ -301,7 +319,10 @@ func lifecycleRealEndAfterExpiry(t *testing.T) {
 func lifecycleExpiryFreesSlot(t *testing.T) {
 	setCloseWait(t, 1)
 	b := newBG(t, "R419", Options{Subagents: SubagentLimits{MaxConcurrent: 1}},
-		bgCall("c1"), llmtest.Text("ok"), bgCall("c2"), llmtest.Text("started"), llmtest.Text("final"))
+		// The second turn takes two reports as background results: the deaf
+		// s2's, late, once it is let go (T13, T2), and the queued minion's
+		// (0089-MADR BR61e).
+		bgCall("c1"), llmtest.Text("ok"), bgCall("c2"), llmtest.Text("started"), llmtest.Text("final"), llmtest.Text("final"))
 	s2 := b.minion("s2", llmtest.Text("late"))
 	release := s2.holdDeaf(1)
 	defer release()
@@ -312,6 +333,9 @@ func lifecycleExpiryFreesSlot(t *testing.T) {
 	answered(t, "R419", done)
 	if b.a.trackedRun(b.root, "s2") == nil {
 		t.Fatal("[R419] the expired minion is no longer tracked while its run goes on")
+	}
+	if n, ok := b.root.runs.Lookup("s2"); !ok || !n.Stopping {
+		t.Errorf("[R419,BR61e,T4] the stopped minion's node: live %v, want Stopping until its real end", ok)
 	}
 	for _, method := range []string{"_gobble/fork", "_gobble/clone"} {
 		_, err := b.c.Client.CallExtension(t.Context(), method, map[string]any{"sessionId": "s2", "entryId": "x"})
@@ -558,29 +582,49 @@ func lifecycleCloseCancelsAndWaits(t *testing.T) {
 // (R429). Restated by BR64 (5): closeWait is 5 s, a bound the queued run's end
 // never reaches, since it is written on its stop; its one end, written by its
 // own goroutine, is interrupted (K6, L2, DF3); the deaf s2 is abandoned at
-// the deadline and its end is not awaited.
+// the deadline and its end is not awaited by the close.
+//
+// 0089-MADR BR113: the close runs in the subtest "close", which sets
+// closeWait, makes the checks and, once s2 is let go, waits for both runs'
+// tails before its cleanups restore closeWait (BR72's rule). The leg then
+// waits for the same tails again on the afterNodeEnd hook's channel, so a
+// tail the subtest failed to wait for reads closeWait while the leg still
+// runs, and the race detector's report lands inside the leg (BR79's shape).
 func lifecycleCloseDropsQueued(t *testing.T) {
-	setCloseWait(t, 5*time.Second)
-	b := newBG(t, "R429", Options{Subagents: SubagentLimits{MaxConcurrent: 1}}, llmtest.Text("ok"))
-	s2 := b.minion("s2", llmtest.Text("late"))
-	b.fallback = []llmtest.Turn{llmtest.Text("must not run")}
-	release, _ := deafBound(t, s2, 1)
-	b.startRun(t, b.root, 1)
-	queued := b.startRun(t, b.root, 1)
-	<-s2.reached(1)
-	id := queued.Session()
-	if b.session(acp.SessionId(id)) != nil {
-		t.Fatal("[R429] the queued minion's session is open before it has a slot")
-	}
-	closing := b.closing(t, "R429")
-	b.awaitEnd(t, id, "R429,K6,DF3")
-	closing()
-	release()
-	if n, status := b.endsOf(id); n != 1 || status != statusInterrupted {
-		t.Errorf("[R429,K6,DF3] the queued minion has %d end(s), the last %q, want one, interrupted, written by its own goroutine", n, status)
-	}
-	if n := len(b.probeOf(id).Requests()); n != 0 {
-		t.Errorf("[R429] the queued minion made %d model call(s): it started after the close", n)
+	tails := &tailSet{}
+	var runs []*minionRun
+	t.Run("close", func(t *testing.T) {
+		setCloseWait(t, 5*time.Second)
+		b := newBG(t, "R429", Options{Subagents: SubagentLimits{MaxConcurrent: 1}}, llmtest.Text("ok"))
+		b.a.afterNodeEnd = func(r *minionRun) { tails.ended(r.id) } // set before any run starts
+		s2 := b.minion("s2", llmtest.Text("late"))
+		b.fallback = []llmtest.Turn{llmtest.Text("must not run")}
+		release, _ := deafBound(t, s2, 1)
+		runs = append(runs, b.startRun(t, b.root, 1))
+		queued := b.startRun(t, b.root, 1)
+		runs = append(runs, queued)
+		<-s2.reached(1)
+		id := queued.Session()
+		if b.session(acp.SessionId(id)) != nil {
+			t.Fatal("[R429] the queued minion's session is open before it has a slot")
+		}
+		closing := b.closing(t, "R429")
+		b.awaitEnd(t, id, "R429,K6,DF3")
+		closing()
+		release()
+		if n, status := b.endsOf(id); n != 1 || status != statusInterrupted {
+			t.Errorf("[R429,K6,DF3] the queued minion has %d end(s), the last %q, want one, interrupted, written by its own goroutine", n, status)
+		}
+		if n := len(b.probeOf(id).Requests()); n != 0 {
+			t.Errorf("[R429] the queued minion made %d model call(s): it started after the close", n)
+		}
+		for _, run := range runs { // each run's tail, which reads closeWait in its own close (BR72, BR113)
+			waitRun(t, "R429,BR113", run)
+			nodeEnded(t, "R429,BR113", b.root, run.Session())
+		}
+	})
+	for _, run := range runs {
+		<-tails.of(run.id) // no run of the leg outlives it (BR113)
 	}
 }
 
@@ -629,10 +673,18 @@ func lifecycleReloadAfterClose(t *testing.T) {
 func lifecycleLateUpdateDropped(t *testing.T) {
 	b := newBG(t, "R409", Options{}, llmtest.Text("ok"))
 	b.minion("s2", llmtest.Text("done"))
+	// 0089-MADR BR89: the run held at the hook afterNodeEnd, right after its
+	// node's End, so the update meets an ended node every run.
+	hold := newHoldAt()
+	t.Cleanup(hold.release)
+	b.a.afterNodeEnd = func(r *minionRun) {
+		if r.id == "s2" {
+			hold.at()
+		}
+	}
 	run := b.startRun(t, b.root, 1)
-	waitRun(t, "R409", run)
-	b.untracked(t, "s2")
 	c := b.rootConn()
+	waitClosed(t, "R409,BR89", hold.entered, "the run never reached the hook afterNodeEnd")
 	calls := func() int { run.mu.Lock(); defer run.mu.Unlock(); return run.calls }
 	before := calls()
 	if err := c.SessionUpdate(t.Context(), acp.SessionNotification{SessionId: "s2",
@@ -642,6 +694,9 @@ func lifecycleLateUpdateDropped(t *testing.T) {
 	if after := calls(); after != before {
 		t.Errorf("[R409] the ended run counted %d tool call(s) after an update, want %d: it is dropped", after, before)
 	}
+	hold.release()
+	waitRun(t, "R409", run)
+	b.untracked(t, "s2")
 	b.closeRoot(t, "R409")
 	resp, err := c.RequestPermission(t.Context(), acp.RequestPermissionRequest{SessionId: "s2",
 		ToolCall: acp.ToolCallUpdate{ToolCallId: "w1", Title: new("write")},
@@ -658,14 +713,15 @@ func lifecycleLateUpdateDropped(t *testing.T) {
 // tracks, a queued one included, whose session is not open: it gets no end and
 // no roll-up from the reconcile (R429). Its close half restated by
 // 0089-MADR BR64 (6), as close_drops_queued: closeWait 5 s, the queued run's
-// own interrupted end awaited, the abandoned s2's not.
+// own interrupted end awaited, the abandoned s2's not by the close; the leg
+// waits for both runs' tails before it returns (0089-MADR BR113, BR72's rule).
 func lifecycleReconcileSkipsTracked(t *testing.T) {
 	setCloseWait(t, 5*time.Second)
 	b := newBG(t, "R429", Options{Subagents: SubagentLimits{MaxConcurrent: 1}}, llmtest.Text("ok"))
 	s2 := b.minion("s2", llmtest.Text("late"))
 	b.fallback = []llmtest.Turn{llmtest.Text("must not run")}
 	release, _ := deafBound(t, s2, 1)
-	b.startRun(t, b.root, 1)
+	first := b.startRun(t, b.root, 1)
 	queued := b.startRun(t, b.root, 1)
 	<-s2.reached(1)
 	id := queued.Session()
@@ -687,6 +743,10 @@ func lifecycleReconcileSkipsTracked(t *testing.T) {
 	<-done
 	if n, status := b.endsOf(id); n != 1 || status != statusInterrupted {
 		t.Errorf("[R429,K6,DF3] the queued minion has %d end(s), the last %q, want one, interrupted, written by its own goroutine", n, status)
+	}
+	for _, run := range []*minionRun{first, queued} { // each run's tail, which reads closeWait in its own close (BR72, BR113)
+		waitRun(t, "R429,BR113", run)
+		nodeEnded(t, "R429,BR113", b.root, run.Session())
 	}
 }
 

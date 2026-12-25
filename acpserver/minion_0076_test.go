@@ -6,6 +6,7 @@ import (
 	"encoding/json/jsontext"
 	"errors"
 	"fmt"
+	"io"
 	"iter"
 	"log/slog"
 	"os"
@@ -17,6 +18,7 @@ import (
 	"time"
 
 	acp "github.com/maccavelli/acp-go-sdk2"
+	sdkacptest "github.com/maccavelli/acp-go-sdk2/acptest"
 
 	"github.com/maccavelli/gobble-cli/acpclient/acptest"
 	"github.com/maccavelli/gobble-cli/jsonx"
@@ -103,7 +105,7 @@ func startMinionsWith(t *testing.T, row string, opts Options, caps acp.ClientCap
 	if wrap != nil {
 		client = wrap(f.outer)
 	}
-	f.c = acptest.Connect(t, f.a, client)
+	f.c = connectConcurrent(t, f.a, client)
 	f.a.SetConnection(f.c.Agent)
 	if _, err := f.c.Client.Initialize(t.Context(), acp.InitializeRequest{ProtocolVersion: acp.ProtocolVersionNumber, ClientCapabilities: caps}); err != nil {
 		t.Fatalf("[%s] initialize: %v", row, err)
@@ -120,6 +122,41 @@ func startMinionsWith(t *testing.T, row string, opts Options, caps acp.ClientCap
 	}
 	f.root = f.session(resp.SessionId)
 	return f
+}
+
+// connectConcurrent is acptest.Connect whose agent side serves prompts under
+// Serve's own overlap policy, acp.PromptOverlapConcurrent, so a second
+// prompt on a session whose turn runs is refused by claimTurn, as through
+// Serve, rather than superseding the first (0089-MADR BR96, MR15). The pipes
+// close, and both connections and their handlers are awaited, when the test
+// ends; one that outlives five seconds fails the test, as acptest.Connect's.
+func connectConcurrent(t *testing.T, agent acp.Agent, client acp.Client) *acptest.Conn {
+	t.Helper()
+	rec := &sdkacptest.Recorder{}
+	toAgentR, toAgentW := io.Pipe()
+	toClientR, toClientW := io.Pipe()
+	quiet := acp.WithLogger(slog.New(slog.DiscardHandler))
+	c := &acptest.Conn{
+		Agent:    acp.NewAgentSideConnection(agent, toClientW, toAgentR, quiet, acp.WithPromptOverlapPolicy(acp.PromptOverlapConcurrent)),
+		Client:   acp.NewClientSideConnection(client, rec.Writer(toAgentW), rec.Reader(toClientR), quiet),
+		Recorder: rec,
+	}
+	t.Cleanup(func() {
+		for _, err := range []error{toAgentW.Close(), toClientW.Close()} {
+			if err != nil {
+				t.Errorf("connectConcurrent: close pipe: %v", err)
+			}
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		for _, conn := range []*acp.Connection{c.Agent.Connection(), c.Client.Connection()} {
+			if err := conn.WaitContext(ctx); errors.Is(err, context.DeadlineExceeded) {
+				t.Errorf("connectConcurrent: a connection or its handlers did not stop within 5s of its pipe closing")
+				return
+			}
+		}
+	})
+	return c
 }
 
 // script is session sid's script, made with one "done" reply when the test

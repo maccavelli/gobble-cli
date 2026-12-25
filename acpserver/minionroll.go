@@ -5,7 +5,6 @@ import (
 	"context"
 	"encoding/json/jsontext"
 	"log/slog"
-	"time"
 
 	acp "github.com/maccavelli/acp-go-sdk2"
 
@@ -283,44 +282,6 @@ func (a *Agent) runRollUp(parent, ms *liveSession, agent string, estimated bool)
 	prov := a.provOf(ms)
 	return rollUp{id: string(ms.id), agent: agent, provider: prov, model: model, entries: ms.log.Entries(),
 		upTo: lastMark(parent.log.Entries(), string(ms.id)), priced: a.modelOf(ms, prov, model).Priced, estimated: estimated}
-}
-
-// claimsOf is the number of turns s has claimed.
-func (a *Agent) claimsOf(s *liveSession) int {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	return s.claims
-}
-
-// waitTurn waits for minion s's turn to release, up to limit (closeWait,
-// read by the caller, as the run's goroutine outlives a test that changes
-// it), and says whether it did; a turn past the bound is rolled up as it
-// stands, estimated, as R137 rolls up a minion past closeWait (R375). A
-// session that has claimed no turn since it had claimed `since` of them, a
-// cancel having come before its handler claimed one, did not release one
-// either (R388). A limit of zero is no bound: a background run's goroutine
-// waits for its turn without one, since the claimant of its end, its parent's
-// cancelled response or a close, bounds it by closeWait (R416, R419).
-func (a *Agent) waitTurn(s *liveSession, since int, limit time.Duration) bool {
-	a.mu.Lock()
-	idle := s.idle
-	claimed := s.claims > since
-	a.mu.Unlock()
-	if idle == nil {
-		return claimed
-	}
-	if limit <= 0 {
-		<-idle
-		return true
-	}
-	t := time.NewTimer(limit)
-	defer t.Stop()
-	select {
-	case <-idle:
-		return true
-	case <-t.C:
-		return false
-	}
 }
 
 // reconcileMinions rolls up, at s's live prompt, each minion s spawned

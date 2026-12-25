@@ -436,6 +436,17 @@ func (h *heldAfterTool) Stream(ctx context.Context, _ *llm.Request) iter.Seq2[ll
 	}
 }
 
+// releasesServed is how many terminal releases ask's client received.
+func releasesServed(ask *askClient) int {
+	n := 0
+	for _, r := range ask.servedRequests() {
+		if strings.HasPrefix(r, "release ") {
+			n++
+		}
+	}
+	return n
+}
+
 // sweptOf says minion id's terminals were released on its root's minionConn:
 // its run ended and untracked, or its session closed (R21; 0089-MADR BR61b).
 func sweptOf(c *minionConn, id string) bool {
@@ -444,20 +455,39 @@ func sweptOf(c *minionConn, id string) bool {
 	return c.swept[acp.SessionId(id)]
 }
 
-// pastBound is a foreground run whose minion's turn a deaf model call holds past
-// R375's bound, as its goroutine reaches it after a cancel: the run is ended
-// `cancelled`, its call closed, and it is still tracked. release lets the call
-// go.
+// pastBound is a foreground run whose minion's turn a deaf model call holds
+// after the root's session/cancel: the call returns its cancelled report
+// within closeWait (T5), while the run's node stays Stopping and tracked until
+// its held call returns (T13). release lets the call go (0089-MADR BR78:
+// restated from R375's bound, the claimant and the written mark, which P5c
+// deletes).
 func pastBound(t *testing.T, row string) (b *bgFixture, run *minionRun, release func()) {
 	t.Helper()
-	setCloseWait(t, 1)
-	b = newBG(t, row, Options{ModelInfo: pricedInfo}, llmtest.Text("ok"))
+	return pastBoundWith(t, row, 1, nil)
+}
+
+// pastBoundWith is pastBound under a closeWait of wait, its outer client
+// served through wrap, advertising terminals, when set (0089-MADR BR114: a
+// close's terminal release is bounded by closeWait from its send, so a leg
+// that counts the releases a client receives needs a closeWait a release can
+// be sent within).
+func pastBoundWith(t *testing.T, row string, wait time.Duration, wrap func(*acptest.Client) acp.Client) (b *bgFixture, run *minionRun, release func()) {
+	t.Helper()
+	setCloseWait(t, wait)
+	if wrap != nil {
+		b = newBGTerminal(t, row, Options{ModelInfo: pricedInfo}, wrap, llmtest.Text("ok"))
+	} else {
+		b = newBG(t, row, Options{ModelInfo: pricedInfo}, llmtest.Text("ok"))
+	}
 	s2 := b.minion("s2", usageTurn("late", 1000, 100))
 	release, _ = deafBound(t, s2, 1) // let go by the test's own bound too, never to decide a pass
 	run = spawnMinion(t, row, b.minionFixture, b.root, minionJob("read")).(*minionRun)
 	<-s2.reached(1)
-	run.Cancel()
-	waitRun(t, row, run) // closed at the bound: the end is written and the slot given back
+	cancelRootOf(t, b.minionFixture, row+",BR78")
+	waitRun(t, row+",BR78,T5", run) // the call's cancelled return within closeWait; no end written yet
+	if n, ok := b.root.runs.Lookup("s2"); !ok || !n.Stopping {
+		t.Fatalf("[%s,BR78,T13] the run's node after its call returned: live %v, want Stopping", row, ok)
+	}
 	return b, run, release
 }
 
@@ -505,24 +535,47 @@ func rollUpPastCloseWaitStopping(t *testing.T) {
 // R429, R416). Restated by 0089-MADR BR70: the close, its deadline past,
 // abandons the run, and by its answer, the deaf call still held and the run's
 // node still live, it has released the run's terminals itself; then the call
-// is let go and the run's tail awaited (BR72).
+// is let go and the run's tail awaited (BR72). Restated by BR114: the minion
+// holds one terminal on a client that counts the releases it receives; the
+// close's deadline is past when it reaches its release, which it sends off
+// its own path, under its own bound: by the close's answer, or the release's
+// end after it (the hook afterCloseRelease), the client has received one
+// release.
 func rollUpPastCloseWaitCloseOneEnd(t *testing.T) {
-	b, run, release := pastBound(t, "R465")
+	ask := &askClient{}
+	b, run, release := pastBoundWith(t, "R465", 50*time.Millisecond, func(c *acptest.Client) acp.Client {
+		c.Terminals = &acptest.Terminals{} // the client makes and releases terminals
+		ask.Client = c
+		return ask
+	})
 	l := b.rootConn()
+	if _, err := l.CreateTerminal(t.Context(), acp.CreateTerminalRequest{SessionId: "s2", Command: "echo"}); err != nil {
+		t.Fatalf("[R465,BR114] s2's terminal: %v", err)
+	}
+	released := make(chan struct{})
+	b.a.afterCloseRelease = func(id acp.SessionId) { // set before the close starts
+		if id == "s2" {
+			close(released)
+		}
+	}
 	b.closing(t, "R465")()
 	if !sweptOf(l, "s2") {
-		t.Error("[R465,R429,BR70] the close answered without releasing the abandoned run's terminals")
+		t.Fatal("[R465,R429,BR70] the close answered without releasing the abandoned run's terminals")
 	}
 	if _, live := b.root.runs.Lookup("s2"); !live {
 		t.Error("[R465,R429,BR70] the run's node ended before the call was let go: the release is not the close's")
 	}
+	waitClosed(t, "R465,BR114", released, "the close's release of s2's terminal never ended")
+	if n := releasesServed(ask); n != 1 {
+		t.Errorf("[BR70,BR114] the client was sent %d terminal release(s), want 1: s2's, its root's close past its deadline", n)
+	}
 	release()
 	nodeEnded(t, "R465", b.root, run.Session())
-	if n, status := b.endsOf("s2"); n != 1 || status != "cancelled" {
-		t.Errorf("[R465,R416] the parent's file holds %d end(s), the last %q, want its one, written at the bound", n, status)
-	}
-	if ups := rollUpsOf(b.root.log.Entries(), "s2"); len(ups) != 1 {
-		t.Errorf("[R465,R416] %d roll-up(s), want one", len(ups))
+	// Restated by 0089-MADR BR78 (2): no claimant writes at the bound (K6), and
+	// the run's own end, once its call is let go, is refused by the seal (E9);
+	// its one end is reconciled at the next live prompt (L14, P5d's).
+	if n, status := b.endsOf("s2"); n != 0 {
+		t.Errorf("[R465,K6,E9,BR78] the sealed parent's file holds %d end(s) of the run, the last %q, want none", n, status)
 	}
 }
 
@@ -627,19 +680,16 @@ func rollUpEndLost(t *testing.T) {
 func rollUpNeverClaimed(t *testing.T) {
 	f := rollRoot(t, "R388", newRollStore(), &syncBuffer{})
 	ms := f.open(t, "R388", f.root, minionJob("read"), "s2")
-	if n := f.a.claimsOf(ms); n != 0 {
+	// Its claimed turns read directly, liveSession.claims under Agent.mu
+	// (0089-MADR BR92); its three waitTurn checks removed with waitTurn
+	// (BR61m).
+	f.a.mu.Lock()
+	n := ms.claims
+	f.a.mu.Unlock()
+	if n != 0 {
 		t.Fatalf("[R388] precondition: a minion's session just opened has claimed %d turn(s), want 0 (so Start's count before a run is 0)", n)
 	}
-	if f.a.waitTurn(ms, 0, closeWait) {
-		t.Errorf("[R388] a session that claimed no turn is reported released, so its roll-up would read exact")
-	}
 	f.prompt(t, "R388", "s2")
-	if !f.a.waitTurn(ms, 0, closeWait) {
-		t.Errorf("[R388] a session whose turn ran and ended is reported not released")
-	}
-	if f.a.waitTurn(ms, f.a.claimsOf(ms), closeWait) {
-		t.Errorf("[R388] a second run that claimed no turn is reported released")
-	}
 	run := runMinion(t, "R388", f, f.root, minionJob("read"))
 	ups := rollUpsOf(f.root.log.Entries(), run.Session())
 	if len(ups) != 1 {
@@ -874,7 +924,7 @@ func rollUpCancelWaits(t *testing.T) {
 		}})
 	run := spawnMinion(t, "R375", f, f.root, minionJob("read"))
 	waitClosed(t, "R375", held.entered, "the minion's model call never started")
-	run.Cancel()
+	cancelMinion(t, f.a, "R375,BR95", run.Session()) // the user's cancel of the minion (0089-MADR BR95)
 	waitClosed(t, "R375", held.cancelled, "the minion's model call never saw the cancel")
 	select { // the turn has not released, so the run must not end
 	case <-run.Done():
@@ -897,6 +947,9 @@ func rollUpCancelWaits(t *testing.T) {
 
 // rollUpPastCloseWait: a minion's turn still running at closeWait is rolled
 // up as it stands, marked estimated (R375, Q162); a turn that released is not.
+// Restated by 0089-MADR BR94 (2026-12-24, "Restate to one exact roll-up"):
+// the call returns at the bound, and the run's own goroutine writes one exact
+// roll-up at its real end (T11, K6).
 func rollUpPastCloseWait(t *testing.T) {
 	setCloseWait(t, 100*time.Millisecond) // its restore is registered before the change (R403)
 	held := &heldAfterTool{entered: make(chan struct{}), cancelled: make(chan struct{}), release: make(chan struct{})}
@@ -918,25 +971,32 @@ func rollUpPastCloseWait(t *testing.T) {
 	})
 	run := spawnMinion(t, "R375", f, f.root, minionJob("read"))
 	waitClosed(t, "R375", held.entered, "the minion's model call never started")
-	run.Cancel()
+	cancelRootOf(t, f, "R375,BR94") // the root's session/cancel (0089-MADR BR94)
 	waitClosed(t, "R375", held.cancelled, "the minion's model call never saw the cancel")
-	waitRun(t, "R375", run) // the turn is held, so the run ends at closeWait
-	ups := rollUpsOf(f.root.log.Entries(), run.Session())
-	if len(ups) != 1 {
-		t.Fatalf("[R375] %d roll-up(s) past closeWait, want 1", len(ups))
-	}
-	if est, unknown := usageFlags(ups[0].Usage); !est || unknown || ups[0].Usage.Input != 1000 {
-		t.Errorf("[R375] the roll-up past closeWait: estimated %v, costUnknown %v, input %d; want true, false, 1000 (what was counted)",
-			est, unknown, ups[0].Usage.Input)
+	waitRun(t, "R375,BR94,T5", run) // the turn is held: the call returns its cancelled report within closeWait
+	if n, ok := f.root.runs.Lookup(run.Session()); !ok || !n.Stopping {
+		t.Errorf("[R375,BR94,T13] the run's node after its call returned: live %v, want Stopping until its held call returns", ok)
 	}
 	// The held turn let go, the run's tail awaited before the test goes on
-	// (0089-MADR BR72).
+	// (0089-MADR BR72); the run's own goroutine writes its roll-up (K6, T11).
 	select {
 	case <-held.release:
 	default:
 		close(held.release)
 	}
 	nodeEnded(t, "R375", f.root, run.Session())
+	ups := rollUpsOf(f.root.log.Entries(), run.Session())
+	if len(ups) != 1 {
+		t.Fatalf("[R375] %d roll-up(s) past closeWait, want 1", len(ups))
+	}
+	// Restated by 0089-MADR BR94's 2026-12-24 ruling: no claimant writes at the
+	// bound (X5, K6); the one roll-up is the run's own, written at its real end
+	// from its complete log (T11), so it is exact. Only reconcile marks a
+	// roll-up estimated (R378).
+	if est, unknown := usageFlags(ups[0].Usage); est || unknown || ups[0].Usage.Input != 1000 {
+		t.Errorf("[R375,BR94,K6] the roll-up past closeWait: estimated %v, costUnknown %v, input %d; want false, false, 1000 (one exact roll-up at the run's real end)",
+			est, unknown, ups[0].Usage.Input)
+	}
 	// the roll-up of a turn that released is exact
 	g := rollRoot(t, "R375", newRollStore(), &syncBuffer{})
 	ok := runMinion(t, "R375", g, g.root, minionJob("read"))

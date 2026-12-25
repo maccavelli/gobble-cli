@@ -55,14 +55,13 @@ type minionTask struct {
 	// endNode removes before the node's End (0089-MADR BR71).
 	conn *minionConn
 
-	// owns says this task took the run's end claim (0076-MADR R416), so its
-	// top-level recover writes what its normal path left; gaveUp says a panic
-	// in the end's writes was recovered, after which they are never entered
-	// again (0089-MADR BR29); ending says the node has moved into Ending;
-	// spent is the run's roll-up's spend, which the owner reports before the
-	// node's End (BR47). All are the run goroutine's alone.
-	owns, gaveUp, ending bool
-	spent                subagent.Spend
+	// gaveUp says a panic in the end's writes was recovered, after which they
+	// are never entered again (0089-MADR BR29); ending says the node has moved
+	// into Ending; spent is the run's roll-up's spend, which the owner reports
+	// before the node's End (BR47). All are the run goroutine's alone, the one
+	// writer of its end (K6, T11).
+	gaveUp, ending bool
+	spent          subagent.Spend
 }
 
 // mark records in the node's written set that w landed (BR14, BR33).
@@ -95,25 +94,20 @@ func (t *minionTask) toEnding(in subagent.Input) {
 // openInput is the input of an open that failed: Cancelled when the run was
 // cancelled, OpenFailed otherwise.
 func (t *minionTask) openInput() subagent.Input {
-	if t.run.isCancelled() {
+	if t.run.stopped() {
 		return subagent.Cancelled
 	}
 	return subagent.OpenFailed
 }
 
-// endNode is the owner's last step: the run's final spend reported, its
-// binding removed (BR71), then its node's End on in, which gives its place
-// back, removes it, cancels its context and closes its done (0089-MADR BR3,
-// BR34, BR47). The spend is its
-// own roll-up's when its task took the run's claim, and the roll-up's of the
-// claimant that took it otherwise, once that claimant has kept it (BR50). The
-// test hook afterMinionSpend runs once the tree has taken the spend, before
-// the End.
+// endNode is the owner's last step: the run's final spend, its own
+// roll-up's, reported, its binding removed (BR71, BR80), then its node's End
+// on in, which gives its place back, removes it, cancels its context and
+// closes its done (0089-MADR BR3, BR34, BR47). The test hook afterMinionSpend
+// runs once the tree has taken the spend, before the End; afterNodeEnd right
+// after the End, before the rest of the tail (BR89).
 func (t *minionTask) endNode(in subagent.Input) {
 	spent := t.spent
-	if !t.owns && t.run.claimed.Load() {
-		spent = t.run.keptSpend()
-	}
 	if err := t.tree.SetSpent(t.node, spent); err != nil {
 		t.a.logger.Error("minion: its spend was refused", slog.String("session", string(t.run.id)), slog.String("error", err.Error()))
 	} else if hook := t.a.afterMinionSpend; hook != nil {
@@ -124,6 +118,9 @@ func (t *minionTask) endNode(in subagent.Input) {
 	}
 	if err := t.tree.End(t.node, in); err != nil {
 		t.a.logger.Error("minion: its node did not end", slog.String("session", string(t.run.id)), slog.String("error", err.Error()))
+	}
+	if hook := t.a.afterNodeEnd; hook != nil {
+		hook(t.run)
 	}
 	t.a.mu.Lock()
 	delete(t.a.abandoned, t.run.id) // an abandoned run is no longer one once it ends (0089-MADR L14)
@@ -177,18 +174,35 @@ func (t *minionTask) setOutcome(o subagent.Outcome) {
 	t.run.outcome = o
 }
 
-// claimEnd takes the run's end claim, the one writer of its end (0076-MADR
-// R416, kept until P5), or says this task already took it: a claimant that
-// wrote the end leaves nothing to write (0089-MADR BR18, BR29).
-func (t *minionTask) claimEnd(ctx context.Context) bool {
-	if !t.owns {
-		t.owns = t.run.claim()
+// joinChildren is B16's join, on every path a run ends, before its end's
+// writes and its node's context's cancel: each live child of the run's
+// session ms stopped with CauseParentEnded (Tree.Stop closes its signal and
+// its subtree's), then cancelled through its binding, then its node's done
+// waited for, or its root's abandon, closed when a close's deadline abandons
+// a run (0089-MADR B16, E8, MR15 path 15).
+func (t *minionTask) joinChildren(ms *liveSession) {
+	if ms == nil || t.conn == nil {
+		return
 	}
-	if !t.owns {
-		t.a.logger.WarnContext(ctx, "minion: its end came after an earlier claimant wrote it; dropped",
-			slog.String("session", string(t.run.id)), slog.String("parent", string(t.run.parent.id)))
+	kids := t.conn.childrenOf(ms)
+	for _, k := range kids {
+		t.tree.Stop(string(k.id), subagent.CauseParentEnded)
 	}
-	return t.owns
+	t.conn.cancelStopped()
+	abandon := rootOf(t.run.parent).abandon
+	for _, k := range kids {
+		k.mu.Lock()
+		n := k.node
+		k.mu.Unlock()
+		if n == nil {
+			continue
+		}
+		select {
+		case <-n.Done():
+		case <-abandon:
+			return
+		}
+	}
 }
 
 // guardEnd runs write, the run's end writes of the entries in want, under
@@ -236,9 +250,6 @@ func (t *minionTask) guardEnd(ctx context.Context, want subagent.Written, write 
 // every entry landed.
 func (t *minionTask) endForeground(ctx context.Context, ms *liveSession, o subagent.Outcome, estimated bool) subagent.Outcome {
 	a, run := t.a, t.run
-	if !t.claimEnd(ctx) {
-		return o
-	}
 	if !t.guardEnd(ctx, subagent.WrittenRollUp|subagent.WrittenEnd, func() {
 		if !t.has(subagent.WrittenRollUp) {
 			r := a.rollUpOf(run, ms, estimated)
@@ -262,9 +273,6 @@ func (t *minionTask) endForeground(ctx context.Context, ms *liveSession, o subag
 // once.
 func (t *minionTask) endBackground(ctx context.Context, ms *liveSession, o subagent.Outcome, estimated bool) {
 	a, run := t.a, t.run
-	if !t.claimEnd(ctx) {
-		return
-	}
 	text := reportTextOf(run, o)
 	delivered := false
 	want := subagent.WrittenReport | subagent.WrittenRollUp | subagent.WrittenEnd
@@ -296,6 +304,9 @@ func (t *minionTask) endBackground(ctx context.Context, ms *liveSession, o subag
 	}
 	t.setOutcome(o) // valid once Done is closed
 	run.inbox.Finished(run.ticket, reportMessage(text))
+	if hook := a.afterInboxFinished; hook != nil {
+		hook(run) // BR115: between the ticket's Finished and the run's done
+	}
 	run.finish() // Done closes with nothing outstanding for the run
 }
 
@@ -314,19 +325,20 @@ type turnResult struct {
 }
 
 // foregroundTurn claims minion ms's turn and runs it on a turn goroutine of
-// its own, then waits for the first of its answer and ctx's end, the run's
-// cancel: a turn deaf to its cancel holds that goroutine, not the run's, so
-// R375's bound, which the caller's waitTurn keeps, still ends the run
-// (0089-MADR BR17). A panic on the turn goroutine is recovered there, after
-// the turn's claim is released, logged there once with its stack, so a panic
-// after the run's cancel, whose result no one reads, is logged too, and
+// its own, and returns the channel its answer comes on: a turn deaf to its
+// cancel holds that goroutine, not the run's, so the run's wait, which reads
+// its node's signal, still returns its call (0089-MADR BR17, T5). A refused
+// claim's error comes on the channel at once. A panic on the turn goroutine
+// is recovered there, after the turn's claim is released, logged there once
+// with its stack, so a panic after the run's cancel is logged too, and
 // returned as a *turnPanic (BR18).
-func (t *minionTask) foregroundTurn(ctx context.Context, ms *liveSession, prompt string) (acp.PromptResponse, error) {
+func (t *minionTask) foregroundTurn(ctx context.Context, ms *liveSession, prompt string) <-chan turnResult {
+	res := make(chan turnResult, 1) // the turn never waits for its run
 	turn, err := t.a.claimMinionTurn(ctx, ms, prompt)
 	if err != nil {
-		return acp.PromptResponse{}, err
+		res <- turnResult{err: err}
+		return res
 	}
-	res := make(chan turnResult, 1) // the turn never waits for a run past its bound
 	go func() {
 		defer func() {
 			if v := recover(); v != nil {
@@ -337,17 +349,7 @@ func (t *minionTask) foregroundTurn(ctx context.Context, ms *liveSession, prompt
 		resp, err := turn()
 		res <- turnResult{resp: resp, err: err}
 	}()
-	select {
-	case r := <-res:
-		return r.resp, r.err
-	case <-ctx.Done():
-		select {
-		case r := <-res: // answered as it was cancelled: the answer stands
-			return r.resp, r.err
-		default:
-			return acp.PromptResponse{}, ctx.Err()
-		}
-	}
+	return res
 }
 
 // claimMinionTurn claims minion ms's turn for a direct turn on prompt, a

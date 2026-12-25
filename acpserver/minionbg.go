@@ -8,8 +8,8 @@ import (
 	"log/slog"
 	"maps"
 	"runtime/debug"
+	"slices"
 	"strings"
-	"sync"
 	"time"
 
 	acp "github.com/maccavelli/acp-go-sdk2"
@@ -121,6 +121,8 @@ func (a *Agent) minionLines(s *liveSession) []string {
 				state = statusInterrupted
 			case run.opened() == nil:
 				state = "queued"
+			case a.runStopping(root, run): // its node Stopping, its end not yet written (0089-MADR E6, BR61g)
+				state = statusStopping
 			default:
 				state = "running"
 			}
@@ -205,9 +207,43 @@ func (a *Agent) backgroundOf(s *liveSession) agent.Background {
 	canStart := s.minion == nil && s.subagents.Enabled && a.offerMinions ||
 		s.minion != nil && s.minion.depth == 1 && a.limits.MaxDepth == 2
 	if canStart || s.inbox.Outstanding() > 0 || s.inbox.Pending() > 0 {
-		return s.inbox
+		return turnBackground{Inbox: s.inbox}
 	}
 	return nil
+}
+
+// turnBackground is a turn's Background: s's inbox, whose Outstanding counts
+// only the runs whose node is not Stopping, so a new turn's end-of-turn wait
+// (T1) does not wait on runs an earlier cancel stopped; their reports arrive
+// later as background results (0089-MADR T13, MR4).
+type turnBackground struct {
+	*subagent.Inbox
+}
+
+// Outstanding is the inbox's runs going: started, not finished and not
+// Stopping, in the inbox's one read under its own lock (Inbox.Going), not two
+// reads of two sources (0089-MADR BR115).
+func (b turnBackground) Outstanding() int {
+	return b.Going()
+}
+
+// stoppingRuns are s's background runs whose node is Stopping (T13).
+func (a *Agent) stoppingRuns(s *liveSession) []*minionRun {
+	return slices.DeleteFunc(a.runsOf(s), func(r *minionRun) bool { return !a.runIsStopping(s, r) })
+}
+
+// runIsStopping says run's node, in its root's tree, is Stopping.
+func (a *Agent) runIsStopping(s *liveSession, run *minionRun) bool {
+	n, ok := rootOf(s).runs.Lookup(string(run.id))
+	return ok && n.Stopping
+}
+
+// rootOf is s's root: s itself, or its minion's root.
+func rootOf(s *liveSession) *liveSession {
+	if s.minion != nil {
+		return s.minion.root
+	}
+	return s
 }
 
 // outOf is the updates of s's running turn, nil with none.
@@ -229,18 +265,17 @@ func (a *Agent) writeSpawnAt(ctx context.Context, parent *liveSession, job subag
 	return parent.append(context.WithoutCancel(ctx), a.now(), e)
 }
 
-// outcomeOf is the end of a run that stopped before its minion's turn did: a
-// cancel is cancelled, anything else failed with err.
+// outcomeOf is the end of a run that stopped before its minion's turn did:
+// a stop's status read from its signal's cause, interrupted for a close's
+// and cancelled for a cancel's (0089-MADR L2, DF3, B12, B13), anything else
+// failed with err.
 func (r *minionRun) outcomeOf(err error) subagent.Outcome {
+	stop := r.stopStatus()
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	o := subagent.Outcome{Session: string(r.id), ToolCalls: r.calls, Touched: append([]string(nil), r.touched...)}
-	if r.closed { // its root's close stopped it (0089-MADR L2, DF3)
-		o.Status = statusInterrupted
-		return o
-	}
-	if r.cancelled || r.ctx.Err() != nil {
-		o.Status = statusCancelled
+	if stop != "" {
+		o.Status = stop
 		return o
 	}
 	o.Status, o.Err = statusFailed, err
@@ -249,55 +284,57 @@ func (r *minionRun) outcomeOf(err error) subagent.Outcome {
 
 // runBackground is a background run's goroutine, its node's one owner: its
 // slot, its session, its turn, run inline, then its Ending, which every path
-// out of it makes (R425): the node's move into Ending, its end written
-// through the claim, its own close (0089-MADR L16, L23), the test hook
-// afterEndWritten (BR55), and the node's End, its untrack just before it
-// (BR71), after the test hook afterRunEnd, so in R447's window its node is
-// still found, its end written (BR45); its terminals are released after the
-// End. A run stopped before it opens ends without
-// opening (L11). A panic on it, its turn's included, is recovered at its
-// top: the run ends failed "internal error", and its end writes only the
-// entries the written set lacks, through the claim (0089-MADR B14, B30,
-// BR14, BR18).
+// out of it makes (R425): the node's move into Ending, which freezes its
+// signal; its children stopped and joined (0089-MADR B16, E8); its outcome,
+// a stop's read from its signal's cause (B12, B13, BR90); its end written by
+// its own goroutine, the one writer (K6, T11); its own close (L16, L23); the
+// test hook afterEndWritten (BR55); and the node's End, its untrack just
+// before it (BR71, BR80), the test hook afterNodeEnd just after (BR89); its
+// terminals are released after the End. A run stopped before it opens ends
+// without opening (L11, B28). A panic on it, its turn's included, is
+// recovered at its top: the run ends failed "internal error", its children
+// joined first, and its end writes only the entries the written set lacks
+// (B14, B30, BR14, BR18).
 func (t *minionTask) runBackground(ctx context.Context, stop context.CancelFunc, c *minionConn) {
 	a, run := t.a, t.run
 	parent, job := run.parent, run.job
 	quiet := context.WithoutCancel(ctx)
 	var (
-		ms        *liveSession
-		own       *liveSession // the session its own close closes, opened even when its opened mark failed (BR61d (1))
-		o         = subagent.Outcome{Session: string(run.id), Status: statusFailed, Err: errors.New("the minion's run ended before it reported")}
-		estimated bool
-		in        = subagent.Panicked // the input of its move into Ending, set on each path out
+		ms      *liveSession
+		own     *liveSession // the session its own close closes, opened even when its opened mark failed (BR61d (1))
+		o       = subagent.Outcome{Session: string(run.id), Status: statusFailed, Err: errors.New("the minion's run ended before it reported")}
+		outcome func() subagent.Outcome // the outcome, read once the node is in Ending
+		in      = subagent.Panicked     // the input of its move into Ending, set on each path out
 	)
 	defer stop()
 	defer c.releaseTerminals(quiet, run.id) // after the node's End, whose untrack came first (BR71)
-	// The node's End, the untrack just before it, after afterRunEnd (BR45, BR71).
+	// The node's End, the untrack just before it (BR45, BR71, BR80).
 	defer func() { t.endNode(subagent.EndWritten) }()
-	// After the end, before the node's End and the untrack (R447's test hook,
-	// nil outside tests).
-	defer func() {
-		if a.afterRunEnd != nil {
-			a.afterRunEnd(run)
-		}
-	}()
 	defer func() {
 		if v := recover(); v != nil {
-			o, estimated, in = t.panicked(v, debug.Stack()), false, subagent.Panicked
+			o, outcome, in = t.panicked(v, debug.Stack()), nil, subagent.Panicked
 		}
 		t.toEnding(in)
-		t.endBackground(quiet, ms, o, estimated)
+		t.joinChildren(own) // B16: before any end write and the node's context's cancel
+		if outcome != nil {
+			o = outcome()
+		}
+		t.endBackground(quiet, ms, o, false)
 		a.ownClose(own)
 		if hook := a.afterEndWritten; hook != nil {
 			hook(run)
 		}
 	}()
-	if err := t.tree.WaitSlot(ctx, t.node); err != nil {
-		o, in = run.outcomeOf(err), subagent.Cancelled // a queued minion's turn was cancelled: it never starts (R402, B2)
+	if run.stopped() { // stopped while admitted or queued, before its slot's wait (B28)
+		outcome, in = func() subagent.Outcome { return run.outcomeOf(context.Cause(ctx)) }, subagent.Cancelled
 		return
 	}
-	if run.isCancelled() { // stopped before its open, a close's stop among them: it never opens (L11)
-		o, in = run.outcomeOf(context.Cause(ctx)), subagent.Cancelled
+	if err := t.tree.WaitSlot(ctx, t.node); err != nil {
+		outcome, in = func() subagent.Outcome { return run.outcomeOf(err) }, subagent.Cancelled // a queued minion stopped: it never starts (R402, B2)
+		return
+	}
+	if run.stopped() { // stopped before its open, a close's stop among them: it never opens (L11)
+		outcome, in = func() subagent.Outcome { return run.outcomeOf(context.Cause(ctx)) }, subagent.Cancelled
 		return
 	}
 	ms, err := a.openMinion(ctx, parent, job, run.id)
@@ -314,32 +351,31 @@ func (t *minionTask) runBackground(ctx context.Context, stop context.CancelFunc,
 		}
 	}
 	if err != nil {
-		o, in = run.outcomeOf(err), t.openInput() // R424
+		in = t.openInput()
+		outcome = func() subagent.Outcome { return run.outcomeOf(err) } // R424
 		return
 	}
 	t.move(subagent.Opened)
 	run.bind(a, ms) // sealed as it binds when a close abandoned it while opening (BR77)
-	claims := a.claimsOf(ms)
 	// Its turn, claimed through the one entry point and run inline here
-	// (0089-MADR BR17); a refused claim runs nothing.
+	// (0089-MADR BR17); a refused claim runs nothing. No bound of its own:
+	// it ends when its turn does, its status by its signal's cause (B12,
+	// B13); a context's end decides nothing (MR1, BR90).
 	var resp acp.PromptResponse
 	turn, err := a.claimMinionTurn(ctx, ms, job.Request.Prompt)
 	if err == nil {
 		resp, err = turn()
 	}
-	if ctx.Err() != nil {
-		run.mu.Lock()
-		run.cancelled = true // the parent's turn ended it
-		run.mu.Unlock()
+	if hook := a.afterMinionTurn; hook != nil {
+		hook(run)
 	}
-	run.settle(resp, err)
-	// No bound of its own: the claimant of its end, its parent's cancelled
-	// response or a close, bounds it by closeWait (R416, R419).
-	released := a.waitTurn(ms, claims, 0)
-	o, estimated = run.Outcome(), !released
 	in = subagent.TurnReturned
-	if run.isCancelled() {
+	if run.stopped() {
 		in = subagent.Cancelled
+	}
+	outcome = func() subagent.Outcome {
+		run.settle(resp, err)
+		return run.Outcome()
 	}
 }
 
@@ -351,10 +387,6 @@ func (a *Agent) writeOpened(ctx context.Context, parent, ms *liveSession) error 
 	}
 	return parent.append(context.WithoutCancel(ctx), a.now(), e)
 }
-
-// claim takes the right to write the run's end: it is true once, for the
-// first of the run's goroutine and an expiry's claimant (R416).
-func (r *minionRun) claim() bool { return r.claimed.CompareAndSwap(false, true) }
 
 // finish closes the run's done channel, once.
 func (r *minionRun) finish() { r.finishOnce.Do(func() { close(r.done) }) }
@@ -394,77 +426,6 @@ func (r *minionRun) bind(a *Agent, ms *liveSession) {
 	}
 }
 
-// expireRun ends a run still going when its parent's cancelled turn has waited
-// closeWait for it: its own tracked runs that have not ended first, deepest
-// first, then its claim, report, roll-up so far, estimated, and end
-// `interrupted` (R419, R464).
-func (a *Agent) expireRun(ctx context.Context, run *minionRun) {
-	if ms := run.opened(); ms != nil {
-		for _, k := range a.runsOf(ms) {
-			a.expireRun(ctx, k)
-		}
-	}
-	a.claimRun(ctx, run, "it did not end in time after its parent's turn was cancelled")
-}
-
-// claimRun is a claimant's end of run other than its goroutine's, an expiry's or
-// a close's: it takes the claim (false when another writer has it, which the
-// caller waits for), marks the run, so that it shows `stopping` while its turn
-// runs (R447), and writes its end `interrupted` with its roll-up so far,
-// estimated, and for a background run its report (R137, R416, R419). It keeps
-// that roll-up's spend on the run, which the run's goroutine reports at its
-// node's end (0089-MADR BR50). A foreground run's goroutine closes its call
-// itself (R465). The run keeps its place: it returns at its node's End, after
-// its turn's real end (0089-MADR BR34, B20). A run whose spawn entry was never
-// written, its start failed or not yet done, is no run of its parent's file:
-// nothing is claimed or written, and nothing waits for it (0089-MADR BR53,
-// A9).
-func (a *Agent) claimRun(ctx context.Context, run *minionRun, why string) bool {
-	if !run.spawnWritten() {
-		return true
-	}
-	if !run.claim() {
-		return false
-	}
-	run.mark()
-	run.mu.Lock()
-	o := subagent.Outcome{Session: string(run.id), Status: statusInterrupted, ToolCalls: run.calls, Touched: append([]string(nil), run.touched...)}
-	run.mu.Unlock()
-	a.logger.WarnContext(ctx, "minion: a claimant ended it before its turn did; ended interrupted", slog.String("why", why),
-		slog.String("session", string(run.id)), slog.String("parent", string(run.parent.id)), slog.Duration("waited", closeWait))
-	if !run.background {
-		run.keepSpend(spendOf(a.rollRun(ctx, run, run.opened(), o, true)))
-		return true
-	}
-	a.settleRun(ctx, run, run.opened(), o, true)
-	return true
-}
-
-// settleRun writes a background run's end, for the claimant: its report first
-// (R414), the call's completion (R91), the roll-up and end (R375), whose spend
-// it keeps on the run (0089-MADR BR50), and then the ticket's Finished, once
-// (R425): claimRun saw the run's spawn mark, set with its ticket, so the
-// ticket is the run's own (BR54).
-func (a *Agent) settleRun(ctx context.Context, run *minionRun, ms *liveSession, o subagent.Outcome, estimated bool) {
-	text := a.reportRun(ctx, run, o)
-	run.keepSpend(spendOf(a.rollRun(ctx, run, ms, o, estimated)))
-	run.mu.Lock()
-	run.outcome = o // valid once Done is closed
-	run.mu.Unlock()
-	run.inbox.Finished(run.ticket, reportMessage(text))
-	run.finish() // Done closes with nothing outstanding for the run
-}
-
-// reportRun writes o's report to the parent's file, makes it known to the
-// turn as undelivered, and completes the parent's open call with it; it
-// returns the report's text. A report whose append fails is logged and still
-// delivered, from memory; after a restart the run reads as R415 says (R423).
-func (a *Agent) reportRun(ctx context.Context, run *minionRun, o subagent.Outcome) string {
-	text := reportTextOf(run, o)
-	a.deliverReport(run, o, text, a.appendReport(ctx, run, o, text))
-	return text
-}
-
 // reportTextOf is the text of o's report of run.
 func reportTextOf(run *minionRun, o subagent.Outcome) string {
 	if run.job.Report != nil {
@@ -492,14 +453,6 @@ func (a *Agent) appendReport(ctx context.Context, run *minionRun, o subagent.Out
 func (a *Agent) deliverReport(run *minionRun, o subagent.Outcome, text, id string) {
 	a.noteReport(run.parent, text, string(run.id), id)
 	run.completeCall(o, text, run.job.Request.Description)
-}
-
-// rollRun writes the run's roll-up and end to the parent's file (R375), and
-// returns the roll-up.
-func (a *Agent) rollRun(ctx context.Context, run *minionRun, ms *liveSession, o subagent.Outcome, estimated bool) rollUp {
-	r := a.rollUpOf(run, ms, estimated)
-	a.writeRollUp(ctx, run.parent, r, string(o.Status), o.ToolCalls)
-	return r
 }
 
 // rollUpOf is run's roll-up: the opened session's usage, or a roll-up of
@@ -601,28 +554,48 @@ func (a *Agent) trackedRun(root *liveSession, id string) *minionRun {
 	return c.runOf(acp.SessionId(id))
 }
 
-// settleTurn is the end of a turn that started minions: it holds the response
-// while minions run when the turn ended by error, max_turn_requests, refusal or
-// the guard's halt (R98, R418), answering `cancelled` with the held outcome if
-// the user cancels meanwhile (R147); and a cancelled response waits for the
-// turn's minions, each bounded by closeWait (R419). Its updates are sealed with
-// the response (ACP-22).
-func (a *Agent) settleTurn(turnCtx context.Context, s *liveSession, out *updates, resp acp.PromptResponse, err error) (acp.PromptResponse, error) {
+// settleTurn is the end of a turn that started minions (0089-MADR T1, T3,
+// T4, T13, MR14). Its one interrupt is the turn's stop signal (turnSignal): a
+// context's end decides nothing. A turn that answered cancelled, its context
+// ended, waits for that signal, which every path that ends the context closes;
+// then a cancel cause drains, waiting for the turn's runs' done within
+// closeWait, ended at once by inputEnded (T4, L22), and a close cause returns
+// at once. Any other answer is held while runs not Stopping go, when the turn
+// ended by error, max_turn_requests, refusal or the guard's halt (R98, R418),
+// until they end or the signal closes; a closed signal answers `cancelled`
+// with the held outcome (R147), after the same drain for a cancel cause. A
+// run Stopping holds nothing (T13). Its updates are sealed with the response
+// (ACP-22).
+func (a *Agent) settleTurn(ctx context.Context, s *liveSession, out *updates, resp acp.PromptResponse, err error) (acp.PromptResponse, error) {
 	defer out.seal()
-	defer a.endWatch(s)
-	if s.inbox.Outstanding() == 0 {
+	runs := a.runsOf(s)
+	if len(runs) == 0 {
 		return resp, err
 	}
+	sig := a.turnSignal(s)
 	if cancelled := err == nil && resp.StopReason == acp.StopReasonCancelled; cancelled {
-		a.awaitRuns(context.WithoutCancel(turnCtx), s)
+		if sig != nil {
+			<-sig.Stopped()
+			if cancelCause(sig.Cause()) {
+				a.drainRuns(runs)
+			}
+		}
 		return resp, err
 	}
-	if s.inbox.Drained(turnCtx) {
+	if len(runs) == len(a.stoppingRuns(s)) {
 		return resp, err
 	}
-	// Cancelled during the hold: the minions end cancelled, and the response
-	// is cancelled, holding what the turn had ended with.
-	a.awaitRuns(context.WithoutCancel(turnCtx), s)
+	sigCtx, release := signalContext(ctx, sig)
+	drained := a.holdTurn(sigCtx, s, sig)
+	release()
+	if drained {
+		return resp, err
+	}
+	// The signal closed during the hold: the response is cancelled, holding
+	// what the turn had ended with, once a cancel's runs have drained.
+	if cancelCause(sig.Cause()) {
+		a.drainRuns(a.runsOf(s))
+	}
 	held := acpext.HeldOutcome{}
 	if err != nil {
 		held.Error = errorOf(err)
@@ -647,8 +620,91 @@ func (a *Agent) settleTurn(turnCtx context.Context, s *liveSession, out *updates
 	return resp, nil
 }
 
+// holdTurn is settleTurn's hold (0089-MADR T3, T13, BR101): it waits on the
+// inbox, under ctx, until turnBackground's count, the runs going (started,
+// not finished, not Stopping: Inbox.Going, BR115), is 0, and says so, or
+// until ctx ends, and says not. A stop that makes a run Stopping wakes the
+// inbox with the run's ticket marked (BR107), so the count is read again.
+// The signal is read before the count: a stop closes it before it makes its
+// runs Stopping, so a closed signal is never taken for a drain. The reports
+// its waits take are put back for the next prompt (R98).
+func (a *Agent) holdTurn(ctx context.Context, s *liveSession, sig *subagent.StopSignal) bool {
+	bg := turnBackground{Inbox: s.inbox}
+	var taken []llm.Message
+	defer func() { s.inbox.Restore(taken) }()
+	for {
+		if ctx.Err() != nil || sig != nil && chanClosed(sig.Stopped()) {
+			return false
+		}
+		if bg.Outstanding() == 0 {
+			return true
+		}
+		taken = append(taken, s.inbox.Wait(ctx)...)
+	}
+}
+
 // metaHeld is _meta.gobble's member for a held response cancelled (R147).
 const metaHeld = "heldOutcome"
+
+// turnSignal is the stop signal of s's running turn: a root's, begun by
+// claimTurn (Tree.BeginTurn); a minion's, its run's node's; nil for a
+// minion's direct turn with no run (0089-MADR MR14, T4, T5).
+func (a *Agent) turnSignal(s *liveSession) *subagent.StopSignal {
+	if s.minion == nil {
+		a.mu.Lock()
+		defer a.mu.Unlock()
+		return s.turnBegun
+	}
+	if run := a.trackedRun(rootOf(s), string(s.id)); run != nil {
+		return run.signal()
+	}
+	return nil
+}
+
+// cancelCause says c is a cancel's cause, whose waits drain (CauseUser,
+// CauseTurn, CauseHalt, CauseParentEnded), not a close's (CauseClose,
+// CauseExit), whose waits return at once (0089-MADR "The stop signal").
+func cancelCause(c subagent.Cause) bool {
+	return c != subagent.CauseNone && c != subagent.CauseClose && c != subagent.CauseExit
+}
+
+// drainRuns is a cancelled turn's drain: it waits for each run's done within
+// one closeWait, and ends at once when the connection's input ends (0089-MADR
+// T4, L22). It is bounded, and reads no context.
+func (a *Agent) drainRuns(runs []*minionRun) {
+	dl := newDeadline(closeWait)
+	defer dl.stop()
+	for _, r := range runs {
+		select {
+		case <-r.done:
+		case <-dl.c:
+			return
+		case <-a.inputEnded:
+			return
+		}
+	}
+}
+
+// signalContext is a context cancelled when sig closes, for the inbox's
+// waits, which take a context; release ends its goroutine and returns once it
+// has. A nil sig's is never cancelled. It keeps parent's values and never
+// ends with parent: a context's end decides nothing (T1, MR1).
+func signalContext(parent context.Context, sig *subagent.StopSignal) (ctx context.Context, release func()) {
+	ctx, cancel := context.WithCancel(context.WithoutCancel(parent))
+	if sig == nil {
+		return ctx, cancel
+	}
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		select {
+		case <-sig.Stopped():
+			cancel()
+		case <-ctx.Done():
+		}
+	}()
+	return ctx, func() { cancel(); <-done }
+}
 
 // errorOf is err as the error data a client reads: its request error's own
 // data when it has one.
@@ -660,96 +716,6 @@ func errorOf(err error) *acpext.ErrorData {
 		}
 	}
 	return &acpext.ErrorData{Error: err.Error()}
-}
-
-// awaitRuns waits for each of s's background runs to end, all within the one
-// closeWait of the turn's cancel, which R464's timer counts and whose claim
-// ends the runs still going (R419, R421, R464).
-func (a *Agent) awaitRuns(ctx context.Context, s *liveSession) {
-	runs := a.runsOf(s)
-	e := a.watchTurn(ctx, s)
-	e.start() // a turn that ended without a cancel of its context starts the deadline here, once
-	for _, r := range runs {
-		select {
-		case <-r.done:
-		case <-e.fired:
-			return
-		}
-	}
-}
-
-// turnExpiry is the one deadline of a turn's background runs after its cancel:
-// closeWait from the end of the turn's context, whether its loop returned or a
-// tool of its own holds it, and shared by awaitRuns, which never starts a second
-// one (R419, R421, R464). At the deadline it claims each run of the turn still
-// going, a run's own tracked runs first; fired closes once those claims are
-// written.
-type turnExpiry struct {
-	a     *Agent
-	s     *liveSession
-	ctx   context.Context // without the turn's cancel: the claims' entries are written after it
-	turn  int             // the session's claimed turns when the expiry was made: it belongs to that turn
-	limit time.Duration   // closeWait as it stood when the turn's first run started
-	fired chan struct{}
-
-	mu    sync.Mutex
-	timer *time.Timer
-	watch func() bool // stops the context's watcher
-	begun bool
-}
-
-// watchTurn is s's running turn's expiry, made with the turn's first background
-// run and started when ctx, a context of the turn's, ends. An expiry left by an
-// earlier turn is replaced.
-func (a *Agent) watchTurn(ctx context.Context, s *liveSession) *turnExpiry {
-	a.mu.Lock()
-	if e := s.expiry; e != nil && e.turn == s.claims {
-		a.mu.Unlock()
-		return e
-	}
-	old := s.expiry
-	e := &turnExpiry{a: a, s: s, ctx: context.WithoutCancel(ctx), turn: s.claims, limit: closeWait, fired: make(chan struct{})}
-	s.expiry = e
-	a.mu.Unlock()
-	if old != nil {
-		old.stop()
-	}
-	e.mu.Lock()
-	e.watch = context.AfterFunc(ctx, e.start)
-	e.mu.Unlock()
-	return e
-}
-
-// start begins the deadline, once.
-func (e *turnExpiry) start() {
-	e.mu.Lock()
-	defer e.mu.Unlock()
-	if e.begun {
-		return
-	}
-	e.begun = true
-	e.timer = time.AfterFunc(e.limit, e.fire)
-}
-
-// fire is the deadline: each run of the turn still going is claimed.
-func (e *turnExpiry) fire() {
-	for _, r := range e.a.runsOf(e.s) {
-		e.a.expireRun(e.ctx, r)
-	}
-	close(e.fired)
-}
-
-// stop ends the watch and the deadline, when the turn is over.
-func (e *turnExpiry) stop() {
-	e.mu.Lock()
-	defer e.mu.Unlock()
-	if e.watch != nil {
-		e.watch()
-	}
-	if e.timer != nil {
-		e.timer.Stop()
-	}
-	e.begun = true
 }
 
 // deadline is a close's one closeWait: c closes when it runs out. The root's
@@ -769,6 +735,44 @@ func newDeadline(d time.Duration) *deadline {
 
 func (d *deadline) stop() { d.t.Stop() }
 
+// awaitBy waits for each of dones to close, until at; one at or before now
+// waits for none (0089-MADR BR114: a close waits for its releases only until
+// its own deadline).
+func awaitBy(dones []<-chan struct{}, at time.Time) {
+	if len(dones) == 0 {
+		return
+	}
+	t := time.NewTimer(time.Until(at))
+	defer t.Stop()
+	for _, done := range dones {
+		select {
+		case <-done:
+		case <-t.C:
+			return
+		}
+	}
+}
+
+// eitherDeadline is dl whose channel also closes when end does: a close's
+// wait that the connection's input's end ends (0089-MADR L22). release ends
+// its goroutine and returns once it has; it does not stop dl.
+func eitherDeadline(dl *deadline, end <-chan struct{}) (wait *deadline, release func()) {
+	c := make(chan struct{})
+	quit := make(chan struct{})
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		select {
+		case <-dl.c:
+			close(c)
+		case <-end:
+			close(c)
+		case <-quit:
+		}
+	}()
+	return &deadline{c: c, t: dl.t, at: dl.at}, func() { close(quit); <-done }
+}
+
 // chanClosed says ch is closed.
 func chanClosed(ch <-chan struct{}) bool {
 	select {
@@ -776,16 +780,5 @@ func chanClosed(ch <-chan struct{}) bool {
 		return true
 	default:
 		return false
-	}
-}
-
-// endWatch drops s's expiry as its turn ends.
-func (a *Agent) endWatch(s *liveSession) {
-	a.mu.Lock()
-	e := s.expiry
-	s.expiry = nil
-	a.mu.Unlock()
-	if e != nil {
-		e.stop()
 	}
 }

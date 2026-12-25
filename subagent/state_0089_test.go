@@ -56,6 +56,7 @@ func TestNext_0089(t *testing.T) {
 		nextIs(t, "B16", Ending, EndWritten, Ended)
 	})
 	t.Run("cause_precedence", causePrecedence)
+	t.Run("frozen_reported", frozenReported)
 	t.Run("awaiting_predecessor", func(t *testing.T) {
 		nextIs(t, "RS6", AwaitingPredecessor, PredecessorEnded, Queued)
 		nextRefused(t, "RS6", AwaitingPredecessor, SlotGranted)
@@ -157,5 +158,34 @@ func causePrecedence(t *testing.T) {
 		if got := s.Cause(); got != p.want {
 			t.Errorf("[B21] %s then %s: cause %s, want %s", causeName(p.first), causeName(p.second), causeName(got), causeName(p.want))
 		}
+	}
+}
+
+// frozenReported: a signal reports its freeze (0089-MADR BR112): a new one
+// is not frozen; after Freeze it is, and a later Close still closes the
+// channel and keeps the cause recorded before the freeze (B21).
+func frozenReported(t *testing.T) {
+	var s StopSignal
+	if s.Frozen() {
+		t.Fatal("[BR112] a new signal reports frozen, want not")
+	}
+	s.Close(CauseTurn)
+	if s.Frozen() {
+		t.Error("[BR112] a closed signal reports frozen before Freeze, want not")
+	}
+	s.Freeze()
+	if !s.Frozen() {
+		t.Fatal("[BR112] Frozen is false after Freeze, want true")
+	}
+	var open StopSignal
+	open.Freeze()
+	if !open.Frozen() {
+		t.Error("[BR112] an open signal's Frozen is false after Freeze, want true")
+	}
+	if !open.Close(CauseClose) || !isClosed(open.Stopped()) {
+		t.Error("[BR112,B21] a Close after Freeze did not close the open channel")
+	}
+	if got := open.Cause(); got != CauseNone {
+		t.Errorf("[BR112,B21] a Close after Freeze recorded %s, want none", causeName(got))
 	}
 }

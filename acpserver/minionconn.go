@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"time"
 
 	acp "github.com/maccavelli/acp-go-sdk2"
 
@@ -168,20 +169,61 @@ func (c *minionConn) stopRuns() {
 	}
 }
 
+// childrenOf are the runs bound here whose parent session is s, at either
+// depth, foreground or background (0089-MADR B16).
+func (c *minionConn) childrenOf(s *liveSession) []*minionRun {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	var out []*minionRun
+	for _, r := range c.runs {
+		if r.parent == s {
+			out = append(out, r)
+		}
+	}
+	return out
+}
+
+// cancelStopped cancels each run bound here whose node's stop signal is
+// closed, through its binding: a stop path closes the signals first
+// (Tree.Stop), then cancels the runs' contexts (0089-MADR B12, MR14, "The
+// stop signal"). A run already cancelled is cancelled again, which does
+// nothing more. A background run's parent's inbox is woken with the run's
+// ticket marked Stopping, so a turn waiting on it (T1) or holding its
+// response re-reads its count, Inbox.Going, which no longer holds the run
+// (0089-MADR T13, BR107, BR115).
+func (c *minionConn) cancelStopped() {
+	c.mu.Lock()
+	runs := slices.Collect(maps.Values(c.runs))
+	c.mu.Unlock()
+	for _, r := range runs {
+		if r.stopped() {
+			r.cancel()
+			if r.background && r.parent != nil && r.parent.inbox != nil {
+				r.mu.Lock()
+				ticket := r.ticket // set with the spawn mark, under r.mu (BR54)
+				r.mu.Unlock()
+				r.parent.inbox.Wake(ticket)
+			}
+		}
+	}
+}
+
 // markClosed is a root close's mark, made in the section of Agent.mu that
 // takes the root out of the sessions map (a session/close's step (1), or
 // Close's): closing set, so a run bound later is stopped as it binds, and
 // every run bound here marked closed, so a run that meets its root gone
-// before stopRuns reaches it ends interrupted (0089-MADR BR86, L4, DF3). The
-// caller holds Agent.mu; the lock order is Agent.mu, then minionConn.mu, then
-// minionRun.mu, and nothing takes Agent.mu under either.
+// before stopRuns reaches it ends interrupted (0089-MADR BR86, L4, DF3); a
+// run already in Ending with a cause frozen keeps it (BR112). The caller
+// holds Agent.mu; the lock order is Agent.mu, then minionConn.mu, then
+// minionRun.mu, then the run's signal's leaf lock, and nothing takes Agent.mu
+// under either.
 func (c *minionConn) markClosed() {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.closing = true
 	for _, r := range c.runs {
 		r.mu.Lock()
-		r.closed = true
+		r.markClosedLocked()
 		r.mu.Unlock()
 	}
 }
@@ -429,7 +471,7 @@ func (c *minionConn) CreateTerminal(ctx context.Context, r acp.CreateTerminalReq
 	}
 	c.mu.Unlock()
 	if late { // made after its minion's sweep: nothing would release it later
-		c.release(ctx, id, []acp.TerminalId{resp.TerminalId})
+		c.release(ctx, id, []acp.TerminalId{resp.TerminalId}, time.Now().Add(closeWait))
 	}
 	return resp, nil
 }
@@ -506,9 +548,22 @@ func (c *minionConn) forget(id acp.SessionId, t acp.TerminalId) {
 // releaseTerminals releases the terminals minion id left, as its run ends or
 // it closes; with no outer connection there is nothing to release (R21). A
 // cancel of ctx, which a run's cancel or a close may already have made, does
-// not stop the release: closeWait bounds it instead.
+// not stop the release: closeWait bounds it instead, read only when terminals
+// are left, so a run with none reads no deadline at its tail (0089-MADR
+// BR111).
 func (c *minionConn) releaseTerminals(ctx context.Context, id acp.SessionId) {
+	left := c.sweep(id)
+	if len(left) == 0 {
+		return // nothing to release: no deadline is read (BR111)
+	}
+	c.release(ctx, id, left, time.Now().Add(closeWait))
+}
+
+// sweep marks minion id swept and takes the terminals it left out of the
+// map, which it returns (R21).
+func (c *minionConn) sweep(id acp.SessionId) []acp.TerminalId {
 	c.mu.Lock()
+	defer c.mu.Unlock()
 	c.swept[id] = true
 	var left []acp.TerminalId
 	for t, owner := range c.terminals {
@@ -517,12 +572,38 @@ func (c *minionConn) releaseTerminals(ctx context.Context, id acp.SessionId) {
 			delete(c.terminals, t)
 		}
 	}
-	c.mu.Unlock()
-	c.release(ctx, id, left)
+	return left
 }
 
-// release releases minion id's terminals left on the root's client.
-func (c *minionConn) release(ctx context.Context, id acp.SessionId, left []acp.TerminalId) {
+// releaseOffClose is a root close's release of the terminals minion id left
+// (0089-MADR BR114, BR70, BR91): swept on the close's own path, then sent on
+// a goroutine of its own under the conn's own context, never the close's,
+// whose deadline may already be past, each release bounded by wait from its
+// send (BR111's bound, read by the caller on the close's path). The
+// returned channel closes once every release has ended, answered, at its
+// bound or at the input's end, after the test hook afterCloseRelease. With
+// no terminal left it starts nothing and returns nil.
+func (c *minionConn) releaseOffClose(id acp.SessionId, wait time.Duration) <-chan struct{} {
+	left := c.sweep(id)
+	if len(left) == 0 {
+		return nil
+	}
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		for _, t := range left {
+			c.release(c.ctx, id, []acp.TerminalId{t}, time.Now().Add(wait))
+		}
+		if hook := c.a.afterCloseRelease; hook != nil {
+			hook(id)
+		}
+	}()
+	return done
+}
+
+// release releases minion id's terminals left on the root's client, under
+// ctx without its cancel, each release bounded by at.
+func (c *minionConn) release(ctx context.Context, id acp.SessionId, left []acp.TerminalId, at time.Time) {
 	if len(left) == 0 {
 		return
 	}
@@ -530,7 +611,7 @@ func (c *minionConn) release(ctx context.Context, id acp.SessionId, left []acp.T
 	if conn == nil {
 		return
 	}
-	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), closeWait)
+	ctx, cancel := context.WithDeadline(context.WithoutCancel(ctx), at)
 	defer cancel()
 	for _, t := range left {
 		if _, err := conn.ReleaseTerminal(ctx, acp.ReleaseTerminalRequest{SessionId: c.root.id, TerminalId: t}); err != nil {

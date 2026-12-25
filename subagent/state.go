@@ -166,6 +166,15 @@ func (s *StopSignal) Freeze() {
 	s.frozen = true
 }
 
+// Frozen reports whether the owner has frozen the signal at Ending's entry,
+// read under the signal's own lock: a close that marks a run reads it to
+// know whether the run's cause is already its final one (0089-MADR BR112).
+func (s *StopSignal) Frozen() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.frozen
+}
+
 // ch is the signal's channel, made on first use; s.mu is held.
 func (s *StopSignal) ch() chan struct{} {
 	if s.stopped == nil {

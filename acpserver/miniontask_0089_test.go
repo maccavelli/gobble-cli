@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json/jsontext"
 	"errors"
+	"fmt"
 	"log/slog"
 	"os"
 	"os/exec"
@@ -15,6 +16,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	acp "github.com/maccavelli/acp-go-sdk2"
@@ -382,6 +384,47 @@ func TestMinionPool_0089(t *testing.T) {
 			t.Errorf("[A3] the tree holds %v after the refusal, want the two admitted runs' nodes only", held)
 		}
 	})
+	t.Run("slot_held_until_end", poolSlotHeldUntilEnd)
+}
+
+// poolSlotHeldUntilEnd: on a level of one slot, s2's slot is held at its
+// Ending's entry (the hook beforeMinionEnd, after its node's move into Ending)
+// and after its end entries are written (the hook afterEndWritten), and is
+// free once its node has ended (0089-MADR B20, BR34; PLB20).
+func poolSlotHeldUntilEnd(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		b := newBG(t, "B20", Options{Subagents: SubagentLimits{MaxConcurrent: 1}})
+		var atEnding, atWritten atomic.Int32 // 1: free; 2: held
+		read := func(v *atomic.Int32) {
+			if slotFree(t, "B20", b.root) {
+				v.Store(1)
+				return
+			}
+			v.Store(2)
+		}
+		b.a.beforeMinionEnd = func(r *minionRun) {
+			if r.id == "s2" {
+				read(&atEnding)
+			}
+		}
+		b.a.afterEndWritten = func(r *minionRun) {
+			if r.id == "s2" {
+				read(&atWritten)
+			}
+		}
+		b.minion("s2", llmtest.Text("found"))
+		run := b.startRun(t, b.root, 1)
+		endedOnce(t, "B20", b, run, "completed")
+		if atEnding.Load() != 2 {
+			t.Errorf("[B20] s2's slot was free (%d) at its Ending's entry, want held until its end entries are written", atEnding.Load())
+		}
+		if atWritten.Load() != 2 {
+			t.Errorf("[B20] s2's slot was free (%d) once its end entries were written, want held until its node's End", atWritten.Load())
+		}
+		if !slotFree(t, "B20", b.root) {
+			t.Error("[B20] s2's slot is still taken after its node ended")
+		}
+	})
 }
 
 // heldIDs are the ids "s1" up to next, the counter's next id, that root's
@@ -425,6 +468,7 @@ func TestMinionRun_0089(t *testing.T) {
 	t.Run("panic_per_step", func(t *testing.T) {
 		t.Run("after_opened", runPanicAfterOpened)
 		t.Run("claimed_before_panic", runPanicClaimedFirst)
+		t.Run("after_end", runPanicAfterEnd)
 	})
 	t.Run("claims_its_turn", func(t *testing.T) {
 		t.Run("outer_cancel_reaches_turn", runOuterCancelReachesTurn)
@@ -438,6 +482,52 @@ func TestMinionRun_0089(t *testing.T) {
 	t.Run("own_log_sealed", runOwnLogSealed)
 	t.Run("own_close_ends_discovery_and_title", runOwnCloseEndsDiscovery)
 	t.Run("own_close_keeps_readable", runOwnCloseKeepsReadable)
+	// P5c pass 3b2 (0089-MADR B5, B12, B13, B17 to B19, B21, B23, B28, B29,
+	// T12, BR112).
+	t.Run("cancel_while_opening", runCancelWhileOpening)
+	t.Run("cancel_cancelled", runCancelCancelled)
+	t.Run("close_interrupted", runCloseInterrupted)
+	t.Run("sealed_parent_refused", runSealedParentRefused)
+	t.Run("end_append_fails", runEndAppendFails)
+	t.Run("report_append_fails", runReportAppendFails)
+	t.Run("turn_cancel_then_close_interrupted", runTurnCancelThenClose(false))
+	t.Run("turn_cancel_ending_then_close_cancelled", runTurnCancelThenClose(true))
+	t.Run("turn_cancel_remove_then_ending_interrupted", runTurnCancelRemoveThenEnding)
+	t.Run("stalled_stream_cancelled", runStalledStreamCancelled)
+	t.Run("cancel_before_open", runCancelBeforeOpen)
+	t.Run("cancel_after_file", runCancelAfterFile)
+	// P5c pass 5b (0089-MADR BR117).
+	t.Run("bound_returned_then_close_cancelled", runBoundReturnedThenClose)
+}
+
+// runBoundReturnedThenClose is BR117's leg: a foreground s2 whose hold tool is
+// deaf; the root's cancel; s2's call returns cancelled at the cancel's bound;
+// the root's session/close while s2's turn is still held; the turn let go. The
+// run's end is what its call returned at the bound, cancelled, one end: the
+// later close's CauseClose and mark do not rewrite it (0089-MADR BR117, T5).
+func runBoundReturnedThenClose(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		setCloseWait(t, time.Hour)
+		setExitWait(t, time.Hour)
+		b := newBG(t, "BR117", Options{}, fgTurns()...)
+		b.hold.deaf = true
+		let := b.letTool(t)
+		done, run := b.waitingInCall(t, "BR117", nil)
+		b.cancelRoot(t, "BR117")
+		<-run.Done()
+		if o := run.Outcome(); o.Status != statusCancelled {
+			t.Fatalf("[BR117,T5] the call returned %q at the cancel's bound, want cancelled", o.Status)
+		}
+		closing := b.closeAsync(t)
+		synctest.Wait()
+		let()
+		closeReturns(t, "BR117", closing, "it never answered once s2 was let go")
+		<-done
+		synctest.Wait()
+		if n, status := b.endsOf("s2"); n != 1 || status != string(statusCancelled) {
+			t.Errorf("[BR117,T5] the root's file holds %d end(s) of s2, the last %s; want cancelled, one: what the call returned at the cancel's bound", n, status)
+		}
+	})
 }
 
 // nodeEnded waits until minion id's node has left root's tree: its own close
@@ -741,9 +831,10 @@ func runPanicBackground(t *testing.T) {
 }
 
 // runPanicAfterCancel: a deaf tool on a foreground minion's turn panics only
-// after the run's cancel and R375's bound, when the run no longer reads its
-// turn's result: the turn goroutine logs the panic's value and stack itself,
-// once (B14, BR18's dated note: the review of P3 pass 1).
+// after the root's session/cancel and the call's cancelled return within
+// closeWait (T5), while the run's node stays Stopping: the turn goroutine
+// logs the panic's value and stack itself, once (B14, BR18's dated note: the
+// review of P3 pass 1; restated by 0089-MADR BR94).
 func runPanicAfterCancel(t *testing.T) {
 	setCloseWait(t, 50*time.Millisecond)
 	logs := &syncBuffer{}
@@ -754,8 +845,8 @@ func runPanicAfterCancel(t *testing.T) {
 	f.mu.Unlock()
 	run := spawnMinion(t, "BR18", f, f.root, minionJob("boom"))
 	waitClosed(t, "BR18", p.entered, "the tool never started")
-	run.Cancel()
-	waitClosed(t, "BR18", run.Done(), "the run never ended at R375's bound")
+	cancelRootOf(t, f, "BR18,BR94")
+	waitClosed(t, "BR18,BR94", run.Done(), "the foreground call did not return within closeWait after the root's cancel")
 	close(p.release) // the tool panics now, on the turn goroutine
 	end := time.Now().Add(defectBound)
 	spin(func() bool { return len(logLines(logs, "panic=boom")) > 0 || time.Now().After(end) })
@@ -1044,7 +1135,9 @@ func runPanicAfterOpened(t *testing.T) {
 // seal: the root's close, its closeWait past, abandons the run whose turn is
 // held; the turn then panics: the recovered run's end writes are refused by
 // the seal (E9, L3), the parent's file holds no end of the run (K6), and the
-// panic is logged once (BR18). It waits for the run's Done, not a hook.
+// panic is logged once (BR18). It waits for the run's Done, not a hook, then
+// for its node's End, the run's tail, before it returns (0089-MADR BR113,
+// BR72's rule): the own close in that tail reads closeWait.
 func runPanicClaimedFirst(t *testing.T) {
 	setCloseWait(t, 50*time.Millisecond)
 	logs := &syncBuffer{}
@@ -1065,6 +1158,7 @@ func runPanicClaimedFirst(t *testing.T) {
 	close(p.release)
 	waitClosed(t, "BR61n", run.Done(), "the panicking run never ended")
 	b.untracked(t, "s2")
+	nodeEnded(t, "BR61n,BR113", b.root, "s2")
 	if n, _ := b.endsOf("s2"); n != 0 {
 		t.Errorf("[BR61n,L3,E9] %d end(s) of the recovered run in the closed parent's file, want none: the seal refuses them", n)
 	}
@@ -1109,9 +1203,32 @@ func runSecondTurnRefused(t *testing.T) {
 	waitClosed(t, "B31", run.Done(), "the run never ended")
 }
 
-// runClaimReleasedAtTurnEnd: a foreground run past R375's bound ends while its
-// deaf turn runs on; the turn's claim is released only when that turn
-// returns, and the run shows stopping until then (BR17, R465).
+// cancelMinion is the user's cancel of minion id, Agent.Cancel naming its id
+// (CauseUser, T14's minion_cancel path): the legs that cancelled a run
+// through subagent.Run.Cancel, inert from P5c (T5), cancel it so (0089-MADR
+// BR95).
+func cancelMinion(t *testing.T, a *Agent, row, id string) {
+	t.Helper()
+	if err := a.Cancel(t.Context(), acp.CancelNotification{SessionId: acp.SessionId(id)}); err != nil {
+		t.Fatalf("[%s] session/cancel of minion %s: %v", row, id, err)
+	}
+}
+
+// cancelRootOf sends f's root session/cancel, as a client does: the root's
+// turn and every run it owns are stopped with CauseTurn (0089-MADR T4; BR78,
+// BR94).
+func cancelRootOf(t *testing.T, f *minionFixture, row string) {
+	t.Helper()
+	if err := f.c.Client.Cancel(t.Context(), acp.CancelNotification{SessionId: f.root.id}); err != nil {
+		t.Fatalf("[%s] session/cancel of the root: %v", row, err)
+	}
+}
+
+// runClaimReleasedAtTurnEnd: the root's session/cancel stops a foreground
+// run whose turn is deaf; its call returns its cancelled report within
+// closeWait (T5) while its node stays Stopping (T13); the turn's claim is
+// released only when that turn returns (BR17, R465; restated by 0089-MADR
+// BR94).
 func runClaimReleasedAtTurnEnd(t *testing.T) {
 	setCloseWait(t, 50*time.Millisecond)
 	b := newBG(t, "BR17", Options{})
@@ -1119,8 +1236,11 @@ func runClaimReleasedAtTurnEnd(t *testing.T) {
 	release, _ := deafBound(t, s2, 1)
 	run := spawnMinion(t, "BR17", b.minionFixture, b.root, minionJob("read"))
 	waitClosed(t, "BR17", s2.reached(1), "the minion's model call never began")
-	run.Cancel()
-	waitClosed(t, "BR17", run.Done(), "the run never ended at R375's bound")
+	b.cancelRoot(t, "BR17,BR94")
+	waitClosed(t, "BR17,BR94", run.Done(), "the foreground call did not return within closeWait after the root's cancel")
+	if o := run.Outcome(); o.Status != statusCancelled {
+		t.Errorf("[BR94,T5] the foreground call returned %q, want cancelled", o.Status)
+	}
 	ms := b.session("s2")
 	b.a.mu.Lock()
 	idle := ms.idle
@@ -1128,8 +1248,8 @@ func runClaimReleasedAtTurnEnd(t *testing.T) {
 	if idle == nil || chanClosed(idle) {
 		t.Error("[BR17] the turn's claim was released at the run's end, while its turn still ran")
 	}
-	if mr := b.a.trackedRun(b.root, "s2"); mr == nil || !mr.marked.Load() {
-		t.Error("[BR17] the run past its bound is not followed as stopping while its turn runs")
+	if n, ok := b.root.runs.Lookup("s2"); !ok || !n.Stopping {
+		t.Error("[BR17,T13] the run past its bound is not followed as stopping while its turn runs")
 	}
 	release()
 	waitClosed(t, "BR17", idle, "the turn's claim was never released after its turn returned")
@@ -1152,7 +1272,7 @@ func runCancelBeforeClaim(t *testing.T) {
 		t.Fatal("[BR17] the run never reached its claim")
 	}
 	before := len(logEntries(ms))
-	run.Cancel()
+	cancelMinion(t, b.a, "BR17,BR95", run.Session()) // the user's cancel of the minion (0089-MADR BR95)
 	close(proceed)
 	waitClosed(t, "BR17", run.Done(), "the run never ended")
 	if n, _ := b.claimsOfID("s2"); n != 0 {
@@ -1187,7 +1307,7 @@ func runClosedBeforeClaim(t *testing.T) {
 		before := len(logEntries(ms))
 		closing := b.closeAsync(t)
 		waitStop(t, "BR17", stops, string(ms.id), subagent.CauseClose)
-		if !eventually(run.isCancelled) {
+		if !eventually(func() bool { return run.ctx.Err() != nil }) {
 			t.Fatal("[BR17] the close never stopped the run held before its claim")
 		}
 		b.a.mu.Lock()
@@ -1204,7 +1324,10 @@ func runClosedBeforeClaim(t *testing.T) {
 		if after := len(logEntries(ms)); after != before {
 			t.Errorf("[BR17] %d entries appended to the closed minion's log, want none", after-before)
 		}
-		if n := b.a.claimsOf(ms); n != 0 {
+		b.a.mu.Lock()
+		n := ms.claims // its claimed turns read directly (0089-MADR BR92)
+		b.a.mu.Unlock()
+		if n != 0 {
 			t.Errorf("[BR17] the closed minion claimed %d turn(s), want none", n)
 		}
 	})
@@ -1431,4 +1554,557 @@ func (f *minionFixture) directTurn(ctx context.Context, id acp.SessionId, text s
 		return acp.PromptResponse{}, err
 	}
 	return turn()
+}
+
+// --- P5c pass 3b2: the run's machine at its stops and at its Ending
+// (0089-MADR B5, B12, B13, B17 to B21, B23, B28, B29, B30, T12). Each leg
+// runs in a testing/synctest bubble unless it says otherwise: synctest.Wait
+// says the bubble is durably blocked, so "the run stays Running" and "done
+// closed" are read with no deadline of the test's own, and each leg ends
+// with synctest.Wait(), so the run's whole tail is over before its restores
+// (BR72). ---
+
+// heldS2 starts minion s2, a background run outside any turn, whose first
+// model call is held until its context ends or release is called, and
+// returns once that call has begun.
+func heldS2(t *testing.T, b *bgFixture) (run *minionRun, release func()) {
+	t.Helper()
+	s2 := b.minion("s2", llmtest.Text("found"))
+	release = s2.holdCall(1)
+	t.Cleanup(release)
+	run = b.startRun(t, b.root, 1)
+	<-s2.reached(1)
+	return run, release
+}
+
+// endedOnce fails the test, tagged row, unless run's done is closed once the
+// bubble is still and the root's file holds one end of id, with status want.
+func endedOnce(t *testing.T, row string, b *bgFixture, run subagent.Run, want subagent.Status) {
+	t.Helper()
+	synctest.Wait()
+	if !chanClosed(run.Done()) {
+		t.Fatalf("[%s] %s's done is open once the bubble is still, want it closed", row, run.Session())
+	}
+	if n, status := b.endsOf(run.Session()); n != 1 || status != string(want) {
+		t.Errorf("[%s] the root's file holds %d end(s) of %s, the last %q; want one, %s", row, n, run.Session(), status, want)
+	}
+}
+
+// openedMarks are the opened marks of minion id in the root's file.
+func (b *bgFixture) openedMarks(id string) int {
+	n := 0
+	for _, m := range customs[minionOpened](b.root.log.Entries(), customMinionOpened) {
+		if m.Session == id {
+			n++
+		}
+	}
+	return n
+}
+
+// runCancelCancelled: a running minion stopped with the user's cause,
+// CauseUser, ends cancelled, its status read from its signal's cause. In
+// in_turn its model call is held and returns on the stop's cancel; in
+// after_turn_returned its turn has already answered end_turn, the run held at
+// the hook afterMinionTurn, before it reads its stop, when the user's cancel
+// lands: its status is still the cause's, cancelled, not its turn's
+// (0089-MADR B12, MR1; PLB12).
+func runCancelCancelled(t *testing.T) {
+	t.Run("in_turn", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			stops := &stopLog{}
+			b := newBG(t, "B12", Options{treeHooks: stops.hooks()})
+			run, _ := heldS2(t, b)
+			cancelMinion(t, b.a, "B12", "s2")
+			endedOnce(t, "B12", b, run, statusCancelled)
+			if got := causes(stops, "s2"); len(got) == 0 || got[0] != subagent.CauseUser {
+				t.Errorf("[B12] onStop recorded %v for s2, want its signal closed with CauseUser", got)
+			}
+			if o := run.Outcome(); o.Status != statusCancelled {
+				t.Errorf("[B12] s2's outcome %+v, want cancelled", o)
+			}
+		})
+	})
+	t.Run("after_turn_returned", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			b := newBG(t, "B12", Options{})
+			hold := newHoldAt()
+			t.Cleanup(hold.release)
+			b.a.afterMinionTurn = func(r *minionRun) {
+				if r.id == "s2" {
+					hold.at()
+				}
+			}
+			b.minion("s2", llmtest.Text("found"))
+			run := b.startRun(t, b.root, 1)
+			<-hold.entered
+			cancelMinion(t, b.a, "B12", "s2")
+			hold.release()
+			endedOnce(t, "B12", b, run, statusCancelled)
+			if o := run.Outcome(); o.Status != statusCancelled {
+				t.Errorf("[B12,MR1] s2, stopped with CauseUser after its turn answered end_turn, ended %q, want cancelled: its status is its signal's cause's", o.Status)
+			}
+		})
+	})
+}
+
+// runCloseInterrupted: a running minion stopped by its root's session/close
+// (CauseClose) or by Agent.Close (CauseExit) ends interrupted, its one end
+// written by itself (0089-MADR B13; PLB13).
+func runCloseInterrupted(t *testing.T) {
+	for _, agentClose := range []bool{false, true} {
+		name := "session_close"
+		if agentClose {
+			name = "agent_close"
+		}
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				setCloseWait(t, time.Hour) // the closes wait for the run, which their stop ends
+				setExitWait(t, time.Hour)
+				stops := &stopLog{}
+				b := newBG(t, "B13", Options{treeHooks: stops.hooks()})
+				run, _ := heldS2(t, b)
+				want := subagent.CauseClose
+				if agentClose {
+					want = subagent.CauseExit
+					if err := b.a.Close(); err != nil {
+						t.Errorf("[B13] Agent.Close = %v, want nil", err)
+					}
+				} else {
+					closeReturns(t, "B13", b.closeAsync(t), "it never answered once its run was stopped")
+				}
+				endedOnce(t, "B13", b, run, statusInterrupted)
+				if o := run.Outcome(); o.Status != statusInterrupted {
+					t.Errorf("[B13] s2's outcome %+v, want interrupted", o)
+				}
+				if stopsOf(stops, "s2", want) == 0 {
+					t.Errorf("[B13] onStop recorded no %v for s2: %+v", want, stops.all())
+				}
+			})
+		})
+	}
+}
+
+// runSealedParentRefused: a background run whose parent's log is sealed
+// while its model call is held: let go, its Ending's writes into the parent
+// are refused and logged, and its done still closes (0089-MADR B17, E9;
+// reconcile's end is P5d's E1; PLB17).
+func runSealedParentRefused(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		logs := &syncBuffer{}
+		b := newBG(t, "B17", Options{Logger: slog.New(slog.NewTextHandler(logs, nil))})
+		run, release := heldS2(t, b)
+		b.root.sealed.Store(true)
+		release()
+		synctest.Wait()
+		if !chanClosed(run.Done()) {
+			t.Fatal("[B17] s2's done is open once the bubble is still, want it closed")
+		}
+		if ends, reports, rolls := b.countsOf("s2"); ends != 0 || reports != 0 || rolls != 0 {
+			t.Errorf("[B17,E9] the sealed parent's file holds %d end(s), %d report(s), %d roll-up(s) of s2, want none: its writes are refused",
+				ends, reports, rolls)
+		}
+		if lines := logLines(logs, "its roll-up was not written"); len(lines) != 1 || !strings.Contains(lines[0], "session=s2") {
+			t.Errorf("[B17] %d warning(s) of s2's refused roll-up, want one naming it: %q", len(lines), lines)
+		}
+	})
+}
+
+// isEndOf says entry e is minion id's end.
+func isEndOf(e session.Entry, id string) bool {
+	var end minionEnd
+	return e.CustomType == customMinionEnd && jsonx.Unmarshal(e.Data, &end) == nil && end.Session == id
+}
+
+// rollUpOfID says entry e is minion id's roll-up.
+func rollUpOfID(e session.Entry, id string) bool {
+	m, ok := markOf(e)
+	return ok && m.Session == id
+}
+
+// runEndAppendFails: a background run's roll-up append fails (roll_up: no
+// end is written after it) or its end append fails (end): each failure is
+// logged, nothing of the failed kind is in the parent's file, and done still
+// closes (0089-MADR B18; PLB18).
+func runEndAppendFails(t *testing.T) {
+	for _, leg := range []struct {
+		name, warn string
+		fail       func(session.Entry) bool
+	}{
+		{"roll_up", "its roll-up was not written", func(e session.Entry) bool { return rollUpOfID(e, "s2") }},
+		{"end", "its end was not written", func(e session.Entry) bool { return isEndOf(e, "s2") }},
+	} {
+		t.Run(leg.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				st, logs := newRollStore(), &syncBuffer{}
+				b := newBG(t, "B18", Options{Store: st, Logger: slog.New(slog.NewTextHandler(logs, nil))})
+				st.set(leg.fail, "")
+				b.minion("s2", llmtest.Text("found"))
+				run := b.startRun(t, b.root, 1)
+				synctest.Wait()
+				if !chanClosed(run.Done()) {
+					t.Fatalf("[B18] s2's done is open once the bubble is still after its %s append failed, want it closed", leg.name)
+				}
+				if ends, _, _ := b.countsOf("s2"); ends != 0 {
+					t.Errorf("[B18] the parent's file holds %d end(s) of s2 after its %s append failed, want none", ends, leg.name)
+				}
+				if lines := logLines(logs, leg.warn); len(lines) != 1 || !strings.Contains(lines[0], "session=s2") {
+					t.Errorf("[B18] %d warning(s) %q naming s2, want one: %q", len(lines), leg.warn, lines)
+				}
+			})
+		})
+	}
+}
+
+// runReportAppendFails: a background minion whose report append fails: the
+// report is delivered live, through the inbox, into the turn's next model
+// call; a warning names it; its roll-up and end are still written (0089-MADR
+// B19, R423; PLB19). It runs in real time, as R423's leg does.
+func runReportAppendFails(t *testing.T) {
+	st, logs := newRollStore(), &syncBuffer{}
+	b := newBG(t, "B19", Options{Store: st, Logger: slog.New(slog.NewTextHandler(logs, nil))}, bgCall("c1"), llmtest.Text("ok"), llmtest.Text("done"))
+	b.minion("s2", llmtest.Text("found it"))
+	st.set(func(e session.Entry) bool { return e.CustomType == customMinionReport }, "")
+	if _, err := prompt(t, b.c, b.root.id, "go"); err != nil {
+		t.Fatalf("[B19] %v", err)
+	}
+	if got := reportsIn(b.request(t, "B19", "s1", 3)); len(got) != 1 || !strings.Contains(got[0], "found it") {
+		t.Errorf("[B19] the turn's next request holds the reports %q, want s2's, delivered live", got)
+	}
+	if lines := logLines(logs, "its report was not written"); len(lines) != 1 || !strings.Contains(lines[0], "session=s2") {
+		t.Errorf("[B19] %d warning(s) of s2's unwritten report, want one: %q", len(lines), lines)
+	}
+	b.untracked(t, "s2")
+	if ends, reports, rolls := b.countsOf("s2"); ends != 1 || reports != 0 || rolls != 1 {
+		t.Errorf("[B19] %d end(s), %d report(s), %d roll-up(s) of s2, want the end and the roll-up once and no report", ends, reports, rolls)
+	}
+}
+
+// runTurnCancelThenClose: the root's turn waits at T1 on s2, whose tool
+// returns at its context's end; the root's session/cancel stops s2 with
+// CauseTurn (from Agent.Cancel); s2 is held at a hook; then the root's
+// session/close. When s2 is held before Ending (hook afterMinionTurn), the
+// close's CauseClose, ranked above CauseTurn, is recorded and s2 ends
+// interrupted; when it is held in Ending (hook beforeMinionEnd, its signal
+// frozen with CauseTurn), it keeps its cause through the close's mark and
+// ends cancelled (0089-MADR B21, T12, L12, BR112; PLB21, PLBR112a).
+func runTurnCancelThenClose(ending bool) func(*testing.T) {
+	return func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			setCloseWait(t, time.Hour) // the cancel's drain and the close wait for s2
+			setExitWait(t, time.Hour)
+			stops := &stopLog{}
+			b := newBG(t, "B21", Options{treeHooks: stops.hooks()}, rootTurns()...)
+			hold := newHoldAt()
+			t.Cleanup(hold.release)
+			hook := func(r *minionRun) {
+				if r.id == "s2" {
+					hold.at()
+				}
+			}
+			if ending {
+				b.a.beforeMinionEnd = hook
+			} else {
+				b.a.afterMinionTurn = hook
+			}
+			done := b.waitingOnS2(t, "B21")
+			b.cancelRoot(t, "B21")
+			<-hold.entered
+			if got := causes(stops, "s2"); len(got) == 0 || got[0] != subagent.CauseTurn {
+				t.Fatalf("[B21,T12] onStop recorded %v for s2 at the cancel, want CauseTurn first", got)
+			}
+			closing := b.closeAsync(t)
+			synctest.Wait() // the close holds on s2's done
+			if stopsOf(stops, "s2", subagent.CauseClose) == 0 {
+				t.Errorf("[B21,T12] onStop recorded no CauseClose for s2 at the close: %+v", stops.all())
+			}
+			if !ending {
+				// The frozen cause on s2's signal, read through its node before
+				// s2 is let go: B21's ranking, which the closed mark's rule (1)
+				// hides from the written end (0089-MADR BR118).
+				if c := nodeCause(t, b, "s2"); c != subagent.CauseClose {
+					t.Errorf("[B21,T12] s2's cause is %s after the close, want CauseClose", causeLabel(c))
+				}
+			}
+			hold.release()
+			closeReturns(t, "B21", closing, "it never answered once s2 was let go")
+			<-done
+			want := subagent.Status(statusInterrupted)
+			if ending {
+				want = statusCancelled
+			}
+			synctest.Wait()
+			if n, status := b.endsOf("s2"); n != 1 || status != string(want) {
+				t.Errorf("[B21,T12] the root's file holds %d end(s) of s2, the last %q; want one, %s", n, status, want)
+			}
+		})
+	}
+}
+
+// nodeCause is the cause recorded on minion id's stop signal, read through
+// its run's node (minionRun.signal; Tree.Lookup's copy carries no signal)
+// (0089-MADR BR118).
+func nodeCause(t *testing.T, b *bgFixture, id string) subagent.Cause {
+	t.Helper()
+	run := b.rootConn().runOf(acp.SessionId(id))
+	if run == nil {
+		t.Fatalf("[BR118] %s is not a run bound in the root's holder", id)
+	}
+	sig := run.signal()
+	if sig == nil {
+		t.Fatalf("[BR118] %s's run has no node", id)
+	}
+	return sig.Cause()
+}
+
+// causeLabel is c's constant's name, for a failure's text.
+func causeLabel(c subagent.Cause) string {
+	switch c {
+	case subagent.CauseNone:
+		return "CauseNone"
+	case subagent.CauseParentEnded:
+		return "CauseParentEnded"
+	case subagent.CauseHalt:
+		return "CauseHalt"
+	case subagent.CauseUser:
+		return "CauseUser"
+	case subagent.CauseTurn:
+		return "CauseTurn"
+	case subagent.CauseClose:
+		return "CauseClose"
+	case subagent.CauseExit:
+		return "CauseExit"
+	}
+	return fmt.Sprintf("Cause(%d)", c)
+}
+
+// runTurnCancelRemoveThenEnding: the closed mark first (0089-MADR BR112's
+// rule (1), BR86, T12). The root's session/cancel stops s2 with CauseTurn;
+// s2 is held at the hook afterMinionTurn, before Ending; the root's
+// session/close is held at its hook afterRemove, after step (1) marked s2
+// closed and before step (2) records any CauseClose; s2, let go, enters
+// Ending with CauseTurn frozen and ends while the close is held: its end is
+// interrupted, the mark having come before its Ending. Then the close is let
+// go (PLBR112b).
+func runTurnCancelRemoveThenEnding(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		setCloseWait(t, time.Hour) // the cancel's drain and the close wait for s2
+		setExitWait(t, time.Hour)
+		stops := &stopLog{}
+		b := newBG(t, "BR112", Options{treeHooks: stops.hooks()}, rootTurns()...)
+		hold, closeHold := newHoldAt(), newHoldAt()
+		t.Cleanup(hold.release)
+		t.Cleanup(closeHold.release)
+		b.a.afterMinionTurn = func(r *minionRun) {
+			if r.id == "s2" {
+				hold.at()
+			}
+		}
+		b.a.afterRemove = func(*liveSession) { closeHold.at() }
+		done := b.waitingOnS2(t, "BR112")
+		b.cancelRoot(t, "BR112")
+		<-hold.entered
+		if got := causes(stops, "s2"); len(got) == 0 || got[0] != subagent.CauseTurn {
+			t.Fatalf("[BR112,T12] onStop recorded %v for s2 at the cancel, want CauseTurn first", got)
+		}
+		closing := b.closeAsync(t)
+		<-closeHold.entered // step (1) has marked s2 closed
+		hold.release()
+		synctest.Wait() // s2 has gone through Ending and ended while the close is held
+		if n := stopsOf(stops, "s2", subagent.CauseClose); n != 0 {
+			t.Fatalf("[BR112] onStop recorded CauseClose for s2 %d time(s) before the close's step (2), want none: the mark alone must decide", n)
+		}
+		if n, status := b.endsOf("s2"); n != 1 || status != statusInterrupted {
+			t.Errorf("[BR112,BR86] the root's file holds %d end(s) of s2, the last %q, while the close is held after its step (1); want one, interrupted: the closed mark came before its Ending", n, status)
+		}
+		closeHold.release()
+		closeReturns(t, "BR112", closing, "it never answered once let go")
+		<-done
+		synctest.Wait()
+		if n, status := b.endsOf("s2"); n != 1 || status != statusInterrupted {
+			t.Errorf("[BR112,BR86] the root's file holds %d end(s) of s2, the last %q; want one, interrupted", n, status)
+		}
+	})
+}
+
+// runStalledStreamCancelled: a minion whose model stream stalls, blocking
+// until its context ends, stays Running, its done open, with no wall clock
+// of its own; the user's cancel ends it, cancelled (0089-MADR B23, OS2;
+// PLB23).
+func runStalledStreamCancelled(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		b := newBG(t, "B23", Options{})
+		run, _ := heldS2(t, b)
+		synctest.Wait()
+		if n, ok := b.root.runs.Lookup("s2"); !ok || n.State != subagent.Running || chanClosed(run.Done()) {
+			t.Fatalf("[B23] the stalled s2 is in state %v (held %v), done closed %v; want Running, its done open", n.State, ok,
+				chanClosed(run.Done()))
+		}
+		cancelMinion(t, b.a, "B23", "s2")
+		endedOnce(t, "B23", b, run, statusCancelled)
+	})
+}
+
+// runCancelBeforeOpen: a background start held at the tree hook AfterAdmit,
+// its node Admitted and its goroutine not yet started; the user's cancel of
+// its id closes its signal; let go, the goroutine sees the cause first and
+// ends cancelled without opening: no session, no file, no opened mark, no
+// model call, a roll-up of nothing and one end (0089-MADR B28, L25; PLB28).
+func runCancelBeforeOpen(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		hold := newHoldAt()
+		t.Cleanup(hold.release)
+		var id atomic.Value // string
+		hooks := &subagent.Hooks{AfterAdmit: func(run string) {
+			id.Store(run)
+			hold.at()
+		}}
+		st := newRollStore()
+		b := newBG(t, "B28", Options{Store: st, treeHooks: hooks})
+		b.fallback = []llmtest.Turn{llmtest.Text("must not run")}
+		// The root's minionConn is made first: Agent.Cancel finds an admitted
+		// run's id only in the tree of a root that has one (sessionFor, L25), and
+		// a first minion's start makes it after its admission.
+		b.open(t, "B28", b.root, minionJob("read"), "m0")
+		job := bgJob()
+		job.ParentCall = ""
+		started := b.startAsyncRun(t, job)
+		<-hold.entered
+		mid := id.Load().(string)
+		cancelMinion(t, b.a, "B28", mid)
+		hold.release()
+		r := <-started
+		if r.err != nil {
+			t.Fatalf("[B28] the start cancelled before its goroutine began failed: %v, want its run", r.err)
+		}
+		endedOnce(t, "B28", b, r.run, statusCancelled)
+		if b.openedMarks(mid) != 0 || len(b.probeOf(mid).Requests()) != 0 {
+			t.Errorf("[B28] %s has %d opened mark(s) and made %d model call(s), want none: it never opens", mid, b.openedMarks(mid),
+				len(b.probeOf(mid).Requests()))
+		}
+		if _, _, _, err := st.Read(t.Context(), session.ID(mid)); err == nil {
+			t.Errorf("[B28] the store holds a file of %s, want none: it never opens", mid)
+		}
+		if _, _, rolls := b.countsOf(mid); rolls != 1 {
+			t.Errorf("[B28] %d roll-up(s) of %s, want one, of nothing", rolls, mid)
+		}
+	})
+}
+
+// holdOpenStore is a closeCountStore whose Create of id is held at hold, as a
+// minion's open makes its file (0089-MADR B5).
+type holdOpenStore struct {
+	*closeCountStore
+	id   session.ID
+	hold *holdAt
+}
+
+func (s *holdOpenStore) Create(ctx context.Context, h session.Header) (session.Log, error) {
+	if h.ID == s.id {
+		s.hold.at()
+	}
+	return s.closeCountStore.Create(ctx, h)
+}
+
+// runCancelWhileOpening: s2's open held inside its file's create, its node
+// Opening; the user's cancel of s2; let go, the half-made file is closed once
+// by the run's own close and rolled up, and the run ends by its cause,
+// cancelled, with no model call (0089-MADR B5; PLB5). The record's hook
+// beforeOpen is not in the tree (P5b replaced it by afterOpen, W1); the open
+// is held in the store's create, as DF3's opening leg holds it.
+func runCancelWhileOpening(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		st := &holdOpenStore{closeCountStore: newCloseCountStore(), id: "s2", hold: newHoldAt()}
+		t.Cleanup(st.hold.release)
+		b := newBG(t, "B5", Options{Store: st})
+		b.minion("s2", llmtest.Text("must not run"))
+		run := b.startRun(t, b.root, 1)
+		<-st.hold.entered
+		if n, ok := b.root.runs.Lookup("s2"); !ok || n.State != subagent.Opening {
+			t.Fatalf("[B5] s2 is in state %v (held %v) while its file is made, want Opening", n.State, ok)
+		}
+		cancelMinion(t, b.a, "B5", "s2")
+		st.hold.release()
+		endedOnce(t, "B5", b, run, statusCancelled)
+		if n := st.count("s2"); n != 1 {
+			t.Errorf("[B5] s2's half-made file was closed %d time(s) at its end, want once", n)
+		}
+		if _, _, rolls := b.countsOf("s2"); rolls != 1 {
+			t.Errorf("[B5] %d roll-up(s) of s2, want one, of its file", rolls)
+		}
+		if n := len(b.probeOf("s2").Requests()); n != 0 {
+			t.Errorf("[B5] s2 made %d model call(s), want none", n)
+		}
+	})
+}
+
+// runCancelAfterFile: s2 held at the hook afterOpen, its file made and its
+// opened mark not yet written; the user's cancel of s2; let go, its file is
+// closed once and sealed, rolled up, and the run ends by its cause, cancelled,
+// with no model call (0089-MADR B29; PLB29).
+func runCancelAfterFile(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		st := newCloseCountStore()
+		b := newBG(t, "B29", Options{Store: st})
+		hold := newHoldAt()
+		t.Cleanup(hold.release)
+		b.a.afterOpen = func(id acp.SessionId) {
+			if id == "s2" {
+				hold.at()
+			}
+		}
+		b.minion("s2", llmtest.Text("must not run"))
+		run := b.startRun(t, b.root, 1)
+		<-hold.entered
+		cancelMinion(t, b.a, "B29", "s2")
+		hold.release()
+		endedOnce(t, "B29", b, run, statusCancelled)
+		if n := st.count("s2"); n != 1 {
+			t.Errorf("[B29] s2's file was closed %d time(s) at its end, want once", n)
+		}
+		if ms := b.session("s2"); ms == nil || !ms.sealed.Load() {
+			t.Errorf("[B29] s2's session is not sealed at its end (live %v)", ms != nil)
+		}
+		if _, _, rolls := b.countsOf("s2"); rolls != 1 {
+			t.Errorf("[B29] %d roll-up(s) of s2, want one, of its file", rolls)
+		}
+		if n := len(b.probeOf("s2").Requests()); n != 0 {
+			t.Errorf("[B29] s2 made %d model call(s), want none", n)
+		}
+	})
+}
+
+// runPanicAfterEnd: a foreground minion's end is written, then a panic at the
+// hook afterEndWritten reaches its run's top-level recover, which writes only
+// the entries its written set lacks: none. The parent's file holds one
+// roll-up and one end, and done closes once (0089-MADR B30, MR6; PLB30).
+func runPanicAfterEnd(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		st, logs := newRollStore(), &syncBuffer{}
+		f := rollRoot(t, "B30", st, logs)
+		var hooked atomic.Int32
+		f.a.afterEndWritten = func(*minionRun) {
+			if hooked.Add(1) == 1 {
+				panic("the hook after the end failed")
+			}
+		}
+		f.mu.Lock()
+		f.scripts["s2"] = llmtest.NewScript(llmtest.Text("done"))
+		f.mu.Unlock()
+		run := spawnMinion(t, "B30", f, f.root, minionJob("read"))
+		synctest.Wait()
+		if !chanClosed(run.Done()) {
+			t.Fatal("[B30] s2's done is open once the bubble is still, want it closed")
+		}
+		entries := f.root.log.Entries()
+		ends := 0
+		for _, e := range entries {
+			if isEndOf(e, "s2") {
+				ends++
+			}
+		}
+		if rolls := len(rollUpsOf(entries, "s2")); rolls != 1 || ends != 1 {
+			t.Errorf("[B30,MR6] %d roll-up(s), %d end(s) of s2 after the panic past its end, want one of each: the recover writes only what is missing",
+				rolls, ends)
+		}
+	})
 }

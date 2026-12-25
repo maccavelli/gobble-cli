@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"log/slog"
 	"maps"
+	mathbig "math/big"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -46,6 +47,12 @@ const gobble = acpext.MetaKey
 // closeWait is how long session/close waits for a cancelled turn to
 // release before it closes the session's log (0005-PLAN F4-3c-1).
 var closeWait = 5 * time.Second
+
+// exitWait is Agent.Close's one deadline for every tree, shorter than the
+// grace gobble's CLI gives its in-process runner (acpclient's Start:
+// closeTimeout / 2), so with a deaf run Serve returns inside the runner's
+// first step and the CLI's close sees no error (0089-MADR L21, MR2).
+var exitWait = 1500 * time.Millisecond
 
 // keyReason is the reason member of an error's data, acpext.ErrorData's
 // Reason, by which the tests read a refusal.
@@ -217,6 +224,10 @@ type Options struct {
 	// before it opens a root; nil outside tests, where nothing can set it
 	// (0089-MADR BR35, BR61a's 2026-12-23 amendment).
 	treeHooks *subagent.Hooks
+	// onNew, set only by tests of this package, is given the Agent New made,
+	// before it is served, so a test of Serve sets the Agent's own test hooks
+	// (0089-PLAN "Timing"); nil outside tests.
+	onNew func(*Agent)
 }
 
 // Agent is gobble's acp.Agent.
@@ -358,14 +369,47 @@ type Agent struct {
 	// which production keeps out of every turn until P12 (0076-MADR R341,
 	// R142).
 	offerMinions bool
-	// afterRunEnd, set only by tests, runs on a background run's goroutine
-	// after its end was written and before it stops being tracked (0076-MADR
-	// R447).
-	afterRunEnd func(*minionRun)
+	// afterNodeEnd, set only by tests, runs on a run's goroutine right after
+	// its node's End and before the rest of its Ending tail (0089-MADR BR89);
+	// its binding has already left (BR71, BR80).
+	afterNodeEnd func(*minionRun)
+	// afterInboxFinished, set only by tests, runs on a background run's
+	// goroutine between its ticket's Inbox.Finished and its done's close, so a
+	// test holds a run there (0089-MADR BR115).
+	afterInboxFinished func(*minionRun)
+	// afterCloseRelease, set only by tests, runs on a root close's release
+	// goroutine for a minion's terminals once every release of them has ended
+	// (0089-MADR BR114): those goroutines may outlive the close, so a leg that
+	// ends before them waits on it (BR113's rule).
+	afterCloseRelease func(acp.SessionId)
+	// afterMinionTurn, set only by tests, runs on a background run's goroutine
+	// once its turn has returned (or its claim was refused), before the run
+	// reads its stop and moves its node into Ending: T4's afterTurn
+	// (0089-MADR T4; 0089-PLAN "Timing").
+	afterMinionTurn func(*minionRun)
 	// beforeMinionClaim, set only by tests, runs as a direct minion turn
 	// begins its claim, between the minion's open and the claim (0089-MADR
 	// BR17).
 	beforeMinionClaim func(*liveSession)
+	// inputEnded is closed once, by endConnection, when the connection's
+	// input has ended: the waits under way then end at once (0089-MADR L22,
+	// MR2, MR14). outerConn is the connection SetAgentConnection stored, whose
+	// Done Serve's watcher reads (MR15); under mu.
+	inputEnded chan struct{}
+	endOnce    sync.Once
+	outerConn  *acp.AgentSideConnection
+	// beforeCancel, beforeClaim, afterClaim, beforePublish and
+	// beforeAgentClose, set only by tests, run at Cancel's entry, at
+	// claimTurn's entry, between claimTurn's claim and Tree.BeginTurn, at
+	// newSessionOn's and open's publish into sessions, and at Close's entry
+	// (0089-PLAN "Timing"); watcherWoke, at Serve's watcher once it woke and
+	// before it calls endConnection.
+	beforeCancel     func(acp.SessionId)
+	beforeClaim      func(acp.SessionId)
+	afterClaim       func(acp.SessionId)
+	beforePublish    func(acp.SessionId)
+	beforeAgentClose func()
+	watcherWoke      func()
 }
 
 // closingEntry is a closing root's entry in Agent.closingRoots: done, its
@@ -536,9 +580,20 @@ type liveSession struct {
 	inbox   *subagent.Inbox
 	reports []reportRef
 	out     *updates
-	// expiry is the one closeWait the background runs of the session's running
-	// turn get after its cancel (0076-MADR R419, R464), under the Agent's mu.
-	expiry *turnExpiry
+	// turnReq is the requestKey of the running turn's prompt, recorded by
+	// claimTurn and cleared at its release, by which the observer matches a
+	// $/cancel_request; turnBegun is the running turn's stop signal once
+	// claimTurn has begun it (Tree.BeginTurn), nil before and after;
+	// cancelEarly says a cancel came between claimTurn's claim and its
+	// signal. All under the Agent's mu (0089-MADR T14, MR14, MR15).
+	turnReq     string
+	turnBegun   *subagent.StopSignal
+	cancelEarly bool
+	// abandon, a root's, made at its open, is closed once when a close's
+	// deadline abandons any of its runs: a run's Ending join ends on it
+	// (0089-MADR B16, "The stop signal").
+	abandon     chan struct{}
+	abandonOnce sync.Once
 	// closeOnce closes the session once, whichever close comes first, its
 	// error kept in closeErr for every caller: a root's two closers, or a
 	// minion's own close and its root's (0089-MADR L5, L16, L23); mcpOnce
@@ -589,7 +644,10 @@ func New(opts Options) *Agent {
 		override:    opts.Override, tools: opts.Tools, noGrants: opts.NoRequestPermissions, store: opts.Store, now: opts.Now, mcp: opts.MCP, logger: opts.Logger, prompt: opts.Prompt,
 		settings: opts.Settings, auth: opts.Auth, save: opts.SaveSetting, personalities: opts.Personalities, compactionPrompts: opts.CompactionPrompts, titles: opts.Title,
 		trust: opts.Trust, perms: opts.Permissions, outer: &peer{}, sessions: map[acp.SessionId]*liveSession{},
-		limits: subagentLimits(opts.Subagents), treeHooks: opts.treeHooks}
+		limits: subagentLimits(opts.Subagents), treeHooks: opts.treeHooks, inputEnded: make(chan struct{})}
+	if opts.onNew != nil {
+		opts.onNew(a)
+	}
 	if a.logger == nil {
 		a.logger = slog.New(slog.DiscardHandler)
 	}
@@ -632,8 +690,13 @@ func New(opts Options) *Agent {
 // step (5) closes it, once (L5's once-guard), and its MCP servers through
 // their once-guard (L24). Serve calls it when the connection ends. It
 // returns only log-close errors: an abandoned run is none (L15). The one
-// deadline is closeWait until exitWait replaces it (L21, P5c).
+// deadline is exitWait (L21, MR2); a run a session/close already abandoned
+// is not waited for again (Tree.Wait, BR88). The test hook beforeAgentClose
+// runs at its entry.
 func (a *Agent) Close() error {
+	if hook := a.beforeAgentClose; hook != nil {
+		hook()
+	}
 	a.mu.Lock()
 	roots := slices.Collect(maps.Values(a.sessions))
 	for s := range a.closingRoots {
@@ -655,9 +718,10 @@ func (a *Agent) Close() error {
 		snaps[i] = a.stopRoot(s, subagent.CauseExit)
 		turns = append(turns, a.cancelMinionTurns(s)...)
 	}
-	dl := newDeadline(closeWait)
+	bound := exitWait
+	dl := newDeadline(bound)
 	defer dl.stop()
-	a.awaitMinionTurns(turns, dl)
+	a.awaitMinionTurns(turns, dl, bound)
 	for i, s := range roots {
 		a.abandonRest(s, s.runs.Wait(snaps[i], dl.c))
 	}
@@ -732,21 +796,43 @@ func (a *Agent) cancelMinionTurns(root *liveSession) []minionTurn {
 	return out
 }
 
-// awaitMinionTurns waits for turns until dl, and names each that did not
-// release in a warning (0076-MADR R337).
-func (a *Agent) awaitMinionTurns(turns []minionTurn, dl *deadline) {
-wait:
+// awaitMinionTurns waits for turns until dl, whose bound is waited, and names
+// each that did not release in a warning (0076-MADR R337).
+func (a *Agent) awaitMinionTurns(turns []minionTurn, dl *deadline, waited time.Duration) {
+	waitMinionTurns(turns, dl)
+	a.warnMinionTurns(turns, waited)
+}
+
+// waitMinionTurns waits for turns until dl, naming none.
+func waitMinionTurns(turns []minionTurn, dl *deadline) {
 	for _, r := range turns {
 		select {
 		case <-r.idle:
 		case <-dl.c:
-			break wait
+			return
 		}
 	}
+}
+
+// minionTurnsReleased says every turn of turns has released.
+func minionTurnsReleased(turns []minionTurn) bool {
+	for _, r := range turns {
+		if !chanClosed(r.idle) {
+			return false
+		}
+	}
+	return true
+}
+
+// warnMinionTurns names each turn of turns that did not release in a
+// warning, with waited, the bound of its caller's wait: exitWait for
+// Agent.Close's, closeWait for a session/close's (0076-MADR R337; 0089-MADR
+// BR120).
+func (a *Agent) warnMinionTurns(turns []minionTurn, waited time.Duration) {
 	for _, r := range turns {
 		if !chanClosed(r.idle) {
 			a.logger.Warn("minion: a closing minion's turn did not release in time; closing its log",
-				slog.String("session", string(r.id)), slog.Duration("waited", closeWait))
+				slog.String("session", string(r.id)), slog.Duration("waited", waited))
 		}
 	}
 }
@@ -769,6 +855,9 @@ func (a *Agent) abandonRest(root *liveSession, nodes []*subagent.Node) {
 		a.abandoned[acp.SessionId(n.ID)] = true
 	}
 	a.mu.Unlock()
+	if root.abandon != nil {
+		root.abandonOnce.Do(func() { close(root.abandon) }) // ends each Ending join (B16)
+	}
 	for _, n := range nodes {
 		a.logger.Warn("minion: its run did not end by its root's close's deadline; abandoned",
 			slog.String("session", n.ID), slog.String("root", string(root.id)))
@@ -786,7 +875,13 @@ func (a *Agent) abandonRest(root *liveSession, nodes []*subagent.Node) {
 // still-going run's included (0089-MADR BR70), then each minion closed but
 // for one whose run is abandoned and still going, whose session its run's own
 // Ending closes (L16, RS4); then the root sealed and its log closed, waiting
-// for a write in flight only until at (BR62). Its MCP servers are step (6)'s.
+// for a write in flight only until at (BR62). The minions' step is bounded by
+// the close's one deadline: their terminals released off the close's path,
+// each minion's on a goroutine of its own under the conn's own context and
+// each release bounded by closeWait from its send, waited for only until at,
+// so every release is sent even when at is past, and the close still answers
+// by its deadline (BR114, BR91, L3); each minion's log closed by at. Its MCP
+// servers are step (6)'s.
 func (a *Agent) closeRoot(s *liveSession, at time.Time) error {
 	a.mu.Lock()
 	c := s.minionConn
@@ -797,15 +892,22 @@ func (a *Agent) closeRoot(s *liveSession, at time.Time) error {
 		left[id] = true
 	}
 	a.mu.Unlock()
+	if c != nil {
+		wait := closeWait // read here: the releases outlive the close (BR113, BR114)
+		var released []<-chan struct{}
+		for _, m := range minions {
+			if done := c.releaseOffClose(m.id, wait); done != nil { // R21, BR70, BR114
+				released = append(released, done)
+			}
+		}
+		awaitBy(released, at)
+	}
 	var errs []error
 	for _, m := range minions {
-		if c != nil {
-			c.releaseTerminals(c.ctx, m.id) // R21, BR70, under the conn's own context, which has no cancel
-		}
 		if left[m.id] {
 			continue
 		}
-		errs = append(errs, a.closeOnce(m, true, time.Time{}))
+		errs = append(errs, a.closeOnce(m, true, at))
 	}
 	errs = append(errs, a.closeOnce(s, true, at))
 	if hook := a.afterSeal; hook != nil {
@@ -900,7 +1002,50 @@ func (a *Agent) SetConnection(c *acp.AgentSideConnection) { a.bind(a.outer, c) }
 // SetAgentConnection is SetConnection, which the SDK's constructor calls
 // before it starts reading, so no request finds the agent unbound
 // (0016-MADR A1).
-func (a *Agent) SetAgentConnection(c *acp.AgentSideConnection) { a.SetConnection(c) }
+//
+// It also stores c, whose Done Serve's watcher reads (0089-MADR T14, MR15).
+func (a *Agent) SetAgentConnection(c *acp.AgentSideConnection) {
+	a.mu.Lock()
+	a.outerConn = c
+	a.mu.Unlock()
+	a.SetConnection(c)
+}
+
+// endConnection is the connection's end, once (0089-MADR L22, MR14, T14):
+// inputEnded closed, so the waits under way end at once, then every root's
+// tree, live or closing, shut down with CauseExit and its runs stopped, so
+// every signal closes before the SDK ends the handlers' contexts. The input
+// wrapper calls it at its input's end, on the SDK's reader, and Serve's
+// watcher at its context's end or the connection's Done. It does not block:
+// it takes Agent.mu, then each Tree.mu, never nested, and a Shutdown only
+// starts the drain hook.
+func (a *Agent) endConnection() {
+	a.endOnce.Do(func() {
+		a.mu.Lock()
+		if a.inputEnded != nil {
+			close(a.inputEnded)
+		}
+		roots := slices.Collect(maps.Values(a.sessions))
+		for s := range a.closingRoots {
+			roots = append(roots, s)
+		}
+		a.mu.Unlock()
+		for _, s := range roots {
+			a.stopRoot(s, subagent.CauseExit)
+		}
+	})
+}
+
+// connectionDone is the Done of the connection SetAgentConnection stored, nil
+// before one is (0089-MADR MR15).
+func (a *Agent) connectionDone() <-chan struct{} {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.outerConn == nil {
+		return nil
+	}
+	return a.outerConn.Done()
+}
 
 var _ acp.AgentConnAware = (*Agent)(nil)
 
@@ -1097,6 +1242,9 @@ func (a *Agent) createSession(ctx context.Context, pr *peer, p acp.NewSessionReq
 	startModel, startProvider := s.model, a.provOf(s)
 	if info == nil {
 		s.runs = a.newRunTree(ctx, s) // a root's tree, made with it at its open (0089-MADR BR61a)
+		if hook := a.beforePublish; hook != nil {
+			hook(s.id)
+		}
 	}
 	a.mu.Lock()
 	// A minion whose parent closed while it was being made is not published:
@@ -1108,12 +1256,17 @@ func (a *Agent) createSession(ctx context.Context, pr *peer, p acp.NewSessionReq
 		a.mu.Unlock()
 		return acp.NewSessionResponse{}, errors.Join(invalidParams(s.id, "minion: parent "+string(info.parent.id)+" closed"), a.closeLive(s))
 	}
+	ended := false
 	if info != nil {
 		info.root.minions[s.id] = s // its root keeps it until it is closed (0089-MADR BR38, BR61a)
 	} else {
 		a.sessions[s.id] = s
+		ended = chanClosed(a.inputEnded)
 	}
 	a.mu.Unlock()
+	if ended { // published after endConnection: shut down at once (0089-MADR T14, MR15)
+		a.stopRoot(s, subagent.CauseExit)
+	}
 	a.discoverModels(ctx, s, startProvider, startModel, true)
 	if err := a.startFrames(ctx, a.connOf(s), s); err != nil {
 		return acp.NewSessionResponse{}, err
@@ -1562,27 +1715,145 @@ func (a *Agent) cancelledWaiting(s *liveSession, providerID, model string, promp
 }
 
 // claimTurn makes the caller's work the session's one running turn, or
-// refuses it while another runs. The check and the claim are one section
-// of a.mu (0002-PLAN Phase 7, deviation 2). session/cancel cancels the
-// returned context; release frees the turn.
+// refuses it while another runs, before any Tree method (0089-MADR T14,
+// MR15). The check and the claim are one section of a.mu (0002-PLAN Phase 7,
+// deviation 2), which records the prompt's request id by requestKey
+// (turnReq); then, a.mu released, a root's turn signal is begun
+// (Tree.BeginTurn); a second section stores it and reads cancelEarly, a
+// cancel handled between the two. A cancel then, or one handled before the
+// claim, read from the context's cause in the claim's section (a
+// session/cancel, acp.ErrPromptCancelled, or a $/cancel_request the observer
+// could not match, context.Canceled), closes the new signal through
+// cancelTurn (MR14's path 3 and 5; BR103). session/cancel cancels the returned
+// context; release frees the turn, clears turnReq and ends the signal. The
+// test hooks beforeClaim and afterClaim run at its entry and between the
+// claim and BeginTurn.
 func (a *Agent) claimTurn(ctx context.Context, s *liveSession) (context.Context, func(), error) {
+	if hook := a.beforeClaim; hook != nil {
+		hook(s.id)
+	}
 	turnCtx, cancel := context.WithCancel(ctx)
+	req := ""
+	if id, ok := acp.RequestIDFromContext(ctx); ok {
+		req = requestKey(id)
+	}
 	a.mu.Lock()
-	defer a.mu.Unlock()
 	if s.cancel != nil {
+		a.mu.Unlock()
 		cancel()
 		return nil, nil, acp.NewInvalidRequest(errData(acpext.ErrorData{SessionID: string(s.id), Reason: "a prompt is already running"}))
 	}
+	// The context's cause, read once, before the claim, in the claim's own
+	// section (0089-MADR BR103): a session/cancel the SDK handled first
+	// (acp.ErrPromptCancelled) or a $/cancel_request (context.Canceled), each
+	// of which the SDK records on the context before it calls Agent.Cancel or
+	// the observer. One that comes after this section finds the claim, and
+	// reaches the turn through cancelEarly or its signal.
+	cause := context.Cause(ctx)
+	cancelled := errors.Is(cause, acp.ErrPromptCancelled) || errors.Is(cause, context.Canceled)
 	idle := make(chan struct{})
 	s.cancel, s.idle = cancel, idle
 	s.claims++
+	s.turnReq, s.turnBegun, s.cancelEarly = req, nil, false
+	a.mu.Unlock()
+	if hook := a.afterClaim; hook != nil {
+		hook(s.id)
+	}
+	var sig *subagent.StopSignal
+	if s.runs != nil {
+		sig = s.runs.BeginTurn()
+	}
+	a.mu.Lock()
+	s.turnBegun = sig
+	early := s.cancelEarly
+	a.mu.Unlock()
+	if early || cancelled {
+		a.cancelTurn(s, subagent.CauseTurn)
+	}
 	return turnCtx, func() {
 		a.mu.Lock()
 		s.cancel, s.idle = nil, nil
+		s.turnReq, s.turnBegun, s.cancelEarly = "", nil, false
 		a.mu.Unlock()
+		if sig != nil {
+			s.runs.EndTurn(sig)
+		}
 		cancel()
 		close(idle)
 	}, nil
+}
+
+// requestKey is a JSON-RPC id's key, by value, not by its bytes: a number by
+// its exact rational value, so 7 and 7.0 match, a string by its text, null as
+// null, so a $/cancel_request that spells the prompt's id differently still
+// matches it (0089-MADR T14, MR15). An id that does not decode is keyed by
+// its bytes.
+func requestKey(id []byte) string {
+	raw := strings.TrimSpace(string(id))
+	switch {
+	case raw == "null":
+		return "null"
+	case strings.HasPrefix(raw, `"`):
+		var s string
+		if jsonx.Unmarshal([]byte(raw), &s) == nil {
+			return "str:" + s
+		}
+	default:
+		if r, ok := new(mathbig.Rat).SetString(raw); ok {
+			return "num:" + r.RatString()
+		}
+	}
+	return "raw:" + raw
+}
+
+// observe is Serve's connection observer: a $/cancel_request the client sent
+// stops the live root turn whose recorded request id has its requestKey,
+// through cancelTurn with CauseTurn, as session/cancel does; one that matches
+// no live turn, the turn released or its id not yet recorded, stops nothing
+// (0089-MADR T14, MR14's path 5, MR15). It runs on the SDK's reader and does
+// not block: cancelTurn takes only Agent.mu, Tree.mu and the signals' locks.
+func (a *Agent) observe(o acp.Observation) {
+	if o.Kind != acp.ObservedCancelReceived || o.ID == nil {
+		return
+	}
+	key := requestKey(o.ID)
+	a.mu.Lock()
+	var s *liveSession
+	for _, r := range a.sessions {
+		if r.turnReq != "" && r.turnReq == key { // turnReq alone: the release clears it (T14, BR109)
+			s = r
+			break
+		}
+	}
+	a.mu.Unlock()
+	if s != nil {
+		a.cancelTurn(s, subagent.CauseTurn)
+	}
+}
+
+// cancelTurn is Cancel's body for a root's turn (0089-MADR MR1, T4, T14):
+// with no turn signal yet but a claim made, cancelEarly is set, which the
+// claim's second section reads; the root's tree's Stop of the root's id with
+// c closes the current turn's signal and every run's, before any context;
+// then each stopped run is cancelled through its binding, and the turn's
+// context last.
+func (a *Agent) cancelTurn(s *liveSession, c subagent.Cause) {
+	a.mu.Lock()
+	if s.cancel != nil && s.turnBegun == nil {
+		s.cancelEarly = true
+	}
+	cancel := s.cancel
+	conn := s.minionConn
+	a.mu.Unlock()
+	if s.runs != nil {
+		s.runs.Stop(string(s.id), c)
+	}
+	if conn != nil {
+		conn.cancelStopped()
+	}
+	if cancel != nil {
+		cancel()
+	}
 }
 
 // clearedMeta empties a cancelled turn's queues into the response's
@@ -1967,14 +2238,34 @@ func promptText(blocks []acp.ContentBlock) string {
 // run (L25), is stopped with CauseUser through Tree.Stop, then its run is
 // cancelled through its binding, which ends its slot wait or its open
 // (0089-MADR BR46, B2's outcome).
+//
+// It is the only source of the user's causes (0089-MADR MR1, T4, T14): a
+// root's id stops its turn and every run it owns with CauseTurn
+// (cancelTurn), whether or not a turn is claimed (a late cancel, path 3); a
+// minion's id stops that run and its subtree only with CauseUser, then
+// cancels them through their bindings and the minion's own claimed turn.
+// The test hook beforeCancel runs at its entry.
 func (a *Agent) Cancel(_ context.Context, p acp.CancelNotification) error {
+	if hook := a.beforeCancel; hook != nil {
+		hook(p.SessionId)
+	}
 	s, queued := a.sessionFor(p.SessionId)
+	if s != nil && s.minion == nil {
+		a.cancelTurn(s, subagent.CauseTurn)
+		return nil
+	}
 	if s != nil {
+		root := s.minion.root
+		root.runs.Stop(string(s.id), subagent.CauseUser)
 		a.mu.Lock()
-		if s.cancel != nil {
-			s.cancel()
-		}
+		conn, cancel := root.minionConn, s.cancel
 		a.mu.Unlock()
+		if conn != nil {
+			conn.cancelStopped()
+		}
+		if cancel != nil {
+			cancel()
+		}
 		return nil
 	}
 	if queued {
@@ -1995,7 +2286,7 @@ func (a *Agent) cancelQueued(id acp.SessionId) {
 		}
 		tree.Stop(string(id), subagent.CauseUser)
 		if run := conns[i].runOf(id); run != nil {
-			run.Cancel()
+			run.cancel()
 		}
 		return
 	}
@@ -2124,9 +2415,16 @@ func (a *Agent) open(ctx context.Context, pr *peer, id acp.SessionId, cwd string
 	}
 	s.mcp = a.startMCP(ctx, cwd, servers, notes, ss)
 	s.runs = a.newRunTree(ctx, s) // a root's tree, made with it at its open (0089-MADR BR61a)
+	if hook := a.beforePublish; hook != nil {
+		hook(id)
+	}
 	a.mu.Lock()
 	a.sessions[id] = s
+	ended := chanClosed(a.inputEnded)
 	a.mu.Unlock()
+	if ended { // published after endConnection: shut down at once (0089-MADR T14, MR15)
+		a.stopRoot(s, subagent.CauseExit)
+	}
 	model, _ := a.choices(s)
 	a.discoverModels(ctx, s, a.provOf(s), model, true)
 	return s, nil
@@ -2415,15 +2713,33 @@ func (a *Agent) closeSessionID(ctx context.Context, id acp.SessionId) error {
 	// turns and its runs share one deadline (0076-MADR R421; 0089-MADR L18).
 	dl := newDeadline(closeWait)
 	defer dl.stop()
+	// The input's end ends the wait: the close stops after its step (3), its
+	// root left in closingRoots for Close, which runs steps (4) to (8) within
+	// exitWait (0089-MADR L22, L26).
+	wait, release := eitherDeadline(dl, a.inputEnded)
+	defer release()
 	if idle != nil {
 		select {
 		case <-idle:
-		case <-dl.c:
-			a.logger.WarnContext(ctx, "session/close: the running turn did not release in time; closing its log",
-				slog.String("session", string(id)), slog.Duration("waited", closeWait))
+		case <-wait.c:
+			if !chanClosed(a.inputEnded) {
+				a.logger.WarnContext(ctx, "session/close: the running turn did not release in time; closing its log",
+					slog.String("session", string(id)), slog.Duration("waited", closeWait))
+			}
 		}
 	}
-	a.awaitMinionTurns(turns, dl)
+	// The wait marks nothing (Tree.Await, BR100): when the input's end, not
+	// the close's own deadline, ended it with the root's turn, a minion's
+	// turn or a run still going, the close stops after its step (3), so
+	// Close's Tree.Wait waits for those runs and abandons the ones still
+	// going (L22, BR102). Only the close's own deadline abandons here.
+	waitMinionTurns(turns, wait)
+	pending := s.runs.Await(snap, wait.c)
+	if chanClosed(a.inputEnded) && !chanClosed(dl.c) &&
+		(idle != nil && !chanClosed(idle) || !minionTurnsReleased(turns) || len(pending) > 0) {
+		return nil // given over to Close at the input's end (L22): nothing abandoned or closed here
+	}
+	a.warnMinionTurns(turns, closeWait)
 	left := s.runs.Wait(snap, dl.c)
 	a.abandonRest(s, left)
 	err := a.closeRoot(s, dl.at)

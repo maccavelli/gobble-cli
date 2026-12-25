@@ -47,10 +47,12 @@ func releasedNoCallAfterClaim(t *testing.T) {
 	}
 }
 
-// What held a released run's turn returns after the claim: the turn ends
-// cancelled, the goroutine returns, its end is dropped with one warning, the
-// run is untracked (fork and clone of it are served) and its slot, given back at
-// the claim, is not given back twice (R459).
+// A run stopped by the root's session/cancel while its turn is held: the
+// root's turn returns within closeWait (T4); once the held call returns the
+// run's own goroutine writes one end, cancelled, one report and one roll-up,
+// and no "dropped" warning is logged, since no claimant wrote first (K6); the
+// run is untracked and _gobble/clone of its id is served (R459, restated by
+// 0089-MADR BR55 item (2), built in P5c).
 func releasedTurnEndsAfterClaim(t *testing.T) {
 	setCloseWait(t, 1)
 	logs := &syncBuffer{}
@@ -64,15 +66,19 @@ func releasedTurnEndsAfterClaim(t *testing.T) {
 	b.cancelRoot(t, "R459")
 	answered(t, "R459", done)
 	if b.a.trackedRun(b.root, "s2") == nil {
-		t.Fatal("[R459] the claimed run is not tracked while its turn runs")
+		t.Fatal("[R459] the stopped run is not tracked while its turn runs")
 	}
 	release()
 	b.untracked(t, "s2")
+	nodeEnded(t, "R459,BR55", b.root, "s2")
 	if ends, reports, rolls := b.countsOf("s2"); ends != 1 || reports != 1 || rolls != 1 {
 		t.Errorf("["+oneEndRows+"] %d end(s), %d report(s), %d roll-up(s) after the held call returned, want one of each", ends, reports, rolls)
 	}
-	if n := strings.Count(logs.String(), "its end came after an earlier claimant wrote it; dropped"); n != 1 {
-		t.Errorf("["+oneEndRows+"] %d warning(s) for the dropped end, want one", n)
+	if got := b.ends()["s2"]; got != string(statusCancelled) {
+		t.Errorf("[R459,BR55,B12] the run's end is %q, want cancelled", got)
+	}
+	if n := strings.Count(logs.String(), "its end came after an earlier claimant wrote it; dropped"); n != 0 {
+		t.Errorf("[R459,BR55,K6] %d warning(s) for a dropped end, want none: no claimant wrote first", n)
 	}
 	if _, err := b.c.Client.CallExtension(t.Context(), "_gobble/clone", map[string]any{"sessionId": "s2"}); err != nil {
 		t.Errorf("[R459,R431] _gobble/clone of the minion after its turn was let go: %v, want it served", err)

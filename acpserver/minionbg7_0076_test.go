@@ -120,12 +120,8 @@ func backgroundNoTurnNoCall(t *testing.T) {
 	if b.root.inbox.Pending() != 1 || b.root.inbox.Outstanding() != 0 {
 		t.Errorf("[R91] pending %d, outstanding %d, want the report with no turn to answer", b.root.inbox.Pending(), b.root.inbox.Outstanding())
 	}
-	// An expiry that comes after the run's own end writes nothing more (R416).
-	before := len(b.root.log.Entries())
-	b.a.expireRun(t.Context(), run.(*minionRun))
-	if after := len(b.root.log.Entries()); after != before {
-		t.Errorf("[R416] an expiry after the run's end wrote %d entr(ies)", after-before)
-	}
+	// R416's last step, an expiry after the run's own end, is removed with
+	// the expiry (0089-MADR BR61i, X5).
 }
 
 // A held call completed by its report before its tool's end is completed

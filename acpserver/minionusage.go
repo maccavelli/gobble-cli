@@ -275,13 +275,9 @@ func (a *Agent) stateOf(root *liveSession, id, status string) string {
 
 // runStopping says run, which its root's tree holds, is stopping, read from
 // the tree (0089-MADR E6, BR34, BR45): its node is Stopping; or its node is
-// in Ending and its end is not yet written; or its mark is set, by R447's
-// claimant or R465's bound. Past its end's write a run shows its end's
-// status.
+// in Ending and its end is not yet written. Past its end's write a run shows
+// its end's status (BR108: the node alone).
 func (a *Agent) runStopping(root *liveSession, run *minionRun) bool {
-	if run.marked.Load() {
-		return true
-	}
 	n, ok := root.runs.Lookup(string(run.id))
 	if !ok {
 		return false

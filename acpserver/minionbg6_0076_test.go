@@ -141,7 +141,7 @@ func backgroundStartFails(t *testing.T) {
 			t.Fatal(err)
 		}
 		<-s2.reached(1)
-		run.Cancel()
+		cancelMinion(t, b.a, "R84,BR95", run.Session()) // the user's cancel of the minion (0089-MADR BR95)
 		<-run.Done()
 		if o := run.Outcome(); o.Status != "cancelled" {
 			t.Errorf("[R84] the outcome %+v, want cancelled", o)
