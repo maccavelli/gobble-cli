@@ -792,7 +792,7 @@ are deleted.
 * added 2026-12-21 by BR2, "Move spec.go to P5 (Recommended)": `subagent/spec.go` (`Runner`'s doc comment, which loses the link and
   R408 once P3 and this phase have deleted them; step 0's Files mode runs over `subagent/spec.go:Runner` against this list)
 * tests: `acpserver/minionclose_0089_test.go`, `acpserver/minionreconcile_0089_test.go`, `acpserver/sealedlog_0089_test.go`,
-  `acpserver/minionlifecycle_0089_test.go`, `acpserver/stoppaths_0089_test.go` (record pass 4, T14), `internal/cli/exit_0089_test.go`
+  `acpserver/minionlifecycle_0089_test.go`, `acpserver/stoppaths_0089_test.go` (record pass 4, T14), ~~`internal/cli/exit_0089_test.go`~~ *(2026-12-24, **"Restate as an acpserver test (Recommended)"**: `acpserver/clientexit_0089_test.go`)*
   (new); `acpserver/minionbg_0076_test.go`,
   `acpserver/minionbg3_0076_test.go`, `acpserver/minionbg5_0076_test.go`, `acpserver/minionbg7_0076_test.go`, `acpserver/minionentries_0076_test.go`,
   `acpserver/minionreleased_0076_test.go`, `acpserver/minionshare_0076_test.go` (each names a deleted symbol: rewritten against the tree's hooks, assertions
@@ -956,7 +956,7 @@ commit.)*
 | L16 | `TestMinionRun_0089/own_log_sealed`; `TestMinionForwardsFS_0076` | a guard on the terminals; new on the seal | PLL16 |
 | L18 | `TestMinionClose_0089/root_turn_and_runs_one_deadline` | a guard | PLL18 |
 | L20 | `TestMinionClose_0089/abandoned_run_sends_dropped` | new name | PLL20 |
-| L21, MR2, W5 | `TestCLIExit_0089/deaf_minion_closes_clean`, `…/print_mode_close` (in `internal/cli/exit_0089_test.go`) | at the base `Conn.Close` returns an error wrapping `agentproc.ErrKilled` or `ErrAbandoned` with a deaf minion (the review's case 2; PR5 records it) | PLL21 |
+| L21, MR2, W5 | ~~`TestCLIExit_0089/deaf_minion_closes_clean`, `…/print_mode_close` (in `internal/cli/exit_0089_test.go`)~~ *(2026-12-24, **"Restate as an acpserver test (Recommended)"**: `TestClientExit_0089/deaf_minion_closes_clean`, `…/print_mode_close` in `acpserver/clientexit_0089_test.go`)* | at the base `Conn.Close` returns an error wrapping `agentproc.ErrKilled` or `ErrAbandoned` with a deaf minion (the review's case 2; PR5 records it) | PLL21 |
 | L22, MR2, MR13 | `TestMinionClose_0089/close_wait_skipped_at_input_end` (a deaf run and one released inside `exitWait`; `Agent.Close` finishes the close); `TestMinionLifecycle_0089/cancel_wait_skipped_at_input_end` | new name | PLL22, PLL22b |
 | L26, MR13, MR14 | `TestAgentClose_0089/closing_roots` (legs `during_close` at hook `afterRemove`, `after_close`, `given_over`; from record pass 4 `undrained_stays`, `drained_later`, and `reload_then_close` at hooks `afterSeal` and `afterRemove`; from record pass 5 `drain_off_reader` at hooks `afterRemove` and `onDrain`) | `Agent.closingRoots` does not exist | PLL26a, PLL26b, PLL26c, PLL26d, PLL26e |
 | MR15 | as T14's seven pass-5 legs, L26's `drain_off_reader` and B16's `onStop` assertion | as those rows | as PLT14m to PLT14s, PLL26e, PLB16b |
@@ -1205,7 +1205,7 @@ B26's test is K6's `deaf_tool_abandoned`, built in P5b; P5c's exit re-runs it. *
 `acpserver/miniontask.go`, `acpserver/stoppaths_0089_test.go`, `acpserver/minionlifecycle_0089_test.go`,
 `acpserver/minionforeground_0089_test.go`, `acpserver/minionqueued_0089_test.go`, `acpserver/miniondepth2_0089_test.go`,
 `acpserver/minionmcpstop_0089_test.go`, `acpserver/minioncanceltree_0089_test.go`, `acpserver/minionclose_0089_test.go`,
-`acpserver/miniontask_0089_test.go`, `internal/cli/exit_0089_test.go`, `acpserver/minionask_0076_test.go`,
+`acpserver/miniontask_0089_test.go`, ~~`internal/cli/exit_0089_test.go`~~ *(2026-12-24, **"Restate as an acpserver test (Recommended)"**: `acpserver/clientexit_0089_test.go`)*, `acpserver/minionask_0076_test.go`,
 `acpserver/minionbg3_0076_test.go`, `acpserver/minionbg5_0076_test.go`, `acpserver/minionbg7_0076_test.go`,
 `acpserver/minionentries_0076_test.go`, `acpserver/minionreleased_0076_test.go`; *(2026-12-23, BR67)* `subagent/tree.go`,
 `subagent/tree_0089_test.go`; *(2026-12-24, BR91)* `acpserver/minionconn.go`; *(2026-12-24, P5c's record pass 2: BR95)* `acpserver/minionrun_0076_test.go`, `acpserver/minionbg6_0076_test.go`; *(BR96)* `acpserver/minion_0076_test.go`; *(BR108)* `acpserver/minionusage.go`. *(BR106: `acpserver/extensions.go` does not join: `TestStopPaths_0089/compaction_cancel` holds the compaction through a test-side provider, so it needs no seam there.)*
@@ -4519,6 +4519,7 @@ govern. *Exit criterion*: the 32 rows' legs built, each seen to fail on its plan
 PLT11, PLL21, PLL22, PLL22b, PLL26a to PLL26e, PLBR87, PLBR88, PLBR91 that these legs catch), the same three local gates
 green, nothing staged or committed. *Stop rule*: as 3a's; and a Windows-only difference in L21's or L22's CLI legs (BR79)
 is reported, not worked around.
+*(2026-12-24: the rest of this pass is split on the owner's ruling, **"Split 3b into 3b1/3b2"**: passes 3b1 and 3b2, in "P5c, record pass 3" below; this paragraph's 32 rows stand as the row list, and the passes below replace it as the build order.)*
 
 **Pass 3c, closing gates** (2 rows, and the phase's gates). `BR110` (the names table, plus pass 2's `Agent.holdTurn`,
 `waitMinionTurns`, `Agent.warnMinionTurns`, `minionTurnsReleased`, and the test helpers `connectConcurrent`, `cancelMinion`
@@ -4530,4 +4531,381 @@ command and exit code; then one commit, P5c's, on the owner's word. *Stop rule*:
 failure, or a CI step that fails is reported with its log and the pass ends; the commit is not made.
 
 **Passes.** The execution record numbers the passes of P5c: pass 1, pass 2, then 3a, 3b and 3c, each its own entry. The
-owner authorised exactly these three; a fourth is a stop.
+owner authorised exactly these three; a fourth is a stop. *(2026-12-24: 3b is replaced by 3b1 and 3b2, **"Split 3b into 3b1/3b2"**; see "P5c, record pass 3".)*
+
+### P5c, pass 3a (2026-12-24)
+
+The first of the three named passes the owner authorised after pass 2's stop, quoted: **"Split the rest into 3 named passes
+(Recommended)"**. Pass 3a is "turns and cancel" (the split section above): T4, T5, T14, T13, BR90, BR94, BR101, BR103,
+BR104, BR105, BR106, BR107 and BR109. HEAD `2a15b90`, passes 1's and 2's code uncommitted in the tree and built on, never
+reverted. Nothing is staged or committed. Scripts and logs are in `<scratch>/gobble-0089-p5c-p3a/`. Its stop rule, quoted
+from the split section: "a leg that cannot be met as the row states it, or a row that needs a code path no row names, is
+reported with its evidence and the pass ends; no workaround, no third attempt on one leg." The pass **stopped** on one T14
+leg, `root_opened_after_input_end` (below); every other 3a leg is built.
+
+* **Built, code** (in P5c's Files).
+  * `acpserver/agent.go`, `acpserver/minionbg.go`: the test hook `Agent.afterMinionTurn`, run on a background run's goroutine
+    once its turn has returned (or its claim was refused), before the run reads its stop and moves its node into Ending: T4's
+    `afterTurn`. T4's `beforeTurn` is the existing `Agent.beforeMinionClaim` (the run's claim of its turn) and its `beforeEnd`
+    the existing `Agent.beforeMinionEnd` (Ending's entry, after `Freeze`). The tree's `Hooks` has no turn hooks, and an
+    exported field there would be a name the table does not list. `Agent.afterMinionTurn` is an unexported name for 3c's
+    names table (BR110), with pass 2's.
+* **Built, tests.**
+  * `acpserver/minionlifecycle_0089_test.go`, `TestMinionLifecycle_0089` (T4, T13, BR90, BR101, BR105):
+    `cancel_by_trigger/{session_cancel,session_close,connection_dropped,agent_close}`, each with the sub-legs `at_before_turn`,
+    `at_in_turn`, `at_after_turn` and `at_before_end` (the trigger lands while the run is held at that hook); `session_close`'s
+    variant `turn_returned_before_remove` (BR90 as BR105 restates it); the held legs `session_cancel_held` and
+    `session_close_held`; `cancel_bounded`; `cancel_while_held` (R147's `lifecycleCancelWhileHeld`, run under T4's name); and
+    `new_prompt_ignores_stopping` with its variant `held_response` (BR101).
+  * `acpserver/minionforeground_0089_test.go`, `TestMinionForeground_0089/wait_by_trigger` (T5, BR104): `session_cancel`,
+    `session_close`, `connection_dropped`, `agent_close`, `session_cancel_held`, `session_close_held`; a close's legs assert the
+    `interrupted` report.
+  * `acpserver/stoppaths_0089_test.go`, `TestStopPaths_0089` (T14, MR15, BR103, BR106, BR107, BR109): `session_cancel`,
+    `minion_cancel` with its variant `deaf_tool`, `late_cancel`, `late_cancel_before_claim`, `cancel_request`,
+    `cancel_request_before_claim`, `session_close`, `agent_close`, `input_end`, `serve_context_ends`, `connection_closed`,
+    `compaction_cancel`, `refused_prompt_then_cancel`, `second_prompt_refused`, `cancel_between_claim_and_begin`,
+    `cancel_request_after_turn`, `cancel_request_respelled_id/{number,string}` (`7` and `7.0`; `"a"` and `"\u0061"`) and
+    `serve_joins_watcher`. `cascade_depth2` and `halt` are P6's (T14's phase cell). The Serve legs run over a test client
+    that writes raw JSON-RPC (`rawPeer`), so a leg chooses each request's id and spells `$/cancel_request` as a client may;
+    it allows a permission request as `acptest.Client` with `Allow` does.
+  * `acpserver/minionentries_0076_test.go`: BR94's `turn_past_closewait` restated as ruled: one roll-up, written at the run's
+    real end, `estimated` false, `costUnknown` false, input 1000.
+  * Every leg runs in a `testing/synctest` bubble: "stays blocked" is read at `synctest.Wait`, and the bounds on the fake
+    clock.
+* **Readings, recorded, not stops.**
+  1. T4's "at hooks `beforeTurn`, `afterTurn` and `beforeEnd` of the run" is read as the trigger landing with the run held at
+     each hook, plus the run inside its turn. At `beforeEnd` a session/cancel's cause comes after `Freeze`, so the run ends
+     with its turn's status, `completed` (B21), while a close's or the exit's mark still makes it `interrupted` (B13, BR86).
+  2. T4's `…/cancel_while_held` is R147's existing leg body, run under `TestMinionLifecycle_0089`; `…/cancel_bounded` is new
+     (the drain answers exactly one `closeWait` after the cancel, the deaf run `Stopping`).
+  3. `connection_closed` closes the stored connection (`Agent.outerConn`) from the in-package test, not through
+     `acpserver/export_test.go`, which is outside P5c's Files.
+  4. A root turn's T1 wait holds while any run it started is not `Stopping`, so BR103's "a background run left from an
+     earlier turn" and `cancel_request_after_turn`'s "a turn ends while its background minion runs on" are made by the user's
+     cancel of a minion whose tool ignores its context: the turn ends (BR107) and the run is left `Stopping`.
+  5. A plant's failure differs from the catch its row describes, each still caught on its own leg: PLBR103 and PLT14e plant a
+     prompt whose context is already cancelled at its claim, and `runTurn` answers it `cancelled` through its own early return
+     (`cancelledWaiting`, `acpserver/agent.go:1576`) without reaching `settleTurn`, so nothing hangs: each fails on its leg's
+     `onStop` check (no `CauseTurn` on the new turn's signal), not on "never answered" or "stays blocked". PLT14r's first turn,
+     under `PromptOverlapSupersede`, ends on its context with no `Agent.Cancel`, so `settleTurn` waits on its open signal: it
+     never answers, where the row says "answers it `cancelled`". Record items for the owner (the MADR's catch text), not code. *(2026-12-24: ruled **"Confirm, but re-aim the plants"**; the re-aim stopped, see "P5c, pass 3b".)*
+* **Stop: T14's `root_opened_after_input_end` cannot be met as the row states it.** *(2026-12-24: ruled **"Restate the test (Recommended)"**; see "P5c, pass 3b".)* The leg: "hook `beforePublish`, at
+  `newSessionOn`'s publish, holds a `session/new` received before the input's end until `endConnection` has run; after
+  release `onStop` records `CauseExit` on the new root's tree, and a prompt on it received before the end answers with its
+  `minion` call refused as A7". Two of its clauses cannot hold, by reading, with no leg built:
+  1. *`onStop` sees no stop.* The publish's `stopRoot` (`acpserver/agent.go:1249`) runs `Tree.Shutdown(CauseExit)` on a tree
+     with no turn signal and no node; `Shutdown` (`subagent/tree.go:508`) calls `closeSignal`, the one caller of `OnStop`,
+     only for a current turn signal and live nodes, so nothing is recorded. A prompt's later `Tree.BeginTurn` on the closing
+     tree closes its new signal with `s.Close` directly (`subagent/tree.go:550`), not through `closeSignal`: still no record.
+  2. *No prompt received before the end can reach the new root.* The session is in `Agent.sessions` only after the publish
+     the hook holds, and its id reaches the client only in `session/new`'s answer: a prompt sent before the input's end, on a
+     predicted id, is refused "unknown session" by `promptOn`'s `sessionOrRefusal` at once; after the input's end the client
+     can send nothing.
+  Options, recommended first:
+  1. **Restate the leg (recommended).** The input's end is `Agent.endConnection` called by the test, as the input wrapper
+     calls it, while `session/new` is held at `beforePublish`, the pipe still open; the prompt on the new root is sent after
+     the release; `onStop`'s check is restated onto the tree: the prompt's turn signal, begun on the closing tree, is closed
+     with `CauseExit` (read at `afterClaim`'s release), and its `minion` call is refused as A7. PLT14s unchanged (caught on
+     the A7 refusal). Cost: a record note on T14 restating two clauses; no code.
+  2. **Make the closed-at-birth signal visible.** `Tree.BeginTurn` on a closing tree closes its signal through `closeSignal`,
+     so `onStop` records the new root's id with `CauseExit` at the prompt's claim; with option 1's reading of the input's end
+     and the prompt. Cost: a `subagent` change no row names, T14 and the stop-signal section amended.
+  3. **Retire the prompt half.** The leg asserts only that a root published after the input's end has its tree shut: a start
+     under it, through `minionTask.Start`, refused as A7; PLT14s caught there. Cost: T14's wire-level prompt check and its
+     `onStop` clause retired.
+  Doing nothing: T14 stays one leg short, PLT14s is not run, and P5c cannot exit.
+* **Rows red to green: 12 of 3a's 13 whole.** T4, T5, T13, BR90, BR94, BR101, BR103, BR104, BR105, BR106, BR107 and BR109,
+  each red on its plant (below; BR94's `turn_past_closewait` was also red on pass 2's tree, `suite0.log`) and green in
+  `suite-3a.log`. T14 partial: 18 of its 19 legs (and `minion_cancel/deaf_tool`) built and green, `root_opened_after_input_end`
+  stopped.
+* **Plants: 31 run, 31 caught** on this macOS machine (go-shared's `plant.py` at `dc7de41`, through `run-heavy`;
+  `plants-p3a.json`, `plants-p3a.log`, `plants-p3a-rerun.log`, `plants-p3a-br104.log`): PLT4a, PLT4b, PLT4c; PLT5, PLT5b,
+  and PLT5b again on `session_close_held` (BR104); PLT13, and again on `held_response` (BR101); PLBR90 (BR105's re-aim, at
+  `minionRun.stopStatus`); PLBR78 on BR94's three legs; PLT14a to PLT14j and PLT14m to PLT14r, PLT14h, PLT14j and PLT14o
+  as BR109 re-aims them; PLBR103, PLBR106 (at `liveSession.compacting`, which `runCompaction` sets under `Agent.mu`) and
+  PLBR107. The first run caught 24 of 30; six were not caught on their want text and were run again after a fix: PLBR90
+  (the leg's message reworded to the row's), PLT13-held_response (the variant runs before its leg's own body, which a
+  failure of that body ended), PLBR106 (its first form declared a field `liveSession` already has; it did not compile),
+  PLBR103, PLT14e and PLT14r (want text set to the failure their leg gives; reading 5). PLT13, PLT14b and PLBR107 ran
+  again on the reordered legs. PLT14s is not run (the stop).
+* **Gates** (this macOS machine). `gofmt -l acpserver subagent`: empty. `go vet ./acpserver/ ./subagent/`: exit 0.
+  `go test ./acpserver/ ./subagent/ -count=1` (`suite-3a.log`): exit 0, `acpserver` 72.3 s, `subagent` ok; no failure
+  outside 3b's rows (3b's legs are not built yet, so none of them runs). The three new tests with `-count=10`: exit 0.
+* **Not done** (3b's and 3c's, as the split assigns them): L21, L22, L26, B2 to B30 but B15, T9 to T11, BR87, BR88's wired
+  leg, BR89, BR91, MR15's rows beyond T14's legs, BR100's and BR102's wired halves, BR79, BR80; the names table (BR110,
+  now with `Agent.afterMinionTurn`); g10 and BR34's spelling (BR99); the other plants; the race repeats, the soak and every
+  CI step.
+* **Passes.** This is P5c's pass 3a, the first of the three the owner authorised; 3b and 3c come next.
+
+### P5c, pass 3b (2026-12-24)
+
+The second of the three named passes the owner authorised after pass 2's stop, quoted: **"Split the rest into 3 named passes
+(Recommended)"**. Pass 3b is "exit and close" (the split section above), with pass 3a's two leftovers: its stop and its
+readings. HEAD `2a15b90`, passes 1's, 2's and 3a's code uncommitted in the tree and built on, never reverted. Nothing is
+staged or committed. Scripts and logs are in `<scratch>/gobble-0089-p5c-p3b/`. Its stop rule, quoted from the split
+section: "as 3a's; and a Windows-only difference in L21's or L22's CLI legs (BR79) is reported, not worked around", 3a's
+being "a leg that cannot be met as the row states it, or a row that needs a code path no row names, is reported with its
+evidence and the pass ends; no workaround, no third attempt on one leg." The brief adds: a plant that cannot be re-aimed to
+its recorded catch without a production change is a stop. The pass **stopped** at its records step, on that rule (below);
+no Go code was written.
+
+* **Deviation (2026-12-24): the owner's rulings on pass 3a**, each quoted.
+  * **"Restate the test (Recommended)"** (pass 3a's stop). T14's `root_opened_after_input_end` calls `Agent.endConnection`
+    itself, as the input wrapper does, while `session/new` is held at `beforePublish`; it sends the prompt on the new root
+    after the release; it checks the new turn's signal closed with `CauseExit` and the prompt's `minion` call refused as A7.
+    PLT14s unchanged. The MADR's T14 row carries a dated note; no code change.
+  * **"Confirm, but re-aim the plants"** (pass 3a's readings; not the recommended option, which was to correct the catch
+    text). Confirmed: T4's hooks are `Agent.beforeMinionClaim`, the new test hook `Agent.afterMinionTurn` (for 3c's names
+    table, BR110) and `Agent.beforeMinionEnd`; the legs of BR103 and `cancel_request_after_turn` use a deaf minion left
+    `Stopping` by the user's cancel of it. T4, BR103 and BR110 carry dated notes. To re-aim: PLBR103 and PLT14e (the record
+    says a hang; today each is caught on its leg's `onStop` check) and PLT14r (the record says the first turn answers
+    `cancelled`; today it is caught because the first turn never answers). The re-aim is the stop below.
+  * The MADR carries a dated amendment naming both rulings and the stop.
+* **Stop: none of PLBR103, PLT14e and PLT14r can be re-aimed to its recorded catch without a production change.** Read at
+  the working tree, no leg built, no file of the tree changed.
+  1. *PLBR103 and PLT14e: a prompt cancelled before its claim never reaches `settleTurn`.* Both legs cancel the prompt
+     before its claim (BR103's `late_cancel_before_claim` by `session/cancel`, T14's `cancel_request_before_claim` by
+     `$/cancel_request`), so the SDK has cancelled the prompt's context before `claimTurn` runs, and `claimTurn`'s
+     `turnCtx` (`acpserver/agent.go:1717`) is born ended. `runTurn` reads it after `waitTurnDiscovery` and returns through
+     `cancelledWaiting` (`acpserver/agent.go:1575` to `1576`), which answers `cancelled` without calling `settleTurn`, the
+     one place a turn waits on its signal (`acpserver/minionbg.go:576` to `583`). Whatever `claimTurn` does with the cause
+     (the two plants: it excludes `acp.ErrPromptCancelled`, or it reads nothing), the prompt answers at once and the
+     release's `EndTurn` ends the open signal; nothing in the bubble blocks. Each is caught only by its leg's `onStop`
+     check (`plants-p3a-rerun.log` lines 10 and 11 in `<scratch>/gobble-0089-p5c-p3a/`: "[T14,BR103] onStop recorded []
+     for the new turn's signal after the claim, want CauseTurn once"; "[T14] onStop recorded no stop of s1, want its
+     signal closed with 4: []"). A hang needs a second change, to `runTurn`'s early return, which is production code no
+     row names. A leg cannot make it: the cancel must come before the claim.
+  2. *PLT14r: a superseded turn can only wait on its signal.* With no `acp.WithPromptOverlapPolicy`, the SDK's default,
+     `PromptOverlapSupersede`, cancels the running prompt's context with a cause wrapping `acp.ErrPromptCancelled` and
+     calls no `Agent` method (acp-go-sdk2 `v1.38.0` `connection.go:762` to `765`). The first turn answers `cancelled` out
+     of its loop and `settleTurn`'s cancelled path waits on `<-sig.Stopped()` with no bound (`acpserver/minionbg.go:576`
+     to `578`); by MR1 a context's end decides nothing, so no `Agent` path closes that signal. The first turn never answers
+     (`plants-p3a-rerun.log` line 13: "[T14,MR15] the first turn never answered once its minion reported"). To answer it
+     `cancelled`, production must read the superseded cause as `CauseTurn` (pass 1's stop 2, option (b), which the owner
+     did not take).
+
+  Options, recommended first:
+  1. **Keep the three mutations; restate their catch text to what their legs give (recommended).** PLBR103 on
+     `late_cancel_before_claim`'s `onStop` check, PLT14e on `cancel_request_before_claim`'s, PLT14r on
+     `second_prompt_refused`'s "the first turn never answered". Each defect is still caught on its own leg, and each catch
+     is the built code's behaviour under MR1. This is pass 3a's reading 5, recommended again because the re-aim proves to
+     need production changes. Cost: dated notes on BR103's and T14's plant cells; no code.
+  2. **Change production so the recorded catches are reachable.** (a) `runTurn`'s early return for a turn cancelled before
+     its first call goes through `settleTurn`, so a pre-cancelled turn with runs waits on its signal and drains them (T4's
+     drain); PLBR103 and PLT14e then hang as recorded. (b) `settleTurn` reads a superseded prompt's cause as `CauseTurn`
+     and closes its signal, so PLT14r's first turn answers `cancelled`; MR1 amended. Cost: a record pass for two new rows
+     with legs and plants, MR1, T4 and T14 notes, production edits in `acpserver/agent.go` and `acpserver/minionbg.go`,
+     and T4's and T14's legs re-run.
+  3. **Re-aim PLT14r by its leg; restate the other two.** `second_prompt_refused` ends, after its checks, with the root's
+     `session/cancel`: without the plant the first turn has already answered `end_turn` and the cancel finds no turn; with
+     it the cancel closes the open signal and the first turn answers `cancelled`, failing on "want end_turn", the recorded
+     catch. PLBR103 and PLT14e have no leg-side re-aim (item 1) and take option 1's text. Cost: one step added to a T14
+     leg, a T14 note, two catch texts restated.
+
+  Doing nothing: the three plants stay caught on checks other than the ones the record states, and the record's catch
+  text for them stays false; 3c's full plant run would use pass 3a's want texts.
+* **Gates on the records** (this macOS machine; a scratch clone of `2a15b90` with the working tree's MADR and PLAN; go-shared's
+  `check_claims.py` at `dc7de41`; `gates.log`). g10 `--symbols --built P0,P1,P2,P3,P4,P5a,P5b --deleted-at 5cc4f77`, both
+  records: exit 0, MADR "95 of 130 pass, 1 skipped, 34 other", PLAN "46 of 49 pass, 3 skipped, 0 other". `make
+  check-records`: exit 0 ("rows=164 fail=0 skipped=16"). `make markdownlint`: exit 0 (the repository's config excludes
+  the records). The two records linted with markdownlint-cli2's defaults (`lint_delta.py`): three MD029 findings, all in
+  pass 3a's options list (its entry's ordered list after an earlier one), present in the working tree before this pass's
+  edits (`lint-tree/lint.log`); none in this pass's text.
+* **Not done**, the pass having stopped at its records step: the T14 leg as restated, the three re-aimed plants, and
+  every one of 3b's 32 rows (L21 with `internal/cli/exit_0089_test.go`, L22 with BR100's wired half and BR102, L26, B2 to
+  B30 but B15, T9 to T11, BR79, BR80, BR87, BR88's wired leg, BR89, BR91, MR15). None depends on the stop's ruling but
+  the T14 leg's plant run.
+* **Passes.** This is P5c's pass 3b, the second of the three the owner authorised. It ended at its records step with no
+  row built; 3c's scope assumes 3b's rows, so what follows is the owner's.
+
+#### P5c, pass 3b, re-run (2026-12-24)
+
+Pass 3b run again in full on the owner's word, after the attempt above stopped at its records step. HEAD `2a15b90`;
+passes 1's, 2's and 3a's code and the attempt's record edits uncommitted in the tree and built on, never reverted.
+Nothing is staged or committed. Scripts and logs are in `<scratch>/gobble-0089-p5c-p3b-r/`.
+
+* **Deviation (2026-12-24): the owner's rulings on the attempt's stop**, each quoted.
+  * **"Re-aim PLT14r via its leg; restate 2 (Recommended)"** (option 3 of the stop above). T14's
+    `second_prompt_refused` ends, after its checks, with the root's `session/cancel`, and the first turn's answer is read
+    after it. Without PLT14r the first turn has already answered `end_turn` and the cancel finds no turn. With it, the
+    superseded first turn waits on its open signal (MR1) until that cancel closes it with `CauseTurn`, then answers
+    `cancelled`: the expected failure is the leg's "[T14,MR15] the first turn answered …; want end_turn", its answer
+    `cancelled`. PLBR103's and PLT14e's catch text is restated to what their legs give: PLBR103 on
+    `late_cancel_before_claim`'s "[T14,BR103] onStop recorded [] for the new turn's signal after the claim, want
+    CauseTurn once", PLT14e on `cancel_request_before_claim`'s "[T14] onStop recorded no stop of s1, want its signal
+    closed with …"; neither hangs. No production change. The MADR's T14 and BR103 rows carry dated notes, and the MADR a
+    dated amendment.
+  * **"Re-run 3b in full (Recommended)"**. This re-run counts as pass 3b, not a fourth build pass: the attempt above
+    stopped at its records step and built no code. A further pass after 3c is a stop.
+* **Stopped by the owner's word mid-build** (2026-12-24), while appending two `TestMinionLifecycle_0089` legs. Its
+  partial work stayed in the tree, unreviewed; nothing was staged or committed.
+
+#### P5c, pass 3b, resume (2026-12-24)
+
+Pass 3b continued on the owner's word, quoted: "gobble P5c: finish 3b, then 3c". It is still pass 3b. HEAD `2a15b90`.
+Nothing is staged or committed. Scripts and logs are in `<scratch>/gobble-0089-p5c-p3b-resume/`. The stop rule is the
+split section's, quoted under "P5c, pass 3b" above. The pass **stopped** on that rule (below).
+
+* **Step 0, the partial work checked** (files changed since pass 3a's staging list, by modification time and content;
+  each read in full or by its diff against HEAD).
+  1. The re-run changed six files: the MADR (not in 3a's list), the PLAN, `acpserver/stoppaths_0089_test.go`,
+     `acpserver/minionlifecycle_0089_test.go`, `acpserver/minionclose_0089_test.go` and
+     `acpserver/minionbg3_0076_test.go`. `acpserver/minionforeground_0089_test.go` is pass 3a's, unchanged since; the
+     three `_0089` test files named "new" were in 3a's staging list already. No production file changed after 3a. All
+     six are in P5c's Files. No content unrelated to 3b's rows and no instruction-like comment was found.
+  2. The record edits match the owner's four rulings word for word: the MADR's two dated amendments, and the notes on
+     T4, T14, BR103 and BR110.
+  3. The legs built: T14's `root_opened_after_input_end` as restated, and `second_prompt_refused`'s closing
+     `session/cancel` (PLT14r's re-aim); L22's `close_wait_skipped_at_input_end` (with BR100's added check and BR102's
+     `deaf_root_turn`) and `cancel_wait_skipped_at_input_end`; BR87's `two_closers/exit_deadline_first` and
+     `exitWait` on L5's four legs; BR88's `after_close_abandoned`; BR89's restated `late_update_dropped`; T11's
+     `late_end_after_cancel`. The two lifecycle legs it was appending are complete and green.
+  4. One check was narrowed after a red: `abandonWarnings` first counted every warning naming the run. It failed
+     because `Agent.warnMinionTurns` also warns "a closing minion's turn did not release in time". It now counts only
+     lines with "abandoned", which is the rows' "one abandonment warning" (L22, BR88). The row is not loosened.
+  5. `go vet ./acpserver/... ./subagent/...`: exit 0. `gofmt -l acpserver subagent internal`: empty.
+* **Plants** (go-shared's `plant.py` at `6597b8c`, through `run-heavy` on this macOS machine; `plants-verify.json`,
+  `plants-verify.log`): 14 run, 11 caught, 3 not caught.
+  * Caught. PLT14s, on the A7 refusal. PLT14r, on its recorded catch: "[T14,MR15] the first turn answered
+    "cancelled", <nil>; want end_turn". PLBR103 and PLT14e, on their restated `onStop` checks. PLBR87. PLBR71, on
+    BR89's leg 20 runs in 20, "[R409] the ended run counted 1 tool call(s) after an update, want 0". PLL22, on both L22
+    legs. PLBR100's core leg. PLBR102. PLT11.
+  * **Not caught: PLBR88** (wired leg), "nothing failed". `deafBound` lets the deaf `s2` go after 20 s, and
+    `defectBound` is also 20 s. With the planted `Tree.Wait`, `Agent.Close` waits on `s2`, which is let go at the
+    same moment, so `Close` returns and no second warning is written. A test-side defect.
+  * **Not caught: PLBR100** (wired leg), its want text absent. The leg's added check reads `Node.Abandoned` through
+    `Tree.Lookup`. That copy carries only ID, Parent, Depth, State and Stopping (`subagent/tree.go:282` to `290`), so
+    the check can never see a mark. It is vacuous.
+  * **Not caught: PLL22b**, "nothing failed". The recorded catch is "the released run is abandoned and writes no
+    end". An abandoned run's mark seals only its own session (`minionRun.abandon`). It still writes its
+    `interrupted` end into the root's open file. The same Lookup gap hides the planted marks too.
+* **Stop 1: L21's CLI legs need a code path no row names.** `internal/cli/exit_0089_test.go` cannot make the CLI's
+  agent start a minion. A root offers the minion tool only when `Agent.offerMinions` is set
+  (`acpserver/minionbg.go:207`, `acpserver/minion.go:408`). That field is unexported and set only by `acpserver`'s
+  own tests (through `Options.onNew`, also unexported). Production keeps the tool out until P12 (0076-MADR R341). No
+  exported option or cross-package seam exists. So `TestCLIExit_0089/deaf_minion_closes_clean` and
+  `…/print_mode_close` cannot run a deaf minion. PLL21, PLBR79 (on L21's leg) and PLL22's "the CLI test of L21
+  fails too" wait on it. `acpclient` does not import `acpserver` (`go list -deps ./acpclient`), so an in-package
+  `acpserver` test can drive `Serve` through `acpclient.Start`. Options, recommended first:
+  1. **Restate L21's legs into `acpserver` (recommended).** A new `acpserver` test file drives `Serve` through
+     `acpclient.Start` (`agentproc.InProcess`, Grace `closeTimeout / 2`), with `offerMinions` set by `onNew` and a
+     deaf minion. `deaf_minion_closes_clean`: `Conn.Close` returns nil within `closeTimeout`.
+     `print_mode_close`: the client copies print mode's close: `session/close` bounded by 2 s, then `Conn.Close`.
+     PLL21 and PLBR79 aim there. Cost: L21's and BR79's test cells restated, a file added to P5c's Files, and
+     `internal/cli/exit_0089_test.go` dropped. No production change.
+  2. **Add a cross-package test seam.** An exported test option on `acpserver.Options` (or an `internal/` hook
+     package) lets `internal/cli`'s test offer minions, and the legs stay as written. Cost: a production name the
+     names table must list (BR110), a record pass for the seam, and a production field that exists only for tests.
+  3. **Defer L21's CLI legs to P12**, when production offers the minion tool. Cost: L21, PLL21 and PLBR79 leave P5c,
+     and MR2's "CLI `Conn.Close` returns nil" stays untested until P12.
+* **Stop 2: two plants cannot be caught as recorded without a change no row names.**
+  1. *PLBR100, wired leg.* "no run of the root is marked `Abandoned`" has no race-free reader: `Tree.Lookup` drops
+     `Abandoned`, and the field is written under `Tree.mu`.
+  2. *PLL22b.* Its recorded catch, "the released run is abandoned and writes no end", is false at this tree, as
+     described above.
+
+  Options, recommended first:
+  1. **Restate both checks onto what a close's mark does (recommended).** BR100's added check reads the tree's
+     `abandon` channel open at the `session/close`'s return; `Tree.abandonRest` closes it whenever it marks a node.
+     PLL22b's catch moves to the same check, plus `Agent.abandoned` empty at that return. Cost: dated notes on
+     BR100's and L22's plant cells; no production change.
+  2. **Have `Tree.Lookup` copy `Abandoned`.** The check stays as written; PLL22b's catch text still needs
+     restating. Cost: a `subagent` change BR33 does not name, with BR33 amended.
+  3. **Retire BR100's wired check and PLL22b.** BR100 keeps its core leg; L22 keeps PLL22. Cost: the wired proof
+     that the close's wait marks nothing at the input's end is lost.
+* **PLBR88's wired leg, a test fix inside the row, held with the stops.** The fix: hold `s2` with `holdDeaf` and
+  release it in cleanup, not with `deafBound`, so the planted second wait is caught on "[BR88,L21] Agent.Close never
+  returned after the session/close abandoned s2" at `defectBound`. It was not made: the pass ended on stops 1 and 2.
+* **Gates** (this macOS machine). `go test ./acpserver ./subagent ./internal/cli/... -count=1` through `run-heavy`
+  (`suite-3b.log`): exit 0 (`acpserver` 69.0 s, `subagent` 0.3 s, 6 more packages ok). Vet and gofmt as in step 0.
+  `make check-records` on a scratch clone of `2a15b90` with this MADR and PLAN: exit 0 ("rows=164 fail=0 skipped=16").
+  In the working tree it exits 2 on 15 rows, none of them 0089's. They come from `docs/README.md`'s uncommitted edits
+  and the untracked 0090 pair, which are not this pass's. `make markdownlint`: exit 0.
+* **Rows red to green: 4 of 3b's 32 whole.** T11, BR87, BR89 and BR102, each red on its plant and green in the
+  suite. Partial: L22 (PLL22 caught on both legs; PLL22b waits on stop 2), BR100 (core plant caught; the wired check
+  waits on stop 2) and BR88 (core leg green before this pass; the wired catch waits on PLBR88's fix).
+* **Not done** (the pass ended on its stops): L21 (stop 1), L26 (seven legs, PLL26a to PLL26e), B2, B5, B12, B13,
+  B16, B17, B18, B19, B20, B21, B23, B25, B26 (re-run), B27, B28, B29, B30, T9 (re-run), T10, BR79 (its L21 half and
+  PLBR79), BR80 (with B16 and B30), BR88's wired catch, BR91, and MR15's legs beyond T14. Also PLL22b and PLBR100's
+  wired catch.
+* **Follow-up, outside the rows.** `Agent.warnMinionTurns` logs `waited` as `closeWait` (`acpserver/agent.go:823`)
+  even when `Agent.Close` waited `exitWait`. A leg logged "waited=1h0m0s" after a 1.5 s exit wait.
+* **Passes.** This is still P5c's pass 3b. It ended on stops for the owner. Pass 3c assumes 3b's rows, so it does
+  not start until the stops are ruled.
+
+### P5c, record pass 3 (2026-12-24)
+
+A record pass after pass 3b's resume stopped on two items (the entry "P5c, pass 3b, resume" above). Records only: this PLAN
+and the MADR. No Go code is read for change, written, reverted or staged; passes 1, 2, 3a and the part of 3b in the tree stay
+as they are. HEAD `2a15b90`. Nothing is staged or committed.
+
+* **Deviation (2026-12-24): the owner's three rulings**, each quoted, each also a dated amendment in the MADR.
+  * **"Restate as an acpserver test (Recommended)"** (stop 1, L21). L21's two legs, and BR79's test cells, are
+    `TestClientExit_0089/deaf_minion_closes_clean` and `…/print_mode_close` in the new file
+    `acpserver/clientexit_0089_test.go`, in package `acpserver`. They drive `Serve` through `acpclient.Start`
+    (`agentproc.InProcess`, `Grace` `closeTimeout / 2`), with `Agent.offerMinions` set through `Options.onNew` and a deaf
+    minion. `internal/cli/exit_0089_test.go` and `TestCLIExit_0089` are dropped: P5c's Files, in both places that list
+    it, are amended (struck through, the new file named), and so are the test-map row for L21 and the MADR's L21 and BR79
+    rows. No production change. PLL21 and PLBR79 aim at the new legs; the Windows-only half of BR79 runs there.
+  * **"Restate onto the abandon channel (Recommended)"** (stop 2, PLBR100's wired check and PLL22b). Both check that the
+    root's `abandon` channel is open and `Agent.abandoned` is empty when the `session/close` returns at the input's end.
+    The MADR's BR100 and L22 rows carry dated notes with each plant's mutation and expected failure:
+    * PLBR100 (wired): mutation unchanged, `Tree.Await` calls `abandonRest` on the nodes it returns; the core leg fails
+      on "[BR100] Await marked a node Abandoned, want none"; the wired leg on "[L22,BR100] the root's abandon channel is
+      closed at the session/close's return, want open".
+    * PLL22b: the close's own wait, when it ends at the input's end, runs `Tree.Wait` over its snapshot with an ended
+      deadline and gives the nodes returned to `Agent.abandon` (pass 2's step (4)); the legs fail on "[L22] the root's
+      abandon channel is closed at the session/close's return, want open" and "[L22] Agent.abandoned holds [s2 s3] at
+      the session/close's return, want none". The earlier catch ("the released run is abandoned and writes no end") is
+      retired as false.
+    * No production change. *Reading, recorded for 3b1's first step:* the `abandon` channel that `Tree.abandonRest`
+      closes is `Tree.abandon`, unexported in `subagent` with no accessor, while `liveSession.abandon`
+      (`acpserver/minion.go:27`) is the one `Agent.abandon` closes (`acpserver/agent.go:846`), and `acpserver` can read
+      it. If the BR100 wired check, read on `liveSession.abandon` and `Agent.abandoned`, does not fire on PLBR100's
+      mutation, the wired catch is the leg's later check ("s3 … is not in Agent.abandoned") and 3b1 records which fired;
+      a catch that needs a production accessor is a 3b1 stop.
+  * **"Split 3b into 3b1/3b2"** (the rest of 3b). The owner authorised passes **3b1** and **3b2** in place of the rest of
+    pass 3b, with 3c after them. Not a fourth build pass of P5c: they replace 3b's remainder, as 3b's re-run and resume
+    did. **A further pass is a stop**, as is any pass that ends without its exit criterion.
+* **Test-side fix recorded for 3b1: PLBR88's wired leg.** `deafBound` and `defectBound` were both 20 s, so the planted
+  second wait ended as the deaf `s2` was let go and nothing failed. `deafBound` is made to differ from `defectBound`
+  (longer by more than the fake clock's step), or `s2` is held with `holdDeaf` and released in cleanup, so the plant's
+  second wait outlasts `defectBound` and fails on "[BR88,L21] Agent.close never returned after the session/close abandoned
+  s2". The MADR's BR88 row carries a dated note.
+* **Rows still to build: 28 of 3b's 32** (T11, BR87, BR89 and BR102 are whole). Split, as the owner listed:
+
+  **Pass 3b1, exit and close: the L-rows and BR-rows** (9 rows). `L21` (as restated, `TestClientExit_0089`), `L22`
+  (BR100's and its own restated checks, PLL22b), `L26` (seven legs, PLL26a to PLL26e), `BR79` (L21's half and PLBR79),
+  `BR80` (BR71's order, through B16's join and B30's writes, which B16 and B30 build in 3b2: BR80's own legs are 3b1's),
+  `BR88` (the wired `after_close_abandoned` catch, with the `deafBound` fix above), `BR91` (two legs, PLBR91), `BR100`
+  (the wired check as restated, PLBR100), and `MR15`'s legs beyond T14's (L26's `drain_off_reader`, PLL26e; and the
+  `onStop` assertion on B16's leg, PLB16b, built as its own check, the rest of B16's leg being 3b2's). *Exit criterion*:
+  the 9 rows' legs built, each seen to fail on its plant (PLL21, PLL22, PLL22b, PLL26a to PLL26e, PLBR79, PLBR88,
+  PLBR91, PLBR100, PLB16b) with the failure each record states, `gofmt -l`, `go vet` and `go test ./acpserver/
+  ./subagent/ -count=1` green on this machine, nothing staged or committed. *Stop rule*: a leg that cannot be met as the
+  row states it, a row that needs a code path no row names, or a plant not caught on its recorded failure (the BR100
+  reading above) is reported with its evidence and the pass ends; no workaround, no third attempt on one leg; a
+  Windows-only difference in L21's or L22's legs (BR79) is reported, not worked around.
+
+  **Pass 3b2, exit and close: the B-rows and T-rows** (19 rows). `B2`, `B5`, `B12`, `B13`, `B16`, `B17`, `B18`, `B19`,
+  `B20`, `B21`, `B23`, `B25`, `B26` (re-run), `B27`, `B28`, `B29`, `B30`, `T9` (re-run) and `T10`. *Exit criterion*: the
+  19 rows' legs built, each seen to fail on its plant where it has one (PLB2 to PLB30 and PLT10 that these legs catch),
+  the same three local gates green, nothing staged or committed. *Stop rule*: as 3b1's, without its Windows clause.
+  3b2 starts after 3b1 ends green; the two do not run at once.
+
+  *Cross-check* (a scratch script, `crosscheck.py`, not committed, reading this PLAN): the split section's 3b rows (32,
+  the backticked row names of "Pass 3b, exit and close") minus the four whole rows in the resume entry's "Rows red to green"
+  (T11, BR87, BR89, BR102) leaves **28**; the resume entry's "Not done" and "Partial" lists name the same 28 (the one
+  extra token, T14, is "MR15's legs beyond T14", a 3a row named only as a reference). 3b1 has **9**, 3b2 **19**: 9 + 19 =
+  28; none missing from both, none in both, none outside the 28. Exit 0.
+* **Out of row: `Agent.warnMinionTurns` and `waited`.** It logs `waited` as `closeWait` (`acpserver/agent.go:823`) even
+  when `Agent.Close` waited `exitWait` (a leg logged "waited=1h0m0s" after a 1.5 s exit wait). Decision: **a follow-up,
+  not a 3b1 fix.** No row of 3b1 asserts that log field (L21 and L22 read `Conn.Close`'s result and the abandonment
+  warning, not `waited`), so a fix would be production code no row names; it joins the follow-ups for the owner to take
+  into a row. It becomes a 3b1 fix only if the owner names a row for it.
+* **Passes.** P5c's passes: pass 1, pass 2, 3a, 3b (stopped, with its re-run and resume), then **3b1, 3b2 and 3c**,
+  each its own entry and a fresh subagent with a self-contained brief. Pass 3c assumes 3b1's and 3b2's rows. A further
+  pass is a stop.
+* **Gates on the records** (this macOS machine; a scratch clone of `2a15b90` with only this MADR and PLAN; go-shared's
+  `check_claims.py`): recorded in the handoff of this pass, not here, since a gate result written into the record it
+  gates changes the file it ran on.
