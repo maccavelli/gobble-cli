@@ -1,6 +1,6 @@
 ---
 status: in-progress
-date: 2026-12-22
+date: 2026-12-25
 associated-madr: "0087-MADR-identify-and-clean-up-stuck-and-orphaned-tool-runs-with-a-registry-and-supervisors.md"
 ---
 <!-- markdownlint-disable MD013 MD024 MD033 MD036 MD060 -->
@@ -79,7 +79,7 @@ through `/ps`, as the MADR's decided rows say. The bounds minions depend on (R7,
 | Item | Owner of the change | Needed by | State at ~~`3e16518`~~ `1a9ae0f`, 2026-12-19 *(record pass 8)* |
 | :--- | :--- | :--- | :--- |
 | go-shared's claims checker (g10), "Build the checker first" (the owner, 2026-12-16) | go-shared's record and its writer | this PLAN runs g10 from P2 on; before then, re-ground by hand (Rules). The checker landed: go-shared ~~`313ca28` (Amendment R accepted)~~ `edded0b`, its symbol mode `8c381df` *(record pass 8)* | landed (`edded0b`, 2026-12-16) |
-| 0089 P5 committed (R56, the owner, 2026-12-19: "After 0089 P5 (Recommended)") *(record pass 8)* | 0089's builder | P2 | 0089 not started (its P0 waits for go-shared's P3d commit) |
+| 0089 P5 committed (R56, the owner, 2026-12-19: "After 0089 P5 (Recommended)") *(record pass 8)* | 0089's builder | P2 | 0089 not started (its P0 waits for go-shared's P3d commit) *(2026-12-25, record pass 11: P5a and P5b committed (by `36dbb7f`); P5c built, uncommitted, at `1331f71`; P5d not started; P2 waits for P5d's commit and for R101 to R108's rulings)* |
 | Q26 (R49) ruled *(record pass 8)* | the owner | P5 | ruled 2026-12-19 ("Both: abandoned and late reports (Recommended)") |
 | ~~The order: 0087 P0 and P1 after 0076 P6b and before 0076 P7~~ *(met at `5cc4f77`; 0076 was superseded by 0089 on 2026-12-17, so the "before P7" gate no longer exists)* | 0076's writer (0076-MADR R467; committed); history | — | met |
 | ~~R75 (Q25) ruled~~ | the owner | P3 | ruled 2026-12-16, option 1, "Tree start, ladder, supervisor (Recommended)" (record pass 5) |
@@ -314,7 +314,7 @@ seventeen plants and two more Windows paths)*.
 
 ### P2. The registry, the scopes and the exit set (after 0076 P15 — superseded: after ~~0089 P14~~ 0089 P5, record pass 8)
 
-**Needs.** ~~0089 P14 (0089-PLAN; 0076 was superseded by 0089 on 2026-12-17) complete~~; P1's exit. ~~*(The gate is unchanged in substance — the whole minions build lands first — not in reference.)*~~ *(Record pass 8, 2026-12-19, R56 amended, the owner: "After 0089 P5 (Recommended)": 0089 P5 committed, the phase that rewrites the closes, cancel, exit and `Shutdown` and deletes the claims, the expiry, `endTurns` and `endRuns`, so R28's and R30's anchors exist and nothing P2 builds on is about to be deleted. P2 runs beside 0089 P6 to P13 under the rule "Beside 0089".)*
+**Needs.** ~~0089 P14 (0089-PLAN; 0076 was superseded by 0089 on 2026-12-17) complete~~; P1's exit. ~~*(The gate is unchanged in substance — the whole minions build lands first — not in reference.)*~~ *(Record pass 8, 2026-12-19, R56 amended, the owner: "After 0089 P5 (Recommended)": 0089 P5 committed, the phase that rewrites the closes, cancel, exit and `Shutdown` and deletes the claims, the expiry, `endTurns` and `endRuns`, so R28's and R30's anchors exist and nothing P2 builds on is about to be deleted. P2 runs beside 0089 P6 to P13 under the rule "Beside 0089".)* *(2026-12-25, record pass 11, the owner: **"Records now, build after P5d (Recommended)"**: "0089 P5" is P5a to P5d; P2 waits for 0089 P5d's commit, and for the owner's rulings on the MADR's open rows R101 to R108 (Q27 to Q34, "Re-ground and review (2026-12-25)"), each of which places its test and plant in P2 or P5 once ruled. At `1331f71` P5a to P5c are built and uncommitted and P5d has not started. P2 also re-runs 0089's `TestClientExit_0089/deaf_minion_closes_clean` and `…/print_mode_close` as guards: the exit set's wait stays outside `Agent.Close` (0089 L21).)*
 
 **Files.** `internal/procreg/` (new: the process-wide table, scope handles, the latch, `StopAll`, the stuck state on an injected clock; *record pass 5:* the table's logger, R73, and its latch at the exit set's
 start, R87),
@@ -328,7 +328,7 @@ package's edges), `docs/architecture.md`. ~~*(2026-12-16, P1 pass 2's review: an
 (R29, R30); the exit set (R31); the stuck state per kind (R64, R2); ~~R28's 0076 tests run again~~ *(record pass 8: R28 as re-decided, which is how this phase handles 0089's RS3: a stopped run's scope runs `StopAll` at its stop signal, `TestStopAllJoinsStoppedRun_0087` with PL28a and PL28b, and 0089's `TestMinionCancelEndsToolTree_0089` and `TestMinionClose_0089/deaf_tool_abandoned` run again as guards; R30's `StopAll` after the trees' wait, PL30b)*. *(Record pass 5: R73's carrier, with the lines P1's ladder returns (R41, R82,
 R83, R84); R84's `stuck` state; the exit set's latch (R87), its wait (R88) and its report (R74).)*
 
-**Rows.** R1, R2, R23, R24, R25, R28, R29, R30, R31, R64 *(record pass 5: and R73, R74, R84, R87, R88)* ~~*(2026-12-16, P1 pass 2's
+**Rows.** R1, R2, R23, R24, R25, R28, R29, R30, R31, R64 *(record pass 12: and R102, R103, R104, R105, R106)* *(record pass 5: and R73, R74, R84, R87, R88)* ~~*(2026-12-16, P1 pass 2's
 review: and R91, the survivor's exit status, and R92, Windows's bounded wait after the job's termination)*~~ *(2026-12-21, D1: R91 moves to P3 and R92 to acp-go-sdk2's 0064 P2; neither is built in this phase)*. **Gates.** g1, g2, g3, g4, g4r, g6, g7, g8, g9, g10, g11, g13, g15, g16.
 **Exit.** The criterion above *(record pass 8: including R28's `TestStopAllJoinsStoppedRun_0087` green with PL28a and PL28b caught, R30's PL30b caught, and the Files comparison with the 0089 phase in flight recorded, "Beside 0089")*. **Size.** M.
 
@@ -342,7 +342,17 @@ review: and R91, the survivor's exit status, and R92, Windows's bounded wait aft
 * (d) The survivors' note is lost on a cancel (`tool/builtin/shell.go:121`, the cancel returns before it), and `mcpclient` ignores
   `End`'s report (`mcpclient/proc.go:112`); both are R73's carrier work.
 * (e) `Exit()` returns a nil channel on a tree made by `Attach` (`internal/proctree/tree_unix.go:63`, `tree_windows.go:99`); P1 calls
-  it only on `Watch`'s trees, and P2 makes it a closed or documented case.
+  it only on `Watch`'s trees, and P2 makes it a closed or documented case. *(2026-12-25, record pass 11: moved; at `1331f71`
+  the Windows `Exit` is `internal/proctree/tree_windows.go:109`, and `t.exit` is set only by `Watch`, `:98`; the Unix line
+  holds.)*
+
+**Record pass 12 steps (2026-12-25; the owner's rulings on R102 to R106, run in this phase's order, each red then green and its plant caught):**
+
+* **Step 0.** P2 starts when 0089 P5d is committed; re-ground the cites of R101 to R108 at that HEAD first.
+* **R103, first (`internal/proctree/tree_windows.go`, joined to P2's Files for this step only; D1's exclusion is lifted for it, and the guard goes to acp-go-sdk2 at P3 with 0064's export, R76).** Add a mutex and a `released` flag to `Tree`: `End` (`:121`) takes the lock; if `released` it waits on the leader alone (R100, unchanged); otherwise it does its freeze, list and terminate (`endJob`, `:134`) under the lock and its wait outside it; `Release` (`:358`) takes the lock, sets `released`, closes the handle only when no `End` is in progress, and returns an error during an `End`. `TestEndAfterReleaseWaitsLeaderOnly_0087` stays as R100 asserts it. Test `TestEndReleaseConcurrent_0087` (Windows, `-race -count=50`, mac420 and mac419 by `run-on-host`); plants PL103a, PL103b.
+* **R104, with it.** A test helper advances the fake clock by `WaitDelay` after `End`'s `wait` event (`tree_windows.go:146`); every P2 Windows leg on the fake clock (R31, R28 `abandoned`, R64) uses it; `TestWindowsEndFailSafeAdvances_0087`, plant PL104 (a listing failure through `jobOps`). Production unchanged; a pointer to 0089's B25 Windows leg goes in through 0089's follow-ups.
+* **R105, R106, R102 (`internal/procreg`, `acpserver`).** The scope made for a run already stopped is made latched (`queued_cancelled`, PL28d). `StopAll` skips a run already stopping and walks deepest first, R29's too (`depth2_cascade`, a depth-2 case of `TestSessionCloseStopsScope_0087`; PL28e, PL29b). A terminal released off the close stays listed until `Agent.afterCloseRelease`'s end, with no second release and no exit-set wait, and R74's report names it (`terminal_release_off_close`, PL28c).
+* **Exit.** R102 to R106's tests green, their plants caught, and the P2 exit above.
 
 ### P3. The supervisor on every Unix, and the unsupervised path
 
@@ -418,6 +428,8 @@ g13, g14, g15, g16. **Exit.** The criterion above *(record pass 8: and the Files
 ### P5. The views: `/ps`, the stuck warning and the model's sentence
 
 **Needs.** P4's exit; ~~R73 and R74 ruled~~ *(record pass 5: ruled 2026-12-16)*; the 0089 R419-carrier pointer (Prerequisites). *(Record pass 8, 2026-12-19: and 0089 P14 complete, the gate R56's amendment leaves on P5; ~~Q26 ruled, R49 being open; the pointer on the 0089 rows Q26's ruling names.~~ Q26 ruled 2026-12-19, R49 decided; the pointer is written on 0089-MADR's L3 and T11.)*
+
+**Record pass 12 steps (2026-12-25; the owner's rulings on R101, R107, R108):** R107's table keeps a closed session's latched scope until its last run ends (`TestPsListsRuns_0087/reloaded_root_lists_abandoned`, PL48c, after 0089 P5d's L14). R108's "was stuck" mark stays on the entry after its untrack until `reconcileMinions` reads it, and 0089 L3's close line names each call not ended with its state (`abandoned_stuck_after_abandon`, `abandon_log_names_stopping_call`, PL49g, PL49d restated). R101's report at the cancel's bound names any unfinished call, added where 0089 P5c stores the returned status (`minionTask.awaitTurn`, "Beside 0089"; `foreground_bound_report`, PL49e).
 
 **Steps.**
 
@@ -551,6 +563,19 @@ plants are written only for a cut P0's numbers take.
 | R88 | P2 | `TestExitSetWaitsLongestServerBound_0087` | PL88 |
 | R89 | P3 | `TestHookRefusesSentinelWithoutPipes_0087` | PL89 |
 | R90 | P3 | `TestSupervisorSetupRefused_0087` | PL90a, PL90b |
+
+### Record pass 12 rows (R101 to R108)
+
+| Row | Tests | Plants | Phase |
+| :--- | :--- | :--- | :--- |
+| R101 | `TestStuckWarningAndReport_0087/foreground_bound_report` | PL49e | P5 |
+| R102 | `TestStopAllJoinsStoppedRun_0087/terminal_release_off_close`; a case of `TestExitReportLogOnly_0087` | PL28c | P2 |
+| R103 | `TestEndReleaseConcurrent_0087` (Windows); `TestEndAfterReleaseWaitsLeaderOnly_0087` kept (R100's) | PL103a, PL103b | P2 (proctree guard first; acp-go-sdk2's at P3) |
+| R104 | `TestWindowsEndFailSafeAdvances_0087`; P2's Windows fake-clock legs | PL104 | P2 |
+| R105 | `TestStopAllJoinsStoppedRun_0087/queued_cancelled` | PL28d | P2 |
+| R106 | `TestStopAllJoinsStoppedRun_0087/depth2_cascade`; a depth-2 case of `TestSessionCloseStopsScope_0087` | PL28e, PL29b | P2 |
+| R107 | `TestPsListsRuns_0087/reloaded_root_lists_abandoned` | PL48c | P5 |
+| R108 | `TestStuckWarningAndReport_0087/abandoned_stuck_after_abandon`, `…/abandon_log_names_stopping_call` | PL49g, PL49d restated | P5 |
 
 ### Record pass 9 rows (P1b)
 
@@ -1504,3 +1529,28 @@ reader. No wall-clock deadline decides. MADR: a dated note on R7, R26 and R27 an
 member)".
 
 **Scope added.** `tool/builtin/shell_0087_unix_test.go` only; no product code. Evidence is in the builder's report.
+
+### Record pass 11, 2026-12-25 (records only; no phase ran)
+
+On the owner's ruling, quoted: **"Records now, build after P5d (Recommended)"**. Written in a scratch clone of gobble-cli at
+`1331f71`; 0089 P5c's uncommitted tree read only. No code, test or plant changed; nothing staged or committed.
+
+* **Re-ground.** P2 to P7's cites and P2's rows' cites, 33 in all: 22 hold, 4 moved (R1's two, R29's, follow-up (e)'s
+  `tree_windows.go:99` → `:109`), 2 gone (R30's `endTurns` and `endRuns`, as pass 8 recorded), 3 absent at `1331f71` and present in
+  P5c's tree, 2 absent until 0089 P5d. Each moved cite carries a dated note in place; the list is the MADR's "Re-ground and
+  review (2026-12-25)". By hand: these records hold no g10 evidence rows, so g10 reports "no evidence rows" for each, as before
+  this pass.
+* **Review.** Eight draft rows, R101 to R108 (Q27 to Q34), `open`, three options each, the recommended first: the foreground
+  report at the cancel's bound (R101), a terminal released off the close (R102), Windows `End` against `Release` (R103), the
+  fail-safe wait under a fake clock (R104), a queued run stopped before `Opening` (R105), the depth-2 cascade (R106), the
+  registry against 0089's tree after a reload (R107), and when "stuck" is read for an abandoned run (R108). The MADR is
+  `proposed` until the owner rules them; their tests and plants join the rows-to-tests map then.
+* **P2's gate.** P2 waits for 0089 P5d's commit and for those rulings (P2's Needs, dated note).
+
+### Record pass 12, 2026-12-25 (records only; no phase ran)
+
+The owner ruled R101 to R108 (Q27 to Q34): R101 "Name it in the report at the limit (Recommended)", R102 "Listed until its release ends (Recommended)", R103 "Lock in proctree now (Recommended)", R104 "Test helper advances the delay (Recommended)", R105 "Make its scope latched (Recommended)", R106 "One stop per run, deepest first (Recommended)", R107 "The table is the source (Recommended)", R108 "Keep a 'was stuck' mark (Recommended)". The MADR is `accepted` (108 rows, 102 decided, 6 out of scope, 0 open).
+
+* **Where the work sits.** R103 and R104 are P2's first steps, in `internal/proctree/tree_windows.go` and the test helper (P2's Files gain that file for the step; the guard moves to acp-go-sdk2 at P3). R102, R105 and R106 are P2; R101, R107 and R108 are P5. P2's "Record pass 12 steps", P5's, and the "Record pass 12 rows" map carry them.
+* **R103 leaves R100 as is** (dated 2026-12-25, the owner: "Keep R100: wait on the leader (Recommended)"): `End` after `Release` waits on the leader alone and uses no handle; the lock only keeps `End` and `Release` off the job handle together.
+* **Not done.** No code, test or plant ran; nothing staged or committed. P2 still waits for 0089 P5d's commit.
