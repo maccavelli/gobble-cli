@@ -188,7 +188,7 @@ Tier definitions:
 | Tool naming and output | 1.0 | `mcp__<server>__<tool>`, at most 64 characters, with a hash suffix on overflow. Output over 20 KB is middle-truncated, with the full text in a file. |
 | Lifecycle | 1.0 | Start-up waits up to 10 s. HTTP 408, 429, and 5xx are retried twice; tool calls are never retried. `list_changed` is handled, and the server reconnects on its next use. For a stdio server, stop means close stdin, then SIGTERM, then SIGKILL to the process group. Roots are `cwd` plus the additional directories. Progress notifications reset the timeout. |
 | OAuth | 1.0 | Discovery, dynamic client registration, PKCE, a loopback callback guarded by `CrossOriginProtection`, and manual paste. Tokens are kept in the secret store. |
-| CLI | 1.0 | `gobble mcp add|remove|list|get|login|logout`. `/mcp [status|reconnect]`. |
+| CLI | 1.0 | `gobble mcp add|remove|list|get|login|logout`. `/mcp [status|reconnect]`. *(2026-12-25: `/mcp status` and `/mcp reconnect` are built by 0093-MADR-mcp-reconnect-slash-command.md, the owner's ruling "Build /mcp status too".)* |
 | Sampling and elicitation | 1.x | An MCP server's `sampling/createMessage` is served by the session's model after a permission request. Elicitation maps to ACP elicitation when the client advertises it (unstable), otherwise to `session/request_permission`. *(2026-11-08, 0016-MADR D11: ACP elicitation is stable, gated on the client's `elicitation.form` and `elicitation.url`, in schema 1.25.0, which gobble speaks through acp-go-sdk2 `v1.34.2`; its unstable-only methods are `session/fork`, `document/*`, `nes/*`, `providers/*` and `mcp/message`.)* |
 | `gobble mcp serve` | 1.x | gobble as an MCP **server**. It exposes `gobble_run` (prompt to final text in a new session) and `gobble_session_prompt`, so any MCP host can delegate to gobble. *(2026-10-08, 0012-MADR D4: it also serves the native file tools, with the same schemas and rules.)* |
 
@@ -318,7 +318,7 @@ handlers, and a test enforces it.
 
 | Command | Tier |
 |---|---|
-| `/help`, `/compact [instr]`, `/usage`, `/context`, `/session`, `/status`, `/model [id]`, `/thinking [level]`, `/mode [id]`, `/plan`, `/name [name]`, `/fork [entry]`, `/clone`, `/todos`, `/mcp [status\|reconnect]`, `/permissions`, `/trust`, `/reload`, `/skill:<name>`, template commands | 1.0 |
+| `/help`, `/compact [instr]`, `/usage`, `/context`, `/session`, `/status`, `/model [id]`, `/thinking [level]`, `/mode [id]`, `/plan`, `/name [name]`, `/fork [entry]`, `/clone`, `/todos`, `/mcp [status\|reconnect]` *(2026-12-25: built by 0093-MADR-mcp-reconnect-slash-command.md)*, `/permissions`, `/trust`, `/reload`, `/skill:<name>`, template commands | 1.0 |
 | `/tree [id]`, `/label`, `/undo`, `/redo`, `/diff [turn]`, `/ps`, `/stop [job]`, `/review`, `/init`, `/agents`, `/export [path]`, `/share`, `/archive`, `/delete`, `/mcp:<server>:<prompt>` | 1.x |
 | TUI only, never advertised: `/settings`, `/hotkeys`, `/quit`, `/copy`, `/new`, `/resume`, `/login`, `/logout`, `/theme`, `/changelog`, `/editor` *(2026-10-20, 0025-MADR D6: `/login` and `/logout` are the line session's own commands too, never advertised to ACP clients, which keep the terminal auth methods)* | 1.0 (TUI) |
 

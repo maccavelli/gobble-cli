@@ -305,6 +305,10 @@ then offers `tool_search`, since an MCP tool is outside the session-start famili
 
 *(2026-10-07: 0002-PLAN Phase 8 delivers step 3's process-group stop, by the owner's decision of that date. A stdio server runs in its own process group, or a kill-on-close Job object on Windows, and is stopped with Pi's sequence and timings. This phase's Accept line "A stdio server that ignores SIGTERM is killed with SIGKILL, including its child process" is tested there. This phase keeps the retries, `list_changed`, reconnect, the truncation and OAuth. See that plan's Amendments entry "Phase 8 made executable".)*
 
+*(2026-12-25, step 3: [0093-MADR-mcp-reconnect-slash-command.md](0093-MADR-mcp-reconnect-slash-command.md) delivers the user-initiated reconnect, `/mcp reconnect [server]`, by the owner's rulings of that date. This phase keeps the reconnect on next use, the retries and `list_changed`.)*
+
+*(2026-12-25, step 5: [0093-MADR-mcp-reconnect-slash-command.md](0093-MADR-mcp-reconnect-slash-command.md) builds both `/mcp status` and `/mcp reconnect`, by the owner's ruling of that date, "Build /mcp status too". This phase keeps `gobble mcp get|login|logout`.)*
+
 **Accept:**
 
 * Against the go-sdk's test server: a stdio fixture and an HTTP fixture;
