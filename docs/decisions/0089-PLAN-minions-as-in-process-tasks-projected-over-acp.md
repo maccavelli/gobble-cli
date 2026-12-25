@@ -1185,17 +1185,18 @@ writes after a panic (MR6, B16, B30); the expiry and the claims deleted (`turnEx
 `watcherWoke`.
 *(2026-12-24, P5c's record pass 2: and `Tree.Await` for the close's wait at the input's end (BR100, BR102); `claimTurn`'s cause read before the claim (BR103); the held response on `turnBackground.Outstanding` (BR101); the inbox woken by a stop (BR107); `Agent.observe` by `turnReq` alone (BR109); `minionRun.cancelled` and `minionRun.marked` deleted (BR105, BR108); the legs BR95 to BR98 restate.)*
 
-**Rows** ~~(34)~~ ~~(35, from 2026-12-23, BR67)~~ ~~(38, from 2026-12-24, BR78 to BR80)~~ ~~(46, from 2026-12-24, BR87 to BR94)~~ (62, from 2026-12-24, BR95 to BR110): `B2`; `B5`; `B12`; `B13`; `B15`; `B16, E8`; `B17`; `B18`; `B19`; `B20`; `B21, T12, L12`; `B23`; `B25, L17`; `B26`;
+**Rows** ~~(34)~~ ~~(35, from 2026-12-23, BR67)~~ ~~(38, from 2026-12-24, BR78 to BR80)~~ ~~(46, from 2026-12-24, BR87 to BR94)~~ ~~(62, from 2026-12-24, BR95 to BR110)~~ (63, from 2026-12-24, P5c record pass 4, BR111): `B2`; `B5`; `B12`; `B13`; `B15`; `B16, E8`; `B17`; `B18`; `B19`; `B20`; `B21, T12, L12`; `B23`; `B25, L17`; `B26`;
 `B27`; `B28`; `B29`; `B30, MR6`; `T4, MR1, MR13`; `T5, MR1, MR13`; `T14, MR14`; `T9`; `T10`; `T11`; `T13, MR4`; `L21, MR2, W5`;
-`L22, MR2, MR13`; `L26, MR13, MR14`; `MR15`; `BR61e`; `BR61g`; `BR61i`; `BR61k`; `BR61m`; `BR67`; `BR78`; `BR79`; `BR80`; `BR87`; `BR88`; `BR89`; `BR90`; `BR91`; `BR92`; `BR93`; `BR94`; `BR95`; `BR96`; `BR97`; `BR98`; `BR99`; `BR100`; `BR101`; `BR102`; `BR103`; `BR104`; `BR105`; `BR106`; `BR107`; `BR108`; `BR109`; `BR110`.
+`L22, MR2, MR13`; `L26, MR13, MR14`; `MR15`; `BR61e`; `BR61g`; `BR61i`; `BR61k`; `BR61m`; `BR67`; `BR78`; `BR79`; `BR80`; `BR87`; `BR88`; `BR89`; `BR90`; `BR91`; `BR92`; `BR93`; `BR94`; `BR95`; `BR96`; `BR97`; `BR98`; `BR99`; `BR100`; `BR101`; `BR102`; `BR103`; `BR104`; `BR105`; `BR106`; `BR107`; `BR108`; `BR109`; `BR110`; `BR111`.
 
 B26's test is K6's `deaf_tool_abandoned`, built in P5b; P5c's exit re-runs it. *(2026-12-23, **"R459 to P5c; BR60 in P5b (Recommended)"**: BR55 item (2), R459's restated `TestMinionReleased_0076/turn_ends_after_claim`, is built here beside BR61k; BR55 stays P5b's row.)*
 *(2026-12-24, **"Record C1 now; run pass 5 (Recommended)"**: BR78 restates R465's legs `past_closewait_stopping` and `past_closewait_close_one_end` onto T4, T5 and T13's `Stopping` node, since P5c deletes the `waitTurn`, `claimsOf` and written mark they stand on; BR79 holds BR72's rule for `exitWait` and L21's and L22's legs; BR80 keeps BR71's order through B16's join and B30's panic path, with PLBR71 re-run at P5c's exit. Two of the review's P5c items, C2's L5 half and C5, are stops for P5c's record pass (the MADR's "Open rows"): P5c's step 0 does not start until they are ruled.)*
 *(2026-12-24, P5c's record pass at `36dbb7f`: seven MADR rows are open, BR87 to BR93 (C2b, C5, PLBR71's delay, the ctx-derived `cancelled` at `acpserver/minionbg.go:330` to `334`, `closeRoot`'s minion step past the deadline, deletions the names table does not list, and the kept expiry legs with PLB30c). Each joins this sub-phase's rows once ruled; P5c's step 0 does not start before. The execution record's "P5c, record pass" holds the evidence.)*
 *(2026-12-24, the owner's rulings, quoted: **"Set both deadlines + a leg (Recommended)"** (BR87), **"Wait skips abandoned nodes (Recommended)"** (BR88), **"afterNodeEnd hook (Recommended)"** (BR89), **"P5c's, with a test (Recommended)"** (BR90), **"Bound the whole step (Recommended)"** (BR91), **"Add them to the deletion row (Recommended)"** (BR92), **"Restate onto T4"** (BR93, not the recommended option) and **"Restate onto T5/T13 like BR78 (Recommended)"** (BR94). BR87 to BR94 join the rows, decided; `acpserver/minionconn.go` joins the Files (BR91); 46 rows and 62 plants. No row is open.)*
 *(2026-12-24, P5c's record pass 2, the owner's rulings on pass 1's four stops and the full P5c review, quoted: **"Restate onto Agent.Cancel (Recommended)"** (stop 1), **"Fixture uses Concurrent (Recommended)"** (stop 2), **"Restate both (Recommended)"** (stops 3 and 4, with BR34's spelling), **"C1 with a new Tree method"** (C1, not the recommended option; C3 and C4 on their recommended options), **"All three as recommended (Recommended)"** (C2, C5, C8), **"Late-cancel rule, plus a leg (Recommended)"** (C6) and **"All as recommended (Recommended)"** (the deaf `minion_cancel`, `acpserver/minionusage.go`'s dead read, the three dead plants and C7). BR95 to BR110 join the rows, decided; `acpserver/minionrun_0076_test.go`, `acpserver/minionbg6_0076_test.go` (BR95), `acpserver/minion_0076_test.go` (BR96) and `acpserver/minionusage.go` (BR108) join the Files; `acpserver/extensions.go` does not (BR106: the compaction leg needs no seam there); one exported name joins the names table, `subagent`'s `Tree.Await` (BR100); 62 rows and 69 plants. No row is open. The execution record's "P5c, record pass 2" holds the evidence.)*
+*(2026-12-24, P5c record pass 4, the owner's rulings on pass 3b1's stop, quoted: **"Production change + real time"** (not the recommended option) and **"Fix the two tests in 3b2 (Recommended)"**. BR111 joins the rows, decided; `PLBR111` joins the plants; `acpserver/minionconn.go` (BR111's production change) is already in the Files; no name joins the names table; 63 rows and 70 plants. No row is open. The execution record's "P5c, record pass 4" holds the assignment: BR111, L21's legs in real time and BR79 go to pass 3b2.)*
 
-**Plants** ~~(54)~~ ~~(55, from 2026-12-23, BR67's `PLBR67`)~~ ~~(57, from 2026-12-24, `PLBR78` and `PLBR79`; `PLBR70` and `PLBR71` re-run, not added)~~ ~~(62, from 2026-12-24: `PLBR87`, `PLBR88`, `PLBR90` and `PLBR91` added; `PLB30c`, B18's, re-aimed onto BR93's restated legs and run here; `PLBR71` restated by BR89, `PLBR17c` re-run by BR92 and `PLBR78` re-run by BR94, not added)~~ (69, from 2026-12-24, P5c's record pass 2: `PLBR95`, `PLBR100`, `PLBR102`, `PLBR103`, `PLBR106`, `PLBR107` and `PLBR108` added; `PLBR90` (BR105) and `PLT14h`, `PLT14j`, `PLT14o` (BR109) re-aimed, not added; `PLI4` (BR95), `PLB30c` (BR97), `PLBR88` (BR98) and `PLT13` (BR101) re-run on the restated legs, not added): `PLBR95`, `PLBR100`, `PLBR102`, `PLBR103`, `PLBR106`, `PLBR107`, `PLBR108`, `PLBR87`, `PLBR88`, `PLBR90`, `PLBR91`, `PLB30c`, `PLBR78`, `PLBR79`, `PLBR67`, `PLB2`, `PLB5`, `PLB12`, `PLB13`, `PLI4`, `PLB16`, `PLB16b`, `PLB17`, `PLB18`, `PLB19`, `PLB20`, `PLB21`,
+**Plants** ~~(54)~~ ~~(55, from 2026-12-23, BR67's `PLBR67`)~~ ~~(57, from 2026-12-24, `PLBR78` and `PLBR79`; `PLBR70` and `PLBR71` re-run, not added)~~ ~~(62, from 2026-12-24: `PLBR87`, `PLBR88`, `PLBR90` and `PLBR91` added; `PLB30c`, B18's, re-aimed onto BR93's restated legs and run here; `PLBR71` restated by BR89, `PLBR17c` re-run by BR92 and `PLBR78` re-run by BR94, not added)~~ ~~(69, from 2026-12-24, P5c's record pass 2: `PLBR95`, `PLBR100`, `PLBR102`, `PLBR103`, `PLBR106`, `PLBR107` and `PLBR108` added; `PLBR90` (BR105) and `PLT14h`, `PLT14j`, `PLT14o` (BR109) re-aimed, not added; `PLI4` (BR95), `PLB30c` (BR97), `PLBR88` (BR98) and `PLT13` (BR101) re-run on the restated legs, not added)~~ (70, from 2026-12-24, P5c record pass 4: `PLBR111` added; `PLBR79` unchanged, its recorded catch held by L21's real-time legs): `PLBR111`, `PLBR95`, `PLBR100`, `PLBR102`, `PLBR103`, `PLBR106`, `PLBR107`, `PLBR108`, `PLBR87`, `PLBR88`, `PLBR90`, `PLBR91`, `PLB30c`, `PLBR78`, `PLBR79`, `PLBR67`, `PLB2`, `PLB5`, `PLB12`, `PLB13`, `PLI4`, `PLB16`, `PLB16b`, `PLB17`, `PLB18`, `PLB19`, `PLB20`, `PLB21`,
 `PLB23`, `PLB25`, `PLB27`, `PLB28`, `PLB29`, `PLB30`, `PLT4a`, `PLT4b`, `PLT4c`, `PLT5`, `PLT5b`, `PLT14a`, `PLT14b`, `PLT14c`,
 `PLT14d`, `PLT14e`, `PLT14f`, `PLT14g`, `PLT14h`, `PLT14i`, `PLT14j`, `PLT14m`, `PLT14n`, `PLT14o`, `PLT14p`, `PLT14q`, `PLT14r`,
 `PLT14s`, `PLI6a`, `PLT10`, `PLT11`, `PLT13`, `PLL21`, `PLL22`, `PLL22b`, `PLL26a`, `PLL26b`, `PLL26c`, `PLL26d`, `PLL26e`,
@@ -1217,7 +1218,7 @@ exit, both counts recorded in P5c's execution entry. No row decides it; a rate h
 
 **Exit.** The phase criterion; the review's cases 1 to 3 and 5 shown gone by T4, T5, L21, L22, T13 and B30. **Leaves working.**
 Every stop path, the exit and the cancel as the MADR states them; reconcile as at P4. **Commit.** One, at its exit. **Size.** L
-~~(34 rows, 54 plants)~~ ~~(38 rows, 57 plants, 2026-12-24)~~ ~~(46 rows, 62 plants, 2026-12-24)~~ (62 rows, 69 plants, 2026-12-24, P5c's record pass 2).
+~~(34 rows, 54 plants)~~ ~~(38 rows, 57 plants, 2026-12-24)~~ ~~(46 rows, 62 plants, 2026-12-24)~~ ~~(62 rows, 69 plants, 2026-12-24, P5c's record pass 2)~~ (63 rows, 70 plants, 2026-12-24, P5c record pass 4).
 
 #### P5d. Reconcile, the `_0076` guards and the docs
 
@@ -4526,7 +4527,7 @@ is reported, not worked around.
 and `cancelRootOf`), `BR99` (g10 `--built ..,P5c`), BR34's spelling, then all 69 plants run and caught, the race repeats
 (`-race -count=50`, `GOMAXPROCS=2`, Linux and this Mac), the `depth1_inbox` measure, the 1,000-run Linux soak, every CI step
 on the three hosts (`run-on-host`), the pre-add check, `make check-records` and markdownlint. *Exit criterion*: P5c's phase
-criterion, no blocker, every one of the 62 rows tested, all 69 plants caught, every gate exit 0 and recorded with its
+criterion, no blocker, every one of the ~~62~~ 63 rows tested, all ~~69~~ 70 plants caught, every gate exit 0 and recorded with its
 command and exit code; then one commit, P5c's, on the owner's word. *Stop rule*: a plant that is not caught, a repeat or soak
 failure, or a CI step that fails is reported with its log and the pass ends; the commit is not made.
 
@@ -4891,7 +4892,7 @@ as they are. HEAD `2a15b90`. Nothing is staged or committed.
   `B20`, `B21`, `B23`, `B25`, `B26` (re-run), `B27`, `B28`, `B29`, `B30`, `T9` (re-run) and `T10`. *Exit criterion*: the
   19 rows' legs built, each seen to fail on its plant where it has one (PLB2 to PLB30 and PLT10 that these legs catch),
   the same three local gates green, nothing staged or committed. *Stop rule*: as 3b1's, without its Windows clause.
-  3b2 starts after 3b1 ends green; the two do not run at once.
+  3b2 starts after 3b1 ends green; the two do not run at once. *(2026-12-24, P5c record pass 4: 3b2 also takes `BR79` and the new `BR111` (21 rows in all), the two legs `two_closers/after_wait` and `abandoned_while_opening`, and the production change; see "P5c, record pass 4" below.)*
 
   *Cross-check* (a scratch script, `crosscheck.py`, not committed, reading this PLAN): the split section's 3b rows (32,
   the backticked row names of "Pass 3b, exit and close") minus the four whole rows in the resume entry's "Rows red to green"
@@ -4909,3 +4910,158 @@ as they are. HEAD `2a15b90`. Nothing is staged or committed.
 * **Gates on the records** (this macOS machine; a scratch clone of `2a15b90` with only this MADR and PLAN; go-shared's
   `check_claims.py`): recorded in the handoff of this pass, not here, since a gate result written into the record it
   gates changes the file it ran on.
+
+### P5c, pass 3b1 (2026-12-24)
+
+The first of the two passes the owner authorised in place of the rest of pass 3b, quoted: **"Split 3b into 3b1/3b2"**.
+Pass 3b1 is "exit and close: the L-rows and BR-rows" ("P5c, record pass 3" above): L21, L22, L26, BR79, BR80, BR88,
+BR91, BR100 and MR15's legs beyond T14's. HEAD `9d633fe`; passes 1's, 2's and 3a's code and 3b's partial work
+uncommitted in the tree and built on, never reverted. Nothing is staged or committed. Scripts and logs are in
+`<scratch>/gobble-0089-p5c-p3b1/`. Its stop rule, quoted from "P5c, record pass 3": "a leg that cannot be met as the row
+states it, a row that needs a code path no row names, or a plant not caught on its recorded failure (the BR100 reading
+above) is reported with its evidence and the pass ends; no workaround, no third attempt on one leg; a Windows-only
+difference in L21's or L22's legs (BR79) is reported, not worked around." The pass **stopped** on that rule: PLBR79 is
+not caught on its recorded failure (below). Every other 3b1 leg is built.
+
+* **First step, the recorded reading.** `Tree.abandon` is unexported in `subagent` with no accessor; the restated checks
+  read `liveSession.abandon` (`acpserver/minion.go:27`, closed by `Agent.abandonRest`, `acpserver/agent.go:846`) and
+  `Agent.abandoned`. Under PLBR100's mutation (`Tree.Await` calls `Tree.abandonRest`) `liveSession.abandon` stays open
+  and `Agent.abandoned` stays empty at the `session/close`'s return, so the restated check does not fire; the leg's later
+  check does: "[L22,BR100] s3, deaf past exitWait, is not in Agent.abandoned" (`Agent.Close`'s `Tree.Wait` skips the
+  nodes `Await` marked, BR88). The record names this outcome as the wired catch; no production accessor is needed, so
+  it is not a stop.
+* **Built, tests** (all in P5c's Files; no production file changed in this pass).
+  * `acpserver/clientexit_0089_test.go` (new), `TestClientExit_0089/deaf_minion_closes_clean` and `…/print_mode_close`
+    (L21, BR79, as restated): `Serve` through `acpclient.Start` (`agentproc.InProcess`, `Grace` `closeTimeout / 2`),
+    `Agent.offerMinions` set through `Options.onNew`, a background minion whose model call ignores its context, on a
+    `session/jsonl` store in `t.TempDir()`; `closeWait` and `exitWait` set to their production values (5 s, 1.5 s), so
+    their restores are the writes BR79 guards. `print_mode_close` first makes print mode's close, `session/close` bounded
+    by 2 s, its error only warned of. Each: `Conn.Close` returns nil within `closeTimeout` (5 s); the deaf call is then
+    let go and the run's tail waited for. In a `testing/synctest` bubble.
+  * `acpserver/minionclose_0089_test.go`: `close_wait_skipped_at_input_end`'s added check restated as ruled (L22,
+    BR100): at the `session/close`'s return the root's `abandon` channel is open and `Agent.abandoned` is empty
+    (`abandonedIDs`; the vacuous `abandonedMarks` removed). `TestMinionClose_0089/minion_step_bounded/deaf_terminal_release`
+    and `…/minion_write_stuck` (BR91). `TestAgentClose_0089/after_close_abandoned` (BR88): `s2` held with `holdDeaf` and
+    let go by the leg, the recorded `deafBound` fix. `TestAgentClose_0089/closing_roots`, L26's seven legs:
+    `during_close`, `after_close`, `given_over`, `undrained_stays`, `drained_later`, `reload_then_close` and
+    `drain_off_reader` (MR15).
+  * `acpserver/miniondepth2_0089_test.go` (new), `TestMinionDepth2_0089/parent_ending_joins_children`: the `onStop`
+    check alone (MR15's path 13, PLB16b); the rest of B16's leg is 3b2's.
+  * `acpserver/minionlifecycle_0089_test.go`: `cancel_wait_skipped_at_input_end` waits for the run's whole tail (reading
+    1).
+  * BR80: no new leg; its cell is R409's `late_update_dropped` and PLBR71, re-run here. Read at the tree: `Tree.End` is
+    reached only through `minionTask.endNode` (`acpserver/miniontask.go:109`), which untracks first, on both run paths and
+    B30's panic path (`acpserver/minion.go:271`, `acpserver/minionbg.go:312`).
+* **Readings, recorded, not stops.**
+  1. *BR79's tail runs past the node's End.* `runBackground`'s deferred `c.releaseTerminals` (`acpserver/minionbg.go:310`)
+     runs after `Tree.End` and reads `closeWait` (`acpserver/minionconn.go:547`) whether or not terminals are left, so
+     BR72's "`nodeEnded`, and the terminal release when terminals are left" does not cover the whole tail. Under `-race`
+     the restore of `closeWait` raced that read on L21's legs and on L22's `close_wait_skipped_at_input_end`
+     (`l21-race.log`, `race1.log`). 3b1's legs that set a deadline and let a run go now run in a bubble and end with
+     `synctest.Wait()`, which returns once the run's goroutine is gone; BR88's wired leg was moved into a bubble for it.
+     3b1's legs then ran `-race -count=5` clean (`race2.log`). The same race in legs outside 3b1's rows is a follow-up
+     (below).
+  2. *BR91's `deaf_terminal_release` uses two minions, one terminal each.* A minion's own terminals are released in turn
+     under one bound (`minionConn.release`), so with one minion the step as at `36dbb7f` (PLBR91) takes no longer. The
+     client wrapper numbers its terminals: `acptest.Client` gives every terminal the id `term-1`. The leg runs in a bubble
+     and reads the close's answer at `closeWait` exactly.
+  3. *BR91's `minion_write_stuck` runs in real time.* A log close blocked on its log's mutex is not durably blocked, so
+     under PLBR91 a bubble would hang rather than fail at `defectBound`. The minion's file is made at its first write, so
+     the write hook matches its name (`<time>_m1.jsonl`), not `Store.PathOf`.
+  4. *PLB16b's leg reaches `Ending` with a live child through a panic.* A turn that ends, by error or not, is held while
+     its runs go (T1, R98), and a stop of the parent would cancel its child's context with its own; the parent's model
+     call panics once let go, recovered by its run (B14, B30). The child's id is drawn at its start, so its model is set
+     at hook `afterOpen`. "Its context has not ended" is read on the child run's context and its held call's ended mark.
+  5. *L26's `drain_off_reader`: "the reader reads on to the input's end"* is read as the SDK ending the connection (past
+     its five seconds for running handlers, on the fake clock) and Serve's watcher waking, while `onDrain` holds; the
+     hook `watcherWoke` holds the watcher, so Serve's own `Agent.Close` waits for the leg's checks.
+  6. L26's `given_over` and `drained_later` have no record plant; each was seen to fail on a mutation of its own
+     (`X-given_over`, `X-drained_later`, below).
+  7. PLL22's "the CLI test of L21 fails too" is caught on `TestClientExit_0089/print_mode_close` (`PLL22-cli`).
+* **Plants: 20 run, 18 caught** on this macOS machine (go-shared's `plant.py` at `6597b8c`, through `run-heavy`;
+  `plants-p3b1.json`, `plants-p3b1.log`, made by `mk_plants.py`). Caught: PLL21 ("agentproc: agent terminated, want nil");
+  PLL22 and PLL22-cancel_wait; PLL22b ("[L22,BR100] the root's abandon channel is closed at the session/close's return,
+  want open"); PLL22-cli; PLL26a to PLL26e (`during_close`: "it missed the closing root"; `after_close`: "want its entry
+  taken out by step (8)"; `undrained_stays`: "Agent.Close closed the root's MCP servers 0 time(s), want once";
+  `reload_then_close`: "holds no entry for the reloaded root"; `drain_off_reader`: "the connection never reached its
+  input's end while onDrain held"); PLBR88 ("[BR88,L21] Agent.Close never returned after the session/close abandoned
+  s2"); PLBR91 ("the close answered after its deadline: 100ms after its call, its deadline closeWait 50ms"); PLB16b
+  ("onStop recorded no CauseParentEnded for the child s4"); PLBR71 (BR80's re-run); PLBR100's core leg; PLBR100's wired
+  leg on its later check (the first step's reading); X-given_over; X-drained_later. Not caught: PLBR100's wired leg on
+  the restated check (the reading above, not a stop), and **PLBR79** (the stop).
+* **Stop: PLBR79 is not caught on its recorded failure.** On a scratch clone, `deaf_minion_closes_clean` with its tail
+  wait removed and a 50 ms delay after the run's `Done` and before its own close (`acpserver/minionbg.go`, after
+  `endBackground`): `go test -race -count=5` exits 1, but with no race report. `synctest.Test` refuses the leg first:
+  "panic: deadlock: main bubble goroutine has exited but blocked goroutines remain" (`plbr79-run.log`). The recorded
+  failure, "race detected during execution of test", assumes a leg outside a bubble; a leg outside a bubble cannot wait
+  for the tail past the node's End (reading 1). Options, recommended first:
+  1. **Restate PLBR79's expected failure to the bubble's own (recommended).** The mutation is unchanged; the catch is
+     "deadlock: main bubble goroutine has exited but blocked goroutines remain", which fails every leg that returns
+     before its run's tail, on every run, not one in N. Cost: a dated note on BR79's plant cell; no code.
+  2. **Make the tail observable and run L21 outside a bubble.** `minionConn.releaseTerminals` reads `closeWait` only
+     when terminals are left, so `nodeEnded` is the whole tail again; L21's legs run in real time (about 2 s each).
+     Cost: a production change no row names, a record pass (BR72 and BR79 amended), and the legs rebuilt.
+  3. **Retire PLBR79.** BR79's legs stay and 3c's race repeats test them. Cost: BR79 loses its plant.
+  Doing nothing: BR79's plant stays uncaught on its recorded failure, and 3b1 cannot exit.
+* **Follow-up, outside the rows.** The race of reading 1 is also in legs outside 3b1's rows: under `-race -count=5`
+  (`race1.log`) `TestMinionClose_0089/two_closers/after_wait` (L5, BR87) and `…/abandoned_while_opening` raced
+  `setCloseWait`'s restore against `minionConn.releaseTerminals`' read of `closeWait` after the node's End. They are
+  BR72's legs or built to its rule; 3c's race repeats will meet them. Not fixed here: no 3b1 row names them.
+* **Gates** (this macOS machine). `gofmt -l acpserver subagent internal`: empty. `go vet ./acpserver/... ./subagent/...
+  ./internal/cli/...`: exit 0. `go test ./acpserver ./subagent ./internal/cli/... -count=1` through `run-heavy`
+  (`suite-3b1.log`): exit 0 (`acpserver` 69.6 s, `subagent` 0.3 s, `internal/cli` 79.3 s, five more packages ok).
+  3b1's legs under `go test -race -count=5` through `run-heavy` (`race2.log`): exit 0.
+* **Rows red to green: 8 of 3b1's 9.** L21, L22, L26, BR80, BR88, BR91, BR100 and MR15 (L26's `drain_off_reader` and
+  PLB16b's check), each red on its plant and green in the suite. BR79 partial: its legs are built and race-clean; PLBR79
+  waits on the stop.
+* **Not done.** PLBR79's catch (the stop); 3b2's rows (B2 to B30 but B15, T9, T10) and the rest of B16's leg; 3c.
+* **Passes.** This is P5c's pass 3b1. 3b2 starts after 3b1 ends green, so it waits on the stop's ruling.
+
+### P5c, record pass 4 (2026-12-24)
+
+A record pass after pass 3b1 stopped on PLBR79 (the entry "P5c, pass 3b1" above). Records only: this PLAN and the MADR.
+No Go code is read for change, written, reverted or staged; P5c's uncommitted work in the tree stays as it is. HEAD
+`9d633fe`. Nothing is staged or committed.
+
+* **Deviation (2026-12-24): the owner's two rulings**, each quoted, each also a dated amendment in the MADR.
+  * **"Production change + real time"** (not the recommended option; the recommended one restated PLBR79 to the bubble's deadlock). Two parts.
+    * *Production change.* `minionConn.releaseTerminals` (`acpserver/minionconn.go:546`) reads `closeWait` only when
+      terminals of the run remain. A run's tail reads it today after its node ends (`acpserver/minionbg.go:310`,
+      `acpserver/minionconn.go:547`), terminals or none. New decided row **BR111**: condition, the read at every
+      run's tail; outcome, the read only with terminals left, so the node's End is the whole tail of a run with none and
+      BR72's `nodeEnded` wait is complete; test, `TestMinionClose_0089/release_reads_deadline_only_with_terminals`, leg
+      `no_terminals_no_read` (`releaseTerminals` on a goroutine while the test writes `closeWait` through `setCloseWait`,
+      joined on a `sync.WaitGroup`, no race under `-race`); plant **PLBR111**, the read of `closeWait` made unconditional
+      again (`time.Now().Add(closeWait)` built before the terminals are looked for, as at `9d633fe`), caught on "race
+      detected during execution of test" under `go test -race -count=5`, control passing `-count=50`. BR72, BR79 and
+      L21 carry dated notes. No name is new: `releaseTerminals` and `releaseTerminalsBy` exist at HEAD, so the names
+      table and `BR110`'s build row do not change. `acpserver/minionconn.go` is already in P5c's Files.
+    * *Real time.* L21's two legs, `TestClientExit_0089/deaf_minion_closes_clean` and `…/print_mode_close`, run outside
+      `testing/synctest`, so PLBR79's recorded catch ("race detected during execution of test", the mutation unchanged)
+      holds. **How the legs are bounded with no wall-clock deadline** (L21's dated note): `Conn.Close` runs on its own
+      goroutine and the leg waits for its result on a channel; the checks are on outcomes (nil, and none of
+      `agentproc.ErrTerminated`, `ErrKilled`, `ErrAbandoned`), never on elapsed time; the deaf call is released by
+      closing a channel; the run's tail is awaited on the `nodeEnded` channel for its id, no sleep, no polling; the
+      timers that run are production's (`exitWait` 1.5 s against the grace 2.5 s, about 2 s a leg). A hang is guarded
+      only by the go test `-timeout` set generously (10 minutes or more for the package), not by a per-leg deadline.
+      PLL21 is caught on the outcome (an error wrapping `ErrKilled` or `ErrAbandoned`), which needs no clock.
+  * **"Fix the two tests in 3b2 (Recommended)"**. `TestMinionClose_0089/two_closers/after_wait` (L5, BR87) and `…/abandoned_while_opening` (BR77)
+    raced `setCloseWait`'s restore against the tail read under `-race -count=5` (3b1's `race1.log`). They get the same
+    `synctest.Wait()` fix as 3b1's legs (BR72's wait-for-the-tail rule), and a `-race -count=5` repeat on them, in pass
+    3b2. BR72's row carries a dated note.
+* **Assignment: pass 3b2, not 3c.** 3b2 builds the B-rows and T-rows, the legs that already race the same tails, and starts
+  after 3b1; the production change must precede the rebuilt L21 legs and PLBR79's run, and 3c is the closing gates, which
+  assume every row built. 3b2 therefore takes: the production change (BR111) and its test; L21's two legs rebuilt in real
+  time with PLL21 and PLBR79 re-run on them; the two tests of ruling 2; and its own 19 rows. 3b1 ends with 8 rows, with
+  BR79 and PLBR79 moved to 3b2; its exit criterion is amended to "the 8 rows' legs built" (L21's legs stay in the tree as
+  built, in their bubble form, until 3b2 rebuilds them). A further pass beyond 3b1, 3b2 and 3c is still a stop.
+* **Recount.** P5c: **63 rows** (62, and BR111) and **70 plants** (69, and PLBR111; PLBR79 unchanged, no longer pending a
+  restated catch). Of the 63, 15 were whole after pass 2 and 4 more whole in 3b (T11, BR87, BR89, BR102); 3a built 13;
+  3b1 built 8 of its 9 (L21 in bubble form, L22, L26, BR80, BR88, BR91, BR100, MR15's legs; its BR79 legs stand but
+  PLBR79 is open). Remaining: 3b2 **21** (its 19, BR79, BR111; L21's real-time rebuild is inside BR79's cell and L21's),
+  3c **2** (BR110, BR99). Check (a scratch script, not committed, `crosscheck4.py`, reading the P5c Rows line and the pass
+  entries): rows 62 + 1 = 63; 63 - 15 whole = 48 to build; 48 = 3a 13 + 3b 33 (32 + BR111) + 3c 2; 3b = 4 whole + 8 (3b1)
+  + 21 (3b2) = 33; none missing, none in two. No row is open: the MADR stays `accepted`.
+* **Not done, by design.** No Go code; no plant is run; BR111's test and plant are built in 3b2.
+* **Gates** are recorded in this pass's handoff, not here: a gate result written into the record it gates changes the file
+  it ran on.
