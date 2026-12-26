@@ -1,6 +1,6 @@
 ---
 status: in-progress
-date: 2026-12-25
+date: 2026-12-26
 associated-madr: "0087-MADR-identify-and-clean-up-stuck-and-orphaned-tool-runs-with-a-registry-and-supervisors.md"
 ---
 <!-- markdownlint-disable MD013 MD024 MD033 MD036 MD060 -->
@@ -1554,3 +1554,57 @@ The owner ruled R101 to R108 (Q27 to Q34): R101 "Name it in the report at the li
 * **Where the work sits.** R103 and R104 are P2's first steps, in `internal/proctree/tree_windows.go` and the test helper (P2's Files gain that file for the step; the guard moves to acp-go-sdk2 at P3). R102, R105 and R106 are P2; R101, R107 and R108 are P5. P2's "Record pass 12 steps", P5's, and the "Record pass 12 rows" map carry them.
 * **R103 leaves R100 as is** (dated 2026-12-25, the owner: "Keep R100: wait on the leader (Recommended)"): `End` after `Release` waits on the leader alone and uses no handle; the lock only keeps `End` and `Release` off the job handle together.
 * **Not done.** No code, test or plant ran; nothing staged or committed. P2 still waits for 0089 P5d's commit.
+
+### Deviation, 2026-12-26 (P1: a test race in R11's blocked write; test code only)
+
+**Found.** The macOS CI job of the `v0.14.0` tag hung for 10 minutes in `TestMCPBlockedWriteStopsServer_0087/resource`, P1's
+R11 test. The dump: the test in `stopGrace`, waiting in `FakeClock.WaitTimers(1)` (`mcpclient/stop_0087_test.go:94`,
+`internal/proctree/seams.go:118`); `driveGraces` in `Cond.Wait` (`mcpclient/fixture_0087_test.go:415`); no product goroutine
+left. Pre-existing since P1 pass 2: `blockedWrite` rests on "the server reads nothing, so it does not exit on stdin's end"
+(`stop_0087_test.go:94`), which is false. `stallReader` stalls only reads that begin after its flag (`fixture_0087_test.go:66-70`);
+go-sdk's reader goroutine can already be inside `os.Stdin.Read` (go-sdk `v1.8.0` `mcp/transport.go:524-527`). When the stop
+closes stdin (`mcpclient/proc.go:103`) before the 4 MiB write's first byte is in the pipe, that read returns end of file, the
+server exits, and the StopGrace timer is made and stopped at once (`proc.go:105-110`); `stopGrace` can miss it and wait for good.
+The product is right (R11: "after grace, or at once once the server has exited"). Both cases of
+`TestMCPBlockedWriteStopsServer_0087` and `TestMCPBlockedWriteTimeout_0087` share `blockedWrite`, so all three carry the race. A
+forced order, AD (the gated write held until stdin closes; the test held until the server's exit and reap before `stopGrace`),
+hangs every run on this macOS machine.
+
+**Decision.** The owner ruled **"First byte in the pipe first (Recommended)"**. `gatedStdin.Write` writes `p[:1]`, says the first
+byte is in the pipe, then writes the rest; `blockedWrite` waits for that after `close(g.gate)` and before it advances the clock
+to `KillGrace`, so the stop closes stdin only after the first byte. No product change, no deadline, no skip. MADR: a dated note
+on R11 and "Amendment, 2026-12-26 (a test race in R11's blocked write)".
+
+**Scope added.** `mcpclient/fixture_0087_test.go` and `mcpclient/stop_0087_test.go` only; no product code. Three additions keep
+the forced order as a permanent, clockless leg: the gated write puts its first byte in the pipe only when the test asks
+(`firstByte`) or once stdin has closed, so a test that does not ask always meets the close first; the `stall` tool sets its
+flag only once go-sdk's reader has a read in flight (`stallReader.stall` waits on the reader's flag), so the read that can
+return stdin's end is always there; and the server marks `stdin-end` when a read of its stdin fails, which `checkStopped` turns
+into a failure, "the server read stdin's end", once the tree has ended.
+
+**Red, green and plants** (this macOS machine, a scratch clone per variant; `go test`'s `-timeout` a hang guard only; the
+variants script and logs are in the builder's scratch directory):
+
+| Variant | What it is | Command | Result |
+| :--- | :--- | :--- | :--- |
+| red | AD on the unfixed tests: the gated write held until stdin closes; the test held until the server's exit and reap before `stopGrace` | `FORCE_0087=AD go test -count=1 -run 'BlockedWrite.*_0087' -timeout 90s ./mcpclient` | exit 1: `panic: test timed out after 1m30s`, the test in `stopGrace` (`FakeClock.WaitTimers`), as in the CI dump |
+| green | AD as the fix allows it: the write's rest held until stdin closes; the test held until the close before `stopGrace` | `FORCE_0087=AD go test -count=20 -v -run 'BlockedWrite.*_0087' -timeout 600s ./mcpclient` | exit 0; 60 of 60 legs PASS |
+| AD verbatim on the fix | the write held before its first byte until stdin closes | `-count=1 -timeout 60s` | hangs by design: the test waits in `firstByte`, the write waits for the close; the fix forbids AD's order, so AD itself cannot run green |
+| plant | the fix with `blockedWrite`'s `firstByte()` removed | `go test -count=20 -v -run 'BlockedWrite.*_0087' -timeout 300s ./mcpclient` | exit 1; 60 of 60 legs FAIL, each "[R11] the server read stdin's end: the stop closed stdin before the request's first byte" (or `[R12,R11]`); no hang |
+| plant, AD's test side | the plant, the test held until the server's exit and reap | `FORCE_0087=AD … -timeout 60s` | exit 1: hangs in `stopGrace`, as the CI job did |
+
+Before the stall waited for a read in flight, the same plant failed 24 of 30 legs: a leg passed when go-sdk's reader had not yet
+begun its read, the one run where the race cannot happen. The stall's wait made it 60 of 60.
+
+**Gates** (the fix's tree, before its commit):
+
+| Step | Command | Host | Exit |
+| :--- | :--- | :--- | :--- |
+| pre-add | `make pre-add-check FILES="mcpclient/fixture_0087_test.go mcpclient/stop_0087_test.go"` (gofmt, golangci-lint, govulncheck) | this macOS machine | 0 |
+| vet, lint | `go vet ./mcpclient`; `golangci-lint run ./mcpclient`; each with `GOOS` linux, darwin and windows | this macOS machine | 0 (6 of 6) |
+| records | `make check-records`; `make markdownlint` | this macOS machine | 0; 0 |
+| race repeat | `go test -race -count=200 -run '_0087' ./mcpclient -timeout 40m` | this macOS machine | 0 (1,028 s) |
+| race | `make race` | this macOS machine | 0 |
+| race | `make race` | the Linux machine | 0 |
+| race repeat | `GOMAXPROCS=2 go test -race -count=50 -run _0087 ./mcpclient` | the Linux machine | 0 (299 s) |
+| Windows | `go test ./mcpclient -count=1` | the Windows laptop | 0 |

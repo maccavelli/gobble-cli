@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json/jsontext"
 	"errors"
+	"os"
 	"path/filepath"
 	"runtime"
 	"slices"
@@ -75,7 +76,7 @@ func TestMCPCallCancel_0087(t *testing.T) {
 // larger than any pipe through call, which returns its outcome. Once the
 // write has begun, end cancels or times out the request; then the gate
 // opens, so the write blocks on a server that reads nothing, and the clock
-// passes KillGrace.
+// passes KillGrace once the request's first byte is in the pipe.
 func blockedWrite(t *testing.T, f *fixture0087, c *proctree.FakeClock, call func() error, end func()) error {
 	t.Helper()
 	if r := call0087(t, byName(t, f.m.Tools(nil), "mcp__fx__stall"), `{}`); r.IsError {
@@ -89,9 +90,13 @@ func blockedWrite(t *testing.T, f *fixture0087, c *proctree.FakeClock, call func
 	end()
 	c.WaitTimers(1) // the stop armed on the request's end
 	close(g.gate)
+	// A read the server began before its stall returns this byte, not
+	// stdin's end, so the stop's close cannot end the server before its
+	// StopGrace (0087-MADR R11, the amendment of 2026-12-26).
+	g.firstByte()
 	driveGraces(t, recordTrees(t), c)
 	c.Advance(proctree.KillGrace)
-	stopGrace(c) // the server reads nothing, so it does not exit on stdin's end
+	stopGrace(c) // the server holds the first byte and reads no more, so it does not exit on stdin's end
 	return <-done
 }
 
@@ -110,8 +115,8 @@ func bigArgs() string {
 
 // checkStopped waits for the stop the call began to finish, then checks
 // its order, close-stdin then stop-tree on every OS, and that the server's
-// tree has ended. The call returns once the close wakes its write; Close
-// waits for that stop.
+// tree has ended without the server reading stdin's end. The call returns
+// once the close wakes its write; Close waits for that stop.
 func checkStopped(t *testing.T, row string, got func() []string, f *fixture0087) {
 	t.Helper()
 	if err := f.m.Close(); err != nil {
@@ -122,6 +127,9 @@ func checkStopped(t *testing.T, row string, got func() []string, f *fixture0087)
 	}
 	if !f.h.awaitEnd() {
 		t.Fatalf("[%s] the server's tree has not ended", row)
+	}
+	if _, err := os.Stat(filepath.Join(f.marks, "stdin-end")); err == nil {
+		t.Fatalf("[%s] the server read stdin's end: the stop closed stdin before the request's first byte", row)
 	}
 }
 

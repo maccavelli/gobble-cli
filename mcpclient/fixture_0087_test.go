@@ -58,16 +58,37 @@ func init() {
 }
 
 // stallReader is the server's stdin until stall: from then on no read
-// returns, as a server that stopped reading.
+// returns, as a server that stopped reading. A read begun before the stall
+// still returns, and the stall waits for one to be in flight, so that it
+// always is; the server marks "stdin-end" when a read fails: a server that
+// stopped reading saw stdin's end only if the close came before the
+// request's first byte (0087-MADR R11, the amendment of 2026-12-26).
 type stallReader struct {
 	stalled atomic.Bool
+	reading atomic.Bool // a read has passed the stall's check and not returned
 }
 
 func (r *stallReader) Read(p []byte) (int, error) {
 	if r.stalled.Load() {
 		select {}
 	}
-	return os.Stdin.Read(p)
+	r.reading.Store(true)
+	n, err := os.Stdin.Read(p)
+	r.reading.Store(false)
+	if err != nil {
+		mark("stdin-end")
+	}
+	return n, err
+}
+
+// stall stops the reads, once go-sdk's reader has a read in flight: the
+// client sends nothing until the stall's answer, so that read is still
+// waiting when the next request comes.
+func (r *stallReader) stall() {
+	for !r.reading.Load() {
+		time.Sleep(time.Millisecond)
+	}
+	r.stalled.Store(true)
 }
 
 func serve0087() int {
@@ -89,7 +110,7 @@ func serve0087() int {
 		})
 	mcp.AddTool(s, &mcp.Tool{Name: "stall", Description: "Stop reading stdin."},
 		func(context.Context, *mcp.CallToolRequest, struct{}) (*mcp.CallToolResult, any, error) {
-			in.stalled.Store(true)
+			in.stall()
 			if err := startHolder(); err != nil {
 				return nil, nil, err
 			}
@@ -275,20 +296,54 @@ func (f *fixture0087) marked(kind string) {
 }
 
 // gatedStdin is the server's stdin with a gate on a large write: the write
-// says it has begun, then waits for the gate before it is made.
+// says it has begun, then waits for the gate before it is made. Once the
+// gate is open it puts its first byte in the pipe when the test asks
+// (firstByte), or once stdin has closed, says so, and writes the rest; so
+// a test that does not ask always meets the close before the first byte
+// (0087-MADR R11, the amendment of 2026-12-26).
 type gatedStdin struct {
 	io.WriteCloser
-	begun chan struct{}
-	gate  chan struct{}
-	once  sync.Once
+	begun     chan struct{}
+	gate      chan struct{}
+	asked     chan struct{} // the test waits for the first byte
+	first     chan struct{} // the first byte is in the pipe, or its write failed
+	closed    chan struct{} // stdin has closed
+	once      sync.Once
+	firstOnce sync.Once
+	closeOnce sync.Once
 }
 
 func (g *gatedStdin) Write(p []byte) (int, error) {
-	if len(p) >= bigRequest {
-		g.once.Do(func() { close(g.begun) })
-		<-g.gate
+	if len(p) < bigRequest {
+		return g.WriteCloser.Write(p)
 	}
-	return g.WriteCloser.Write(p)
+	g.once.Do(func() { close(g.begun) })
+	<-g.gate
+	select {
+	case <-g.asked:
+	case <-g.closed:
+	}
+	n, err := g.WriteCloser.Write(p[:1])
+	g.firstOnce.Do(func() { close(g.first) })
+	if err != nil {
+		return n, err
+	}
+	m, err := g.WriteCloser.Write(p[1:])
+	return n + m, err
+}
+
+// Close closes the server's stdin, then says so.
+func (g *gatedStdin) Close() error {
+	err := g.WriteCloser.Close()
+	g.closeOnce.Do(func() { close(g.closed) })
+	return err
+}
+
+// firstByte asks the gated write for its first byte and waits until it is
+// in the pipe. Call it once the gate is open.
+func (g *gatedStdin) firstByte() {
+	close(g.asked)
+	<-g.first
 }
 
 // gate puts a gate on the server's stdin. Call it with no request in
@@ -299,7 +354,8 @@ func (f *fixture0087) gate(t *testing.T) *gatedStdin {
 	c.mu.Lock()
 	s := c.stdio.stop.Load()
 	c.mu.Unlock()
-	g := &gatedStdin{WriteCloser: s.stdin, begun: make(chan struct{}), gate: make(chan struct{})}
+	g := &gatedStdin{WriteCloser: s.stdin, begun: make(chan struct{}), gate: make(chan struct{}),
+		asked: make(chan struct{}), first: make(chan struct{}), closed: make(chan struct{})}
 	s.stdin = g
 	return g
 }
