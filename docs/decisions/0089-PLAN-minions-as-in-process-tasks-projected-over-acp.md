@@ -1,6 +1,6 @@
 ---
 status: in-progress
-date: 2026-12-25
+date: 2026-12-26
 associated-madr: "0089-MADR-minions-as-in-process-tasks-projected-over-acp.md"
 ---
 <!-- markdownlint-disable MD013 MD024 MD033 MD036 MD060 -->
@@ -1283,6 +1283,14 @@ listed); each joins when ruled.)*
 
 ### P6. Batches, depth 2, the cap, the budget and the opt-in
 
+*(2026-12-26, re-ground and review, records only, at `012acda`, on the owner's choice **"P6 records re-ground now (Recommended)"**:
+every cite below re-read, held, moved or gone, in the execution record's "P6, re-ground and review (2026-12-26)"; the missing-case
+review left ten rows `open` in the MADR, BR132 to BR141, in its section "BR, continued. P6 re-ground and review (2026-12-26)". P6's
+Files, Rows, table and plants change only when those rows are ruled: BR132 amends the Files list; each other row, ruled, adds its leg
+and plant to the table below. P6 does not build until P5d is pushed and the rows are ruled.)*
+
+*(2026-12-26, the owner ruled BR132 to BR141 (the MADR's rows carry each ruling, quoted). P6's Files, Rows and table below are amended by them; P6 builds after P5d is pushed.)*
+
 **Goal.** Consecutive `minion` calls start in call order and are waited for together; depth-1 minions get `minion` when `maxDepth` is 2;
 the 50-call cap with its closing call; the budget at admission; `Queued` progress; `Agent.offerMinions` deleted and the tool offered when
 `subagents.enabled` is `true`, whose default becomes `false`; K9's warnings.
@@ -1314,8 +1322,13 @@ settings package; and on the branch for `MaxToolCalls`, `closeAtCap`, `canNest`,
 * added at record pass 5 (MR15): `acpserver/miniontask_0089_test.go` (made in P3), for B30's leg `at_ending_entry_with_live_child`,
   which needs a depth-1 run with a depth-2 child
 
+* added at the rulings of 2026-12-26 (BR132): `acpserver/clientexit_0089_test.go` and `acpserver/minionclose_0089_test.go` (their fixtures set
+  `offerMinions`, replaced by the session setting, assertions kept), `acpserver/miniondepth2_0089_test.go` (L7's `queued_children_cancelled`,
+  B16's wired leg), `internal/config/minionsettings_0089_test.go` (new: K9's and BR139's legs), `acpserver/minionsession.go`
+  (`Agent.minionTools` keeps the name for the definition's filter, BR138; its comment about 0076's P7); `internal/config/merge.go` is not touched (BR139 as is)
+
 **Rows.** K5 (default off), K9, A2, A5, A6, A11, A12, B8, T6, L7, H3, H4, H5, H10, H12, DF1, DF5, DF6, W4, T14 (its `cascade_depth2` and
-`halt` legs), MR14 (its P6 half: T6, T14), B30 (its leg with a live child, record pass 5), MR15 (its P6 half: that leg).
+`halt` legs), MR14 (its P6 half: T6, T14), B30 (its leg with a live child, record pass 5), MR15 (its P6 half: that leg), BR133 to BR140 (each as the MADR's row rules it; BR141 is P10's).
 
 | Row | Test | Red at base because | Plant |
 | :--- | :--- | :--- | :--- |
@@ -1334,11 +1347,19 @@ settings package; and on the branch for `MaxToolCalls`, `closeAtCap`, `canNest`,
 | L7 | `TestMinionDepth2_0089/queued_children_cancelled` | no depth 2 at the base | PLL7 |
 | DF1, W4 | `TestBatch_0089/mcp_state_changes_mid_batch` (`-race -count=50`; the server's failure made visible after the root's `turnTools`) | no batches at the base | PLDF1 |
 | H4 | as K9 | as K9 | as K9 |
+| BR133 | `TestBatch_0089/other_call_closes_batch` | tools run one after another at the base | PLBR133 |
+| BR134 | `TestBatch_0089/repeat_refused_joins_started` | as above | PLBR134 |
+| BR135 | `TestToolCallCap_0089/closing_reply_tool_calls_dropped` | no cap at the base | PLBR135 |
+| BR136 | `TestMinionQueued_0089/slot_granted_leaves_queued`, `…/queued_cancelled_ends` | `Queued` is never set at the base | PLBR136 |
+| BR137 | `TestMinionBudget_0089/reconciled_counted` | no budget at the base | PLBR137 |
+| BR138 | `TestMinionDepth_0089/definition_withholds`, `…/root_switch_governs` | depth-1 minions get no tool at the base | PLBR138 |
+| BR139 | `TestSubagentSettings_0089/project_can_opt_in` (pins the behaviour as it is: a project's `true` and `false` both apply) | passes at the base; a pin | PLBR139 |
+| BR140 | as K5's `enabled_offers`; docs rows | as K5 | PLK5a |
 
 0087's `TestEveryKindReturnsAfterCancel_0087` (its R15) stays green and its PL15 caught, since this phase rewrites the loop it observes.
 
 **Gates.** g1, g2, g3, g4, g5, g6, g7, g8, g10, g11, g13, g15, g16. **Docs rows.** the settings template's comments; `README.md`'s
-settings section (`subagents.enabled`'s default); `docs/architecture.md` (`tool.Starter`). **Reuse from the branch.** `agent/agent.go`
+settings section (`subagents.enabled`'s default, and that an existing `enabled: true` now offers minions, BR140) and the release notes (BR140); `docs/architecture.md` (`tool.Starter`). **Reuse from the branch.** `agent/agent.go`
 `Config.MaxToolCalls`, `closeAtCap` (the closing call changed to keep the tools and send `ToolChoiceNone`), `prepareCall` and `prepare`
 (approval in call order), `toolCallLimitText`; `acpserver/minion.go` `canNest`, `maxToolCallsOf`; the file-reading half of `minionSpend`,
 which seeds `Tree.rolled` when a root's tree is made (the budget's spend of ended runs); the depth, cap and budget cases of
@@ -1422,6 +1443,11 @@ collisions reported, invalid files skipped with a diagnostic; `/agents` lists de
 `docs/architecture.md`. **Reuse from the branch.** None. **Exit.** The criterion above. **Size.** M.
 
 ### P10. Offering
+
+*(2026-12-26, BR141, ruled "Leave to P10": `subagent/describe/minion.md` still names fields P6 does not build (`paths`, `task_plan`,
+`tasks: true`, `schema`, and "tasks a minion" from `subagents.tasks.perMinion`), which `check` refuses "not built yet" (A4). P10 makes the
+description say only what is built when `minion` is offered with the coordinator section, and writes
+`TestMinionTool_0089/description_names_built_only` or its successor, with the two goldens made again. P6 does no work on it.)*
 
 **Goal.** M3: whenever `minion` is offered, the `<coordinator>` section (from the user's `coordinator-agents` skill's `## gobble`
 section) or its built-in fallback is in the main agent's system prompt; the description's guidance; the CLI's coded heuristics.
@@ -6180,3 +6206,53 @@ owner's word, quoted: **"Fourth pass: find and fix it (Recommended)"**. No fifth
   P0,P1,P2,P3,P4,P5a,P5b,P5c,P5d` exit 0 (MADR 95 of 130 pass, 1 skipped; PLAN 50 of 53 pass, 3 skipped), `make
   check-records` exit 0, `make markdownlint` exit 0.
 * **Passes.** This is P5d's pass 4, the last the owner authorized.
+
+### P6, re-ground and review (2026-12-26)
+
+Records only, no code, on the owner's choice, quoted: **"P6 records re-ground now (Recommended)"**. Read at `012acda` (local
+`main`: P5d committed at `677591e`, then the 0094 records), in a scratch clone; nothing staged or committed. Built phases, from this
+record: P0 to P5d.
+
+* **g10 before any edit**, `--built P0,P1,P2,P3,P4,P5a,P5b,P5c,P5d --deleted-at 5cc4f77`, go-shared's working tree: exit 0; the MADR 95
+  of 130 pass, 1 skipped, 34 `OTHER`; this PLAN 50 of 53 pass, 3 skipped (`Config.MaxToolCalls` and `canNest`, built in P6;
+  `Agent.closeMinion`, deleted in P5b); no `FAIL` line. The counts are P5d pass 3's.
+* **Held.** Every path in P6's Files exists but the three new tests, `agent/batch_0089_test.go`,
+  `acpserver/minionlimits_0089_test.go` and `llm/provider/toolchoice_0089_test.go`. The names table's P6 names (`Starter`,
+  `Config.MaxToolCalls`, `closeAtCap`, `Request.ToolChoice`, `canNest`, `maxToolCallsOf`) are absent at `main`, as a phase not yet
+  built; `Agent.offerMinions` is present (`acpserver/agent.go:375`), deleted in P6. `turn.runTools` (`agent/agent.go:1153`),
+  `turn.runTool` (`:1214`), `turn.approve` (`:1282`); `Agent.withMinionTool` (`acpserver/minion.go:413`), gated on
+  `a.offerMinions && s.minion == nil && s.subagents.Enabled` (`:414`); `Agent.backgroundOf` (`acpserver/minionbg.go:206`);
+  `subagent/tool.go`'s `runForeground` (`:249`); the description's "tool calls a task" (`subagent/describe/minion.md:25`) and both
+  goldens; `OfferMinions` (`acpserver/export_test.go:12`); `Enabled: true` in `acpserver/subagentdefaults_gen.go:9`;
+  `subagents.enabled`'s `Default: boolTrue` (`internal/config/keys.go:145`); the template's commented `enabled: true`
+  (`internal/config/settings.yaml:222`); the schema's `"default": true` (`internal/config/testdata/settings.schema.json:223`, so the
+  conditional bullet applies); `warningAt` (`internal/config/diag.go:54`); `TestMinionDefaults_0076`
+  (`acpserver/minion_0076_test.go:622`); `TestMinionRun_0089/panic_per_step` (`acpserver/miniontask_0089_test.go:448`, `:468`);
+  `acpserver/stoppaths_0089_test.go`; `TestEveryKindReturnsAfterCancel_0087` (`mcpclient/stop_0087_z_test.go:144`); the branch
+  `wip/0076-p7-pass1` with `agent/batch_0076_test.go`, `acpserver/minionp7_0076_test.go` and `acpserver/minionp7b_0076_test.go`; the
+  pins `go 1.27.5`, acp-go-sdk2 `v1.38.0`, go-llmprovider-sdk `v1.35.2` (`go.mod`).
+* **Moved.** (a) `Agent.backgroundOf` already carries the depth-1 half (`acpserver/minionbg.go:207` to `208`); P6's change there is the
+  root's half, `a.offerMinions` out. (b) "spend reported to the node": the final spend is built (`minionTask.endNode`,
+  `acpserver/miniontask.go:109` to `115`, BR47, BR50); P6 adds the running spend H9 counts. (c) `Agent.newRunTree`
+  (`acpserver/minion.go:26` to `30`) passes no `Budget` or `Rolled`, which `TreeConfig` has had since P1 (`subagent/tree.go:93` to
+  `94`, `:152` to `153`); P6 wires them there (BR137). (d) `Agent.minionTool` builds `subagent.Options` with no depth and no `CanNest`
+  (`acpserver/minion.go:424` to `427`); `Options.CanNest` exists (`subagent/tool.go:30`) and the template reads it
+  (`subagent/describe/minion.md:26`). (e) `TestMinionDepth2_0089` exists (`acpserver/miniondepth2_0089_test.go:22`, P5), where L7's
+  and B16's wired legs belong, and is not in P6's Files (BR132). (f) `Agent.offerMinions` is set by two P5 test files the Files list
+  lacks (BR132). (g) Three doc comments point at 0076's phases: `Agent.withMinionTool`'s and `offered`'s "until P12" and
+  `Agent.minionTools`'s "Depth 2's removals are P7's" (`acpserver/minionsession.go:163`); each is this PLAN's P6, a docs row of P6.
+* **Gone.** None. `minionSpend` is on the branch only, as "Reuse from the branch" says.
+* **Settled by decided rows.** The MADR's section lists each case with its rows: start and completion order (A11); a member refused,
+  failing, cancelled or panicking (A12, T13, BR78, BR126, B14, B30, BR117, BR125, BR127); the cap and the budget mid-batch (H5, A12,
+  H3; A6, H9, R152); depth 2 under a close and at exit (L2, E8, B16, BR116, BR114, BR124, L6) and its stop order (0087 R106); queued
+  children (L7, B2); a queued run's scope (0087 R105); the switch at runtime or reload (K5, `ReadSession`); K9's channel; a reconnect
+  (0093 S27, S26, S49, S50, O9; DF1, W4); Windows (g6, g16); the tool's exposure (K5, X3).
+* **Ruled, 2026-12-26.** BR132 to BR141 are decided (the MADR's rows quote each ruling); the MADR is `accepted`. The entry below is what was open when this pass ran.
+* **Open, for the owner.** BR132 to BR141, each with three options, the recommended first: BR132 (P6's Files list), BR133 (a batch's
+  boundary), BR134 (a repeat halt inside a batch), BR135 (the closing call answered with tool calls), BR136 (`Queued` leaving the
+  call), BR137 (the budget's spend after a reconcile), BR138 (a depth-1's offer: switch and definition), BR139 (a project opting the
+  user in), BR140 (files that already say `enabled: true`), BR141 (the description naming what is not built). The MADR is `proposed`
+  until they are ruled.
+* **Gates** on the clone with these edits: g10 with the same flags, exit 0, the same counts as before the edits (the MADR 95 of 130
+  pass, 1 skipped, 34 `OTHER`; this PLAN 50 of 53 pass, 3 skipped), no `FAIL` line; `make check-records` exit 0 (its status check:
+  `rows=168 fail=0 skipped=16`); `make markdownlint` exit 0 ("0 issues in 0 files"); run again with this line written, the same.
