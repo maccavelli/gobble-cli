@@ -1232,6 +1232,8 @@ comments of `acpclient/conn.go` `closeTimeout` and `internal/cli/print.go` `clos
 
 **Rows** ~~(9)~~ ~~(11 decided and 6 open, from 2026-12-25, P5d's record pass)~~ ~~(17, all decided, from 2026-12-25, the owner's rulings)~~ (18, all decided, from 2026-12-25, the owner's ruling on pass 1's stop): `L10`; `L14`; `E1`; `E2`; `E3`; `E4`; `E5`; `E10`; `M8`; `BR123`; `BR124`; ~~open until ruled:~~ `BR125`; `BR126`; `BR127`; `BR128`; `BR129`; `BR130`; `BR131`.
 
+*(2026-12-26, P5d pass 4, on the deadlock P5d's pre-push run met once on the Linux machine, the owner's word, quoted, **"Fourth pass: find and fix it (Recommended)"**: BR142 joins the Rows (19, all decided). BR132 to BR141 belong to P6's record re-ground. The leg `TestMinionClose_0089/close_wait_skipped_at_input_end` is restated (the MADR's BR142). The Plants gain PLBR142a and PLBR142b (19); PLL22 and PLL22b are re-run on the restated leg, not added. The Files are unchanged: `acpserver/minionclose_0089_test.go` is listed already, and no production file changes. No fifth pass: any stop goes back to the owner.)*
+
 *(2026-12-26, P5d pass 3, on pass 2's code review (FIX REQUIRED, two Important findings), the owner's word, quoted, **"gobble P5d pass 3"**: the Rows are unchanged (18, all decided). BR127 gains the leg `TestMinionRun_0089/panic_in_report_text` and BR131 the leg `TestMinionReconcile_0089/recursive/depth1_open_fails`. The Plants gain PLBR127b and PLBR131b (17); PLBR127 is re-run on BR127's new leg, not added. The Files gain `acpserver/miniontask.go`, for `minionTask.endBackground`'s report-text parameter and its doc comment only, a deviation recorded in the execution record's "P5d, pass 3". The review's two open questions are decided by the rows as ruled (the MADR's dated notes on BR127 and BR129). A fourth pass is not authorized.)*
 
 *(2026-12-25, P5d pass 1's stop, ruled **"Restate it to E3's outcome (Recommended)"**: BR131 joins the Rows. 0076's carried leg `TestMinionRollUp_0076/nested_interrupted_estimated` (R378) is restated to E3's reconcile outcome: s2's roll-up not estimated with its cost known, and s3's roll-up then its end, `interrupted`, the only entries the root's prompt adds to s2's file. Its plant is PLE3, re-run, not added. `acpserver/minionentries_0076_test.go` joins the Files for that leg only. A third pass needs the owner's word.)*
@@ -6132,3 +6134,49 @@ this macOS machine, the Linux machine and the Windows laptop.
   and 2's, and this pass's 4); the `_0076` suite green after. `code-reviewer` is not run in this pass (the
   coordinator's). P5's: its named tests pass in the runs above.
 * **Passes.** This is P5d's pass 3, the last the owner authorized.
+
+### P5d, pass 4 (2026-12-26)
+
+P5d's fourth build pass, on the deadlock P5d's pre-push run met once (`make race` on the Linux machine over `677591e`:
+`TestMinionClose_0089/close_wait_skipped_at_input_end`, "panic: deadlock: all goroutines in bubble are blocked"), and the
+owner's word, quoted: **"Fourth pass: find and fix it (Recommended)"**. No fifth pass. Over `012acda` (P5d committed at
+`677591e`). Nothing is staged or committed. Scripts and logs are in `<scratch>/gobble-p5d/` (`p4*`).
+
+* **The stack and the cause** (the MADR's BR142). The test goroutine waits at `<-s3.reached(1)`; the one run goroutine in
+  the bubble is s2's, in its deaf model call; there is no goroutine for the second run and none for P5d's terminal releases.
+  A minion's open draws one id from the Agent's source and drops it (`Agent.createSession`), so when s2's open beat the
+  leg's second `Start`, the second run was `s4`, which completed on the fallback model. The leg's opening lines are
+  unchanged since `008e5f5` (P5c): the race comes before P5d, and P5d's code is not involved.
+* **Leg, not code.** With the open's draw removed on a scratch copy, five carried `_0076` legs fail (R86, R127, R68, R384,
+  R73; `p4-pkg-mac.log`), so the suite pins the draw; other legs read a second run's id from the run or accept a range.
+  The leg is restated: the second run starts once s2's model call has begun, so it is `s4`. An id check names BR142. No
+  production change. The code-fix variant is kept for the record (`p4-codefix-variant.diff`). Whether `createSession`
+  should draw only when no id is given is a follow-up outside P5d.
+* **Red, then green.** Red on a scratch copy at `012acda`: the leg as committed, with s2's model call waited for before
+  the second start, fails on every run with "panic: deadlock: all goroutines in bubble are blocked", the test goroutine at
+  `<-s3.reached(1)` (`p4-l22-forced-head.log`), the pre-push stack's shape. Green: the restated leg.
+* **Plants** (`p4_plants.py`, scratch copies, `p4-plants.log`): 4 of 4 caught. PLBR142a, the earlier premise in that
+  order: "panic: deadlock: all goroutines in bubble are blocked". PLBR142b, the open's draw removed: "[L22,BR142] the run
+  started after s2's open is s3, want s4". Re-run: PLL22, "the session/close did not answer at the input's end"; PLL22b,
+  "the root's abandon channel is closed at the session/close's return, want open" and "Agent.abandoned holds [s2 s4]".
+* **Reproduction attempts before the fix**, at `677591e`: one full `make race` on the Linux machine, exit 0, 45 packages
+  `ok` (`p4-repro-linux-1.log`). The loop was then stopped for the Linux machine's reboot. On this macOS machine, `-race
+  -cpu 1,2,4 -count=100` on the leg, 300 runs, `ok` (`p4-repro-mac-cpu.log`). The forced order above reproduces it on
+  every run.
+* **Runs after the fix.** On this macOS machine, `GOMAXPROCS=2 go test -race -count=50` on the leg and its variant
+  (`run-heavy`) gives `ok` (`p4-darwin-repeats.log`). `make race` on this macOS machine (`run-heavy`) exits 0 with 45
+  packages `ok` (`p4-darwin-make-race.log`). On the Windows laptop (`run-on-host`), `go test -count=1 ./acpserver
+  ./subagent` exits 0 with both `ok` (`p4-windows-tests.log`).
+* **The Linux machine, after its reboot** (`run-on-host --host <linux> --race`): `GOMAXPROCS=2 go test -race -count=50`
+  on the leg gives `ok` (`p4-linux-repeats.log`). Five full `make race` runs each exit 0 with 45 packages `ok`
+  (`p4-linux-make-race-1.log` to `-5.log`, summary `p4-linux-make-race-summary.txt`). No failure and no race is reported.
+* **Pre-add, vet, lint.** `make pre-add-check FILES=acpserver/minionclose_0089_test.go` (`run-heavy`): "1 file(s) clean
+  (gofmt, golangci-lint, govulncheck)" (`p4-preadd.log`). `go vet ./acpserver` and `golangci-lint run ./acpserver` with
+  GOOS darwin, linux and windows (`CGO_ENABLED=0` for the two cross builds): exit 0, "0 issues." (`p4-vet-*.log`,
+  `p4-lint-*.log`).
+* **Records.** The MADR: BR142 in "BR, continued. P5d pass 4", a dated note on L22's row, and the top. This PLAN: P5d's
+  dated note (Rows 19, Plants 19, Files unchanged) and this entry. README's 0089 MADR row. Gates on a gate tree of HEAD with
+  the two records and README's 0089 rows (`records_gates.py`, `p4gates/`): g10 `--built
+  P0,P1,P2,P3,P4,P5a,P5b,P5c,P5d` exit 0 (MADR 95 of 130 pass, 1 skipped; PLAN 50 of 53 pass, 3 skipped), `make
+  check-records` exit 0, `make markdownlint` exit 0.
+* **Passes.** This is P5d's pass 4, the last the owner authorized.

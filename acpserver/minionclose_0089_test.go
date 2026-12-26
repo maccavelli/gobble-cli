@@ -1845,15 +1845,16 @@ func abandonedIDs(a *Agent) []string {
 }
 
 // closeWaitSkippedAtInputEnd: a session/close's wait holds two runs, s2 and
-// s3, each deaf to its stop; the input ends (Agent.endConnection, as the
-// input wrapper calls it): the handler answers at once, before exitWait
-// begins, with the root's abandon channel open and Agent.abandoned empty
-// (BR100's wired check and PLL22b's catch, as restated) and the root's log
-// open. Agent.Close then finishes the close within exitWait: s2, let go
-// inside it, writes its own interrupted end; s3 is abandoned, with one
-// warning; the root's log is sealed and closed once. Both deaf calls are let
-// go and each run's tail waited for before the leg returns (BR79). Its
-// variant deaf_root_turn: a root turn deaf to its context and no run (BR102).
+// s4, each deaf to its stop, s4 started once s2's open is done (BR142); the
+// input ends (Agent.endConnection, as the input wrapper calls it): the
+// handler answers at once, before exitWait begins, with the root's abandon
+// channel open and Agent.abandoned empty (BR100's wired check and PLL22b's
+// catch, as restated) and the root's log open. Agent.Close then finishes the
+// close within exitWait: s2, let go inside it, writes its own interrupted
+// end; s4 is abandoned, with one warning; the root's log is sealed and closed
+// once. Both deaf calls are let go and each run's tail waited for before the
+// leg returns (BR79). Its variant deaf_root_turn: a root turn deaf to its
+// context and no run (BR102).
 func closeWaitSkippedAtInputEnd(t *testing.T) {
 	t.Run("deaf_root_turn", closeWaitSkippedDeafRootTurn)
 	synctest.Test(t, func(t *testing.T) {
@@ -1863,14 +1864,20 @@ func closeWaitSkippedAtInputEnd(t *testing.T) {
 		st := newCloseCountStore()
 		logs := &syncBuffer{}
 		b := newBG(t, "L22", Options{Store: st, treeHooks: stops.hooks(), Logger: slog.New(slog.NewTextHandler(logs, nil))}, llmtest.Text("ok"))
-		s2, s3 := b.minion("s2", llmtest.Text("late")), b.minion("s3", llmtest.Text("late"))
-		rel2, rel3 := s2.holdDeaf(1), s3.holdDeaf(1)
+		// The second run starts once s2's open is done, so its id is s4: a
+		// minion's open draws one id from the Agent's source, which a start
+		// made beside it would race for (0089-MADR BR142).
+		s2, s4 := b.minion("s2", llmtest.Text("late")), b.minion("s4", llmtest.Text("late"))
+		rel2, rel4 := s2.holdDeaf(1), s4.holdDeaf(1)
 		t.Cleanup(rel2)
-		t.Cleanup(rel3)
+		t.Cleanup(rel4)
 		run2 := b.startRun(t, b.root, 1)
-		run3 := b.startRun(t, b.root, 1)
 		<-s2.reached(1)
-		<-s3.reached(1)
+		run4 := b.startRun(t, b.root, 1)
+		if got := run4.Session(); got != "s4" {
+			t.Fatalf("[L22,BR142] the run started after s2's open is %s, want s4: s2's open drew no id", got)
+		}
+		<-s4.reached(1)
 		closing := b.closeAsync(t)
 		waitStop(t, "L22", stops, "s2", subagent.CauseClose)
 		synctest.Wait() // the close waits on its runs
@@ -1918,25 +1925,25 @@ func closeWaitSkippedAtInputEnd(t *testing.T) {
 		if n, status := b.endsOf("s2"); n != 1 || status != statusInterrupted {
 			t.Errorf("[L22] the root's file holds %d end(s) of s2, the last %q; want its own interrupted end", n, status)
 		}
-		if n, _ := b.endsOf("s3"); n != 0 {
-			t.Errorf("[L22] the root's file holds %d end(s) of the abandoned s3, want none", n)
+		if n, _ := b.endsOf("s4"); n != 0 {
+			t.Errorf("[L22] the root's file holds %d end(s) of the abandoned s4, want none", n)
 		}
 		b.a.mu.Lock()
-		abandoned := b.a.abandoned["s3"]
+		abandoned := b.a.abandoned["s4"]
 		b.a.mu.Unlock()
 		if !abandoned {
-			t.Error("[L22,BR100] s3, deaf past exitWait, is not in Agent.abandoned")
+			t.Error("[L22,BR100] s4, deaf past exitWait, is not in Agent.abandoned")
 		}
-		if n := abandonWarnings(logs, "s3"); n != 1 {
-			t.Errorf("[L22,BR100] %d abandonment warning(s) name s3, want one:\n%s", n, logs.String())
+		if n := abandonWarnings(logs, "s4"); n != 1 {
+			t.Errorf("[L22,BR100] %d abandonment warning(s) name s4, want one:\n%s", n, logs.String())
 		}
 		if !b.root.sealed.Load() || st.count(b.root.id) != 1 {
 			t.Errorf("[L22] the root after Agent.Close: sealed %v, its log closed %d time(s); want sealed and closed once", b.root.sealed.Load(), st.count(b.root.id))
 		}
-		rel3()
-		waitRun(t, "L22,BR79", run3)
+		rel4()
+		waitRun(t, "L22,BR79", run4)
 		nodeEnded(t, "L22,BR79", b.root, "s2")
-		nodeEnded(t, "L22,BR79", b.root, "s3")
+		nodeEnded(t, "L22,BR79", b.root, "s4")
 		synctest.Wait() // the rest of each tail, past its node's End: the deferred terminal release reads closeWait (BR79)
 	})
 }
