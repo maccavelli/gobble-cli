@@ -95,7 +95,7 @@ LDFLAGS := -X $(BUILDINFO).version=$(VERSION) -X $(BUILDINFO).kind=$(BUILD_KIND)
 
 .PHONY: build install test race vet fmt lint staticcheck vulncheck tidy clean \
 	pre-add-check preflight check-cgo-off verify-build-metadata fix-check archtest apidiff check-acpext-deps \
-	check-records check-go-precheck check-icon check-libs check-test-isolation markdownlint probe-conhost probe-conpty probe-pty completion-shells perf $(BIN)
+	check-records check-go-precheck check-icon check-installers check-libs check-test-isolation markdownlint probe-conhost probe-conpty probe-pty completion-shells perf $(BIN)
 
 # Shipped binaries are pure Go. check-cgo-off refuses CGO_ENABLED other than 0
 # and any `import "C"` in a .go file (0004-PLAN phase 0 accept).
@@ -267,6 +267,18 @@ check-go-precheck:
 # every platform (0044-MADR D3).
 check-icon:
 	$(PYTHON) scripts/gen_icon.py --check
+
+# A staged release installed with its own generated installers, every case and then every plant
+# (0094-MADR S23): the harness's unit tests, then RELEASE_DIR at RELEASE_TAG with INSTALLER (sh or ps1)
+# under INSTALL_SHELL (sh, dash or bash; pwsh or powershell). It needs a staged set, so not in preflight.
+RELEASE_DIR ?=
+RELEASE_TAG ?=
+INSTALLER ?= sh
+INSTALL_SHELL ?=
+check-installers:
+	$(PYTHON) scripts/test_check_installers.py
+	$(PYTHON) scripts/check_installers.py --self-test --release-dir "$(RELEASE_DIR)" --tag "$(RELEASE_TAG)" \
+		--installer "$(INSTALLER)" $(if $(INSTALL_SHELL),--shell "$(INSTALL_SHELL)",)
 
 # The sibling libraries against their latest tags (0019-MADR D14); needs the network, so not in preflight.
 check-libs:

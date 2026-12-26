@@ -13,5 +13,6 @@
   "packaging": "archive",
   "extras": [
     {"name": "gobble.spdx.json"}
-  ]
+  ],
+  "installer": {"name": "gobble"}
 }

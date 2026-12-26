@@ -195,8 +195,53 @@ jobs:
       spec-path: internal/cli/selfupdate-release.json
       extras-artifact-name: extras
 
-  release:
+  # The release's own generated installers install its staged set on each OS
+  # before anything is published: install.sh under dash and bash on Linux and
+  # sh on macOS, install.ps1 under PowerShell 7 and Windows PowerShell 5.1,
+  # each case and then each plant of scripts/check_installers.py
+  # (docs/decisions/0094-MADR-one-line-install-scripts.md S23, its PLAN P3).
+  # Tags only: a rehearsal's installers name rehearsal-<commit>, which their
+  # own tag rule refuses, and its binaries carry no release stamp.
+  installer-check:
     needs: build
+    if: needs.build.outputs.rehearsal == 'false'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: ubuntu-24.04, installer: sh, shells: dash bash}
+          - {os: macos-15, installer: sh, shells: sh}
+          - {os: windows-2025, installer: ps1, shells: pwsh}
+          - {os: windows-2025, installer: ps1, shells: powershell}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    env:
+      PYTHON: ${{ startsWith(matrix.os, 'windows') && 'python' || 'python3' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Download the staged release
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: ${{ needs.build.outputs.artifact-name }}
+          path: ${{ runner.temp }}/staging
+      - name: Install it with its own installers
+        shell: bash
+        env:
+          TAG: ${{ needs.build.outputs.tag }}
+          INSTALLER: ${{ matrix.installer }}
+          SHELLS: ${{ matrix.shells }}
+        run: |
+          rc=0
+          for shell in $SHELLS; do
+            "$PYTHON" scripts/check_installers.py --release-dir "$RUNNER_TEMP/staging" --tag "$TAG" \
+              --installer "$INSTALLER" --shell "$shell" --self-test || rc=1
+          done
+          exit "$rc"
+
+  release:
+    needs: [build, installer-check]
     if: needs.build.outputs.rehearsal == 'false'
     permissions:
       contents: write

@@ -1,8 +1,12 @@
 package cli
 
 import (
+	"bytes"
+	"io/fs"
 	"os"
+	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/maccavelli/go-selfupdate-lib/selfupdate"
@@ -86,4 +90,73 @@ func TestReleaseSpec_0083(t *testing.T) {
 			t.Fatalf("extras %+v, want gobble.spdx.json from the extras artifact", spec.Extras)
 		}
 	})
+
+	// 0094-MADR S1, S14, S24: the installer block turns on both generated
+	// installers, named gobble with the GOBBLE prefix, and runs no hooks.
+	t.Run("installer", func(t *testing.T) {
+		if spec.Installer == nil {
+			t.Fatal("the spec has no installer block; the release would ship no install.sh or install.ps1 (0094-MADR S1)")
+		}
+		want := []string{releasespec.InstallerScript, releasespec.InstallerPowerShell}
+		if got := spec.InstallerScripts(); !slices.Equal(got, want) {
+			t.Errorf("installer scripts %v, want %v (0094-MADR S1)", got, want)
+		}
+		if n := len(spec.Installer.Hooks); n != 0 {
+			t.Errorf("installer hooks %+v; gobble runs none (0094-MADR S14)", spec.Installer.Hooks)
+		}
+		if got := spec.InstallerName("gobble-cli"); got != "gobble" {
+			t.Errorf("installer name %q, want gobble (0094-MADR S24)", got)
+		}
+		if spec.Installer.EnvPrefix != "" {
+			t.Errorf("installer env_prefix %q; the prefix comes from the name (0094-MADR S24)", spec.Installer.EnvPrefix)
+		}
+		if got, err := spec.InstallerEnvPrefix("gobble-cli"); err != nil || got != "GOBBLE" {
+			t.Errorf("installer env prefix %q (%v), want GOBBLE (0094-MADR S24)", got, err)
+		}
+	})
+
+	// 0094-MADR S24: the installers' variables are theirs alone; no gobble
+	// code outside tests reads one.
+	t.Run("installer-env", func(t *testing.T) {
+		names := []string{"GOBBLE_VERSION", "GOBBLE_INSTALL_DIR", "GOBBLE_NO_HOOKS", "GOBBLE_NO_PATH_UPDATE"}
+		for _, hit := range goFilesNaming(t, filepath.Join("..", ".."), names) {
+			t.Errorf("%s; the installers own that variable (0094-MADR S24)", hit)
+		}
+	})
+}
+
+// goFilesNaming walks root for .go files that are not tests, skipping
+// hidden directories and testdata, and returns "<path> holds <name>" for each
+// file that holds one of names.
+func goFilesNaming(t *testing.T, root string, names []string) []string {
+	t.Helper()
+	var hits []string
+	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if d.IsDir() {
+			if path != root && (strings.HasPrefix(d.Name(), ".") || d.Name() == "testdata") {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		if !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
+			return nil
+		}
+		b, err := os.ReadFile(path) //nolint:gosec // a source file of this module
+		if err != nil {
+			return err
+		}
+		for _, name := range names {
+			if bytes.Contains(b, []byte(name)) {
+				hits = append(hits, path+" holds "+name)
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return hits
 }

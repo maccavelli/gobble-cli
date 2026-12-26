@@ -1,5 +1,5 @@
 ---
-status: "proposed"
+status: "in-progress"
 date: 2026-12-26
 associated-madr: "0094-MADR-one-line-install-scripts.md"
 ---
@@ -14,6 +14,9 @@ ruling on an open row changes the phases its note names. Not approved; nothing b
 *(2026-12-26, the owner ruled B and O1 to O3, each the recommended option, so no phase changes; the MADR is `accepted`,
 its rows S7, S23 and S24 decided. Rows S7 and S23 join the test table. This PLAN stays `proposed` until the owner
 approves it.)*
+
+*(2026-12-26, approved: the owner's words, **"Approve; build now"**. `in-progress`: P0 to P3 built, pass 1, in the
+execution record below; P4 lands with the next release tag.)*
 
 ## Goal
 
@@ -165,4 +168,139 @@ the same commit.
 
 ## Execution record
 
-Nothing executed.
+### P0–P3, pass 1 (2026-12-26)
+
+On the owner's word "Approve; build now", at `012acda` (the 0094 records commit, on `677591e`). Nothing staged or
+committed by this pass; the coordinator stages.
+
+**P0, the re-ground.** Every cite the PLAN's steps lean on read again at HEAD and at go-selfupdate-lib `v1.26.4`
+(`70358cb`): `internal/cli/selfupdate-release.json:1-17` (F1); `internal/cli/release_test.go:34-81` (F2);
+`.github/workflows/ci.yml:191-196` and `:198-211`, both pins `70358cb… # v1.26.4` (F3); `go.mod:18` `v1.26.4` (F4, S28);
+`internal/cli/update.go:24-31`, `:69-70`, `:99` (F5); `internal/cli/version.go:19-21` and `main_test.go:256-257` (F6);
+`README.md:19-58`, `:300-317`, `:346-349` (F7, F9); `docs/guides/developing.md:216-223`, `:250-264`, `:279-281`;
+`docs/architecture.md:279-284`; the library's `releasespec/installer.go:34-50`, `:117-140`, `:142-149`, `:151-174` (L1)
+and the templates' lines in L3 and L4. Each holds what the MADR says; none moved. `.gitignore` already has the Python
+rules (`__pycache__/`, `*.py[cod]`), so it is not touched.
+
+**P0, the local staging recipe** (the probe step 3 asks for: the tool can stamp a local build as a release). In a
+scratch clone of go-selfupdate-lib at `v1.26.4`, `go build -o <tool> ./internal/cmd/selfupdate-release`. In a clean
+scratch clone of gobble-cli at HEAD (the build checks `vcs.modified=false`, so never the work tree), with a copy of the
+P1 spec as `-spec` and a fixture `gobble.spdx.json` in an extras folder:
+
+```sh
+<tool> build -spec <spec> -module-dir <clone> -stamp-version v0.0.94 -stamp-kind release -out <bin>
+<tool> stage -spec <spec> -module-dir <clone> -src <clone> -bin <bin> -out <staging> -sha <HEAD> \
+  -stamp-version v0.0.94 -extras-dir <extras> -repository maccavelli/gobble-cli
+```
+
+`build` exit 0 (five binaries, 57 s under `run-heavy`), `stage` exit 0: nine files, the five archives, `SHA256SUMS`
+(five lines), `gobble.spdx.json`, `install.sh` (16,222 bytes) and `install.ps1` (34,140 bytes), rendered with
+`TAG='v0.0.94'`, `INSTALLER_NAME='gobble'`, `ENV_PREFIX='GOBBLE'`, `IDENTITY='gobble version --identity'`, no hooks.
+`-tag` is left out, so no tag is made and the main module version is not compared; the installers' tag is the stamp.
+The binaries print `v0.0.94 (release) <commit>`, which the installers' identity check accepts (every harness case below).
+
+**P1.** `internal/cli/selfupdate-release.json` gains `"installer": {"name": "gobble"}`. `TestReleaseSpec_0083` gains
+`installer` (S1, S14, S24: `InstallerScripts()` is `[install.sh install.ps1]`, no hooks, `InstallerName("gobble-cli")`
+is `gobble`, no `env_prefix`, `InstallerEnvPrefix("gobble-cli")` is `GOBBLE`) and `installer-env` (S24: no non-test
+`.go` file under the module root holds `GOBBLE_VERSION`, `GOBBLE_INSTALL_DIR`, `GOBBLE_NO_HOOKS` or
+`GOBBLE_NO_PATH_UPDATE`). Red first, with the tests written and the spec unchanged: `--- FAIL:
+TestReleaseSpec_0083/installer … the spec has no installer block` (exit 1); green after the spec change (exit 0, six
+subtests). Plants, each on a scratch clone, each red (exit 1): spec without `installer` (`the spec has no installer
+block`); spec with an `after_install` hook (`installer hooks [{When:after_install …}]; gobble runs none`); spec with
+`"installer": {}` (`installer name "gobble-cli"` and `installer env prefix "GOBBLE_CLI"`); a non-test file `const
+zzPlant = "GOBBLE_VERSION"` (`../../internal/cli/zz_plant.go holds GOBBLE_VERSION`). 4 of 4 caught.
+
+**P2.** `scripts/check_installers.py` (the harness), `scripts/test_check_installers.py` (its unit tests: parsing, the
+case table against step 2's list, the plant table) and `make check-installers` (the unit tests, then the harness with
+`--self-test` over `RELEASE_DIR`, `RELEASE_TAG`, `INSTALLER`, `INSTALL_SHELL`; not in `preflight`). Every case of step 2,
+and every plant of the test table, on the P0 staged set (`--self-test`, so each run is the cases and then the plants):
+
+| Host and shell | How run | Cases | Plants |
+| :--- | :--- | :--- | :--- |
+| this macOS machine, `/bin/sh` | `run-heavy -- python3 scripts/check_installers.py … --installer sh --shell sh --self-test` | 10 of 10 ok | 9 of 9 caught |
+| this macOS machine, bash 5 | `run-heavy -- make check-installers … INSTALL_SHELL=bash` (unit tests 9 of 9 ok first) | 10 of 10 ok | 9 of 9 caught |
+| the Linux host, `dash` | `run-on-host --host <linux> --with-git --extra <the nine files> -- sh -c '… --shell dash --self-test'` | 10 of 10 ok | 9 of 9 caught |
+| the Linux host, `bash` | the same, `--shell bash` | 10 of 10 ok | 9 of 9 caught |
+| the Windows laptop, PowerShell 7 (`pwsh`) | `run-on-host --host <windows> --with-git --extra <the nine files> -- sh -c '… --installer ps1 --shell pwsh --self-test'` | 10 of 10 ok, `ok user-path-untouched` | 10 of 10 caught |
+| the Windows laptop, Windows PowerShell 5.1 | the same, `--shell powershell` | 10 of 10 ok, `ok user-path-untouched` | 10 of 10 caught |
+
+Each run ended `check_installers: 10 cases, 0 failed, <n> plants, 0 not caught`, exit 0. After the Windows runs `reg
+query` of the scratch key's parent answered "unable to find the specified registry key". The harness first seen
+failing: the PLAN's S23 plant, a copy of the harness whose `checksum-mismatch` case returns at once, under `--self-test`
+on this macOS machine: `ok checksum-mismatch`, then `FAIL plant hash-check-passes (S4): checksum-mismatch stayed green`,
+`9 plants, 1 not caught`, exit 1. The unit tests first seen failing: a copy whose `SHA256SUMS` parser takes a CR and
+upper-case hex printed `FAIL sums: accepted '0000…  a\r\n'`, exit 1.
+
+Dated notes on how P2 meets the test table, no decision changed:
+
+* **S10.** The PLAN has the harness read the real user `Path`, let a plant edit it and restore it. The library's
+  `install.ps1` reads `SELFUPDATE_INSTALL_TEST_ENV_KEY` with a loopback origin and then edits that key under `HKCU`
+  instead of `HKCU\Environment` (`install.ps1:185-192`). The harness sets it on every `install.ps1` run to a scratch key
+  under `HKCU\Software`, deletes it after each case, and reads the real `Path` before and after the run only, failing
+  on any change (`ok user-path-untouched` above). The plant `no-path-update-ignored` therefore wrote only the scratch
+  key ("added … to your user PATH" in its output) and was caught by `fresh`.
+* **S7.** The PLAN's plant is "spec copy without `name`, re-staged". The harness edits the two values-block lines a
+  re-render changes. Checked once: `<tool> installer` on a spec with `"installer": {}` differs from the staged
+  `install.ps1` in exactly `$InstallerName = 'gobble-cli'` and `$EnvPrefix = 'GOBBLE_CLI'` (and `install.sh` in its two
+  matching lines), which are the plant's two edits.
+* **S4.** With the `hash-check-passes` plant the flipped archive still fails later, at extraction or at the identity
+  check: exit 2 on the sh legs and under Windows PowerShell 5.1, exit 1 under PowerShell 7 (the zip's CRC). The case
+  also requires the line `does not match SHA256SUMS`, which only the checksum refusal prints, so it is caught on every
+  shell.
+* **S2, S17.** `unsupported-platform` puts a stub `uname` (`Darwin`, `x86_64`) and a stub `sysctl` (`0`) first on
+  `PATH`; `no-downloader` runs with a `PATH` of links to the few tools the installer uses before it downloads, with no
+  `curl` and no `wget`.
+* The harness drops the caller's `GOBBLE_*`, `SELFUPDATE_*`, `BASH_ENV` and `ENV` from each installer's environment:
+  this macOS machine's `BASH_ENV` was seen sourcing start-up files under the temporary `HOME` in the first bash run.
+  The final file is what ran on this macOS machine (both shells) and the Linux host (both shells); the two Windows runs
+  ran the file before the `BASH_ENV` and `ENV` filter, which changes nothing a PowerShell run reads.
+
+**P3.** `.github/workflows/ci.yml` gains `installer-check`: `needs: build`, `if: needs.build.outputs.rehearsal ==
+'false'`, four legs (ubuntu-24.04 `dash` and `bash`, macos-15 `sh`, windows-2025 `pwsh`, windows-2025 `powershell`), the
+staged artifact downloaded with the library's pinned `actions/download-artifact`, and the harness run with
+`--self-test` and the build's `tag` output. `release` needs `[build, installer-check]`. `go run
+github.com/rhysd/actionlint/cmd/actionlint@v1.7.12` exit 0, no output, with shellcheck 0.11.0 on `PATH`. Seen failing
+on a scratch copy: `matrix.shell` for `matrix.shells` and `needs: [build, installers-check]` gave `property "shell" is
+not defined` and `job "release" needs job "installers-check" which does not exist`, exit 1. The job runs only on a tag,
+so it has not run; its first run is the next release tag's, and P2's six runs are its evidence until then.
+
+**Gates.** `make pre-add-check FILES="internal/cli/release_test.go"`: `1 file(s) clean (gofmt, golangci-lint,
+govulncheck)`, exit 0. `go test ./internal/cli -count=1`: `ok` (79.7 s), exit 0. `go vet ./internal/cli` with `GOOS`
+linux (`CGO_ENABLED=0`), darwin and windows: exit 0 each. actionlint as above. On this macOS machine `make
+check-records` (`rows=170 fail=0 skipped=16`) and `make markdownlint` (`68 files`, `0 issues`), exit 0 each. `make
+preflight` through `run-on-host --with-git`, which picked the Windows laptop: every step, `preflight passed`, remote
+status 0 (319 s). Its markdownlint step there printed `0 issues in 0 files`, not looked into here; the 68-file lint is
+this macOS machine's.
+
+Not done in this pass: P4 (the docs and the live check), which lands with the next release tag.
+
+### P0–P3, pass 2 (2026-12-26)
+
+The review's one Important finding: the S10 plant `no-path-update-ignored` was caught by `fresh`'s PATH-advice check (an
+earlier check than the registry one), so the registry assertion had never been seen to fail on its own. The owner ruled
+"Reorder check, record the swap as a deviation (Recommended)". Nothing staged or committed.
+
+**The fix.** `scripts/check_installers.py`, `case_fresh`: for `install.ps1` the scratch-key read (`user_path_key`, the
+"-NoPathUpdate given, but the user Path gained" assertion) now runs before the PATH-advice check. The sh path is not
+touched, so the macOS and Linux runs were not repeated. `scripts/test_check_installers.py`: `test_check_installers: ok`.
+
+**Deviation (2026-12-26), S10 and P2 step 1: scratch key instead of the real user Path.** Found: the PLAN says the
+plant edits the real user `Path` and the harness restores it. Decision: the harness uses the installer's own test seam,
+`SELFUPDATE_INSTALL_TEST_ENV_KEY` (the harness's `TEST_KEY_PARENT`, a key under `HKCU\Software`), so `install.ps1` edits
+only that scratch key, which the harness deletes after each case. It is safer because a plant, a crash or a killed run
+can never leave the developer's real `Path` altered or lost, and nothing needs restoring. The decision is unchanged:
+`-NoPathUpdate` leaves the user `Path` alone (S10), still checked against the Path value the installer would have
+written, and `user-path-untouched` still reads the real `Path` before and after the run and fails on any change.
+No files are added to the phase's scope. (Pass 1's S10 note recorded the swap as a note only; this entry supersedes it.)
+
+**Windows re-run, final harness (including the `BASH_ENV` / `ENV` filter, which the pass-1 Windows runs predate)**,
+`run-on-host --host <windows> --with-git --extra <the nine files> -- sh -c '… --installer ps1 --shell <shell> --self-test'`:
+
+| Shell | Cases | Plants | S10 plant |
+| :--- | :--- | :--- | :--- |
+| PowerShell 7 (`pwsh`) | 10 of 10 ok, `ok user-path-untouched` | 10 of 10 caught | `fresh went red: -NoPathUpdate given, but the user Path gained <scratch>\localappdata\Programs\gobble` |
+| Windows PowerShell 5.1 | 10 of 10 ok, `ok user-path-untouched` | 10 of 10 caught | the same line |
+
+Each ended `check_installers: 10 cases, 0 failed, 10 plants, 0 not caught`, remote status 0. `no-path-advice` is still
+caught on its own advice line. Afterwards `reg query` of `HKCU\Software\gobble-check-installers` exited 1 (key absent)
+on the Windows laptop.
