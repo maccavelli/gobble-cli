@@ -4,7 +4,9 @@ import (
 	"cmp"
 	"context"
 	"encoding/json/jsontext"
+	"errors"
 	"log/slog"
+	"time"
 
 	acp "github.com/maccavelli/acp-go-sdk2"
 
@@ -287,53 +289,183 @@ func (a *Agent) runRollUp(parent, ms *liveSession, agent string, estimated bool)
 // reconcileMinions rolls up, at s's live prompt, each minion s spawned
 // that has no end: the spawn entry must be s's own, its `parent` (another
 // session's copy is history, R133, R386, checked before any read) and the
-// minion must not be live in this process. A spawn with a roll-up after it
-// is given its end alone (R387). Otherwise its usage after its last roll-up
-// is rolled up from its file, estimated when its own minions have not all
-// ended (R378), with an end interrupted; a file missing or unreadable gives
-// a roll-up of nothing, its cost unknown (R131, R380).
+// minion must not be live in this process, nor a run a close abandoned that
+// has not yet ended its node (0089-MADR L14, BR128). A spawn with a roll-up
+// after it is given its end alone (R387). Otherwise its usage after its last
+// roll-up is rolled up from its file, estimated when its own minions have
+// not all ended (R378), with an end interrupted; a file missing or unreadable
+// gives a roll-up of nothing, its cost unknown (R131, R380). A minion's file
+// that holds unended spawns of its own is reconciled first, depth first, so
+// the depth-1 roll-up reads their ends (E3, BR129).
 func (a *Agent) reconcileMinions(ctx context.Context, s *liveSession) {
-	entries := s.log.Entries()
-	reported, opened := reportsAndOpens(entries, string(s.id))
-	for _, sp := range unended(entries) {
-		if sp.Parent != string(s.id) {
+	a.reconcileIn(ctx, &reconcileTarget{id: string(s.id), entries: s.log.Entries(), live: s, prompt: s})
+}
+
+// reconcileTarget is the file a reconcile writes into: the session of the
+// live prompt (live), or a minion's file the reconcile opened, through its
+// log and a tree of its entries (0089-MADR E3, BR129). prompt is the live
+// session whose prompt runs the reconcile.
+type reconcileTarget struct {
+	id      string
+	entries []session.Entry
+	live    *liveSession
+	log     session.Log
+	tree    *session.Tree
+	prompt  *liveSession
+}
+
+// append writes e into an opened minion file, stamped as a child of its
+// tree's leaf.
+func (t *reconcileTarget) append(ctx context.Context, now time.Time, e session.Entry) error {
+	e = t.tree.Next(e)
+	e.Timestamp = session.Timestamp(now)
+	if err := t.log.Append(ctx, e); err != nil {
+		return err
+	}
+	t.tree.Add(e)
+	return nil
+}
+
+// reconcileIn is reconcileMinions over target t: each unended spawn of t's
+// own, as reconcileMinions states it. Into an opened minion file it writes
+// only each spawn's roll-up and end (BR129).
+func (a *Agent) reconcileIn(ctx context.Context, t *reconcileTarget) {
+	reported, opened := reportsAndOpens(t.entries, t.id)
+	for _, sp := range unended(t.entries) {
+		if sp.Parent != t.id {
 			continue
 		}
 		// A minion whose session is open, or whose run any root's tree holds,
 		// queued ones included, is not left unended by a restart (R429;
-		// 0089-MADR BR33, BR38).
-		if ms, queued := a.sessionFor(acp.SessionId(sp.Session)); ms != nil || queued {
+		// 0089-MADR BR33, BR38); nor is a run a close abandoned, until its
+		// node's End takes it out of Agent.abandoned (L14, BR128).
+		if ms, queued := a.sessionFor(acp.SessionId(sp.Session)); ms != nil || queued || a.isAbandoned(sp.Session) {
 			continue
 		}
 		// A run that reported before the process ended ends with its report's
 		// status, not interrupted (R414).
 		report, hasReport := reported[sp.Session]
 		status := cmp.Or(report.Status, statusInterrupted)
-		if m, ok := rolledAfter(entries, sp.Session, sp.at); ok {
-			a.writeEnd(ctx, s, sp.Session, status, m.ToolCalls)
+		if m, ok := rolledAfter(t.entries, sp.Session, sp.at); ok {
+			a.endIn(ctx, t, sp.Session, status, m.ToolCalls)
 			continue
 		}
-		r := rollUp{id: sp.Session, agent: sp.Agent, provider: sp.Provider, model: sp.Model, upTo: lastMark(entries, sp.Session)}
+		r := rollUp{id: sp.Session, agent: sp.Agent, provider: sp.Provider, model: sp.Model, upTo: lastMark(t.entries, sp.Session)}
 		switch {
 		case sp.Background && !opened[sp.Session]:
 			// Queued when the process ended: no session, no file to read, no
 			// warning, a roll-up of nothing (R415).
-			r.priced = a.modelOf(s, sp.Provider, sp.Model).Priced
+			r.priced = a.modelOf(t.prompt, sp.Provider, sp.Model).Priced
 		default:
 			_, mine, _, err := a.store.Read(ctx, session.ID(sp.Session))
+			if err == nil && len(ownUnended(mine, sp.Session)) > 0 {
+				// Its own minions first, into its file (E3); a file another
+				// holder has locked leaves this spawn unended until a later
+				// live prompt (BR129).
+				if !a.reconcileFile(ctx, sp.Session, t.prompt) {
+					continue
+				}
+				_, mine, _, err = a.store.Read(ctx, session.ID(sp.Session))
+			}
 			if err != nil {
 				a.logger.WarnContext(ctx, "minion: an interrupted minion's file cannot be read; its cost is unknown",
-					slog.String("session", sp.Session), slog.String("parent", string(s.id)), slog.String("error", err.Error()))
+					slog.String("session", sp.Session), slog.String("parent", t.id), slog.String("error", err.Error()))
 				break
 			}
 			r.entries = mine
-			r.priced = a.modelOf(s, sp.Provider, sp.Model).Priced
+			r.priced = a.modelOf(t.prompt, sp.Provider, sp.Model).Priced
 			r.estimated = len(unended(mine)) > 0
 		}
-		if sp.Background && !hasReport {
-			a.reportInterrupted(ctx, s, sp)
+		if t.live == nil {
+			a.rollUpIn(ctx, t, r, status)
+			continue
 		}
-		a.writeRollUp(ctx, s, r, status, -1)
+		if sp.Background && !hasReport {
+			a.reportInterrupted(ctx, t.live, sp)
+		}
+		a.writeRollUp(ctx, t.live, r, status, -1)
+	}
+}
+
+// ownUnended are the unended spawns in a minion's entries whose parent is
+// the minion, id.
+func ownUnended(entries []session.Entry, id string) []openSpawn {
+	var out []openSpawn
+	for _, sp := range unended(entries) {
+		if sp.Parent == id {
+			out = append(out, sp)
+		}
+	}
+	return out
+}
+
+// reconcileFile reconciles minion id's own unended spawns into its file,
+// opened with Store.Open for the writes and closed after them (0089-MADR E3,
+// BR129). It says whether the caller may roll id up now: false when another
+// holder has the file's writer lock (session.ErrLocked), with a warning
+// naming the holder's pid, so id's spawn stays unended until a later live
+// prompt; true otherwise, an open that fails for another reason included,
+// whose warning leaves id rolled up from what its file holds.
+func (a *Agent) reconcileFile(ctx context.Context, id string, prompt *liveSession) bool {
+	l, err := a.store.Open(ctx, session.ID(id))
+	if err != nil {
+		if held, ok := errors.AsType[*session.ErrLocked](err); ok {
+			a.logger.WarnContext(ctx, "minion: its file is locked by another holder; it and its minions are reconciled at a later prompt",
+				slog.String("session", id), slog.Int("pid", held.PID))
+			return false
+		}
+		a.logger.WarnContext(ctx, "minion: its file cannot be opened; its own minions are not reconciled into it",
+			slog.String("session", id), slog.String("error", err.Error()))
+		return true
+	}
+	defer func() {
+		if err := l.Close(); err != nil {
+			a.logger.WarnContext(ctx, "minion: its file did not close after its reconcile", slog.String("session", id),
+				slog.String("error", err.Error()))
+		}
+	}()
+	entries := l.Entries()
+	a.reconcileIn(ctx, &reconcileTarget{id: id, entries: entries, log: l, tree: session.NewTree(entries), prompt: prompt})
+	return true
+}
+
+// isAbandoned says a close's deadline abandoned run id and its node has not
+// yet ended (Agent.abandoned; 0089-MADR L14, BR128).
+func (a *Agent) isAbandoned(id string) bool {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.abandoned[acp.SessionId(id)]
+}
+
+// rollUpIn writes roll-up r, then its end with status, into an opened minion
+// file: the roll-up before the end (E8); a failed roll-up writes no end
+// (R387), as writeRollUp's (0089-MADR E3, BR129).
+func (a *Agent) rollUpIn(ctx context.Context, t *reconcileTarget, r rollUp, status string) {
+	_, counted := r.entry()
+	r.calls = counted
+	e, _ := r.entry()
+	if err := t.append(ctx, a.now(), e); err != nil {
+		a.logger.WarnContext(ctx, "minion: its roll-up was not written; a later live prompt reconciles it",
+			slog.String("session", r.id), slog.String("parent", t.id), slog.String("error", err.Error()))
+		return
+	}
+	a.endIn(ctx, t, r.id, status, counted)
+}
+
+// endIn writes minion id's end into t: through writeEnd for the live
+// session, or into an opened minion file; a failure is logged.
+func (a *Agent) endIn(ctx context.Context, t *reconcileTarget, id, status string, toolCalls int) {
+	if t.live != nil {
+		a.writeEnd(ctx, t.live, id, status, toolCalls)
+		return
+	}
+	end, err := customEntry(customMinionEnd, minionEnd{Session: id, Status: status, ToolCalls: toolCalls})
+	if err == nil {
+		err = t.append(ctx, a.now(), end)
+	}
+	if err != nil {
+		a.logger.WarnContext(ctx, "minion: its end was not written", slog.String("session", id),
+			slog.String("parent", t.id), slog.String("error", err.Error()))
 	}
 }
 

@@ -1,6 +1,6 @@
 ---
 status: in-progress
-date: 2026-12-24
+date: 2026-12-25
 associated-madr: "0089-MADR-minions-as-in-process-tasks-projected-over-acp.md"
 ---
 <!-- markdownlint-disable MD013 MD024 MD033 MD036 MD060 -->
@@ -1230,9 +1230,27 @@ Every stop path, the exit and the cancel as the MADR states them; reconcile as a
 the `acpserver` doc comments, `subagent/doc.go`'s package comment, `subagent/spec.go` `Runner`'s doc comment (BR2), and the doc
 comments of `acpclient/conn.go` `closeTimeout` and `internal/cli/print.go` `closeWait` (MR2).
 
-**Rows** (9): `L10`; `L14`; `E1`; `E2`; `E3`; `E4`; `E5`; `E10`; `M8`.
+**Rows** ~~(9)~~ ~~(11 decided and 6 open, from 2026-12-25, P5d's record pass)~~ ~~(17, all decided, from 2026-12-25, the owner's rulings)~~ (18, all decided, from 2026-12-25, the owner's ruling on pass 1's stop): `L10`; `L14`; `E1`; `E2`; `E3`; `E4`; `E5`; `E10`; `M8`; `BR123`; `BR124`; ~~open until ruled:~~ `BR125`; `BR126`; `BR127`; `BR128`; `BR129`; `BR130`; `BR131`.
 
-**Plants** (6): `PLL10`, `PLL14`, `PLI6b`, `PLE2`, `PLE3`, `PLE5`.
+*(2026-12-26, P5d pass 3, on pass 2's code review (FIX REQUIRED, two Important findings), the owner's word, quoted, **"gobble P5d pass 3"**: the Rows are unchanged (18, all decided). BR127 gains the leg `TestMinionRun_0089/panic_in_report_text` and BR131 the leg `TestMinionReconcile_0089/recursive/depth1_open_fails`. The Plants gain PLBR127b and PLBR131b (17); PLBR127 is re-run on BR127's new leg, not added. The Files gain `acpserver/miniontask.go`, for `minionTask.endBackground`'s report-text parameter and its doc comment only, a deviation recorded in the execution record's "P5d, pass 3". The review's two open questions are decided by the rows as ruled (the MADR's dated notes on BR127 and BR129). A fourth pass is not authorized.)*
+
+*(2026-12-25, P5d pass 1's stop, ruled **"Restate it to E3's outcome (Recommended)"**: BR131 joins the Rows. 0076's carried leg `TestMinionRollUp_0076/nested_interrupted_estimated` (R378) is restated to E3's reconcile outcome: s2's roll-up not estimated with its cost known, and s3's roll-up then its end, `interrupted`, the only entries the root's prompt adds to s2's file. Its plant is PLE3, re-run, not added. `acpserver/minionentries_0076_test.go` joins the Files for that leg only. A third pass needs the owner's word.)*
+
+**Plants** ~~(6)~~ ~~(8, from 2026-12-25, `PLBR123` and `PLBR124` added; `PLBR111` re-run by BR124, not added; each open row's plant joins when it is ruled)~~ (15, from 2026-12-25, the owner's rulings: `PLBR125`, `PLBR126`, `PLBR127`, `PLBR128`, `PLBR128b`, `PLBR129` and `PLBR130` added; re-run, not added: `PLBR111` (BR124), `PLE3` (BR129, as recorded; *2026-12-25, and BR131's restated leg*) and `PLE5` on BR130's new leg): `PLL10`, `PLL14`, `PLI6b`, `PLE2`, `PLE3`, `PLE5`, `PLBR123`, `PLBR124`, `PLBR125`, `PLBR126`, `PLBR127`, `PLBR128`, `PLBR128b`, `PLBR129`, `PLBR130`.
+
+*(2026-12-25, P5d's record pass, records only, at `e3adbe8`. **P5d builds after the owner's rulings on BR125 to BR130**; once ruled, each joins the Rows, its plant the Plants and any file it adds the Files, in a dated note here, and P5d's step 0 starts. The owner's ruling on P5c's delta review, quoted, **"Commit P5c now; fix them in P5d (Recommended)"**, decides BR123 and BR124 (each release sent concurrently, each with its own bound) and puts (c) and (d) to the owner as BR125 and BR126. P5d's missing-case review added BR127 to BR130. 0087's R107 and R108 are placed on L14 (the MADR's dated note): both are 0087's to build after P5d; L14's leg is R107's base, and `reconcileMinions` is where R108's mark is read. Re-grounded cites, and the code P5c changed that P5d touches, are in the execution record's "P5d, record pass".)*
+
+*(2026-12-25, the owner's rulings on BR125 to BR130, each the recommended option (1), quoted: BR125 **"'cancelled' stands (Recommended)"**, BR126 **"cancelQueued calls cancelStopped (Recommended)"**, BR127 **"Second recover around the tail (Recommended)"**, BR128 **"At the run's node End (Recommended)"**, BR129 **"Open it; if locked, wait for the next prompt (Recommended)"**, BR130 **"Cut a copy after the spawn entry (Recommended)"**. Each row joins the Rows, its plants the Plants and its files the Files, above and below; P5d's step 0 starts. BR128's condition is corrected in the MADR: the removal from `Agent.abandoned` at the node's End, after the own close, is already built in `minionTask.endNode` (`acpserver/miniontask.go`, since `36dbb7f`), so the record pass's "Gone half" below was wrong; BR128 builds L14's leg halves and the plants PLBR128 and PLBR128b on that code, and `acpserver/miniontask.go` does not join the Files for it.)*
+
+*(2026-12-25, the two P5d notes of P5c's record pass 2, resolved here: note (1), `runForeground`'s doc comment, is a docs row, and `subagent/tool.go` joins the Files for that comment only; note (2), the background run's deferred tail, is still unrecovered at `e3adbe8` and is BR127, open.)*
+
+**(a) and (b)'s tests.** BR123's `TestMinionClose_0089/release_many_terminals` and BR124's `TestMinionClose_0089/own_release_each_bound`
+are legs in `acpserver/minionclose_0089_test.go`, on its `deafReleaseClient`, each in a `testing/synctest` bubble: each counts the
+`ReleaseTerminal` requests the client receives for k = 3 terminals with the fake clock unmoved (within one `closeWait`) and expects 3,
+and checks the senders end no later than `closeWait` after the close's call or the run's end. Their plants: PLBR123, the releases
+sent one after another (as at `e3adbe8`); PLBR124, one deadline shared by the run's sends (as at `e3adbe8`); each fails on
+"the client was sent 1 of 3 terminal release(s) within one closeWait". New goroutine tests: `-race -count=50` with `GOMAXPROCS=2` on
+one host before the commit and on the Linux machine before the push.
 
 *(2026-12-24, P5d notes from P5c's record pass 2, the full P5c review's two P5d-only items; neither is a row yet. (1) `subagent/tool.go` `runForeground`'s doc comment says a cancelled call cancels its run, while `run.Cancel()` is inert from P5c (BR95, BR104): P5d's docs rows gain that comment. (2) The deferred tail of `minionTask.runBackground`: pass 1 moved `minionTask.joinChildren` and the outcome's read into the deferred function after `recover()`, so a panic there is not recovered; the review's options, recommended first: keep `settle` on the normal path and only read the outcome in the tail; a second guard around the tail (B30's); leave it. P5d's record pass puts it to the owner if P5c pass 2 leaves the tail so.)*
 
@@ -1250,6 +1268,13 @@ copies the directory into the test's temporary directory and reads it through `s
 **Files**: `acpserver/minionroll.go`, `acpserver/minionreconcile_0089_test.go`, `acpserver/minionentries_0089_test.go`,
 `acpserver/testdata/minion/TestMinionEntries_0089/v0_13_0_file/`, `acpclient/conn.go`, `internal/cli/print.go`, `subagent/doc.go`,
 `subagent/spec.go`, `docs/architecture.md`, and the `acpserver` files P5a to P5c changed, for their doc comments only.
+*(2026-12-25, P5d's record pass: `acpserver/minionconn.go` (BR123, BR124: code, not only comments) and
+`acpserver/minionclose_0089_test.go` (their legs and BR91's stale comment); `subagent/tool.go`, `runForeground`'s doc comment only. The
+open rows name, by option, `acpserver/minion.go` (BR125), `acpserver/agent.go` and `acpserver/minionlifecycle_0089_test.go` (BR126),
+`acpserver/minionbg.go` and `acpserver/miniontask_0089_test.go` (BR127, BR128), `acpserver/minionroll.go` (BR128, BR129, already
+listed); each joins when ruled.)*
+*(2026-12-25, the owner's rulings, each option (1): the Files gain `acpserver/minion.go` (BR125's check), `acpserver/agent.go` (BR126's call), `acpserver/minionlifecycle_0089_test.go` (BR126's leg), `acpserver/minionbg.go` (BR127's guard) and `acpserver/miniontask_0089_test.go` (BR125's and BR127's legs); `acpserver/minionroll.go` (BR129, and L14's skip, which BR128's leg needs) and `acpserver/minionreconcile_0089_test.go` (BR128's and BR129's legs) and `acpserver/minionentries_0089_test.go` (BR130's leg) are listed already. BR128 adds no production file: its removal is built.)*
+*(2026-12-25, BR131, **"Restate it to E3's outcome (Recommended)"**: the Files gain `acpserver/minionentries_0076_test.go`, for the leg `TestMinionRollUp_0076/nested_interrupted_estimated` (`rollUpNestedInterrupted`) only; every other leg in that file stays unchanged (M8).)*
 
 **Exit.** The phase criterion; the `_0076` suite green before and after. **Leaves working.** P5 whole, as P5's exit states.
 **Commit.** One, at its exit. **Size.** S.
@@ -5910,3 +5935,200 @@ never reverted. Nothing is staged or committed. Scripts and logs are in `<scratc
   handoff and the steps after pass 5b, which are not passes: `code-reviewer` on the diff, the commit, the three-host
   pre-push run and the push, each the coordinator's and the owner's word.
 * **Passes.** This is pass 5b's continuation, not a new pass.
+
+### P5d, record pass (2026-12-25)
+
+Records only, at `e3adbe8` (P5c committed and pushed at `008e5f5`; P5c's delta review approved it with four leftovers). The owner's
+ruling, quoted: **"Commit P5c now; fix them in P5d (Recommended)"**. No code, test or plant ran; nothing staged or committed.
+
+* **Re-ground of P5d's cites at `e3adbe8`.** Holds: `reconcileMinions` (`acpserver/minionroll.go:295`), `unended` (`:171`),
+  `rolledAfter` (`:255`), `reportsAndOpens` (`:342`), `reportInterrupted` (`:367`); `seedReports` (`acpserver/minionbg.go:177`,
+  called at `acpserver/agent.go:2408`); `Agent.abandoned` (`acpserver/agent.go:340`, written by `Agent.abandonRest` at `:851` to
+  `856`); `closeTimeout` (`acpclient/conn.go:24`), `closeWait` (`internal/cli/print.go:20`), `subagent/doc.go`'s package comment,
+  `Runner` (`subagent/spec.go:144`), `runForeground`'s doc comment (`subagent/tool.go:242` to `244`); tag `v0.13.0` is `afec3e0`; the
+  E1, E4 and E10 legs (`TestMinionRollUp_0076/interrupted_reconciled` and `…/unknown`, `acpserver/minionentries_0076_test.go:589` and
+  `:584`; `TestMinionReportPersisted_0076/delivered_once`, `acpserver/minionbg4_0076_test.go:451`). Moved: the MADR's "`promptOn`
+  calls `reconcileMinions`": the call is in `runTurn` (`acpserver/agent.go:1454`), which `promptOn` reaches after its claim (P2's
+  split); the outcome is unchanged. Not yet present, as expected: `acpserver/minionreconcile_0089_test.go`,
+  `acpserver/minionentries_0089_test.go` and `acpserver/testdata/minion/TestMinionEntries_0089/` (P5d makes them). ~~Gone half: L14's
+  "kept in `Agent.abandoned` until it ends": nothing deletes from it (BR128).~~ *(2026-12-25, corrected: `minionTask.endNode` deletes it at the node's End, after the own close, since `36dbb7f`; BR128's condition in the MADR.)*
+* **Code P5c changed that P5d touches.** `acpserver/minionconn.go`'s `releaseOffClose` (`:586` to `602`) and `release` (`:606` to
+  `622`), BR114's and BR111's, are BR123's and BR124's subject; `acpserver/minion.go`'s `minionRun.returned` and
+  `minionRun.returnBeforeTurn` (BR117) are BR125's; `Agent.cancelQueued` (`acpserver/agent.go:2280`) and
+  `minionConn.cancelStopped`'s wake (`acpserver/minionconn.go:194` to `209`, BR107, BR115) are BR126's; `runBackground`'s deferred
+  tail (`acpserver/minionbg.go:313` to `327`) is BR127's; `reconcileMinions`' skip through `Agent.sessionFor` (`:305`), which reads
+  neither `Agent.closingRoots` nor a closed root's tree (L26), is why L14 needs BR128.
+* **Rows.** Decided: BR123, BR124 (MADR, "BR, continued. P5d's record pass (2026-12-25)"). Open: BR125 to BR130, three options each.
+  R107 and R108 placed on L14. P5d's Rows, Plants and Files carry dated notes above.
+* **Next.** The owner's rulings on BR125 to BR130; then P5d's step 0 and its build.
+
+### P5d, pass 1 (2026-12-25)
+
+P5d's first build pass, on the owner's rulings of 2026-12-25 on BR125 to BR130 (each option (1), quoted in the MADR's rows
+and in P5d's dated notes above), at `00b9a4d`. Nothing is staged or committed. Scripts and logs are in
+`<scratch>/gobble-p5d/`. **The pass stopped at the suite gates** (below): one carried `_0076` leg needs a change no row
+names.
+
+* **Step A, records.** BR125 to BR130 decided with dated notes; B14, BR117, L14, E3 and E5 annotated; the MADR `accepted`;
+  this PLAN's P5d Rows (17), Plants (15) and Files carry dated notes; README's 0089 MADR row. BR128's condition is
+  corrected: `minionTask.endNode` (`acpserver/miniontask.go`, since `36dbb7f`) already takes the run's id out of
+  `Agent.abandoned` at the node's End, after the own close, so BR128 needed no production change. Gates on a scratch clone
+  of HEAD with the two records and README's 0089 rows only (`records_gates.py`): g10 `--built P0,P1,P2,P3,P4,P5a,P5b,P5c`
+  exit 0 (MADR 95 of 130 pass, 1 skipped; PLAN 46 of 49 pass, 3 skipped), `make check-records` exit 0, `make markdownlint`
+  exit 0.
+* **Step 0.** g10 as step A's. The Files mode over the eleven symbols P5d changes: `--phase P5` exit 0 ("16 files from 11
+  symbols, 0 not in P5's Files list"); `--phase P5d`, a diagnostic, names six readers outside P5d's own block, each in P5's
+  union and read and unchanged (`acpclient/export_test.go`, `acpserver/minionask_0076_test.go`, `acpserver/miniontask.go`,
+  `internal/cli/line.go`, `internal/cli/slash.go`, `subagent/run_0076_test.go`) (`step0.log`).
+* **Built.** `acpserver/minionroll.go`: `reconcileMinions` over `reconcileIn`, which skips a spawn whose run is in
+  `Agent.abandoned` (`Agent.isAbandoned`, L14) and, for a minion whose file holds unended spawns of its own, first
+  reconciles them into that file through `Agent.reconcileFile` (`Store.Open`, roll-up then end, closed after;
+  `session.ErrLocked` warns with the holder's pid and leaves the spawn unended this prompt), then re-reads the file (E3,
+  BR129). `acpserver/minionconn.go`: `minionConn.releaseEach`, each release on its own goroutine with its own bound, used by
+  `releaseOffClose` (BR123) and `releaseTerminals` (BR124; no deadline read with no terminal, BR111). `acpserver/minion.go`:
+  the turn's panic keeps a returned status (`minionRun.hasReturned`, BR125). `acpserver/agent.go`: `Agent.cancelQueued`
+  calls `minionConn.cancelStopped` (BR126). `acpserver/minionbg.go`: `minionTask.recoverTail`, the tail's second guard, and
+  `plainReport` (BR127). E5's golden: `acpserver/testdata/minion/TestMinionEntries_0089/v0_13_0_file/` with `PROVENANCE.txt`,
+  made at `v0.13.0` (`afec3e0`) by the PLAN's scratch test. Docs: `docs/architecture.md` (the acpserver and subagent rows'
+  closes, cancel, exit and reconcile), `acpserver` `closeWait`'s comment, `subagent/doc.go`, `subagent/spec.go` `Runner`,
+  `subagent/tool.go` `runForeground`, `acpclient/conn.go` `closeTimeout`, `internal/cli/print.go` `closeWait`.
+* **Red first** (`red_base.py`: HEAD with P5d's tests and golden only, `red-base.log`). Red on the assertion: BR123 ("sent 1
+  of 3 … 150ms after the close's call"), BR124 ("sent 1 of 3"), BR125 (`["failed"]`), BR127 (the binary ends: "panic:
+  br127-tail-panics"), BR126 ("still waits on the stopped queued run s4"), L10 ("s2's file holds the end(s) [] of s3"), E3
+  (no s3 roll-up or end in s2's file), BR129 (s2 ended while locked), L14 and BR128's held leg (an end written while the
+  abandoned run runs). Guards at the base, red from their plants: E2 `no_file`, E5 `v0_13_0_file` and BR130
+  `crash_prefix_reconciled`. Green on the working tree (`green1.log`, `green2.log`).
+* **Plants** (go-shared `plant.py` at `6597b8c`, through `run-heavy` on this macOS machine; `plants-p5d.json` from
+  `mk_plants_p5d.py`; `plants-p5d.log`): "plants: 17 run, 17 caught, 0 not caught": PLL10, PLL14, PLI6b, PLE2, PLE3, PLE5
+  (and on BR130's leg), PLBR123, PLBR124, PLBR111 re-run (`-race -count=5`: "race detected during execution of test"),
+  PLBR125, PLBR126, PLBR127 ("panic: br127-tail-panics"), PLBR128, PLBR128b, PLBR129, PLBR130. PLBR126 re-run alone on the
+  final tree after a lint fix to its leg's message: caught (`plants-p5d-br126.log`).
+* **Race repeats** (`repeats_p5d.py`, `GOMAXPROCS=2 go test -race -count=50 -v`, 17 legs, each counted by name; first seen
+  failing at `-count=1` on the base clone, `rep-broken.log`, FAIL lines named, exit 1): this macOS machine exit 0, each 50
+  of 50 (`darwin-repeats.log`); the Linux machine exit 0 (`linux-repeats.log`).
+* **Pre-add, vet, lint.** `make pre-add-check` over P5d's 15 Go files through `run-heavy`: "15 file(s) clean" (`preadd.log`).
+  `go vet` and `golangci-lint run` over `acpserver`, `subagent`, `acpclient`, `internal/cli` with GOOS darwin, linux and
+  windows: exit 0, "0 issues." (after one perfsprint fix in BR126's leg).
+* **Stop: an existing test needing a change no row names.** `TestMinionRollUp_0076/nested_interrupted_estimated`
+  (`rollUpNestedInterrupted`, `acpserver/minionentries_0076_test.go:1163` to `1199`, 0076's R378) asserts that a depth-1
+  minion whose own minion never ended is rolled up "as its file stands, estimated, its file untouched". E3 and BR129, as
+  ruled, write s3's roll-up and end into s2's file first and roll s2 up from it, not estimated. The leg fails on every run:
+  "[R378] s2's roll-up estimated false, costUnknown false; want true, false" and "[R378] the root's prompt wrote 2 entries
+  into s2's file" (`go test ./... -count=1` through `run-heavy` on the gate tree, `suite-darwin.log`; the package tests,
+  `pkgtests.log`; `make race` on this macOS machine and on the Linux machine, `darwin-make-race.log`, `linux-make-race.log`;
+  Windows `go test ./acpserver ./subagent` on the Windows laptop, `windows-tests.log`). No other test failed in any of those
+  runs, and no race was reported. The leg's file is outside P5d's Files, and M8 keeps it unchanged unless a row restates it.
+  The working tree keeps E3's code; the leg is not changed.
+* **Not done** (the stop): the records' gates with `--built ..,P5d`, which wait for the resolution; `code-reviewer`.
+* **Passes.** This is P5d's pass 1.
+
+### P5d, pass 2 (2026-12-25)
+
+P5d's second build pass, on the owner's ruling on pass 1's stop, quoted: **"Restate it to E3's outcome (Recommended)"**. Over
+`00b9a4d` with pass 1's uncommitted work. Nothing is staged or committed. Scripts and logs are in `<scratch>/gobble-p5d/` (`p2_*`).
+A third P5d pass needs the owner's word.
+
+* **Deviation (2026-12-25), recorded before code.** Found: pass 1's stop, a carried `_0076` leg that E3 and BR129 change and no
+  row named (`TestMinionRollUp_0076/nested_interrupted_estimated`, 0076's R378). Decision: the owner's ruling above, the MADR's
+  BR131. Files added to P5d: `acpserver/minionentries_0076_test.go`, for that leg only. Plant: PLE3, re-run on the leg, not added.
+* **Records.** The MADR: BR131 decided, in its section "BR, continued. The owner's ruling on P5d pass 1's stop (2026-12-25)", with
+  the ruling quoted; dated notes on N8 (0076's R378 superseded by E3 for that leg), E3, M8, the top and "Open rows"; it stays
+  `accepted`. This PLAN: P5d's Rows (18), Plants (15, PLE3's note) and Files carry dated notes. README's 0089 MADR row. Gates on
+  a scratch clone of HEAD with P5d's 22 paths and README's 0089 rows only (`records_gates.py ... --all-paths`): g10 `--built
+  P0,P1,P2,P3,P4,P5a,P5b,P5c,P5d` exit 0 (MADR 95 of 130 pass, 1 skipped; PLAN 50 of 53 pass, 3 skipped), `make check-records`
+  exit 0, `make markdownlint` exit 0; re-run with this entry written, the same three exit 0 with the same counts
+  (`p2gates2/`).
+* **Built.** `rollUpNestedInterrupted` (`acpserver/minionentries_0076_test.go`), its setup unchanged: one roll-up of s2 in the root's
+  file, `estimated` false and `costUnknown` false; the root's prompt adds exactly two entries to s2's file, s3's roll-up (its mark
+  names s3) then s3's end, `interrupted`. Its comment names BR131. No other leg in that file changed; no production change.
+* **Red against the old behaviour** (`p2_tools.py red`: a clone of HEAD, R378's code, with P5d's test files and golden only;
+  `p2-red-base.log`): "[R378,E3,BR131] s2's roll-up estimated true, costUnknown false; want false, false: s3 reconciled into s2's
+  file first" and "[R378,E3,BR131] the root's prompt wrote 0 entries into s2's file, want 2", exit 1. The old assertion against
+  E3's code is pass 1's red (`suite-darwin.log` and the others). Green on the working tree (`p2-green.log`).
+* **Plant** (go-shared `plant.py` at `6597b8c` through `run-heavy` on this macOS machine; `plants-p5d-p2.json` from `p2_tools.py
+  plants`, PLE3's edit unchanged; `plants-p5d-p2.log`): "CAUGHT PLE3-BR131 [BR131]: minionentries_0076_test.go:1196: [R378,E3,BR131]
+  s2's roll-up estimated true, costUnknown false; want false, false", "plants: 1 run, 1 caught, 0 not caught".
+* **Other `_0076` legs E3 changes: none**, found by test runs, not by reading: every package passes in `go test ./... -count=1`,
+  in `make race` on this macOS machine and on the Linux machine, and in Windows `go test ./acpserver ./subagent` on the Windows
+  laptop (below). Pass 1's runs failed this leg alone.
+* **Suite gates**, each from a gate tree (HEAD with P5d's 22 paths and README's 0089 rows, `gate_tree_p5d.py`): `make race` on
+  the Linux machine (`run-on-host --race`), exit 0, 45 packages `ok` (`p2-linux-make-race.log`); `make race` on this macOS machine
+  (`run-heavy`), exit 0 (`p2-darwin-make-race.log`); `go test ./... -count=1` (`run-heavy`), exit 0, 44 packages `ok`
+  (`p2-suite-darwin.log`); `go test ./acpserver ./subagent ./internal/cli/... -count=1` (`run-heavy`), exit 0
+  (`p2-pkgtests.log`); Windows `go test -count=1 ./acpserver ./subagent` on the Windows laptop (`run-on-host`), exit 0
+  (`p2-windows-tests.log`). No race reported.
+* **Race repeats** (`p2_repeats.py`, `GOMAXPROCS=2 go test -race -count=50 -v` on the restated leg, counted by name; first seen
+  failing at `-count=1` on the HEAD clone, "0 of 1 passed, 1 failed", exit 1, `p2-rep-broken.log`): this macOS machine 50 of 50,
+  exit 0 (`p2-darwin-repeats.log`); the Linux machine 50 of 50, exit 0 (`p2-linux-repeats.log`).
+* **Pre-add, vet, lint.** `make pre-add-check` over P5d's 16 Go files through `run-heavy`: "16 file(s) clean (gofmt,
+  golangci-lint, govulncheck)" (`p2-preadd.log`). `go vet` and `golangci-lint run` over `acpserver`, `subagent`, `acpclient`,
+  `internal/cli` with GOOS darwin, linux and windows (`CGO_ENABLED=0` for the two cross builds): exit 0, "0 issues."
+* **Exit.** P5d's: no blocker; its 18 rows each tested; its plants caught (pass 1's 17 runs and PLE3 on BR131's leg); the `_0076`
+  suite green after. `code-reviewer` is not run in this pass (the coordinator's). P5's: its named tests pass in the runs above.
+* **Passes.** This is P5d's pass 2.
+
+### P5d, pass 3 (2026-12-26)
+
+P5d's third build pass, on pass 2's code review (FIX REQUIRED: two Important findings and two open questions) and the
+owner's word, quoted: **"gobble P5d pass 3"**. A fourth pass is not authorized. Over `00b9a4d` with passes 1 and 2's
+uncommitted work. Nothing is staged or committed. Scripts and logs are in `<scratch>/gobble-p5d/` (`p3*`). Host runs on
+this macOS machine, the Linux machine and the Windows laptop.
+
+* **Deviation (2026-12-26), recorded with the fix.** Found: the first finding's fix, the flag set after the job's report
+  text is built, needs that text built before `minionTask.endBackground` enters the writes, and `endBackground` built it
+  itself (`acpserver/miniontask.go`). Decision: `endBackground` takes the text from its caller, the brief's second
+  option. Files added to P5d: `acpserver/miniontask.go`, for that parameter and its doc comment only. The branch on the
+  written set, the brief's first option, was not taken: a run whose end append failed without a panic has no end in its
+  written set, and a later panic in its own close or a hook would enter the writes again and deliver its report twice
+  (the MADR's BR127 note).
+* **Finding 1 (BR127).** `acpserver/minionbg.go`: the tail builds the report text (`reportTextOf`), then sets
+  `endEntered`, then calls `endBackground` with the text; `minionTask.recoverTail`'s path for writes not entered ends the
+  run failed "internal error" through `endBackground` with `plainReport`'s text, never asking the job's text again.
+  `acpserver/miniontask.go`: `endBackground(ctx, ms, o, text, estimated)`. Leg `TestMinionRun_0089/panic_in_report_text`
+  (`acpserver/miniontask_0089_test.go`): the job's report text panics on every call. **Red** on pass 2's tree
+  (`p3-red1.log`, exit 1): "[BR127,B14] the run's outcome is "completed" (<nil>), want failed, internal error", "[BR127,B30]
+  the root's file holds 0 end(s) of s2", "… the report(s) [] of s2", "… 0 roll-up(s) of s2" and the inbox's report
+  `status="completed"` with no entry behind it. **Green** on the fix (`p3-green1.log`, with `panic_in_background_tail`).
+* **Finding 2 (BR131).** Leg `TestMinionReconcile_0089/recursive/depth1_open_fails` (`acpserver/minionreconcile_0089_test.go`,
+  its store `openFailStore`, a `rollStore` whose `Store.Open` of s2 fails with an error that is not
+  `session.ErrLocked`): no production change. A guard: green on the working tree (`p3-green2.log`); red on HEAD's code
+  with P5d's tests (`p3redbase`, `p3-red2-head.log`): "[BR129] the warning(s) of s2's unopenable file [], want one naming
+  s2"; red from its plant (below).
+* **Open questions, decided by the rows as ruled** (the MADR's dated notes; no open row): (a) a panic in
+  `minionTask.joinChildren` is recovered once by BR127's guard and not retried; the end is written failed "internal
+  error" with the children not joined, B16's order not holding on that path (BR127's ruling names the join; BR29's
+  "never entered again"); the path is the one `panic_in_report_text` takes. (b) The depth-1 file's writer lock is held
+  from `Agent.reconcileFile`'s `Store.Open` to its close, inside `reconcileMinions`, which `runTurn` calls before the
+  root's turn starts, not for the whole prompt; a `session/load` of that minion in that window is refused as for any held
+  lock (BR62), BR129 option (1)'s cost.
+* **Plants** (go-shared `plant.py` at `6597b8c` through `run-heavy` on this macOS machine; `plants-p5d-p3.json`;
+  `plants-p5d-p3.log`): "plants: 4 run, 4 caught, 0 not caught": PLBR127b (the flag set before the job's text is built,
+  pass 2's order): "[BR127,B30] the root's file holds 0 end(s) of s2, the last ""; want one, failed"; PLBR127 re-run on
+  the new leg: "panic: br127-report-panics"; PLBR127 re-run on `panic_in_background_tail`: "panic: br127-tail-panics";
+  PLBR131b (`r.estimated` forced false): "[BR131,R378] the root's file holds 1 roll-up(s) of s2 (estimated false)".
+* **Race repeats** (`p3_repeats.py`, `GOMAXPROCS=2 go test -race -count=50 -v`, each leg counted by name; first seen
+  failing at `-count=1` on `p3redbase`, `p3-rep-broken.log`: "FAIL TestMinionRun_0089/panic_in_report_text: 0 of 1
+  passed" (the binary ends on "panic: br127-report-panics") and "FAIL …/depth1_open_fails: 0 of 1 passed, 1 failed",
+  exit 1): this macOS machine 50 of 50 each, exit 0 (`p3-darwin-repeats.log`); the Linux machine 50 of 50 each, exit 0
+  (`p3-linux-repeats.log`).
+* **Suite gates**, each from the gate tree (HEAD with P5d's 23 paths and README's 0089 rows, `gate_tree_p5d.py`,
+  `gatetree-p3`): `make race` on the Linux machine (`run-on-host --host <linux> --race --no-wsl`), exit 0, 45 packages
+  `ok` (`p3-linux-make-race.log`); `make race` on this macOS machine (`run-heavy`), exit 0, 45 packages `ok`
+  (`p3-darwin-make-race.log`); `go test ./... -count=1` (`run-heavy`), exit 0, 44 packages `ok` (`p3-suite-darwin.log`);
+  Windows `go test -count=1 ./acpserver ./subagent` on the Windows laptop (`run-on-host`), exit 0, both `ok`
+  (`p3-windows-tests.log`). No failure and no race reported in any.
+* **Pre-add, vet, lint.** `make pre-add-check` over P5d's 17 Go files through `run-heavy`: "17 file(s) clean (gofmt,
+  golangci-lint, govulncheck)" (`p3-preadd.log`). `go vet` and `golangci-lint run` over `acpserver`, `subagent`,
+  `acpclient`, `internal/cli` with GOOS darwin, linux and windows (`CGO_ENABLED=0` for the two cross builds): exit 0,
+  "0 issues." (`p3-vet-*.log`, `p3-lint-*.log`).
+* **Records.** The MADR: dated notes on BR127 (the fix, its leg and plant; open question (a)), BR129 (open question (b)),
+  BR131 (its estimated mark's one route, its leg and plant), the names table and the top; it stays `accepted`. This PLAN:
+  P5d's dated note (Rows 18, Plants 17, Files gain `acpserver/miniontask.go`) and this entry. README's 0089 MADR row.
+  Gates on a gate tree of HEAD with P5d's 23 paths and README's 0089 rows (`records_gates.py ... --all-paths`): g10
+  `--built P0,P1,P2,P3,P4,P5a,P5b,P5c,P5d` exit 0 (MADR 95 of 130 pass, 1 skipped; PLAN 50 of 53 pass, 3 skipped), `make
+  check-records` exit 0, `make markdownlint` exit 0; re-run with this line written, the same three exit 0 with the same
+  counts (`p3gates2/`).
+* **Exit.** P5d's: no blocker; its 18 rows each tested, BR127 and BR131 by the new legs too; its plants caught (passes 1
+  and 2's, and this pass's 4); the `_0076` suite green after. `code-reviewer` is not run in this pass (the
+  coordinator's). P5's: its named tests pass in the runs above.
+* **Passes.** This is P5d's pass 3, the last the owner authorized.

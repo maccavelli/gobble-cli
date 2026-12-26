@@ -268,12 +268,12 @@ func (t *minionTask) endForeground(ctx context.Context, ms *liveSession, o subag
 // opened mark, when the session opened and its mark never landed; the report;
 // the roll-up and end (B30, BR14); all under the end's guard, whose warning
 // names the opened mark too when the session opened (BR29 and its 2026-12-22
-// amendment). The report's text is made first and delivered from memory
-// whatever the writes did (B19's rule). Then the ticket's Finished and done,
-// once.
-func (t *minionTask) endBackground(ctx context.Context, ms *liveSession, o subagent.Outcome, estimated bool) {
+// amendment). The report's text, text, is made by the caller before the
+// writes are entered (reportTextOf, or plainReport on the tail's guard,
+// BR127's 2026-12-26 note) and delivered from memory whatever the writes did
+// (B19's rule). Then the ticket's Finished and done, once.
+func (t *minionTask) endBackground(ctx context.Context, ms *liveSession, o subagent.Outcome, text string, estimated bool) {
 	a, run := t.a, t.run
-	text := reportTextOf(run, o)
 	delivered := false
 	want := subagent.WrittenReport | subagent.WrittenRollUp | subagent.WrittenEnd
 	if ms != nil {

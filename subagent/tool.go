@@ -239,9 +239,13 @@ func startText(id, agent, description string) string {
 	return "Started minion " + id + " (" + agent + ": " + description + "). It runs in the background; its report arrives as a message when it ends."
 }
 
-// runForeground runs a foreground minion (R26) and waits for it; a cancelled
-// call cancels it. The result is its report (R24): titled by the description,
-// summarized by its first line, located at the files it changed.
+// runForeground runs a foreground minion (R26) and waits for it. A cancelled
+// call calls the run's Cancel and still waits for Done: acpserver's Cancel
+// decides nothing, since a run is stopped only through its node's stop
+// signal, which a stop path closes, and its Done then closes by that signal's
+// cause, at its bound at the latest (0089-MADR MR1, T5, BR95, BR104). The
+// result is its report (R24): titled by the description, summarized by its
+// first line, located at the files it changed.
 func runForeground(ctx context.Context, r Runner, job Job, resolved Resolved, spec Spec, req Request, o Options, env tool.Env) (tool.Result, error) {
 	run, err := r.Start(ctx, job, env.Progress)
 	if err != nil {

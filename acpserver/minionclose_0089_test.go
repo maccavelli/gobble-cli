@@ -81,6 +81,116 @@ func TestMinionClose_0089(t *testing.T) {
 		t.Run("no_terminals_no_read", releaseNoTerminalsNoRead)
 	})
 	t.Run("report_after_close_reconciled", closeReportAfterCloseReconciled)
+	// P5d (0089-MADR BR123, BR124).
+	t.Run("release_many_terminals", closeReleaseManyTerminals)
+	t.Run("own_release_each_bound", ownReleaseEachBound)
+}
+
+// termsPerMinion is how many terminals BR123's and BR124's minion holds.
+const termsPerMinion = 3
+
+// closeReleaseManyTerminals: one direct minion holds three terminals on a
+// client that never answers a release; the root's session/close, on a
+// goroutine, sends all three releases at once, each under its own bound, so
+// the client has all three with the fake clock unmoved; the close answers by
+// its deadline, and the minion's releases have all ended, at the hook
+// afterCloseRelease, no later than closeWait after the close's call
+// (0089-MADR BR123, BR114). In a testing/synctest bubble: the bounds are on
+// the fake clock.
+func closeReleaseManyTerminals(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		setCloseWait(t, 50*time.Millisecond)
+		deaf := &deafReleaseClient{never: make(chan struct{})}
+		opts := Options{Models: oneProvider,
+			Settings: func(string) SessionSettings { return SessionSettings{Subagents: SubagentSettings{Enabled: true}} }}
+		f := startMinionsWith(t, "BR123", opts, fsCaps, acp.NewSessionRequest{},
+			func(c *acptest.Client) acp.Client { deaf.Client = c; return deaf })
+		f.a.offerMinions = true
+		t.Cleanup(func() { close(deaf.never) }) // before the connection's cleanup, which waits for its handlers
+		released := make(chan time.Time, 1)
+		f.a.afterCloseRelease = func(id acp.SessionId) { // set before any close
+			if id == "m1" {
+				released <- time.Now()
+			}
+		}
+		f.open(t, "BR123", f.root, minionJob("bash"), "m1")
+		for range termsPerMinion {
+			if _, err := f.rootConn().CreateTerminal(t.Context(), acp.CreateTerminalRequest{SessionId: "m1", Command: "echo"}); err != nil {
+				t.Fatalf("[BR123] m1's terminal: %v", err)
+			}
+		}
+		start := time.Now()
+		closed := make(chan error, 1)
+		go func() {
+			_, err := f.c.Client.CloseSession(context.WithoutCancel(t.Context()), acp.CloseSessionRequest{SessionId: f.root.id})
+			closed <- err
+		}()
+		synctest.Wait() // every release sent is held by the client; the clock has not moved
+		if n := deaf.asked.Load(); n != termsPerMinion || time.Since(start) != 0 {
+			t.Errorf("[BR123,BR114] the client was sent %d of %d terminal release(s) within one closeWait (%v after the close's call)",
+				n, termsPerMinion, time.Since(start))
+		}
+		if err := <-closed; err != nil {
+			t.Errorf("[L3,BR123] the root's close answered %v, want success", err)
+		}
+		if since := time.Since(start); since > closeWait {
+			t.Errorf("[L3,BR123] the close answered %v after its call, after its deadline closeWait %v", since, closeWait)
+		}
+		at := <-released
+		if since := at.Sub(start); since > closeWait {
+			t.Errorf("[BR123,BR114] m1's releases ended %v after the close's call, want within closeWait %v: they outlived the close by more than one bound",
+				since, closeWait)
+		}
+	})
+}
+
+// ownReleaseEachBound: a background run s2 holds three terminals on a client
+// that never answers a release, and its turn ends; its own end-of-run
+// release, past its node's End, sends all three at once, each with its own
+// deadline, so the client has all three with the fake clock unmoved since
+// the End, and the run's tail, whose last step is its stop, returns no later
+// than closeWait after the End (0089-MADR BR124, BR111). In a
+// testing/synctest bubble.
+func ownReleaseEachBound(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		setCloseWait(t, 50*time.Millisecond)
+		cl := &deafReleaseClient{never: make(chan struct{})}
+		b := newBGTerminal(t, "BR124", Options{}, func(c *acptest.Client) acp.Client { cl.Client = c; return cl }, llmtest.Text("ok"))
+		t.Cleanup(func() { close(cl.never) }) // before the connection's cleanup, which waits for its handlers
+		ended := make(chan time.Time, 1)
+		b.a.afterNodeEnd = func(r *minionRun) { // set before the run starts
+			if r.id == "s2" {
+				ended <- time.Now()
+			}
+		}
+		s2 := b.minion("s2", llmtest.Text("found"))
+		let := s2.holdDeaf(1)
+		t.Cleanup(let)
+		run := b.startRun(t, b.root, 1)
+		<-s2.reached(1)
+		for range termsPerMinion {
+			if _, err := b.rootConn().CreateTerminal(t.Context(), acp.CreateTerminalRequest{SessionId: "s2", Command: "echo"}); err != nil {
+				t.Fatalf("[BR124] s2's terminal: %v", err)
+			}
+		}
+		let()
+		synctest.Wait() // the run's node has ended and its releases are sent, held by the client
+		var endAt time.Time
+		select {
+		case endAt = <-ended:
+		default:
+			t.Fatal("[BR124] s2's node never ended after its turn")
+		}
+		if n := cl.asked.Load(); n != termsPerMinion || time.Since(endAt) != 0 {
+			t.Errorf("[BR124,BR111] the client was sent %d of %d terminal release(s) within one closeWait (%v after the node's End)",
+				n, termsPerMinion, time.Since(endAt))
+		}
+		<-run.ctx.Done() // the tail's last step, the run's stop, after its release
+		if since := time.Since(endAt); since > closeWait {
+			t.Errorf("[BR124,BR111] s2's tail returned %v after its node's End, want within closeWait %v", since, closeWait)
+		}
+		nodeEnded(t, "BR124", b.root, "s2")
+	})
 }
 
 // closeReportAfterCloseReconciled: a report after the parent closed (0089-MADR
@@ -1949,8 +2059,8 @@ func closeDeafTerminalRelease(t *testing.T) {
 			func(c *acptest.Client) acp.Client { deaf.Client = c; return deaf })
 		f.a.offerMinions = true
 		t.Cleanup(func() { close(deaf.never) }) // before the connection's cleanup, which waits for its handlers
-		// Two minions, one terminal each: a minion's own terminals are released
-		// in turn under one bound, so the step's bound shows across minions.
+		// Two minions, one terminal each, so the step's bound shows across
+		// minions; each release has its own bound (BR114, BR123).
 		for _, id := range []acp.SessionId{"m1", "m2"} {
 			f.open(t, "BR91", f.root, minionJob("bash"), id)
 			if _, err := f.rootConn().CreateTerminal(t.Context(), acp.CreateTerminalRequest{SessionId: id, Command: "echo"}); err != nil {

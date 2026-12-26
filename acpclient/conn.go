@@ -20,7 +20,11 @@ import (
 )
 
 // closeTimeout bounds Close as a whole; each of the runner's steps waits
-// half of it (0035-MADR D12).
+// half of it (0035-MADR D12). That half, the in-process runner's Grace, is
+// longer than acpserver's exitWait, Agent.Close's one deadline for every
+// tree, so an in-process gobble with a minion deaf to its stop returns from
+// Serve within the runner's first step, its run abandoned, and Close sees no
+// error (0089-MADR L21, MR2).
 var closeTimeout = 5 * time.Second
 
 // ErrImagesUnsupported is returned by Prompt when the prompt carries images

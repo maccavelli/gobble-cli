@@ -138,18 +138,20 @@ type Run interface {
 	Cancel()
 }
 
-// Runner starts minions. acpserver implements it over an in-process ACP
-// connection (O5); a test runner, an external-ACP runner and an A2A runner
-// can implement it later.
+// Runner starts minions. acpserver implements it with in-process tasks, one
+// owner goroutine per run in its root's Tree, with no wire (0089-MADR K3,
+// BR61c); a test runner, an external-ACP runner and an A2A runner can
+// implement it later.
 type Runner interface {
 	// Start starts job's minion. It chooses the minion's session id at once,
-	// so a background call can name it before a pool slot is free (R124), and
-	// writes the parent's spawn entry at that id (R415); a background run
-	// takes its slot, opens its session and prompts it on a goroutine of its
-	// own, whose end is the report (R25, R425). A background run's context is
-	// the parent's turn's: it ends at that turn's cancel or release, never at
-	// the call's end (R408). A run whose start fails after Start returned ends
-	// failed at once, with a report (R424).
+	// so a background call can name it before a pool slot is free (R124),
+	// admits the run into its root's Tree and writes the parent's spawn entry
+	// at that id (R415, 0089-MADR A rows); the run's goroutine takes its slot,
+	// opens its session and runs its turn, and a background run's end is its
+	// report (R25, R425). A run ends only by its own turn or by a stop path
+	// that closes its node's stop signal (Tree.Stop, Tree.Shutdown): no
+	// context's end decides it (MR1, MR14). A run whose start fails after
+	// Start returned ends failed at once, with a report (R424).
 	Start(ctx context.Context, job Job, progress func(tool.Progress)) (Run, error)
 	// Usable is every model of every usable provider, those that cannot
 	// call tools included, with Tools false (R291).

@@ -548,15 +548,17 @@ func (c *minionConn) forget(id acp.SessionId, t acp.TerminalId) {
 // releaseTerminals releases the terminals minion id left, as its run ends or
 // it closes; with no outer connection there is nothing to release (R21). A
 // cancel of ctx, which a run's cancel or a close may already have made, does
-// not stop the release: closeWait bounds it instead, read only when terminals
-// are left, so a run with none reads no deadline at its tail (0089-MADR
-// BR111).
+// not stop the release: closeWait bounds each release instead, from its own
+// send, read only when terminals are left, so a run with none reads no
+// deadline at its tail (0089-MADR BR111). Each release is sent on a goroutine
+// of its own and all are waited for, so every one is written and the call
+// returns within one closeWait (BR124).
 func (c *minionConn) releaseTerminals(ctx context.Context, id acp.SessionId) {
 	left := c.sweep(id)
 	if len(left) == 0 {
 		return // nothing to release: no deadline is read (BR111)
 	}
-	c.release(ctx, id, left, time.Now().Add(closeWait))
+	c.releaseEach(ctx, id, left, closeWait)
 }
 
 // sweep marks minion id swept and takes the terminals it left out of the
@@ -576,13 +578,14 @@ func (c *minionConn) sweep(id acp.SessionId) []acp.TerminalId {
 }
 
 // releaseOffClose is a root close's release of the terminals minion id left
-// (0089-MADR BR114, BR70, BR91): swept on the close's own path, then sent on
-// a goroutine of its own under the conn's own context, never the close's,
-// whose deadline may already be past, each release bounded by wait from its
-// send (BR111's bound, read by the caller on the close's path). The
-// returned channel closes once every release has ended, answered, at its
-// bound or at the input's end, after the test hook afterCloseRelease. With
-// no terminal left it starts nothing and returns nil.
+// (0089-MADR BR114, BR70, BR91, BR123): swept on the close's own path, then
+// sent off it under the conn's own context, never the close's, whose deadline
+// may already be past, each release on a goroutine of its own and bounded by
+// wait from its own send (BR111's bound, read by the caller on the close's
+// path), so every release is written at once and the senders outlive the
+// close by at most wait. The returned channel closes once every release has
+// ended, answered, at its bound or at the input's end, after the test hook
+// afterCloseRelease. With no terminal left it starts nothing and returns nil.
 func (c *minionConn) releaseOffClose(id acp.SessionId, wait time.Duration) <-chan struct{} {
 	left := c.sweep(id)
 	if len(left) == 0 {
@@ -591,14 +594,24 @@ func (c *minionConn) releaseOffClose(id acp.SessionId, wait time.Duration) <-cha
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		for _, t := range left {
-			c.release(c.ctx, id, []acp.TerminalId{t}, time.Now().Add(wait))
-		}
+		c.releaseEach(c.ctx, id, left, wait)
 		if hook := c.a.afterCloseRelease; hook != nil {
 			hook(id)
 		}
 	}()
 	return done
+}
+
+// releaseEach sends the release of each of minion id's terminals left on a
+// goroutine of its own, under ctx without its cancel, each bounded by wait
+// from its own send, and returns once all have ended (0089-MADR BR123,
+// BR124): one release the client does not answer holds no other back.
+func (c *minionConn) releaseEach(ctx context.Context, id acp.SessionId, left []acp.TerminalId, wait time.Duration) {
+	var wg sync.WaitGroup
+	for _, t := range left {
+		wg.Go(func() { c.release(ctx, id, []acp.TerminalId{t}, time.Now().Add(wait)) })
+	}
+	wg.Wait()
 }
 
 // release releases minion id's terminals left on the root's client, under

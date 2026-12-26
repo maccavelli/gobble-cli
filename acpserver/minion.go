@@ -249,10 +249,12 @@ func (t *minionTask) admit(ctx context.Context, job subagent.Job, run *minionRun
 // Stopping until its turn returns and writes its own end (T13, BR78, BR94).
 // Its context's end decides nothing (MR1). A run whose turn answered ends its
 // node before done closes, so the next start finds the place free. A run
-// stopped before it opens ends without opening (L11, B28). A panic on the run
-// goroutine itself ends it failed "internal error", its children joined
-// first, writing only the entries its written set lacks (B14, B30, BR18,
-// BR29).
+// stopped before it opens ends without opening (L11, B28). A panic of its
+// turn ends it failed "internal error", unless its call has already returned
+// (awaitTurn): it then keeps the status its call returned (B14, BR117,
+// BR125). A panic on the run goroutine itself ends it failed "internal
+// error", its children joined first, writing only the entries its written
+// set lacks (B14, B30, BR18, BR29).
 func (t *minionTask) runForeground(ctx context.Context, stop context.CancelFunc, c *minionConn, limit time.Duration) {
 	a, run := t.a, t.run
 	quiet := context.WithoutCancel(ctx)
@@ -325,7 +327,10 @@ func (t *minionTask) runForeground(ctx context.Context, stop context.CancelFunc,
 	}
 	t.toEnding(in)
 	t.joinChildren(ms)
-	if _, ok := errors.AsType[*turnPanic](r.err); ok {
+	// A turn's panic, logged on its turn goroutine, ends the run failed,
+	// unless its call has already returned: it then keeps what it returned,
+	// which settle gives first (0089-MADR B14, BR117, BR125).
+	if _, ok := errors.AsType[*turnPanic](r.err); ok && !run.hasReturned() {
 		t.setOutcome(t.failed())
 	} else {
 		run.settle(r.resp, r.err)
@@ -625,6 +630,14 @@ func (r *minionRun) returnBeforeTurn() {
 		r.returned = o.Status
 	}
 	r.outcome = o
+}
+
+// hasReturned says the run's call returned before its turn did, with the
+// stop's status it keeps (returnBeforeTurn; 0089-MADR BR117, BR125).
+func (r *minionRun) hasReturned() bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.returned != ""
 }
 
 var _ subagent.Run = (*minionRun)(nil)

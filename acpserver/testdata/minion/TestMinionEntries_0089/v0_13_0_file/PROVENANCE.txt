@@ -1,0 +1,15 @@
+E5's golden (0089-MADR E5, BR130; 0089-PLAN "E5's golden"): the two session files gobble v0.13.0 wrote,
+their names kept; the lock files are not kept.
+
+Tag: v0.13.0, commit afec3e0.
+Fixture: one scratch test added to a clone at that tag and never committed,
+acpserver/zz_e5golden_scratch_test.go, TestE5Golden_Scratch: v0.13.0's own minion fixture
+(startMinions with minionRoot's settings, pricedInfo, oneProvider, subagents enabled), a session/jsonl store
+with Flat: true in the directory GOLDEN_OUT names, the root's cwd /home/user/project, the root's script
+minionCall("c1", "") then llmtest.Text("ok"), rootPrompt, then Agent.Close.
+Command, in that clone: GOLDEN_OUT=<dir> go test -count=1 -run '^TestE5Golden_Scratch$' ./acpserver
+Made 2026-12-25 on this macOS machine. The files hold wall-clock timestamps, so each run's bytes differ; this
+run's sha256 values:
+
+e0614af3f69239b218bd587943decb8777a9859d1e77fb6ecd55438422606117  2026-12-25T13-36-20-005Z_s1.jsonl
+8b41004088e6c4c0f6d77b6b20de3a193f497f402118f1cbf6754b16440ddd7f  2026-12-25T13-36-21-964Z_s2.jsonl

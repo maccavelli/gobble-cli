@@ -44,8 +44,12 @@ import (
 // gobble is the agent's name, and the _meta key of gobble's own members.
 const gobble = acpext.MetaKey
 
-// closeWait is how long session/close waits for a cancelled turn to
-// release before it closes the session's log (0005-PLAN F4-3c-1).
+// closeWait is session/close's one deadline for its root's turn and its
+// runs, past which a run is abandoned and sealed out of the log (0005-PLAN
+// F4-3c-1; 0089-MADR L3, MR2). It also bounds a cancelled turn's wait for
+// its runs and a cancelled foreground call's wait for its run (T4, T5), and
+// each terminal release, from its own send (BR111, BR114, BR123, BR124). The
+// input's end ends each of those waits at once (L22).
 var closeWait = 5 * time.Second
 
 // exitWait is Agent.Close's one deadline for every tree, shorter than the
@@ -2275,8 +2279,11 @@ func (a *Agent) Cancel(_ context.Context, p acp.CancelNotification) error {
 }
 
 // cancelQueued stops the run whose node id a root's tree holds with no
-// session: Tree.Stop records CauseUser on its signal and closes it, then the
-// run's own cancel, through its binding, ends its wait (0089-MADR BR46).
+// session: Tree.Stop records CauseUser on its signal and closes it, then its
+// root's cancelStopped, as the session path's, cancels it through its
+// binding, which ends its wait, and marks a background run's ticket Stopping
+// and wakes its parent's inbox, so a turn waiting on it re-reads its count
+// at the cancel (0089-MADR BR46, BR126).
 func (a *Agent) cancelQueued(id acp.SessionId) {
 	roots, conns := a.holders()
 	for i, root := range roots {
@@ -2285,9 +2292,7 @@ func (a *Agent) cancelQueued(id acp.SessionId) {
 			continue
 		}
 		tree.Stop(string(id), subagent.CauseUser)
-		if run := conns[i].runOf(id); run != nil {
-			run.cancel()
-		}
+		conns[i].cancelStopped()
 		return
 	}
 }

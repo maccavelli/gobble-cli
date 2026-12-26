@@ -16,7 +16,11 @@ import (
 	"github.com/maccavelli/gobble-cli/personality"
 )
 
-// closeWait bounds session/close and the agent's shutdown after a turn.
+// closeWait bounds session/close and the agent's shutdown after a turn, as
+// the client waits for them. The server side needs no longer: a close's own
+// wait for its runs is bounded by acpserver's closeWait, and once the
+// connection's input ends a close's or a cancelled turn's wait ends at once,
+// Agent.Close finishing it within exitWait (0089-MADR MR2, L21, L22).
 const closeWait = 2 * time.Second
 
 // printResult is the json format's object and stream-json's last line

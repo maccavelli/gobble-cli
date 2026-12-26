@@ -294,7 +294,8 @@ func (r *minionRun) outcomeOf(err error) subagent.Outcome {
 // without opening (L11, B28). A panic on it, its turn's included, is
 // recovered at its top: the run ends failed "internal error", its children
 // joined first, and its end writes only the entries the written set lacks
-// (B14, B30, BR14, BR18).
+// (B14, B30, BR14, BR18). A panic in that tail itself is recovered by its
+// second guard, recoverTail (BR127).
 func (t *minionTask) runBackground(ctx context.Context, stop context.CancelFunc, c *minionConn) {
 	a, run := t.a, t.run
 	parent, job := run.parent, run.job
@@ -311,6 +312,8 @@ func (t *minionTask) runBackground(ctx context.Context, stop context.CancelFunc,
 	// The node's End, the untrack just before it (BR45, BR71, BR80).
 	defer func() { t.endNode(subagent.EndWritten) }()
 	defer func() {
+		endEntered := false
+		defer t.recoverTail(quiet, ms, own, &endEntered) // BR127: a panic in this tail, past the recover below
 		if v := recover(); v != nil {
 			o, outcome, in = t.panicked(v, debug.Stack()), nil, subagent.Panicked
 		}
@@ -319,7 +322,12 @@ func (t *minionTask) runBackground(ctx context.Context, stop context.CancelFunc,
 		if outcome != nil {
 			o = outcome()
 		}
-		t.endBackground(quiet, ms, o, false)
+		// The job's report text may panic: it is made before the end's writes
+		// are entered, so the guard then ends the run through them (BR127's
+		// 2026-12-26 note).
+		text := reportTextOf(run, o)
+		endEntered = true
+		t.endBackground(quiet, ms, o, text, false)
 		a.ownClose(own)
 		if hook := a.afterEndWritten; hook != nil {
 			hook(run)
@@ -379,6 +387,38 @@ func (t *minionTask) runBackground(ctx context.Context, stop context.CancelFunc,
 	}
 }
 
+// recoverTail is a background run's second guard, deferred first in its
+// deferred tail (0089-MADR BR127): a panic in the tail after its top-level
+// recover (its join, the outcome's read, the job's report text, the report's
+// delivery, its ticket's Finished, its own close, a test hook) is recovered
+// here, once, and logged once with its stack, so the process lives (B14).
+// When the end's writes had not been entered, the job's report text built
+// last before them, the run ends failed "internal error" through them, which
+// write only what its written set lacks (B30), its report the plain one,
+// since the job's text may be what panicked (BR127's 2026-12-26 note); once
+// entered, they stand as written, never a second entry, and the run's ticket
+// is finished and its done closed, each once. Then its own close, once.
+// endNode, the terminal release and the run's stop, deferred before the
+// tail, still run.
+func (t *minionTask) recoverTail(ctx context.Context, ms, own *liveSession, endEntered *bool) {
+	v := recover()
+	if v == nil {
+		return
+	}
+	a, run := t.a, t.run
+	if !*endEntered {
+		t.toEnding(subagent.Panicked)
+		o := t.panicked(v, debug.Stack())
+		t.endBackground(ctx, ms, o, plainReport(run, o), false)
+	} else {
+		a.logger.ErrorContext(ctx, "minion: a panic in its run's tail after its end's writes was recovered; its end stands as written",
+			t.panicAttrs(v, debug.Stack())...)
+		run.inbox.Finished(run.ticket, reportMessage(plainReport(run, run.Outcome()))) // a spent ticket is ignored
+		run.finish()
+	}
+	a.ownClose(own)
+}
+
 // writeOpened appends the entry that says minion ms opened (R415).
 func (a *Agent) writeOpened(ctx context.Context, parent, ms *liveSession) error {
 	e, err := customEntry(customMinionOpened, minionOpened{Session: string(ms.id), Parent: string(parent.id)})
@@ -431,6 +471,13 @@ func reportTextOf(run *minionRun, o subagent.Outcome) string {
 	if run.job.Report != nil {
 		return run.job.Report(o)
 	}
+	return plainReport(run, o)
+}
+
+// plainReport is o's report of run without its job's own text: its session
+// and status alone, which a tail's guard gives when the job's text may be
+// what panicked (0089-MADR BR127).
+func plainReport(run *minionRun, o subagent.Outcome) string {
 	return fmt.Sprintf("<minion_report session=%q status=%q>\n</minion_report>", run.id, o.Status)
 }
 

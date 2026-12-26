@@ -1160,8 +1160,10 @@ func rollUpMissingFile(t *testing.T) {
 	}
 }
 
-// rollUpNestedInterrupted: a depth-1 minion whose own minion never ended is
-// rolled up as its file stands, estimated, its file untouched (R378).
+// rollUpNestedInterrupted: a depth-1 minion whose own minion never ended:
+// the root's next live prompt reconciles the depth-2 into the depth-1's file
+// first, its roll-up then its end, and rolls the depth-1 up from that file,
+// not estimated (R378, restated to E3's outcome by 0089-MADR BR131).
 func rollUpNestedInterrupted(t *testing.T) {
 	st := newRollStore()
 	st.parents = map[string]string{"s2": "s1", "s3": "s2"}
@@ -1190,11 +1192,18 @@ func rollUpNestedInterrupted(t *testing.T) {
 	if len(ups) != 1 {
 		t.Fatalf("[R378,R131] %d roll-up(s) of s2, want 1", len(ups))
 	}
-	if est, unknown := usageFlags(ups[0].Usage); !est || unknown {
-		t.Errorf("[R378] s2's roll-up estimated %v, costUnknown %v; want true, false", est, unknown)
+	if est, unknown := usageFlags(ups[0].Usage); est || unknown {
+		t.Errorf("[R378,E3,BR131] s2's roll-up estimated %v, costUnknown %v; want false, false: s3 reconciled into s2's file first", est, unknown)
 	}
-	if after := len(storedEntries(t, st, "s2")); after != d1Before {
-		t.Errorf("[R378] the root's prompt wrote %d entries into s2's file", after-d1Before)
+	s2File := storedEntries(t, st, "s2")
+	if len(s2File) != d1Before+2 {
+		t.Fatalf("[R378,E3,BR131] the root's prompt wrote %d entries into s2's file, want 2: s3's roll-up, then its end", len(s2File)-d1Before)
+	}
+	if m, ok := markOf(s2File[d1Before]); !ok || m.Session != "s3" {
+		t.Errorf("[E3,E8,BR131] the first entry the root's prompt wrote into s2's file is not s3's roll-up: %+v", s2File[d1Before])
+	}
+	if got := endStatuses(s2File[d1Before+1:], "s3"); !slices.Equal(got, oneInterrupted) {
+		t.Errorf("[E3,E8,BR131] the second entry the root's prompt wrote into s2's file holds the end(s) %q of s3, want one, interrupted", got)
 	}
 }
 

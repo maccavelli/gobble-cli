@@ -498,6 +498,139 @@ func TestMinionRun_0089(t *testing.T) {
 	t.Run("cancel_after_file", runCancelAfterFile)
 	// P5c pass 5b (0089-MADR BR117).
 	t.Run("bound_returned_then_close_cancelled", runBoundReturnedThenClose)
+	// P5d (0089-MADR BR125, BR127).
+	t.Run("bound_returned_then_panic_cancelled", runBoundReturnedThenPanic)
+	t.Run("panic_in_background_tail", runPanicInBackgroundTail)
+	// P5d pass 3 (0089-MADR BR127's 2026-12-26 note).
+	t.Run("panic_in_report_text", runPanicInReportText)
+}
+
+// reportPanicValue is the value the job's report text panics with in BR127's
+// report leg: words with no space, so a log line carries it unquoted.
+const reportPanicValue = "br127-report-panics"
+
+// runPanicInReportText is BR127's second leg: a background run whose job's
+// report text (subagent.Job.Report) panics on every call, in its deferred
+// tail before its end's writes are entered. The tail's guard recovers it on
+// the path whose end's writes had not run: the run ends failed "internal
+// error" through B30's writes, one report, one roll-up and one end, each
+// failed; its inbox report carries status "failed", never an empty status;
+// the job's text is not asked again; and the panic is logged once with its
+// stack (0089-MADR BR127, B14, B30).
+func runPanicInReportText(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		logs := &syncBuffer{}
+		b := newBG(t, "BR127", Options{Logger: slog.New(slog.NewTextHandler(logs, nil))}, llmtest.Text("ok"))
+		var asked atomic.Int32
+		job := bgJob()
+		job.ParentCall = ""
+		job.Request.Description = "look"
+		job.Report = func(subagent.Outcome) string {
+			asked.Add(1)
+			panic(reportPanicValue)
+		}
+		started, err := (&minionTask{a: b.a, parent: b.root}).Start(t.Context(), job, nil)
+		if err != nil {
+			t.Fatalf("[BR127] start: %v", err)
+		}
+		run := started.(*minionRun)
+		<-run.Done()
+		nodeEnded(t, "BR127", b.root, "s2")
+		synctest.Wait() // the rest of s2's tail
+		if o := run.Outcome(); o.Status != statusFailed || !errors.Is(o.Err, errInternal) {
+			t.Errorf("[BR127,B14] the run's outcome is %q (%v), want failed, internal error", o.Status, o.Err)
+		}
+		if n, status := b.endsOf("s2"); n != 1 || status != string(statusFailed) {
+			t.Errorf("[BR127,B30] the root's file holds %d end(s) of s2, the last %q; want one, failed, through B30's writes", n, status)
+		}
+		if got := reportStatuses(b.root.log.Entries(), "s2"); !slices.Equal(got, []string{string(statusFailed)}) {
+			t.Errorf("[BR127,B30] the root's file holds the report(s) %q of s2, want one, failed", got)
+		}
+		if _, _, rolls := b.countsOf("s2"); rolls != 1 {
+			t.Errorf("[BR127,B30] the root's file holds %d roll-up(s) of s2, want one", rolls)
+		}
+		var texts []string
+		for _, m := range b.root.inbox.Take() {
+			for _, c := range m.Content {
+				texts = append(texts, c.Text)
+			}
+		}
+		want := fmt.Sprintf("<minion_report session=%q status=%q>", "s2", statusFailed)
+		if len(texts) != 1 || !strings.HasPrefix(texts[0], want) {
+			t.Errorf("[BR127] the root's inbox holds the report(s) %q, want one opening %q", texts, want)
+		}
+		if n := asked.Load(); n != 1 {
+			t.Errorf("[BR127] the job's report text was asked %d time(s), want once: the guard's path gives the plain report", n)
+		}
+		loggedOnce(t, logs, "panic="+reportPanicValue)
+	})
+}
+
+// tailPanicValue is the value BR127's tail panics with: words with no space,
+// so a log line carries it unquoted.
+const tailPanicValue = "br127-tail-panics"
+
+// runBoundReturnedThenPanic is BR125's leg: a foreground s2 whose tool is deaf
+// to its context and panics once let go; the root's session/cancel; s2's call
+// returns cancelled at the cancel's bound, closeWait; the tool let go, s2's
+// turn then panics on its turn goroutine. The run keeps what its call
+// returned: one end, cancelled; the panic logged once with its stack, there
+// (0089-MADR BR125, B14, BR18, BR117). In a testing/synctest bubble: the
+// bound is on the fake clock.
+func runBoundReturnedThenPanic(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		setCloseWait(t, time.Hour)
+		logs := &syncBuffer{}
+		p := &panicTool{entered: make(chan struct{}), release: make(chan struct{})}
+		var once sync.Once
+		let := func() { once.Do(func() { close(p.release) }) }
+		t.Cleanup(let)
+		f := minionRoot(t, "BR125", Options{Tools: append(minionTestTools(), p), Logger: slog.New(slog.NewTextHandler(logs, nil))})
+		f.mu.Lock()
+		f.scripts["s2"] = llmtest.NewScript(boomCall(), llmtest.Text("never"))
+		f.mu.Unlock()
+		run := spawnMinion(t, "BR125", f, f.root, minionJob("boom"))
+		<-p.entered
+		cancelRootOf(t, f, "BR125")
+		<-run.Done()
+		if o := run.Outcome(); o.Status != statusCancelled {
+			t.Fatalf("[BR125,T5] the call returned %q at the cancel's bound, want cancelled", o.Status)
+		}
+		let() // the tool panics now, on the turn goroutine
+		nodeEnded(t, "BR125", f.root, "s2")
+		synctest.Wait() // the rest of s2's tail
+		got := endStatuses(f.root.log.Entries(), "s2")
+		if len(got) != 1 || got[0] != string(statusCancelled) {
+			t.Errorf("[BR125,B14] the root's file holds the end(s) %q of s2; want one, cancelled: what the call returned at the bound", got)
+		}
+		loggedOnce(t, logs, "panic=boom")
+	})
+}
+
+// runPanicInBackgroundTail is BR127's leg: the test hook afterEndWritten
+// panics on a background run, in its deferred tail past the top-level
+// recover, once its end's writes have landed. The tail's own guard recovers
+// it: the test process lives, the run's node ends, its end is the one it
+// wrote, and the panic is logged once with its stack (0089-MADR BR127, B14).
+// Without the guard the panic ends the test binary.
+func runPanicInBackgroundTail(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		logs := &syncBuffer{}
+		b := newBG(t, "BR127", Options{Logger: slog.New(slog.NewTextHandler(logs, nil))}, llmtest.Text("ok"))
+		b.a.afterEndWritten = func(r *minionRun) { // set before the run starts
+			if r.id == "s2" {
+				panic(tailPanicValue)
+			}
+		}
+		run := b.startRun(t, b.root, 1)
+		<-run.Done()
+		nodeEnded(t, "BR127", b.root, "s2")
+		synctest.Wait() // the rest of s2's tail
+		if n, status := b.endsOf("s2"); n != 1 || status != "completed" {
+			t.Errorf("[BR127,B30] the root's file holds %d end(s) of s2, the last %q; want its one, completed, as written", n, status)
+		}
+		loggedOnce(t, logs, "panic="+tailPanicValue)
+	})
 }
 
 // runBoundReturnedThenClose is BR117's leg: a foreground s2 whose hold tool is

@@ -332,6 +332,7 @@ func newPromptIgnoresStopping(t *testing.T) {
 	// The variant first: a failure of this leg's own bubble ends its function,
 	// and the variant still runs.
 	t.Run("held_response", heldResponseIgnoresStopping)
+	t.Run("queued_cancelled", queuedCancelledWakes) // P5d (0089-MADR BR126)
 	t.Run("stopping_run_ends_first", func(t *testing.T) {
 		t.Run("t1_wait", func(t *testing.T) { stoppingRunEndsFirst(t, false) })
 		t.Run("held_response", func(t *testing.T) { stoppingRunEndsFirst(t, true) })
@@ -420,6 +421,60 @@ func heldResponseIgnoresStopping(t *testing.T) {
 		if !found {
 			t.Errorf("[T13,BR101] the prompt after holds the report(s) %q, want s2's late report", last)
 		}
+	})
+}
+
+// queuedCancelledWakes is new_prompt_ignores_stopping's variant
+// queued_cancelled (0089-MADR BR126): one place, held by s2, deaf and
+// Stopping after the first turn's cancel; the next prompt starts a second
+// background run, queued behind s2, and its turn waits at T1 on it. A
+// session/cancel names the queued run: Agent.cancelQueued marks its ticket
+// Stopping and wakes the turn at the cancel, so the turn answers while the
+// queued run is held at the hook beforeMinionEnd, before its end. Every wait
+// is synctest.Wait's.
+func queuedCancelledWakes(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		setCloseWait(t, time.Hour)
+		b := newBG(t, "BR126", Options{Subagents: SubagentLimits{MaxConcurrent: 1}}, bgCall("c1"), llmtest.Text("started"),
+			bgCall("c2"), llmtest.Text("second"), llmtest.Text("third"))
+		b.hold.deaf = true
+		letTool := b.letTool(t)
+		atEnd, letQueued := make(chan struct{}), make(chan struct{})
+		var letOnce sync.Once
+		letQueuedOn := func() { letOnce.Do(func() { close(letQueued) }) }
+		t.Cleanup(letQueuedOn)
+		b.a.beforeMinionEnd = func(r *minionRun) { // set before any run starts: holds every run but s2 before its end
+			if r.id != "s2" {
+				close(atEnd)
+				<-letQueued
+			}
+		}
+		stoppedDeaf(t, "BR126", b)
+		second := b.promptAsync(t, "next")
+		spin(func() bool { return len(customs[minionSpawn](b.root.log.Entries(), customMinion)) == 2 })
+		sid := customs[minionSpawn](b.root.log.Entries(), customMinion)[1].Session
+		notAnswered(t, "BR126", second, "the turn did not wait at T1 on the queued run "+sid)
+		if n, ok := b.root.runs.Lookup(sid); !ok || n.Stopping {
+			t.Fatalf("[BR126] %s before its cancel: live %v, stopping %v; want queued and going", sid, ok, ok && n.Stopping)
+		}
+		if err := b.c.Client.Cancel(t.Context(), acp.CancelNotification{SessionId: acp.SessionId(sid)}); err != nil {
+			t.Fatalf("[BR126] cancel %s: %v", sid, err)
+		}
+		waitClosed(t, "BR126", atEnd, fmt.Sprintf("the queued run %s, cancelled, never reached its end", sid))
+		synctest.Wait()
+		select {
+		case r := <-second:
+			if r.err != nil || r.resp.StopReason != acp.StopReasonEndTurn {
+				t.Errorf("[T13,BR126] the turn answered %q, %v; want end_turn", r.resp.StopReason, r.err)
+			}
+		default:
+			letQueuedOn()
+			t.Fatalf("[T13,BR126] the turn still waits on the stopped queued run %s", sid)
+		}
+		letQueuedOn()
+		b.endedWith(t, "BR126", sid, statusCancelled)
+		letTool()
+		b.endedWith(t, "BR126", "s2", statusCancelled)
 	})
 }
 
