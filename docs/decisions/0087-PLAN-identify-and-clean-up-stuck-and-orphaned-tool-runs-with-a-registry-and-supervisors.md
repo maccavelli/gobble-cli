@@ -1575,15 +1575,16 @@ byte is in the pipe, then writes the rest; `blockedWrite` waits for that after `
 to `KillGrace`, so the stop closes stdin only after the first byte. No product change, no deadline, no skip. MADR: a dated note
 on R11 and "Amendment, 2026-12-26 (a test race in R11's blocked write)".
 
-**Scope added.** `mcpclient/fixture_0087_test.go` and `mcpclient/stop_0087_test.go` only; no product code. Three additions keep
-the forced order as a permanent, clockless leg: the gated write puts its first byte in the pipe only when the test asks
+**Scope added.** `mcpclient/fixture_0087_test.go` and `mcpclient/stop_0087_test.go` only; no product code. Three properties of the
+fixture make the plant below deterministic, with no clock (no test in the tree runs the forced order itself): the gated write puts its first byte in the pipe only when the test asks
 (`firstByte`) or once stdin has closed, so a test that does not ask always meets the close first; the `stall` tool sets its
 flag only once go-sdk's reader has a read in flight (`stallReader.stall` waits on the reader's flag), so the read that can
 return stdin's end is always there; and the server marks `stdin-end` when a read of its stdin fails, which `checkStopped` turns
 into a failure, "the server read stdin's end", once the tree has ended.
 
-**Red, green and plants** (this macOS machine, a scratch clone per variant; `go test`'s `-timeout` a hang guard only; the
-variants script and logs are in the builder's scratch directory):
+**Red, green and plants** (this macOS machine, a scratch clone per variant; `go test`'s `-timeout` a hang guard only). The
+red, green and AD runs used scratch variants: `FORCE_0087` exists only in the builder's variants script, not in the tree, so
+those commands cannot be re-run from the repository; the variants script and logs are in the builder's scratch directory:
 
 | Variant | What it is | Command | Result |
 | :--- | :--- | :--- | :--- |

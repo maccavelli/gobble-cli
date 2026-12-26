@@ -299,7 +299,8 @@ func (f *fixture0087) marked(kind string) {
 // says it has begun, then waits for the gate before it is made. Once the
 // gate is open it puts its first byte in the pipe when the test asks
 // (firstByte), or once stdin has closed, says so, and writes the rest; so
-// a test that does not ask always meets the close before the first byte
+// a test that does not ask always meets the close before the first byte,
+// which is what makes the plant that drops firstByte deterministic
 // (0087-MADR R11, the amendment of 2026-12-26).
 type gatedStdin struct {
 	io.WriteCloser
