@@ -33,6 +33,10 @@ below; see the execution record, P0 pass 3.)*
 `(*Process).Abandon()` amends P4 step 12. MADR R19, R30, R40, R41 (9), R42 and the new R44; see the execution record,
 P0 pass 4.)*
 
+*(2026-12-27: the owner ruled on the sweep's speed, quoted exactly: "Parallel across hosts (Recommended)". P1, P2 then P3,
+P5 and P6 run as four parallel streams, each in its own scratch clone, with records and landing run by the coordinator; see
+"Parallel streams" under Implementation Steps.)*
+
 ## Goal
 
 No gobble test passes or fails because of a window of real time. Every A and D site in the MADR's survey is converted to the
@@ -73,9 +77,10 @@ Out of scope:
 
 ### Common to every phase
 
-* **Where it builds.** Git worktrees are not used (program rule). A phase builds in one of two ways. Either it builds in the main
+* **Where it builds.** Git worktrees are not used (program rule). ~~A phase builds in one of two ways. Either it builds in the main
   working tree, sequenced against the other streams (0089 P6, 0090): P0 lists each stream's uncommitted files, and a pass starts
-  only when none of them is in the phase's file list. Or it builds in a scratch clone (`git clone`, based on origin/main at or
+  only when none of them is in the phase's file list. Or it builds in~~ *(Struck 2026-12-27 for P1 to P3, P5 and P6: see "Parallel
+  streams" below; they build only in a scratch clone. P4, P7 and P8 keep either option.)* A phase builds in a scratch clone (`git clone`, based on origin/main at or
   after `e9777de`), and the clone's commits come back to the main repository as a fetched branch ref
   (`git fetch <clone> <branch>:<ref>`) that the coordinator merges. The local main was two commits behind on 2026-12-26
   (`e8e8691`, `e9777de`); updating it is the coordinator's job. A phase commits only after its gates pass. The owner commits and
@@ -111,6 +116,63 @@ Out of scope:
   as a parameter. `testwait.New` or a package function called inside a bubble fails the test naming the misuse.
 * **Exit criterion.** Every phase exits when there is no blocker, every row the phase owns has its test, every LP passes and every
   DP is caught, and G1 to G6 are green. The execution record keeps each command's exit code and the path of its log.
+
+### Parallel streams (amendment, 2026-12-27)
+
+The owner's ruling, quoted exactly: "Parallel across hosts (Recommended)". It amends the sequencing of this PLAN (the
+~~P0 to P8 order~~ in Rollout, and the main-tree option under "Where it builds"). Four streams run at once, each a fresh
+agent per phase and per pass:
+
+| Stream | Phases | Host for its gate runs (one host per phase gate, the owner's ruling of 2026-12-20) |
+| :--- | :--- | :--- |
+| A | P1 | this macOS machine, `run-heavy` |
+| B | P2, then P3 (same package, serial) | the Linux machine, `run-on-host --host <linux-host>` |
+| C | P5 | `run-on-host --need any --no-wsl` (queued) |
+| D | P6 | `run-on-host --need any --no-wsl` (queued) |
+
+A race run goes to a host where the race detector works (`--race`; Linux or macOS, never the Windows laptops). Never WSL.
+Each brief for a heavy run names `run-heavy` or `run-on-host`, and no two heavy runs are briefed onto one host at once; C and D
+queue on whatever host `pick-host` returns. The three-host suite (Verification) runs once, before the push.
+
+1. **Isolation.** Each stream builds in its own scratch clone at the then-current main, never in the shared tree, and commits
+   on a throwaway branch in that clone with `git commit --no-edit` (the global hook writes the message). The coordinator fetches
+   the branch (`git fetch <clone> <branch>:<ref>`), reviews it, and lands it on main in the order of item 5, rebasing first if
+   main moved. P3 starts from the clone's own P2 commit; a P2 or P3 pass that follows a review starts a fresh clone.
+2. **Records in parallel.** No stream edits this PLAN, the MADR or `docs/README.md`. Each writes its execution-record entry
+   ("### Pn, pass k (date)") and every deviation to a scratch file, and the coordinator merges them into this PLAN at landing,
+   in landing order. A deviation that changes a decision stops that stream and goes to the owner; the other streams go on.
+3. **Shared files, checked against the P1, P2, P3, P5 and P6 file lists (2026-12-27).**
+   * `scripts/wallclock_survey.py` (the `CLASSES` table, keyed by file, function and site text): every phase's G6 run needs
+     its converted sites' entries changed. Overlap: all streams. Assigned: each stream edits only the entries for its own
+     files, nothing else in the script. Table entries sit on separate lines, so a rebase conflict here is adjacent-line and
+     trivial for the coordinator; a stream that needs a script logic change (not an entry) stops, as a deviation.
+   * `internal/cli/term/`: P1 (`resize_test.go`, `consolein_test.go`, `flush_test.go`, `resize_unix_test.go`) and P2
+     (`cancelin_test.go`, and the `GatedOptions` hooks in the non-test `term` file, S2). Same package, no shared file. Assigned:
+     P1 touches test files only; S2 belongs to stream B. A new package-level helper in either stream is named with its own
+     prefix; the coordinator runs `go vet ./internal/cli/term/` on the merged result.
+   * `internal/cli/` package `cli`: P1 (`reprint_test.go`, view tests), P2 and P3 (stream B). Same package, no shared file.
+     Overlap risk is a test-helper name defined twice (for example `waitUntil` P3, `expect` P2, `lineWithin` P2). Assigned:
+     helpers stay in the stream that the phase's step names (`print_test.go`, `models_test.go`, `regular_test.go`,
+     `firstrun_test.go` and the others in P2 and P3); P1 adds none to a file of B. Landing order below catches a duplicate at the
+     build.
+   * `internal/testwait` (committed in P0), `internal/archtest`, `Makefile`, `docs/architecture.md`, `docs/guides/developing.md`,
+     `go.mod` and `go.sum`: no stream of P1 to P3, P5 or P6 edits them. A stream that needs a change to `internal/testwait`
+     (a missing helper form) stops as a deviation; `Makefile`, `architecture.md` and `developing.md` are P8's, `go.mod` and `go.sum`
+     P4's and P7's.
+   * P5 (`internal/fsx`, `internal/filelock`, `internal/auth`, `internal/config`, `internal/permission`, `internal/session/jsonl`)
+     and P6 (`mcpclient`, `tool/builtin`, `internal/proctree`): disjoint from each other and from P1 to P3. The three
+     `regular_test.go` helpers (`internal/cli`, `internal/config`, `permission`, `fsx`, `mcpclient`) are in different packages.
+     P6's `mcpclient/mcptest` seam S6 is P4's, not P6's.
+   * 0090's uncommitted drafts and any 0090 build (R34, R38): 0090's `tool/builtin` shell work may reach P6's `shell_test.go`.
+     P6 re-lists changed files at its start (Common step) and stops if one is in its way; it is not edited around.
+4. **Landing order and conflicts.** The coordinator lands in this order: P1, P5, P6, then P2, then P3 (P2 and P3 land in
+   sequence from one stream). If two streams touch the same file, the later one rebases at landing. The coordinator resolves a
+   trivial conflict (the survey table entries above) and re-runs the changed packages' tests; a non-trivial conflict goes back
+   to a fresh agent with a self-contained brief, not to a resumed one. Every landed phase is re-checked with
+   `python3 scripts/wallclock_survey.py --check --files <phase files>` on the merged tree.
+5. **What stays serial.** P4 waits for acp-go-sdk2 `v1.40.0` at step 12 only; its other steps may run once 0089 P6 is in,
+   which it is, and they are not part of these four streams unless the owner adds a fifth. P7 waits for go-llmprovider-sdk
+   `v1.37.0`. P8 is last. P4 and P7 each take `go.mod` and `go.sum`, so they land serially with each other.
 
 ### Step 0. The record's review and acceptance (done before P0; no code)
 
@@ -458,8 +520,10 @@ Shared with 0089 P6: `acpserver/minion_0076_test.go`, `minionask_0076_test.go`, 
 
 ## Rollout and Rollback
 
-* **Rollout.** Each phase lands as its own commit on main, in the order P0 to P8, with P4 after 0089 P6. A phase may land before
-  the one numbered ahead of it only if both are outside P4 and its file list is disjoint. The v0.14.0 re-tag follows R35: after P0 to P8, with 0089 P6 committed and the S5 and S9 releases and pin bumps landed.
+* **Rollout.** Each phase lands as its own commit on main, ~~in the order P0 to P8, with P4 after 0089 P6. A phase may land before
+  the one numbered ahead of it only if both are outside P4 and its file list is disjoint.~~ *(Amended 2026-12-27: P1, P2 then P3,
+  P5 and P6 are built in parallel streams and landed by the coordinator in the order in "Parallel streams"; P4, P7 and P8
+  follow as before.)* The v0.14.0 re-tag follows R35: after P0 to P8, with 0089 P6 committed and the S5 and S9 releases and pin bumps landed.
   The tag needs the owner's word in that turn, and macOS CI must be green on the tagged commit.
 * **Rollback.** Each phase is test code. Four phases (P2, P3, P4 and P5) also add one or two seams, each of which behaves in
   production exactly as today (R33).
