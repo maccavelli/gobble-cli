@@ -9,7 +9,8 @@ import (
 	"runtime"
 	"strings"
 	"testing"
-	"time"
+
+	"github.com/maccavelli/gobble-cli/internal/testwait"
 )
 
 // fifo makes a FIFO at p with mkfifo(1), or skips where the platform
@@ -24,18 +25,13 @@ func fifo(t *testing.T, p string) {
 	}
 }
 
-// bounded runs f, failing the test when it has not returned by deadline.
-func bounded(t *testing.T, deadline time.Duration, f func() error) error {
+// bounded runs f, and fails the test through the hang guard, which waits
+// until the test's own deadline, if f never returns (0095-MADR T9, R15).
+func bounded(t *testing.T, f func() error) error {
 	t.Helper()
 	done := make(chan error, 1)
 	go func() { done <- f() }()
-	select {
-	case err := <-done:
-		return err
-	case <-time.After(deadline):
-		t.Fatalf("still blocked after %v", deadline)
-		return nil
-	}
+	return testwait.For(t, "the call under test to return", done)
 }
 
 // Each regular-file reader reads a regular file, refuses a directory, and
@@ -95,7 +91,7 @@ func TestReadRegularRefusesFIFO(t *testing.T) {
 		"ReadRegularFile":       func() error { _, err := ReadRegularFile(filepath.Join(dir, "pipe"), 1024); return err },
 	}
 	for what, read := range readers {
-		if err := bounded(t, 2*time.Second, read); !errors.Is(err, ErrNotRegular) {
+		if err := bounded(t, read); !errors.Is(err, ErrNotRegular) {
 			t.Errorf("%s(pipe) = %v, want ErrNotRegular", what, err)
 		}
 	}

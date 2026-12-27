@@ -6,7 +6,6 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
-	"time"
 
 	"golang.org/x/sys/windows"
 )
@@ -90,7 +89,7 @@ func TestReadRegularFileSurvivesAHeldHandle(t *testing.T) {
 func bounded2(t *testing.T, f func() ([]byte, error)) ([]byte, error) {
 	t.Helper()
 	var data []byte
-	err := bounded(t, 10*time.Second, func() error {
+	err := bounded(t, func() error {
 		var err error
 		data, err = f()
 		return err

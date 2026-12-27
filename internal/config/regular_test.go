@@ -9,9 +9,9 @@ import (
 	"runtime"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/maccavelli/gobble-cli/internal/fsx"
+	"github.com/maccavelli/gobble-cli/internal/testwait"
 )
 
 // fifo makes a FIFO at p with mkfifo(1), or skips where the platform
@@ -29,19 +29,16 @@ func fifo(t *testing.T, p string) {
 	}
 }
 
-// within runs f, failing the test when it has not returned by deadline.
-func within(t *testing.T, deadline time.Duration, f func()) {
+// within runs f, and fails the test through the hang guard, which waits
+// until the test's own deadline, if f never returns (0095-MADR T9, R15).
+func within(t *testing.T, f func()) {
 	t.Helper()
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
 		f()
 	}()
-	select {
-	case <-done:
-	case <-time.After(deadline):
-		t.Fatalf("still blocked after %v", deadline)
-	}
+	testwait.For(t, "the call under test to return", done)
 }
 
 // refused is the diagnostic about file whose text holds reason, or fails.
@@ -62,7 +59,7 @@ func TestResolveRefusesFIFO(t *testing.T) {
 	file := filepath.Join(l.project, ".gobble", "settings.yaml")
 	fifo(t, file)
 	var ds []Diagnostic
-	within(t, time.Second, func() { _, ds = Resolve(Options{ConfigDir: l.config, Cwd: l.project}) })
+	within(t, func() { _, ds = Resolve(Options{ConfigDir: l.config, Cwd: l.project}) })
 	refused(t, ds, file, "not a regular file")
 }
 
@@ -98,7 +95,7 @@ func TestResolveDevZero(t *testing.T) {
 		t.Skipf("cannot make a symlink here: %v", err)
 	}
 	var ds []Diagnostic
-	within(t, time.Second, func() { _, ds = Resolve(Options{ConfigDir: l.config, Cwd: l.project}) })
+	within(t, func() { _, ds = Resolve(Options{ConfigDir: l.config, Cwd: l.project}) })
 	refused(t, ds, file, "not a regular file")
 }
 
@@ -121,7 +118,7 @@ func TestEditorsRefuseFIFO(t *testing.T) {
 			file := filepath.Join(dir, "settings.yaml")
 			fifo(t, file)
 			var err error
-			within(t, time.Second, func() { err = run(file) })
+			within(t, func() { err = run(file) })
 			if !errors.Is(err, fsx.ErrNotRegular) {
 				t.Errorf("%s of a FIFO = %v, want fsx.ErrNotRegular", name, err)
 			}

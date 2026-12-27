@@ -9,7 +9,10 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
+
+	"github.com/maccavelli/gobble-cli/internal/testwait"
 )
 
 // noTemps fails the test when dir holds a temporary file of CreateNew's.
@@ -165,35 +168,46 @@ func TestCreateNewTempRemoval_0079(t *testing.T) {
 		noTemps(t, dir)
 	})
 	// A transient error that never clears is retried only until the window
-	// passes, then the create reports ErrTempLeft; the test is bounded, so a
-	// lost deadline fails it rather than hanging (0079-MADR J8b).
+	// passes, then the create reports ErrTempLeft (0079-MADR J8b). It runs in
+	// a synctest bubble (0095-MADR T1, R25): the retry sleeps are virtual, so
+	// the retries are exact. With a 50 ms window the pauses are 1, 2, 4, 8,
+	// 16 and 32 ms, 63 ms in all, and the removal is tried 7 times, the last
+	// at 63 ms, the first attempt past the window. A window that did not
+	// bound the loop would never let it end, and the hang guard would name
+	// the wait. The guard is made before the bubble (0095-MADR R41 (6)).
 	t.Run("transient_forever", func(t *testing.T) {
 		old := renameWindow
 		renameWindow = 50 * time.Millisecond
 		t.Cleanup(func() { renameWindow = old })
 		busy := errors.New("planted: in use for ever")
 		var calls atomic.Int32
-		t.Cleanup(SetRemoveTemp(func(string) error {
-			calls.Add(1)
-			return busy
-		}, func(err error) bool { return errors.Is(err, busy) }))
 		p := filepath.Join(t.TempDir(), "models.json")
-		done := make(chan error, 1)
-		start := time.Now()
-		go func() { done <- CreateNew(p, data, 0o600) }()
-		select {
-		case err := <-done:
-			if elapsed := time.Since(start); elapsed > 2*time.Second {
-				t.Errorf("returned after %v, want about the 50 ms window", elapsed)
+		g := testwait.New(t)
+		synctest.Test(t, func(t *testing.T) {
+			// The removal stub is set inside the bubble so that it can see
+			// the bubble's test end: a CreateNew the hang guard has given up
+			// on (a window that bounded nothing) is let go, by a removal
+			// that succeeds, and does not keep the bubble alive for ever.
+			t.Cleanup(SetRemoveTemp(func(string) error {
+				calls.Add(1)
+				if t.Context().Err() != nil {
+					return fs.ErrNotExist // gone: the loop counts that as removed
+				}
+				return busy
+			}, func(err error) bool { return errors.Is(err, busy) }))
+			done := make(chan error, 1)
+			start := time.Now()
+			go func() { done <- CreateNew(p, data, 0o600) }()
+			err := g.For(t, "CreateNew to stop retrying the removal", done)
+			if elapsed := time.Since(start); elapsed != 63*time.Millisecond {
+				t.Errorf("returned after %v of virtual time, want 63ms: the pauses up to the first attempt past the 50 ms window", elapsed)
 			}
 			if !errors.Is(err, ErrTempLeft) || !errors.Is(err, busy) {
 				t.Errorf("err %v, want ErrTempLeft wrapping the transient error", err)
 			}
-			if n := calls.Load(); n < 2 {
-				t.Errorf("%d removals, want more than one", n)
+			if n := calls.Load(); n != 7 {
+				t.Errorf("%d removals, want 7", n)
 			}
-		case <-time.After(5 * time.Second):
-			t.Fatalf("CreateNew still retrying after 5 s (%d removals): the window is not bounding it", calls.Load())
-		}
+		})
 	})
 }

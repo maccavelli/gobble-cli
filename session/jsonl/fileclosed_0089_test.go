@@ -9,12 +9,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/maccavelli/gobble-cli/internal/testwait"
 	"github.com/maccavelli/gobble-cli/session"
 )
-
-// closedBound fails a leg whose append or close does not return; no result
-// is decided by it.
-const closedBound = 5 * time.Second
 
 // A closed log is never reopened, created or written: an append after its
 // close is refused before any write (0089-MADR BR60, E9); a close with a
@@ -120,13 +117,8 @@ func fileClosedHeldPastDeadline(t *testing.T) {
 	go func() {
 		closed <- fl.CloseBy(time.Now().Add(50*time.Millisecond), func(err error) { lates <- err })
 	}()
-	select {
-	case err := <-closed:
-		if !errors.Is(err, ErrCloseDeferred) {
-			t.Fatalf("[BR62] CloseBy past its deadline gave %v; want ErrCloseDeferred", err)
-		}
-	case <-time.After(closedBound):
-		t.Fatal("[BR62] CloseBy did not return while the write was held")
+	if err := testwait.For(t, "[BR62] CloseBy to return while the write was held", closed); !errors.Is(err, ErrCloseDeferred) {
+		t.Fatalf("[BR62] CloseBy past its deadline gave %v; want ErrCloseDeferred", err)
 	}
 	select {
 	case <-h.release:
@@ -136,14 +128,9 @@ func fileClosedHeldPastDeadline(t *testing.T) {
 
 	later := make(chan error, 1)
 	go func() { later <- l.Append(t.Context(), model("bbbb0003", "bbbb0002")) }()
-	select {
-	case err := <-later:
-		if !errors.Is(err, errLogClosed) {
-			t.Errorf("[BR62,BR60] an append after CloseBy gave %v; want refused as closed", err)
-		}
-	case <-time.After(closedBound):
-		release()
-		t.Fatal("[BR62,BR60] an append after CloseBy waited behind the held write; want refused at once")
+	// The cleanup lets the held write go if the guard fails this wait.
+	if err := testwait.For(t, "[BR62,BR60] an append after CloseBy, refused at once and not behind the held write", later); !errors.Is(err, errLogClosed) {
+		t.Errorf("[BR62,BR60] an append after CloseBy gave %v; want refused as closed", err)
 	}
 	if l2, err := New(dir, Options{Flat: true}).Open(t.Context(), "s1"); err == nil {
 		_ = l2.Close()
@@ -156,13 +143,8 @@ func fileClosedHeldPastDeadline(t *testing.T) {
 	if err := <-appended; err != nil {
 		t.Errorf("[BR62] the held append returned %v; want nil (it was past both checks)", err)
 	}
-	select {
-	case err := <-lates:
-		if err != nil {
-			t.Errorf("[BR62] late got %v; want nil", err)
-		}
-	case <-time.After(closedBound):
-		t.Fatal("[BR62] late never ran after the write was let go")
+	if err := testwait.For(t, "[BR62] late to run after the write was let go", lates); err != nil {
+		t.Errorf("[BR62] late got %v; want nil", err)
 	}
 	l2, err := New(dir, Options{Flat: true}).Open(t.Context(), "s1")
 	if err != nil {

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"path"
 	"strings"
+	"sync/atomic"
 )
 
 // ErrBadGlob is the error of a glob with a malformed character class.
@@ -119,12 +120,14 @@ func (m matcher) match(rel string, dir bool) bool {
 // once: O(len(pat)·len(name)) (0037-MADR D11).
 func matchSegs(pat, name []string) bool {
 	np, nn := len(pat), len(name)
+	steps := int64(0)
 	w := nn + 1
 	t := make([]bool, (np+1)*w)
 	t[np*w+nn] = true
 	for i := np - 1; i >= 0; i-- {
 		row, next := t[i*w:(i+1)*w], t[(i+1)*w:(i+2)*w]
 		for j := nn; j >= 0; j-- {
+			steps++
 			switch {
 			case pat[i] == "**" && i == np-1:
 				row[j] = j < nn
@@ -137,8 +140,17 @@ func matchSegs(pat, name []string) bool {
 			}
 		}
 	}
+	if sink := globStepSink.Load(); sink != nil {
+		sink.Add(steps)
+	}
 	return t[0]
 }
+
+// globStepSink, when a test has set it, receives the number of table cells
+// each matchSegs call filled (0095-MADR S3, R28): a measure of the matcher's
+// work that no load can change. It is nil in production, where matchSegs adds
+// one atomic load at its end and nothing else.
+var globStepSink atomic.Pointer[atomic.Int64]
 
 // trailingEscape reports whether p ends in a backslash that escapes
 // nothing.

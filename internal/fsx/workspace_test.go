@@ -8,8 +8,11 @@ import (
 	"runtime"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/maccavelli/gobble-cli/internal/testwait"
 )
 
 // tree is a workspace root with a file, a sibling directory outside it
@@ -212,13 +215,33 @@ func TestWriteIsAtomic(t *testing.T) {
 	if err := w.WriteFile(p, oldText); err != nil {
 		t.Fatal(err)
 	}
-	done := make(chan struct{})
+	// On Windows a replace is refused while the reader has the file open and
+	// is retried until renameWindow has passed; with the reader reading
+	// without pause, a window of real time would decide whether a starved
+	// write gave up. So the window is an hour (0095-MADR T2, R23): the write
+	// retries until the reader's next gap, and the hang guard names a write
+	// that never finishes. On other systems the replace is never refused and
+	// the window is not reached.
+	oldWindow := renameWindow
+	renameWindow = time.Hour
+	t.Cleanup(func() { renameWindow = oldWindow })
+	// The reader runs until the writes are over, and each write waits for the
+	// reader to have made two more reads since the one before, so every
+	// write is bracketed by reads and no window of time sets how many there
+	// are (0095-MADR T6): the count is the measure.
+	done, stop := make(chan struct{}), make(chan struct{})
 	var bad []string
 	var mu sync.Mutex
+	var reads atomic.Int64
 	go func() {
 		defer close(done)
-		deadline := time.Now().Add(500 * time.Millisecond)
-		for time.Now().Before(deadline) {
+		for {
+			select {
+			case <-stop:
+				return
+			default:
+			}
+			reads.Add(1)
 			b, err := os.ReadFile(p) //nolint:gosec // test file
 			if err != nil {
 				continue // Windows refuses a read while the rename replaces the file
@@ -230,16 +253,26 @@ func TestWriteIsAtomic(t *testing.T) {
 			}
 		}
 	}()
+	var once sync.Once
+	end := func() { once.Do(func() { close(stop); <-done }) }
+	t.Cleanup(end)
 	for i := range 20 {
 		next := newText
 		if i%2 == 1 {
 			next = oldText
 		}
+		seen := reads.Load()
+		testwait.Until(t, "the reader to read twice between two writes", func() bool { return reads.Load() >= seen+2 })
 		if err := w.WriteFile(p, next); err != nil {
 			t.Fatal(err)
 		}
 	}
-	<-done
+	end()
+	if n := reads.Load(); n < 40 {
+		t.Fatalf("the reader made %d reads over 20 writes, want at least 40", n)
+	}
+	mu.Lock()
+	defer mu.Unlock()
 	if len(bad) > 0 {
 		t.Fatalf("a reader saw %d partial files, starting %q", len(bad), bad[0])
 	}

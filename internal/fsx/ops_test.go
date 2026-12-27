@@ -10,6 +10,8 @@ import (
 	"syscall"
 	"testing"
 	"time"
+
+	"github.com/maccavelli/gobble-cli/internal/testwait"
 )
 
 // A rename within a root is one; across roots, or when the rename fails as
@@ -101,7 +103,7 @@ func TestCopyRefusesFIFO(t *testing.T) {
 	w := Workspace{Roots: []string{dir}}
 	from, to := filepath.Join(dir, "pipe"), filepath.Join(dir, "copy")
 	fifo(t, from)
-	if err := bounded(t, 2*time.Second, func() error { return w.CopyFile(from, to) }); !errors.Is(err, ErrNotRegular) {
+	if err := bounded(t, func() error { return w.CopyFile(from, to) }); !errors.Is(err, ErrNotRegular) {
 		t.Fatalf("copy of a FIFO = %v, want ErrNotRegular", err)
 	}
 	if _, err := os.Lstat(to); !errors.Is(err, os.ErrNotExist) {
@@ -182,11 +184,9 @@ func TestLockPair(t *testing.T) {
 	}
 	done := make(chan struct{})
 	go func() { wg.Wait(); close(done) }()
-	select {
-	case <-done:
-	case <-time.After(10 * time.Second):
-		t.Fatal("LockPair deadlocked")
-	}
+	// A deadlock is named by the hang guard at the test's own deadline
+	// (0095-MADR T9, R6).
+	testwait.For(t, "the 200 LockPair callers to finish, or LockPair deadlocked", done)
 	unlock := LockPair(a, a) // the same path twice is one lock
 	unlock()
 }

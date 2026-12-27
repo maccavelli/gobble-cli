@@ -7,9 +7,9 @@ import (
 	"runtime"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/maccavelli/gobble-cli/internal/fsx"
+	"github.com/maccavelli/gobble-cli/internal/testwait"
 )
 
 // fifo makes a FIFO at p with mkfifo(1), or skips where the platform
@@ -24,19 +24,16 @@ func fifo(t *testing.T, p string) {
 	}
 }
 
-// within runs f, failing the test when it has not returned by deadline.
-func within(t *testing.T, deadline time.Duration, f func()) {
+// within runs f, and fails the test through the hang guard, which waits
+// until the test's own deadline, if f never returns (0095-MADR T9, R15).
+func within(t *testing.T, f func()) {
 	t.Helper()
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
 		f()
 	}()
-	select {
-	case <-done:
-	case <-time.After(deadline):
-		t.Fatalf("still blocked after %v", deadline)
-	}
+	testwait.For(t, "the call under test to return", done)
 }
 
 // permissions.json and the trust file each refuse a FIFO at once, naming
@@ -61,7 +58,7 @@ func TestStoresRefuseFIFO(t *testing.T) {
 			path := filepath.Join(dir, name)
 			fifo(t, path)
 			var err error
-			within(t, time.Second, func() { _, err = load(path) })
+			within(t, func() { _, err = load(path) })
 			if !errors.Is(err, fsx.ErrNotRegular) || !strings.HasPrefix(err.Error(), name+": ") {
 				t.Errorf("Load of a FIFO = %v, want fsx.ErrNotRegular naming %s", err, name)
 			}

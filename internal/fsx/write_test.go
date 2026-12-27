@@ -170,20 +170,18 @@ func TestWriteNewFileAtomic(t *testing.T) {
 }
 
 // A replace that fails for a reason no holder causes, here a temporary file
-// that does not exist, returns at once, well inside the window, on every
-// platform (0067-MADR X4, D4; 0067-PLAN deviation 1).
+// that does not exist, returns at once, without retrying, on every platform
+// (0067-MADR X4, D4; 0067-PLAN deviation 1). The window is an hour (0095-MADR
+// T2, R23): a replace that retried would not return, and the hang guard
+// would name the call at the test's deadline.
 func TestReplaceFileNotTransient(t *testing.T) {
 	dir := t.TempDir()
 	old := renameWindow
-	renameWindow = 5 * time.Second
+	renameWindow = time.Hour
 	t.Cleanup(func() { renameWindow = old })
-	start := time.Now()
-	err := bounded(t, 10*time.Second, func() error {
+	err := bounded(t, func() error {
 		return ReplaceFile(filepath.Join(dir, ".missing.tmp"), filepath.Join(dir, "auth.json"))
 	})
-	if elapsed := time.Since(start); elapsed > time.Second {
-		t.Errorf("ReplaceFile of a missing file took %v; want an immediate return, inside the %v window", elapsed, renameWindow)
-	}
 	if !errors.Is(err, fs.ErrNotExist) {
 		t.Fatalf("ReplaceFile of a missing file = %v; want not-exist", err)
 	}

@@ -7,9 +7,9 @@ import (
 	"runtime"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/maccavelli/gobble-cli/internal/fsx"
+	"github.com/maccavelli/gobble-cli/internal/testwait"
 )
 
 // auth.json as a FIFO is refused at once, naming the file; a missing one is
@@ -31,15 +31,13 @@ func TestLoadRefusesFIFO(t *testing.T) {
 		_, err := Load(path)
 		done <- err
 	}()
-	select {
-	case err := <-done:
-		// D1's text names the path, and a FIFO is not a permission cause, so
-		// no command (0092-MADR D1, X7; 0092-PLAN P2 step 7).
-		if !errors.Is(err, fsx.ErrNotRegular) || !strings.HasPrefix(err.Error(), "cannot read "+path+": ") ||
-			strings.Contains(err.Error(), "gobble doctor") {
-			t.Errorf("Load of a FIFO = %v, want fsx.ErrNotRegular naming %s, with no command", err, path)
-		}
-	case <-time.After(time.Second):
-		t.Fatal("still blocked after 1s")
+	// The hang guard waits until the test's own deadline: a Load that opened
+	// the FIFO blocking would never return (0095-MADR T9, R5).
+	err := testwait.For(t, "Load of a FIFO to refuse it", done)
+	// D1's text names the path, and a FIFO is not a permission cause, so
+	// no command (0092-MADR D1, X7; 0092-PLAN P2 step 7).
+	if !errors.Is(err, fsx.ErrNotRegular) || !strings.HasPrefix(err.Error(), "cannot read "+path+": ") ||
+		strings.Contains(err.Error(), "gobble doctor") {
+		t.Errorf("Load of a FIFO = %v, want fsx.ErrNotRegular naming %s, with no command", err, path)
 	}
 }

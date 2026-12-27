@@ -4,8 +4,8 @@ import (
 	"errors"
 	"path"
 	"strings"
+	"sync/atomic"
 	"testing"
-	"time"
 )
 
 // The examples of git's PATTERN FORMAT (git-scm.com/docs/gitignore), and
@@ -96,7 +96,7 @@ func TestGlobErrors(t *testing.T) {
 	}
 }
 
-// F10's patterns match as before, each within 50 ms: a run of "**" is one
+// F10's patterns match as before, each within a step bound: a run of "**" is one
 // segment once compiled, and a "**" between others is matched once per
 // pair of positions (0037-MADR D11).
 func TestGlobLinear(t *testing.T) {
@@ -121,10 +121,21 @@ func TestGlobLinear(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		start := time.Now()
+		var steps atomic.Int64
+		globStepSink.Store(&steps)
 		got := g.Match(c.rel, false)
-		if d := time.Since(start); d > 50*time.Millisecond {
-			t.Errorf("%q against %d segments took %v, want within 50ms", c.pattern, strings.Count(c.rel, "/")+1, d)
+		globStepSink.Store(nil)
+		// The linear-time claim, counted and not timed (0095-MADR R20,
+		// R28): the matcher fills one table cell per pair of pattern
+		// segment and name position (the name's count plus one for the
+		// empty tail), so no more than the product of the two counts. The
+		// base matcher fills exactly that many.
+		nSegs := strings.Count(c.rel, "/") + 1
+		bound := int64(len(g.alts[0].segs)) * int64(nSegs+1)
+		if n := steps.Load(); n > bound {
+			t.Errorf("%q against %d segments took %d matcher steps, want at most %d (pattern segments times name segments plus one)", c.pattern, nSegs, n, bound)
+		} else if n == 0 {
+			t.Errorf("%q against %d segments counted no matcher steps: the counter is not reached", c.pattern, nSegs)
 		}
 		if got != c.want {
 			t.Errorf("%q against %d segments = %v, want %v", c.pattern, strings.Count(c.rel, "/")+1, got, c.want)

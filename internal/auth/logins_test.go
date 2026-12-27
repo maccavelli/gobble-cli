@@ -5,8 +5,10 @@ import (
 	"errors"
 	"path/filepath"
 	"testing"
+	"testing/synctest"
 	"time"
 
+	"github.com/maccavelli/gobble-cli/internal/testwait"
 	"github.com/maccavelli/gobble-cli/llm/provider"
 )
 
@@ -50,7 +52,10 @@ func TestRefreshLockSeparate(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer unlock()
-	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
+	// No bound of its own: the hang guard ends the context at the test's own
+	// deadline, naming the wait, if a Save waited behind the refresh lock
+	// (0095-MADR T9, R5).
+	ctx, cancel := testwait.Context(t, "Save and the other provider's lock while the refresh lock is held")
 	defer cancel()
 	if err := l.Save(ctx, "grok", &provider.Login{Access: "a", Refresh: "r"}); err != nil {
 		t.Fatalf("Save while the refresh lock is held: %v", err)
@@ -96,22 +101,41 @@ func TestLogins_LockRefreshFreeWithDoneContext(t *testing.T) {
 // A lock another process holds, tried with a context already done, fails at
 // once with an error that wraps the context's, which is how the SDK tells a
 // held lock (auth.RefreshLocker; 0068-MADR V3; a guard, plant P10).
+//
+// "At once" is no virtual time at all (0095-MADR R3, R25, T1): the call runs in
+// a synctest bubble, where the retry timer is virtual and flock does not
+// block, so the bubble settles. A lock that waited its policy out instead of
+// seeing the done context would take 60 s of virtual time and return no
+// context error; it runs behind the hang guard, made before the bubble, so a
+// call that never returned is named.
 func TestLogins_LockRefreshHeldWithDoneContext(t *testing.T) {
 	l := Logins{Path: filepath.Join(t.TempDir(), "auth.json")}
-	unlock, err := l.LockRefresh(t.Context(), "grok")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer unlock()
-	done, cancel := context.WithCancel(t.Context())
-	cancel()
-	start := time.Now()
-	second, err := l.LockRefresh(done, "grok")
-	if err == nil {
-		second()
-		t.Fatal("a held lock was taken")
-	}
-	if !errors.Is(err, context.Canceled) || time.Since(start) > time.Second {
-		t.Errorf("a held lock with a done context: %v after %s; want an error wrapping context.Canceled, at once", err, time.Since(start))
-	}
+	g := testwait.New(t)
+	synctest.Test(t, func(t *testing.T) {
+		unlock, err := l.LockRefresh(t.Context(), "grok")
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer unlock()
+		done, cancel := context.WithCancel(t.Context())
+		cancel()
+		start := time.Now()
+		type result struct {
+			unlock func()
+			err    error
+		}
+		got := make(chan result, 1)
+		go func() {
+			second, err := l.LockRefresh(done, "grok")
+			got <- result{second, err}
+		}()
+		r := g.For(t, "the second LockRefresh to return", got)
+		if r.err == nil {
+			r.unlock()
+			t.Fatal("a held lock was taken")
+		}
+		if took := time.Since(start); !errors.Is(r.err, context.Canceled) || took != 0 {
+			t.Errorf("a held lock with a done context: %v after %s of virtual time; want an error wrapping context.Canceled, with no wait", r.err, took)
+		}
+	})
 }

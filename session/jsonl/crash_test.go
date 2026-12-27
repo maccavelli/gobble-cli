@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/maccavelli/gobble-cli/internal/testwait"
 	"github.com/maccavelli/gobble-cli/session"
 )
 
@@ -207,19 +208,23 @@ func killedWriter(t *testing.T, mode string, acks int) {
 
 // openUnlocked opens a session whose writer was killed. Unix releases a dead
 // holder's flock at once; Windows releases LockFileEx's lock after the
-// process ends, with no stated bound. So ErrLocked alone is retried, for at
-// most 5 s (0037-PLAN-session-store-durability.md C10).
+// process ends, with no stated bound. So ErrLocked alone is retried, with no
+// bound of its own: the hang guard fails the test, naming the wait, at the
+// test's deadline if the lock is never released (0037-PLAN-session-store-
+// durability.md C10; 0095-MADR T9, R5).
 func openUnlocked(t *testing.T, s *Store, id session.ID) session.Log {
 	t.Helper()
-	deadline := time.Now().Add(5 * time.Second)
-	for {
-		l, err := s.Open(t.Context(), id)
+	var l session.Log
+	testwait.Until(t, "the killed writer's session lock to be released", func() bool {
+		var err error
+		l, err = s.Open(t.Context(), id)
 		if err == nil {
-			return l
+			return true
 		}
-		if _, locked := errors.AsType[*session.ErrLocked](err); !locked || time.Now().After(deadline) {
+		if _, locked := errors.AsType[*session.ErrLocked](err); !locked {
 			t.Fatalf("open after the kill: %v", err)
 		}
-		time.Sleep(50 * time.Millisecond)
-	}
+		return false
+	})
+	return l
 }
