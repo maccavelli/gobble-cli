@@ -1,6 +1,6 @@
 ---
-status: in-progress
-date: 2026-12-22
+status: complete
+date: 2026-12-27
 associated-madr: "0085-MADR-adopt-go-llmprovider-sdk-v1-35-2.md"
 ---
 <!-- markdownlint-disable MD013 MD024 MD033 MD036 MD060 -->
@@ -870,3 +870,32 @@ Built on HEAD `72064a9`, which moved to `f81c306` during the pass (records only,
   edit 0 file(s)". Run again after this entry was written, with the same results.
 * **Not done in this pass:** a commit (the coordinator's); the coordinator's re-review; steps 3.6 to 3.8; a test that holds a
   directory open past the job's end; any measure of whether `_remove_tmp`'s retry is still needed now that the wait works.
+  *(Annotated 2026-12-27: steps 3.6 to 3.8 are recorded below.)*
+
+### Phase 3, steps 3.6 to 3.8: the owner's live check (2026-12-27)
+
+* **The run.** The owner ran `scripts/check_plan_session.py` (S55: the agent ran neither the binary nor the script) against the
+  owner's ChatGPT plan, with `OPENAI_API_KEY` unset, on macOS. The binary was built from `origin/main` at `e9777de` and reports
+  `gobble 0.14.0-3-ge9777de` (`v0.14.0` plus three commits). The script's exit was 0 (S53).
+* **The result file**, read by field (S54 and S55; no credential line is quoted, and the result's credential words are not
+  copied here): `schema` 1, `platform` `darwin`, `exit` 0, `openaiKeyInEnv` false, `tempDirKept` false, `treeCleanup` empty,
+  `log` {`records` 1, `rolled` false, `identityUnavailable` false, `skippedLines` 0}, `acp` {`agentRequests` 0, `droppedAnswers` 0,
+  `droppedNotifications` 4}.
+* **Verdicts (S25 to S27).**
+
+| Check | Verdict | Fields |
+| :--- | :--- | :--- |
+| Listing (S25) | `pass` | `listing.state` `live`, `rows` 9 (nine plan models listed), `failureRecord` false, `reason` empty |
+| Quota (S26) | `pass` | the prompt was not answered; `kind` `quota`, `limit` `plan`, `code` `subscription_sharing_usage_limit_exceeded`, `recordKind` `quota`, `recordRetries` 0, `records` 1, `retryNotices` 0, `actionWords` true, `noteSet` false (S34: no output-limit note for a plan limit), `attempts` null |
+| Title (S26) | `not eligible` | `title.eligible` false: `consent` true, `listed` false; the configured `smallModel` is not an `openai` plan model, so S26's eligibility rule does not hold. Recorded as such; it does not hold the PLAN (step 3.7) |
+
+* **Read against the rows.** S25: the credential gate passed (the run was not `not run`) and the listing is the plan's own, live,
+  with no failure record. S26: the spent plan was refused as a terminal quota with plan limit and code, one call record, no retry
+  and no retry notice, with the action words shown and no output-limit note. S27 did not apply: the plan's limit was spent, so
+  quota is `pass`, not `not reached`. S53: every verdict is passing, so the exit is 0.
+* **Step 3.8 (S56).** The closing comment for #20 is drafted, verdict words and commits only, for the owner to post and then close
+  #20 (the listing and quota verdicts are not `fail`, so #20 may close). It has not been posted. Its denyscan and redact dry run
+  are the coordinator's to run on the path before posting.
+* **Completion.** The PLAN's exit holds: no blocker; the self-test green on this macOS machine, the Linux machine and a Windows
+  laptop, and 74 plants, 73 caught and one equivalent (passes 1 to 5); the listing verdict `pass`; the quota verdict `pass`; the
+  title verdict `not eligible`. Status `complete`. The six follow-ups above stay unbuilt: none is a row of this record.
