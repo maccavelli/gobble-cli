@@ -6,8 +6,9 @@ import (
 	"io"
 	"sync/atomic"
 	"testing"
-	"time"
 
+	"github.com/maccavelli/gobble-cli/acpclient"
+	"github.com/maccavelli/gobble-cli/internal/testwait"
 	"github.com/maccavelli/gobble-cli/llm/provider"
 )
 
@@ -38,18 +39,22 @@ func gatedStub(in keysIn, c *countedFlush) *terminalInput {
 	return ti
 }
 
-// A49 (rows R80, R81, R84, R132).
+// A49 (rows R80, R81, R84, R132). (2026-12-27, 0095-PLAN P2 step 5: each
+// give-up follows the read's start, not 100 ms of real time; each wait is
+// the hang guard's.)
 func TestFlushAtGiveUp(t *testing.T) {
 	t.Run("a withdrawn permission request", func(t *testing.T) {
 		var c countedFlush
+		in := newSentIn()
 		ls := permissionSession(t, &countedChunks{}, "")
-		ls.keys = gatedStub(&sentIn{results: make(chan stubResult)}, &c)
+		ls.keys = gatedStub(in, &c)
 		ctx, cancel := context.WithCancel(t.Context())
-		go func() {
-			time.Sleep(100 * time.Millisecond)
-			cancel() // the agent withdrew the request
-		}()
-		if a := ls.askPermission(ctx, writeRequest()); a.OptionID != "" {
+		defer cancel()
+		answered := make(chan acpclient.PermissionAnswer, 1)
+		go func() { answered <- ls.askPermission(ctx, writeRequest()) }()
+		testwait.For(t, "the permission prompt's read", in.starts)
+		cancel() // the agent withdrew the request
+		if a := testwait.For(t, "the withdrawn request's answer", answered); a.OptionID != "" {
 			t.Fatalf("a withdrawn request answered %+v", a)
 		}
 		if n := c.n.Load(); n != 1 {
@@ -59,18 +64,22 @@ func TestFlushAtGiveUp(t *testing.T) {
 	t.Run("gobble auth login's paste prompt, ended by a loopback", func(t *testing.T) {
 		var c countedFlush
 		e, _, _ := pipeEnv(t)
-		e.termIn = gatedStub(&sentIn{results: make(chan stubResult)}, &c)
+		in := newSentIn()
+		e.termIn = gatedStub(in, &c)
+		loops := make(chan context.CancelFunc, 1)
 		replace(t, &signInWith, func(ctx context.Context, _ string, p provider.Prompter, _ provider.SignInOptions, _ provider.LoginStore) (provider.Credential, error) {
 			loop, cancel := context.WithCancel(ctx)
 			defer cancel()
-			go func() {
-				time.Sleep(100 * time.Millisecond)
-				cancel() // the loopback arrives first
-			}()
+			loops <- cancel
 			_, _ = p.Input(loop, "Paste the redirect URL")
 			return provider.Credential{}, errLoopback
 		})
-		if err := e.loginWith(e.ctx, "grok", false, nil); !errors.Is(err, errLoopback) {
+		signedIn := make(chan error, 1)
+		go func() { signedIn <- e.loginWith(e.ctx, "grok", false, nil) }()
+		loopback := testwait.For(t, "the sign-in's start", loops)
+		testwait.For(t, "the paste prompt's read", in.starts)
+		loopback() // the loopback arrives first
+		if err := testwait.For(t, "the sign-in's end", signedIn); !errors.Is(err, errLoopback) {
 			t.Fatalf("the sign-in: %v", err)
 		}
 		if n := c.n.Load(); n != 1 {
@@ -79,14 +88,16 @@ func TestFlushAtGiveUp(t *testing.T) {
 	})
 	t.Run("a Ctrl+C give-up flushes nothing", func(t *testing.T) {
 		var c countedFlush
-		ti := gatedStub(&sentIn{results: make(chan stubResult)}, &c)
+		in := newSentIn()
+		ti := gatedStub(in, &c)
 		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
 		q := &questions{ctx: ctx, in: ti, out: io.Discard}
-		go func() {
-			time.Sleep(100 * time.Millisecond)
-			cancel() // ls.ask's interrupt cancel
-		}()
-		if _, err := q.choose("Which?", []option{{"A", ""}, {"B", ""}}, 0); !errors.Is(err, errCancelled) {
+		chosen := make(chan error, 1)
+		go func() { _, err := q.choose("Which?", []option{{"A", ""}, {"B", ""}}, 0); chosen <- err }()
+		testwait.For(t, "the menu's read", in.starts)
+		cancel() // ls.ask's interrupt cancel
+		if err := testwait.For(t, "the interrupted menu's return", chosen); !errors.Is(err, errCancelled) {
 			t.Fatalf("the interrupted menu: %v", err)
 		}
 		if n := c.n.Load(); n != 0 {

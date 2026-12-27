@@ -17,8 +17,10 @@ import (
 
 	"github.com/maccavelli/go-tui-lib/v2/inline"
 
+	"github.com/maccavelli/gobble-cli/acpclient"
 	"github.com/maccavelli/gobble-cli/acpclient/acptest"
 	"github.com/maccavelli/gobble-cli/internal/cli/term"
+	"github.com/maccavelli/gobble-cli/internal/testwait"
 	"github.com/maccavelli/gobble-cli/llm/provider"
 )
 
@@ -70,6 +72,202 @@ func (c *readCount) read(fd int, p []byte) (int, error) {
 	return unix.Read(fd, p)
 }
 
+// gateWait is one wait a term.Gated reader entered, told by its Waiting
+// seam: whether the gate was open (the terminal in the wait), whether the
+// wake pipe then held a byte, how many read(2) calls the reader had made by
+// then, and its place among the seams' events.
+type gateWait struct {
+	gated bool
+	woken bool
+	reads int64
+	seq   int64
+}
+
+// gateClose is one Close, told by the Closed seam: what it reported, and
+// its place among the seams' events. Every wait on the terminal entered
+// before the close came earlier: Close returns only once the waiter has
+// left such a wait.
+type gateClose struct {
+	took bool
+	seq  int64
+}
+
+// gateSeams gives a test a term.Gated reader's Waiting and Closed seams
+// (0095-MADR R27, seam S2), and counts its read(2) calls, so a test proves
+// where a read is by an event, never by a window of real time. A send that
+// finds its channel full is dropped; no test enters that many waits.
+type gateSeams struct {
+	t      *testing.T
+	reads  atomic.Int64
+	seq    atomic.Int64
+	waits  chan gateWait
+	closes chan gateClose
+}
+
+func newGateSeams(t *testing.T) *gateSeams {
+	return &gateSeams{t: t, waits: make(chan gateWait, 256), closes: make(chan gateClose, 256)}
+}
+
+// on is o with the seams set, its Read counted.
+func (s *gateSeams) on(o term.GatedOptions) term.GatedOptions {
+	read := o.Read
+	if read == nil {
+		read = unix.Read
+	}
+	o.Read = func(fd int, p []byte) (int, error) {
+		n, err := read(fd, p)
+		s.reads.Add(1)
+		return n, err
+	}
+	o.Waiting = func(fds []int) {
+		e := gateWait{gated: len(fds) == 2, woken: readable(s.t, fds[len(fds)-1]), reads: s.reads.Load(), seq: s.seq.Add(1)}
+		select {
+		case s.waits <- e:
+		default:
+		}
+	}
+	o.Closed = func(took bool) {
+		select {
+		case s.closes <- gateClose{took: took, seq: s.seq.Add(1)}:
+		default:
+		}
+	}
+	return o
+}
+
+// waiting returns at the next wait on the terminal, the gate open, that
+// the reader enters after at least n read(2) calls, in a read that opened
+// the gate before it started; its wake pipe must be empty, so the wait
+// blocks until a byte or a wake comes.
+func (s *gateSeams) waiting(what string, n int64) gateWait {
+	s.t.Helper()
+	e := s.waitingAfter(what, n, 0)
+	if e.woken {
+		s.t.Fatalf("%s: the read waits with a byte in the wake pipe; want it drained, so the wait blocks", what)
+	}
+	return e
+}
+
+// closedAfter returns the next Close told after the seams' event numbered
+// seq: the close of the read that event's wait belongs to, or a later one.
+func (s *gateSeams) closedAfter(what string, seq int64) gateClose {
+	s.t.Helper()
+	for {
+		if c := testwait.For(s.t, what, s.closes); c.seq > seq {
+			return c
+		}
+	}
+}
+
+// waitingAfter returns at the next wait on the terminal, the gate open,
+// entered after at least n read(2) calls and after the seams' event
+// numbered seq, such as a Close: so not a wait of the read that close
+// ended. Its wake pipe is not checked: a read that goes on in the same
+// read(2) loop can meet the next opening's wake there.
+func (s *gateSeams) waitingAfter(what string, n, seq int64) gateWait {
+	s.t.Helper()
+	for {
+		e := testwait.For(s.t, what, s.waits)
+		if e.gated && e.reads >= n && e.seq > seq {
+			return e
+		}
+	}
+}
+
+// started is a giveUp's started: the read's wait on the terminal.
+func (s *gateSeams) started(what string) func() {
+	return func() {
+		s.t.Helper()
+		s.waiting(what, 0)
+	}
+}
+
+// parked returns at the next wait the reader enters on the wake pipe alone,
+// the gate closed: no byte on the terminal can make it return. Its wake
+// pipe must be empty, so it blocks and cannot spin (rows R127, R145, R146).
+// It is for a test that opens the gate again only after it: nothing else
+// may wake the reader meanwhile.
+func (s *gateSeams) parked(what string) {
+	s.t.Helper()
+	for {
+		e := testwait.For(s.t, what, s.waits)
+		if e.gated {
+			continue
+		}
+		if e.woken {
+			s.t.Fatalf("%s: the closed gate's wait starts with a byte in the wake pipe; want it drained, so it cannot spin", what)
+		}
+		return
+	}
+}
+
+// readable reports whether fd has bytes to read now, by poll(2) with no
+// wait; false, with the test marked failed, when that cannot be told.
+func readable(t *testing.T, fd int) bool {
+	fds := []unix.PollFd{{Fd: int32(fd), Events: unix.POLLIN}} //nolint:gosec // G115: a descriptor fits an int32
+	for {
+		n, err := unix.Poll(fds, 0)
+		if errors.Is(err, unix.EINTR) {
+			continue
+		}
+		if err != nil {
+			t.Errorf("poll descriptor %d: %v", fd, err)
+			return false
+		}
+		return n > 0 && fds[0].Revents&unix.POLLIN != 0
+	}
+}
+
+// endedBound is a context the test ends at an event, as a deadline ends
+// one: its Err is then context.DeadlineExceeded. It ends with its parent
+// too, with the parent's error, and its cancel ends it with
+// context.Canceled (0095-MADR T4; the test's side of seam S1, R26).
+type endedBound struct {
+	context.Context
+	done chan struct{}
+	once sync.Once
+	mu   sync.Mutex
+	err  error
+	stop func() bool
+}
+
+func newEndedBound(parent context.Context) *endedBound {
+	b := &endedBound{Context: parent, done: make(chan struct{})}
+	b.stop = context.AfterFunc(parent, func() { b.end(parent.Err()) })
+	return b
+}
+
+func (b *endedBound) end(err error) {
+	b.once.Do(func() {
+		b.mu.Lock()
+		b.err = err
+		b.mu.Unlock()
+		close(b.done)
+	})
+}
+
+// expire ends the bound as its deadline would.
+func (b *endedBound) expire() { b.end(context.DeadlineExceeded) }
+
+// cancel ends the bound as a cancel does; it is the bound's CancelFunc.
+func (b *endedBound) cancel() {
+	b.stop()
+	b.end(context.Canceled)
+}
+
+func (b *endedBound) Done() <-chan struct{} { return b.done }
+
+func (b *endedBound) Err() error {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.err
+}
+
+// pasteRead is a give-up's read: the paste prompt's question on q.
+func pasteRead(q *questions) func(context.Context) error {
+	return func(ctx context.Context) error { _, err := q.inputContext(ctx, "Paste"); return err }
+}
+
 func writeTo(t *testing.T, w *os.File, s string) {
 	t.Helper()
 	if _, err := w.WriteString(s); err != nil {
@@ -78,31 +276,42 @@ func writeTo(t *testing.T, w *os.File, s string) {
 }
 
 // A42 (rows R128, R129, R145, R147, R150, R151): give-ups over the layer.
+//
+// (2026-12-27, 0095-PLAN P2 step 2: each give-up's cancel follows the read's
+// wait on the terminal, told by the Waiting seam (S2); each window is a wait
+// on the wake pipe alone, empty, then a check made at once; each bound is
+// the hang guard's.)
 func TestCancelableGiveUp(t *testing.T) {
 	t.Run("a program's give-up with nothing read drops nothing", func(t *testing.T) {
-		g, w := gatedPipe(t, term.GatedOptions{})
+		s := newGateSeams(t)
+		g, w := gatedPipe(t, s.on(term.GatedOptions{}))
 		ti := gatedInput(g, nil)
 		q := &questions{ctx: t.Context(), in: ti, out: io.Discard}
-		_ = giveUp(t, func(ctx context.Context) error { _, err := q.inputContext(ctx, "Paste"); return err })
+		_ = giveUp(t, s.started("the paste read's wait on the terminal"), pasteRead(q))
+		if c := testwait.For(t, "the gate's close at the give-up", s.closes); c.took {
+			t.Fatal("the gate's close reported a read; none was made")
+		}
 		writeTo(t, w, "next\n")
-		if s, err := lineWithin(t, ti, 3*time.Second); err != nil || s != "next" {
+		if s, err := nextLine(t, ti); err != nil || s != "next" {
 			t.Fatalf("the next line = %q, %v; want \"next\": nothing was read, so nothing is dropped", s, err)
 		}
 	})
 	t.Run("a Ctrl+C give-up with nothing read drops nothing", func(t *testing.T) {
-		g, w := gatedPipe(t, term.GatedOptions{})
+		s := newGateSeams(t)
+		g, w := gatedPipe(t, s.on(term.GatedOptions{}))
 		ti := gatedInput(g, nil)
 		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
 		q := &questions{ctx: ctx, in: ti, out: io.Discard}
-		go func() {
-			time.Sleep(100 * time.Millisecond)
-			cancel()
-		}()
-		if _, err := q.line(); !errors.Is(err, errCancelled) {
+		asked := make(chan error, 1)
+		go func() { _, err := q.line(); asked <- err }()
+		s.waiting("the question's wait on the terminal", 0)
+		cancel()
+		if err := testwait.For(t, "the interrupted question's return", asked); !errors.Is(err, errCancelled) {
 			t.Fatalf("the interrupted question: %v", err)
 		}
 		writeTo(t, w, "n\n")
-		if s, err := lineWithin(t, ti, 3*time.Second); err != nil || s != "n" {
+		if s, err := nextLine(t, ti); err != nil || s != "n" {
 			t.Fatalf("the next line = %q, %v; want \"n\"", s, err)
 		}
 	})
@@ -110,46 +319,51 @@ func TestCancelableGiveUp(t *testing.T) {
 	// until the next prompt waits.
 	t.Run("no read between a prompt's return and the next opening", func(t *testing.T) {
 		var c readCount
-		g, w := gatedPipe(t, term.GatedOptions{Read: c.read})
+		s := newGateSeams(t)
+		g, w := gatedPipe(t, s.on(term.GatedOptions{Read: c.read}))
 		ti := gatedInput(g, nil)
 		q := &questions{ctx: t.Context(), in: ti, out: io.Discard}
-		_ = giveUp(t, func(ctx context.Context) error { _, err := q.inputContext(ctx, "Paste"); return err })
+		_ = giveUp(t, s.started("the paste read's wait on the terminal"), pasteRead(q))
+		s.parked("the reader's wait after the give-up")
 		writeTo(t, w, "x\n")
-		time.Sleep(200 * time.Millisecond)
 		if n := c.n.Load(); n != 0 {
 			t.Fatalf("%d reads of the terminal with no prompt waiting; want none", n)
 		}
-		if s, err := lineWithin(t, ti, 3*time.Second); err != nil || s != "x" || c.n.Load() != 1 {
+		if s, err := nextLine(t, ti); err != nil || s != "x" || c.n.Load() != 1 {
 			t.Fatalf("the next line = %q, %v after %d reads; want \"x\" after one", s, err, c.n.Load())
 		}
 	})
 	// Row R145: with the gate closed and bytes ready, the wait does not
 	// return: it cannot spin. (2026-11-21, MADR D23, row R146: this is the
 	// case that catches a wake pipe not drained before a wait, plant 91.)
+	// (2026-12-27: the proof is the closed gate's wait itself: on the wake
+	// pipe alone, which is empty, so neither the bytes nor a stale wake can
+	// make it return.)
 	t.Run("a closed gate's wait does not return for bytes ready", func(t *testing.T) {
 		var returns atomic.Int64
-		g, w := gatedPipe(t, term.GatedOptions{Returned: func() { returns.Add(1) }})
+		s := newGateSeams(t)
+		g, w := gatedPipe(t, s.on(term.GatedOptions{Returned: func() { returns.Add(1) }}))
 		ti := gatedInput(g, nil)
 		q := &questions{ctx: t.Context(), in: ti, out: io.Discard}
-		_ = giveUp(t, func(ctx context.Context) error { _, err := q.inputContext(ctx, "Paste"); return err })
-		writeTo(t, w, "ready\n")
-		time.Sleep(50 * time.Millisecond)
+		_ = giveUp(t, s.started("the paste read's wait on the terminal"), pasteRead(q))
+		s.parked("the closed gate's wait")
 		before := returns.Load()
-		time.Sleep(200 * time.Millisecond)
+		writeTo(t, w, "ready\n")
 		if after := returns.Load(); after != before {
-			t.Fatalf("the closed gate's wait returned %d times in 200 ms with bytes ready; want none", after-before)
+			t.Fatalf("the closed gate's wait returned %d times with bytes ready; want none", after-before)
 		}
-		if s, err := lineWithin(t, ti, 3*time.Second); err != nil || s != "ready" {
+		if s, err := nextLine(t, ti); err != nil || s != "ready" {
 			t.Fatalf("the next line = %q, %v; want \"ready\"", s, err)
 		}
 	})
 	// Row R147: a parked ask, then a 256-byte read: what it cannot take stays
 	// in pending, where discard() reaches it.
 	t.Run("the gated ask is lineBuf, so discard reaches the rest", func(t *testing.T) {
-		g, w := gatedPipe(t, term.GatedOptions{})
+		s := newGateSeams(t)
+		g, w := gatedPipe(t, s.on(term.GatedOptions{}))
 		ti := gatedInput(g, nil)
 		q := &questions{ctx: t.Context(), in: ti, out: io.Discard}
-		_ = giveUp(t, func(ctx context.Context) error { _, err := q.inputContext(ctx, "Paste"); return err })
+		_ = giveUp(t, s.started("the paste read's wait on the terminal"), pasteRead(q))
 		writeTo(t, w, strings.Repeat("p", 400))
 		buf := make([]byte, 256)
 		if n, err := ti.Read(t.Context(), buf); err != nil || n != 256 {
@@ -157,7 +371,7 @@ func TestCancelableGiveUp(t *testing.T) {
 		}
 		ti.discard()
 		writeTo(t, w, "z")
-		bounded, stop := context.WithTimeout(t.Context(), 3*time.Second)
+		bounded, stop := testwait.Context(t, "the read after discard")
 		defer stop()
 		if n, err := ti.Read(bounded, buf); err != nil || string(buf[:n]) != "z" {
 			t.Fatalf("after discard the read gave %q, %v; want \"z\" alone", buf[:n], err)
@@ -165,13 +379,12 @@ func TestCancelableGiveUp(t *testing.T) {
 	})
 	// Row R151: with no gate, D13's drop holds as built.
 	t.Run("no gate: a program's give-up drops its completion", func(t *testing.T) {
-		ti, pw := pipeInput(t)
+		ti, pw, starts := pipeInput(t)
 		q := &questions{ctx: t.Context(), in: ti, out: io.Discard}
-		_ = giveUp(t, func(ctx context.Context) error { _, err := q.inputContext(ctx, "Paste"); return err })
-		write(pw, "hello\n")
-		time.Sleep(100 * time.Millisecond)
+		_ = giveUp(t, startedOn(t, "the paste read of the pipe", starts), pasteRead(q))
+		testwait.For(t, "the given-up read taking hello", writeTaken(pw, "hello\n"))
 		write(pw, "next\n")
-		if s, err := lineWithin(t, ti, 3*time.Second); err != nil || s != "next" {
+		if s, err := nextLine(t, ti); err != nil || s != "next" {
 			t.Fatalf("the next line = %q, %v; want \"next\"", s, err)
 		}
 	})
@@ -182,26 +395,29 @@ func TestCancelableGiveUp(t *testing.T) {
 		program    bool
 	}{{"a race completion, the program's give-up", "next", true}, {"a race completion, Ctrl+C", "raced", false}} {
 		t.Run(c.name, func(t *testing.T) {
-			in := &sentIn{results: make(chan stubResult)}
+			in := newSentIn()
 			ti := newTerminalInput(in, nil)
 			ti.gate = tookGate{}
 			qctx, qcancel := context.WithCancel(t.Context())
 			defer qcancel()
 			q := &questions{ctx: qctx, in: ti, out: io.Discard}
 			if c.program {
-				_ = giveUp(t, func(ctx context.Context) error { _, err := q.inputContext(ctx, "Paste"); return err })
+				_ = giveUp(t, startedOn(t, "the paste read", in.starts), pasteRead(q))
 			} else {
+				asked := make(chan struct{})
 				go func() {
-					time.Sleep(100 * time.Millisecond)
-					qcancel()
+					_, _ = q.line()
+					close(asked)
 				}()
-				_, _ = q.line()
+				testwait.For(t, "the question's read", in.starts)
+				qcancel()
+				testwait.For(t, "the interrupted question's return", asked)
 			}
 			go func() {
 				in.results <- stubResult{b: "raced\n"}
 				in.results <- stubResult{b: "next\n"}
 			}()
-			if s, err := lineWithin(t, ti, 3*time.Second); err != nil || s != c.want {
+			if s, err := nextLine(t, ti); err != nil || s != c.want {
 				t.Fatalf("the next line = %q, %v; want %q", s, err, c.want)
 			}
 		})
@@ -222,21 +438,29 @@ func TestCancelableGiveUp(t *testing.T) {
 
 // A47 (row R140): a timed wait of the same caller over the layer reads
 // nothing; the bytes written after come whole to its next read.
+// (2026-12-27, 0095-PLAN P2 step 2: the timed wait is a bound the test ends
+// once the read waits on the terminal, and the window after it is the
+// closed gate's wait on the empty wake pipe.)
 func TestCancelableTimedWait(t *testing.T) {
 	var c readCount
-	g, w := gatedPipe(t, term.GatedOptions{Read: c.read})
+	s := newGateSeams(t)
+	g, w := gatedPipe(t, s.on(term.GatedOptions{Read: c.read}))
 	ti := gatedInput(g, nil)
-	ctx, cancel := context.WithTimeout(t.Context(), 50*time.Millisecond)
-	defer cancel()
-	if _, err := ti.Read(ctx, make([]byte, 16)); !errors.Is(err, context.DeadlineExceeded) {
+	bound := newEndedBound(t.Context())
+	defer bound.cancel()
+	timed := make(chan error, 1)
+	go func() { _, err := ti.Read(bound, make([]byte, 16)); timed <- err }()
+	s.waiting("the timed read's wait on the terminal", 0)
+	bound.expire()
+	if err := testwait.For(t, "the timed wait's return", timed); !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatalf("the timed wait: %v", err)
 	}
+	s.parked("the reader's wait after the timed wait")
 	writeTo(t, w, "kept")
-	time.Sleep(150 * time.Millisecond)
 	if n := c.n.Load(); n != 0 {
 		t.Fatalf("%d reads after the timed wait ended; want none", n)
 	}
-	bounded, stop := context.WithTimeout(t.Context(), 3*time.Second)
+	bounded, stop := testwait.Context(t, "the next read")
 	defer stop()
 	buf := make([]byte, 16)
 	if n, err := ti.Read(bounded, buf); err != nil || string(buf[:n]) != "kept" {
@@ -244,19 +468,54 @@ func TestCancelableTimedWait(t *testing.T) {
 	}
 }
 
+// madeBound is one read context askReadBound made: the test's bound, and
+// whether the asker's deadline asked for it (else the Esc timeout).
+type madeBound struct {
+	b     *endedBound
+	timed bool
+}
+
 // A51 (row R141): the permission prompt's timed wait over the layer reads
-// nothing, and the key typed after it answers.
+// nothing, and the key typed after it answers. (2026-12-27, 0095-PLAN P2
+// step 3: the Esc's timed wait is the test's bound through askReadBound
+// (S1), ended once that read waits on the terminal; the key is typed once
+// the read after it waits, not 300 ms later.)
 func TestPermissionTimedWaitOverLayer(t *testing.T) {
-	g, w := gatedPipe(t, term.GatedOptions{})
+	s := newGateSeams(t)
+	g, w := gatedPipe(t, s.on(term.GatedOptions{}))
 	ls := permissionSession(t, &countedChunks{}, "")
 	ls.keys = gatedInput(g, nil)
+	bounds := make(chan madeBound, 4)
+	replace(t, &askReadBound, func(ctx context.Context, _ time.Time, timed bool) (context.Context, context.CancelFunc) {
+		b := newEndedBound(ctx)
+		bounds <- madeBound{b, timed}
+		return b, b.cancel
+	})
 	writeTo(t, w, "\x1b")
-	go func() {
-		time.Sleep(300 * time.Millisecond) // after the Esc timer's wait ended
-		_, _ = w.WriteString("1")
-	}()
-	if a := ls.askPermission(t.Context(), writeRequest()); a.OptionID != "allow_once" {
+	answer := make(chan acpclient.PermissionAnswer, 1)
+	go func() { answer <- ls.askPermission(t.Context(), writeRequest()) }()
+	m := testwait.For(t, "the read bound after the lone Esc", bounds)
+	if m.timed {
+		t.Fatal("the read after the lone Esc was bound by the asker's deadline; want the Esc timeout")
+	}
+	timed := s.waiting("the Esc's timed read waiting on the terminal", 1)
+	m.b.expire()
+	// The gate's close ends the timed read; the next read may reopen it
+	// before the reader leaves its read(2) loop, so the next read is the
+	// next wait on the terminal after that close.
+	closed := s.closedAfter("the gate's close after the timed wait", timed.seq)
+	if closed.took {
+		t.Fatal("the gate's close after the timed wait reported a read; none was made")
+	}
+	s.waitingAfter("the next read waiting on the terminal", 1, closed.seq)
+	writeTo(t, w, "1")
+	if a := testwait.For(t, "the permission answer", answer); a.OptionID != "allow_once" {
 		t.Fatalf("the answer %+v; want allow_once, from the key typed after the timed wait", a)
+	}
+	select {
+	case m := <-bounds:
+		t.Fatalf("a read was bound again (asker's deadline %v) after the Esc's; want none", m.timed)
+	default:
 	}
 }
 
@@ -352,8 +611,11 @@ func TestGiveUpFlushBySystem(t *testing.T) {
 			replace(t, &openGated, c.open(t))
 			var flushes atomic.Int64
 			replace(t, &termFlush, func(*os.File) error { flushes.Add(1); return nil })
-			q := &questions{ctx: t.Context(), in: e.terminalIn(), out: io.Discard}
-			if err := giveUp(t, func(ctx context.Context) error { _, err := q.inputContext(ctx, "Paste"); return err }); !errors.Is(err, context.Canceled) {
+			ti := e.terminalIn()
+			keys := &startsIn{in: ti.in, starts: make(chan struct{}, 16)}
+			ti.in = keys
+			q := &questions{ctx: t.Context(), in: ti, out: io.Discard}
+			if err := giveUp(t, startedOn(t, "the paste read", keys.starts), pasteRead(q)); !errors.Is(err, context.Canceled) {
 				t.Fatalf("the program's give-up: %v", err)
 			}
 			if n := flushes.Load(); n != c.flushs {
@@ -612,9 +874,10 @@ func (r *rawAtWarning) seen() []int {
 func TestGatedRaceDropSize(t *testing.T) {
 	pr, pw := io.Pipe()
 	t.Cleanup(func() { _ = pw.Close() })
-	ti := newTerminalInput(inline.NewReader(pr), nil)
+	src := &startsReader{r: pr, starts: make(chan struct{}, 16)}
+	ti := newTerminalInput(inline.NewReader(src), nil)
 	ti.gate = tookGate{}
-	if err := giveUp(t, func(ctx context.Context) error { _, err := ti.Read(ctx, make([]byte, 256)); return err }); !errors.Is(err, context.Canceled) {
+	if err := giveUp(t, startedOn(t, "the 256-byte read of the pipe", src.starts), func(ctx context.Context) error { _, err := ti.Read(ctx, make([]byte, 256)); return err }); !errors.Is(err, context.Canceled) {
 		t.Fatalf("the given-up read: %v", err)
 	}
 	ti.abandon()
@@ -622,7 +885,7 @@ func TestGatedRaceDropSize(t *testing.T) {
 		_, _ = io.WriteString(pw, strings.Repeat("p", 400))
 		_, _ = io.WriteString(pw, "next")
 	}()
-	bounded, stop := context.WithTimeout(t.Context(), 3*time.Second)
+	bounded, stop := testwait.Context(t, "the next 256-byte read")
 	defer stop()
 	buf := make([]byte, 256)
 	if n, err := ti.Read(bounded, buf); err != nil || string(buf[:n]) != "next" {
@@ -636,7 +899,7 @@ func TestCancelableHangUp(t *testing.T) {
 	g, w := gatedPipe(t, term.GatedOptions{Read: func(int, []byte) (int, error) { return -1, unix.EIO }})
 	ti := gatedInput(g, nil)
 	writeTo(t, w, "h")
-	if _, err := lineWithin(t, ti, 3*time.Second); !errors.Is(err, unix.EIO) {
+	if _, err := nextLine(t, ti); !errors.Is(err, unix.EIO) {
 		t.Fatalf("the line's error is %v; want EIO", err)
 	}
 	if !ti.ended() {

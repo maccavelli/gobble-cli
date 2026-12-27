@@ -6,9 +6,9 @@ import (
 	"io"
 	"sync"
 	"testing"
-	"time"
 
 	"github.com/maccavelli/gobble-cli/acpclient"
+	"github.com/maccavelli/gobble-cli/internal/testwait"
 )
 
 // The readers of the terminal besides the questions and the editor, each
@@ -127,22 +127,25 @@ func TestPermissionReadsTerminalInput(t *testing.T) {
 			t.Fatalf("the answer %+v after %d reads; want allow_once, read once from the terminal input", a, in.count())
 		}
 	})
+	// (2026-12-27, 0095-PLAN P2 step 5: the withdrawal follows the read's
+	// start, not 100 ms of real time.)
 	t.Run("withdrawn", func(t *testing.T) {
-		in := &sentIn{results: make(chan stubResult)}
+		in := newSentIn()
 		ls := permissionSession(t, in, "")
 		ctx, cancel := context.WithCancel(t.Context())
-		go func() {
-			time.Sleep(100 * time.Millisecond)
-			cancel() // the agent withdrew the request
-		}()
-		if a := ls.askPermission(ctx, writeRequest()); a.OptionID != "" {
+		defer cancel()
+		answered := make(chan acpclient.PermissionAnswer, 1)
+		go func() { answered <- ls.askPermission(ctx, writeRequest()) }()
+		testwait.For(t, "the permission prompt's read", in.starts)
+		cancel() // the agent withdrew the request
+		if a := testwait.For(t, "the withdrawn request's answer", answered); a.OptionID != "" {
 			t.Fatalf("a withdrawn request answered %+v", a)
 		}
 		go func() {
 			in.results <- stubResult{b: "1"}      // what completes the read left waiting
 			in.results <- stubResult{b: "next\n"} // the next prompt's
 		}()
-		if s, err := lineWithin(t, ls.keys, 3*time.Second); err != nil || s != "next" {
+		if s, err := nextLine(t, ls.keys); err != nil || s != "next" {
 			t.Fatalf("the next line = %q, %v; want \"next\", the withdrawn read's completion dropped", s, err)
 		}
 	})

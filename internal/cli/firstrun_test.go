@@ -7,9 +7,9 @@ import (
 	"strconv"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/maccavelli/gobble-cli/acpclient/acptest"
+	"github.com/maccavelli/gobble-cli/internal/testwait"
 	"github.com/maccavelli/gobble-cli/llm"
 	"github.com/maccavelli/gobble-cli/llm/provider"
 )
@@ -40,23 +40,23 @@ func firstRunHarness(t *testing.T, enter string, turns ...acptest.Turn) (*lineHa
 }
 
 // expect waits for cond while the first run goes on. It fails at once when
-// the session's prompt is drawn first, and after 5 s: either way the input
-// is closed, so the session ends.
+// the session's prompt is drawn first, closing the input so the session
+// ends; a cond that never holds fails through the hang guard, naming what
+// (0095-MADR T9, R15; 2026-12-27, 0095-PLAN P2 step 7, in place of 5 s).
 func expect(t *testing.T, h *lineHarness, what string, cond func() bool) {
 	t.Helper()
-	deadline := time.Now().Add(5 * time.Second)
-	for !cond() {
-		prompt := strings.Contains(h.stdout.String(), sessionPrompt)
-		if prompt || time.Now().After(deadline) {
-			_ = h.keys.Close()
-			_ = h.wait()
-			why := "within 5 s"
-			if prompt {
-				why = "before the session's prompt"
-			}
-			t.Fatalf("%s: not %s; stderr:\n%s", what, why, h.stderr)
+	prompt := false
+	testwait.Until(t, what, func() bool {
+		if cond() {
+			return true
 		}
-		time.Sleep(5 * time.Millisecond)
+		prompt = strings.Contains(h.stdout.String(), sessionPrompt)
+		return prompt
+	})
+	if prompt {
+		_ = h.keys.Close()
+		_ = h.wait()
+		t.Fatalf("%s: not before the session's prompt; stderr:\n%s", what, h.stderr)
 	}
 }
 
@@ -248,9 +248,13 @@ func TestFirstRunTypeAheadDroppedBeforeRepeatedOffer(t *testing.T) {
 		toKeyPrompt(t, h)
 		h.press("\x03y\r")
 		expect(t, h, "the offer again, [y/N]", offeredAgain(h, 2))
-		time.Sleep(300 * time.Millisecond)
-		if n := strings.Count(h.stderr.String(), providerMenu); n != 1 {
-			t.Fatalf("the provider menu was shown %d times before the repeated offer was answered", n)
+		// (2026-12-27, 0095-PLAN P2 step 6: the check follows the read that
+		// blocks at the repeated offer, S7, not 300 ms of real time.)
+		at := h.parkedAt(firstRunQuestion + " [y/N]: ")
+		for _, s := range []string{at, h.stderr.String()} {
+			if n := strings.Count(s, providerMenu); n != 1 {
+				t.Fatalf("the provider menu was shown %d times before the repeated offer was answered:\n%s", n, s)
+			}
 		}
 		h.press("n" + enter)
 		expect(t, h, "the warning", has(h, "Warning: no model credential"))

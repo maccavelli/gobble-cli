@@ -11,10 +11,10 @@ import (
 	"strconv"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/maccavelli/gobble-cli/acpclient/acptest"
 	"github.com/maccavelli/gobble-cli/internal/fsaccess"
+	"github.com/maccavelli/gobble-cli/internal/testwait"
 	"github.com/maccavelli/gobble-cli/jsonx"
 	"github.com/maccavelli/gobble-cli/llm"
 	"github.com/maccavelli/gobble-cli/llm/provider"
@@ -77,19 +77,26 @@ func endInput(t *testing.T, w *os.File) {
 	}
 }
 
-// noFurtherOffer waits, at most 5 s, for the session's prompt, and fails
-// the test, naming label, when the sign-in is offered more than offers
-// times first: the session's input is then closed so it ends.
+// noFurtherOffer waits for the session's prompt, and fails the test,
+// naming label, when the sign-in is offered more than offers times first:
+// the session's input is then closed so it ends. A prompt that never comes
+// fails through the hang guard (0095-MADR T9, R15; 2026-12-27, 0095-PLAN
+// P2 step 7, in place of 5 s).
 func noFurtherOffer(t *testing.T, h *lineHarness, label string, offers int) {
 	t.Helper()
-	deadline := time.Now().Add(5 * time.Second)
-	for !strings.Contains(h.stdout.String(), sessionPrompt) {
-		if n := offerCount(h); n > offers || time.Now().After(deadline) {
-			_ = h.keys.Close()
-			_ = h.wait()
-			t.Fatalf("FAIL %s: the sign-in was offered %d times before the prompt, want %d; stderr %q", label, n, offers, h.stderr)
+	n, exceeded := 0, false
+	testwait.Until(t, "FAIL "+label+": the session's prompt", func() bool {
+		if strings.Contains(h.stdout.String(), sessionPrompt) {
+			return true
 		}
-		time.Sleep(5 * time.Millisecond)
+		n = offerCount(h)
+		exceeded = n > offers
+		return exceeded
+	})
+	if exceeded {
+		_ = h.keys.Close()
+		_ = h.wait()
+		t.Fatalf("FAIL %s: the sign-in was offered %d times before the prompt, want %d; stderr %q", label, n, offers, h.stderr)
 	}
 }
 

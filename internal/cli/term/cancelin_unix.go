@@ -258,6 +258,9 @@ func (g *Gated) Close() bool {
 	}
 	took := g.took || g.fellBack
 	g.took = false
+	if g.o.Closed != nil {
+		g.o.Closed(took)
+	}
 	return took
 }
 
@@ -330,9 +333,12 @@ func (g *Gated) Read(p []byte) (int, error) {
 }
 
 // wait is the Wait seam, retried on EINTR (row R125: a guard; none was
-// seen, M6, M9), and then Returned.
+// seen, M6, M9), with Waiting before each wait and Returned after it.
 func (g *Gated) wait(fds []int) ([]bool, error) {
 	for {
+		if g.o.Waiting != nil {
+			g.o.Waiting(fds)
+		}
 		ready, err := g.o.Wait(fds)
 		if g.o.Returned != nil {
 			g.o.Returned()

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io"
 	"os"
+	"runtime"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -13,6 +14,8 @@ import (
 	"time"
 
 	"golang.org/x/sys/unix"
+
+	"github.com/maccavelli/gobble-cli/internal/testwait"
 )
 
 // The cancellable reader of a POSIX terminal (0063-MADR D22; PLAN P2 steps
@@ -64,23 +67,136 @@ func readAsync(g *Gated) <-chan readResult {
 	return done
 }
 
-func within(t *testing.T, done <-chan readResult, d time.Duration) readResult {
+// readOf is the read's result, through the hang guard (0095-MADR T9, R15).
+func readOf(t *testing.T, done <-chan readResult) readResult {
 	t.Helper()
-	select {
-	case r := <-done:
-		return r
-	case <-time.After(d):
-		t.Fatalf("the read did not return within %v", d)
-	}
-	return readResult{}
+	return testwait.For(t, "the read's return", done)
 }
 
-func notWithin(t *testing.T, done <-chan readResult, d time.Duration) {
+// stillWaiting fails when the read has returned: a check made at once,
+// after an event that proves the read cannot return (0095-MADR T4).
+func stillWaiting(t *testing.T, done <-chan readResult) {
 	t.Helper()
 	select {
 	case r := <-done:
 		t.Fatalf("the read returned %q, %v; want it still waiting", r.s, r.err)
-	case <-time.After(d):
+	default:
+	}
+}
+
+// waitEvent is one wait a Gated reader entered, told by its Waiting seam:
+// the descriptors it waits on, and whether the wake pipe, its last
+// descriptor, then held a byte. A wait on an empty wake pipe and no
+// terminal data blocks until something is written.
+type waitEvent struct {
+	fds   []int
+	woken bool
+}
+
+// gated reports whether the wait includes the terminal: the gate is open.
+func (e waitEvent) gated() bool { return len(e.fds) == 2 }
+
+// hooks gives a test a Gated reader's Waiting and Closed seams (0095-MADR
+// R27, seam S2): each wait the reader enters, and each Close's report, on
+// a channel, so a test proves a read's state by an event and never by a
+// window of real time. A send that finds its channel full is dropped; no
+// test enters that many.
+type hooks struct {
+	t      *testing.T
+	waits  chan waitEvent
+	closes chan bool
+}
+
+func newHooks(t *testing.T) *hooks {
+	return &hooks{t: t, waits: make(chan waitEvent, 256), closes: make(chan bool, 256)}
+}
+
+// on is o with the hooks' seams set.
+func (h *hooks) on(o GatedOptions) GatedOptions {
+	o.Waiting = func(fds []int) {
+		e := waitEvent{fds: append([]int(nil), fds...), woken: readable(h.t, fds[len(fds)-1])}
+		select {
+		case h.waits <- e:
+		default:
+		}
+	}
+	o.Closed = func(took bool) {
+		select {
+		case h.closes <- took:
+		default:
+		}
+	}
+	return o
+}
+
+// next is the next wait the reader enters, through the hang guard.
+func (h *hooks) next(what string) waitEvent {
+	h.t.Helper()
+	return testwait.For(h.t, what, h.waits)
+}
+
+// gatedWait is the next wait the reader enters with the gate open, about
+// to block: the wake pipe empty. Waits on the wake pipe alone before it
+// are passed over.
+func (h *hooks) gatedWait(what string) waitEvent {
+	h.t.Helper()
+	for {
+		if e := h.next(what); e.gated() {
+			if e.woken {
+				h.t.Fatalf("%s: the read waits with a byte in the wake pipe; want it drained, so the wait blocks", what)
+			}
+			return e
+		}
+	}
+}
+
+// parkedClosed returns at the next wait the reader enters on the wake pipe
+// alone, and checks it starts empty: with the gate closed, no byte on the
+// terminal can make it return, and no wake is pending, so it blocks (rows
+// R127, R145, R146). Waits on the terminal before it, entered before the
+// gate closed, are passed over; nothing may wake the reader meanwhile.
+func (h *hooks) parkedClosed(what string) {
+	h.t.Helper()
+	for {
+		e := h.next(what)
+		if e.gated() {
+			continue
+		}
+		if e.woken {
+			h.t.Fatalf("%s: the closed gate's wait starts with a byte in the wake pipe; want it drained, so it cannot spin", what)
+		}
+		return
+	}
+}
+
+// blockedOnLock reports whether a goroutine running fn waits to lock a
+// sync.Mutex, read from every goroutine's stack: the event that a call
+// cannot finish before the lock's holder lets go.
+func blockedOnLock(fn string) bool {
+	buf := make([]byte, 1<<20)
+	n := runtime.Stack(buf, true)
+	for g := range strings.SplitSeq(string(buf[:n]), "\n\n") {
+		if strings.Contains(g, fn) && strings.Contains(g, "(*Mutex).Lock") {
+			return true
+		}
+	}
+	return false
+}
+
+// readable reports whether fd has bytes to read now, by poll(2) with no
+// wait; false, with the test marked failed, when that cannot be told.
+func readable(t *testing.T, fd int) bool {
+	fds := []unix.PollFd{{Fd: int32(fd), Events: unix.POLLIN}} //nolint:gosec // G115: a descriptor fits an int32
+	for {
+		n, err := unix.Poll(fds, 0)
+		if errors.Is(err, unix.EINTR) {
+			continue
+		}
+		if err != nil {
+			t.Errorf("poll descriptor %d: %v", fd, err)
+			return false
+		}
+		return n > 0 && fds[0].Revents&unix.POLLIN != 0
 	}
 }
 
@@ -94,89 +210,71 @@ func (c *countingRead) read(fd int, p []byte) (int, error) {
 
 // A41 (rows R125 to R127, R134), with A52 (row R148).
 func TestCancelableWait(t *testing.T) {
+	// (2026-12-27, 0095-PLAN P2 step 1: each window became an event of the
+	// Waiting and Closed seams, S2, then a check made at once.)
 	t.Run("a read only after data, with the gate open", func(t *testing.T) {
 		var c countingRead
-		g, w := pipeGated(t, GatedOptions{Read: c.read})
+		h := newHooks(t)
+		g, w := pipeGated(t, h.on(GatedOptions{Read: c.read}))
 		g.Open()
 		done := readAsync(g)
-		notWithin(t, done, 150*time.Millisecond)
+		h.gatedWait("the read's wait on the terminal")
+		stillWaiting(t, done)
 		if n := c.n.Load(); n != 0 {
 			t.Fatalf("%d reads before any data; want none", n)
 		}
 		if _, err := w.WriteString("abc"); err != nil {
 			t.Fatal(err)
 		}
-		if r := within(t, done, 2*time.Second); r.s != "abc" || r.err != nil || c.n.Load() != 1 {
+		if r := readOf(t, done); r.s != "abc" || r.err != nil || c.n.Load() != 1 {
 			t.Fatalf("read %q, %v after %d reads; want \"abc\" after one", r.s, r.err, c.n.Load())
 		}
 	})
 	t.Run("a close before data reads nothing; what comes after is read whole after the next opening", func(t *testing.T) {
 		var c countingRead
-		g, w := pipeGated(t, GatedOptions{Read: c.read})
+		h := newHooks(t)
+		g, w := pipeGated(t, h.on(GatedOptions{Read: c.read}))
 		g.Open()
 		done := readAsync(g)
-		time.Sleep(50 * time.Millisecond)
+		h.gatedWait("the read's wait on the terminal")
 		if g.Close() {
 			t.Fatal("the close reported a read; none was made")
 		}
+		h.parkedClosed("the read's wait after the close")
 		if _, err := w.WriteString("xyz"); err != nil {
 			t.Fatal(err)
 		}
-		notWithin(t, done, 200*time.Millisecond)
+		stillWaiting(t, done)
 		if n := c.n.Load(); n != 0 {
 			t.Fatalf("%d reads with the gate closed; want none", n)
 		}
 		g.Open()
-		if r := within(t, done, 2*time.Second); r.s != "xyz" || r.err != nil {
+		if r := readOf(t, done); r.s != "xyz" || r.err != nil {
 			t.Fatalf("read %q, %v; want \"xyz\"", r.s, r.err)
 		}
 	})
 	t.Run("a close wakes the wait and returns after the waiter left it", func(t *testing.T) {
 		var returns atomic.Int64
-		g, _ := pipeGated(t, GatedOptions{Returned: func() { returns.Add(1) }})
+		h := newHooks(t)
+		g, _ := pipeGated(t, h.on(GatedOptions{Returned: func() { returns.Add(1) }}))
 		g.Open()
 		done := readAsync(g)
-		time.Sleep(50 * time.Millisecond)
+		h.gatedWait("the read's wait on the terminal")
 		closed := make(chan bool, 1)
 		go func() { closed <- g.Close() }()
-		select {
-		case <-closed:
-		case <-time.After(time.Second):
-			t.Fatal("the close did not return: the wait was not woken")
+		if took := testwait.For(t, "the close's return: the wait woken", closed); took {
+			t.Fatal("the close reported a read; none was made")
 		}
 		if returns.Load() == 0 {
 			t.Fatal("the close returned before the wait did")
 		}
-		notWithin(t, done, 100*time.Millisecond)
+		if took := testwait.For(t, "the close's report", h.closes); took {
+			t.Fatal("Closed was told of a read; none was made")
+		}
+		h.parkedClosed("the read's wait after the close")
+		stillWaiting(t, done)
 	})
-	t.Run("a close during a read waits for it and reports it", func(t *testing.T) {
-		started, release := make(chan struct{}), make(chan struct{})
-		g, w := pipeGated(t, GatedOptions{Read: func(fd int, p []byte) (int, error) {
-			close(started)
-			<-release
-			return unix.Read(fd, p)
-		}})
-		g.Open()
-		done := readAsync(g)
-		if _, err := w.WriteString("q"); err != nil {
-			t.Fatal(err)
-		}
-		<-started
-		closed := make(chan bool, 1)
-		go func() { closed <- g.Close() }()
-		select {
-		case <-closed:
-			t.Fatal("the close returned while a read was in progress")
-		case <-time.After(100 * time.Millisecond):
-		}
-		close(release)
-		if took := <-closed; !took {
-			t.Fatal("the close did not report the read")
-		}
-		if r := within(t, done, 2*time.Second); r.s != "q" {
-			t.Fatalf("read %q, %v; want \"q\"", r.s, r.err)
-		}
-	})
+	t.Run("a close during a read waits for it and reports it", closeDuringRead)
 	t.Run("EINTR from the wait is retried", func(t *testing.T) {
 		var calls atomic.Int64
 		g, w := pipeGated(t, GatedOptions{Wait: func(fds []int) ([]bool, error) {
@@ -190,7 +288,7 @@ func TestCancelableWait(t *testing.T) {
 		if _, err := w.WriteString("i"); err != nil {
 			t.Fatal(err)
 		}
-		if r := within(t, done, 2*time.Second); r.s != "i" || r.err != nil {
+		if r := readOf(t, done); r.s != "i" || r.err != nil {
 			t.Fatalf("read %q, %v; want \"i\": EINTR retried", r.s, r.err)
 		}
 	})
@@ -207,7 +305,7 @@ func TestCancelableWait(t *testing.T) {
 		if _, err := w.WriteString("e"); err != nil {
 			t.Fatal(err)
 		}
-		if r := within(t, done, 2*time.Second); r.s != "e" || r.err != nil {
+		if r := readOf(t, done); r.s != "e" || r.err != nil {
 			t.Fatalf("read %q, %v; want \"e\" after EAGAIN", r.s, r.err)
 		}
 	})
@@ -217,11 +315,73 @@ func TestCancelableWait(t *testing.T) {
 		g.Open()
 		done := readAsync(g)
 		_ = w.Close()
-		r := within(t, done, 2*time.Second)
+		r := readOf(t, done)
 		if r.s != "" || r.err != io.EOF { //nolint:errorlint // exactly io.EOF, as inline.Reader keeps it
 			t.Fatalf("read %q, %v; want exactly (0, io.EOF)", r.s, r.err)
 		}
 	})
+}
+
+// closeDuringRead is a case of TestCancelableWait: a close during a read
+// waits for it and reports it. (2026-12-27, 0095-PLAN P2 step 1: the event
+// is Close blocked on the reader's lock, read from the goroutines' stacks,
+// in place of a 100 ms window; Closed, called just before Close returns,
+// proves it returned after the read.)
+func closeDuringRead(t *testing.T) {
+	started, release := make(chan struct{}), make(chan struct{})
+	var readDone atomic.Bool
+	h := newHooks(t)
+	g, w := pipeGated(t, h.on(GatedOptions{Read: func(fd int, p []byte) (int, error) {
+		close(started)
+		<-release
+		n, err := unix.Read(fd, p)
+		readDone.Store(true)
+		return n, err
+	}}))
+	// A failure before the release still lets the read, and so Stop, end.
+	var releaseOnce sync.Once
+	letGo := func() { releaseOnce.Do(func() { close(release) }) }
+	t.Cleanup(letGo)
+	var closedAfterRead atomic.Bool
+	inner := g.o.Closed
+	g.o.Closed = func(took bool) {
+		closedAfterRead.Store(readDone.Load())
+		inner(took)
+	}
+	g.Open()
+	done := readAsync(g)
+	if _, err := w.WriteString("q"); err != nil {
+		t.Fatal(err)
+	}
+	testwait.For(t, "the read(2) started", started)
+	closed := make(chan bool, 1)
+	go func() { closed <- g.Close() }()
+	// The event: Close waits on the reader's lock, which the read holds,
+	// or Close has returned, which is the defect.
+	var returned bool
+	testwait.Until(t, "the close blocked on the read, or returned", func() bool {
+		select {
+		case took := <-closed:
+			closed <- took
+			returned = true
+			return true
+		default:
+		}
+		return blockedOnLock("(*Gated).Close(")
+	})
+	if returned {
+		t.Fatal("the close returned while a read was in progress")
+	}
+	letGo()
+	if took := testwait.For(t, "the close's return", closed); !took {
+		t.Fatal("the close did not report the read")
+	}
+	if !closedAfterRead.Load() {
+		t.Fatal("the close finished before the read it waited for")
+	}
+	if r := readOf(t, done); r.s != "q" {
+		t.Fatalf("read %q, %v; want \"q\"", r.s, r.err)
+	}
 }
 
 // eintrReadWaitsAgain is A62 (row R153), a case of TestCancelableWait:
@@ -240,7 +400,7 @@ func eintrReadWaitsAgain(t *testing.T) {
 	if _, err := w.WriteString("r"); err != nil {
 		t.Fatal(err)
 	}
-	if r := within(t, done, 2*time.Second); r.s != "r" || r.err != nil || calls.Load() != 2 {
+	if r := readOf(t, done); r.s != "r" || r.err != nil || calls.Load() != 2 {
 		t.Fatalf("read %q, %v after %d reads; want \"r\" after EINTR, then a read", r.s, r.err, calls.Load())
 	}
 }
@@ -255,7 +415,7 @@ func TestCancelableHangUp(t *testing.T) {
 		if _, err := w.WriteString("h"); err != nil {
 			t.Fatal(err)
 		}
-		if r := within(t, done, 2*time.Second); !errors.Is(r.err, unix.EIO) {
+		if r := readOf(t, done); !errors.Is(r.err, unix.EIO) {
 			t.Fatalf("read %q, %v; want EIO", r.s, r.err)
 		}
 	})
@@ -292,7 +452,8 @@ func TestCancelableFallsBack(t *testing.T) {
 // A54 (row R146): the wake pipe's ends are non-blocking and close-on-exec;
 // closes with no waiter never block; Stop ends a waiting Read with io.EOF.
 func TestCancelableWakePipe(t *testing.T) {
-	g, _ := pipeGated(t, GatedOptions{})
+	h := newHooks(t)
+	g, _ := pipeGated(t, h.on(GatedOptions{}))
 	for _, fd := range []int{g.wakeR, g.wakeW} {
 		fl, err := unix.FcntlInt(uintptr(fd), unix.F_GETFL, 0)
 		if err != nil || fl&unix.O_NONBLOCK == 0 {
@@ -310,16 +471,12 @@ func TestCancelableWakePipe(t *testing.T) {
 		}
 		close(closed)
 	}()
-	select {
-	case <-closed:
-	case <-time.After(10 * time.Second):
-		t.Fatal("closes with no waiter blocked on the wake pipe")
-	}
+	testwait.For(t, "closes with no waiter, past a full wake pipe", closed)
 	g.Open()
 	done := readAsync(g)
-	time.Sleep(50 * time.Millisecond)
+	h.gatedWait("the read's wait on the terminal")
 	g.Stop()
-	if r := within(t, done, 2*time.Second); r.err != io.EOF { //nolint:errorlint // exactly io.EOF
+	if r := readOf(t, done); r.err != io.EOF { //nolint:errorlint // exactly io.EOF
 		t.Fatalf("a stopped Read gave %q, %v; want io.EOF", r.s, r.err)
 	}
 }
@@ -449,16 +606,11 @@ func TestCancelableConcurrent(t *testing.T) {
 	if _, err := w.WriteString(want.String()); err != nil {
 		t.Fatal(err)
 	}
-	deadline := time.Now().Add(10 * time.Second)
-	for {
+	testwait.Until(t, "every byte written read", func() bool {
 		gotMu.Lock()
-		n := got.Len()
-		gotMu.Unlock()
-		if n >= total || time.Now().After(deadline) {
-			break
-		}
-		time.Sleep(10 * time.Millisecond)
-	}
+		defer gotMu.Unlock()
+		return got.Len() >= total
+	})
 	close(stop)
 	g.Open()
 	_ = w.Close()

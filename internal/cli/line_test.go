@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -18,6 +19,7 @@ import (
 	"github.com/maccavelli/gobble-cli/acpclient/acptest"
 	"github.com/maccavelli/gobble-cli/internal/cli/term"
 	"github.com/maccavelli/gobble-cli/internal/cli/term/termtest"
+	"github.com/maccavelli/gobble-cli/internal/testwait"
 	"github.com/maccavelli/gobble-cli/llm/llmtest"
 	"github.com/maccavelli/gobble-cli/llm/provider"
 	"github.com/maccavelli/gobble-cli/personality"
@@ -59,6 +61,12 @@ type lineHarness struct {
 	raws, restores int
 	// cookedReads counts the reads of stdin started out of raw mode.
 	cookedReads int
+	// pressed and taken count the bytes written to the session's input and
+	// read from it; parked is stderr as it was at each read that started
+	// with nothing pressed left to take, so it blocks until the next press
+	// (0095-MADR R32, seam S7).
+	pressed, taken int
+	parked         []string
 	// resize is the session's resize notice, sent by a test; noResize runs
 	// the session as off a terminal, with none.
 	resize   chan struct{}
@@ -81,8 +89,71 @@ func (c *rawCheckedInput) Read(p []byte) (int, error) {
 	if c.h.raws == c.h.restores {
 		c.h.cookedReads++
 	}
+	if c.h.nothingPressedLocked() {
+		c.h.parked = append(c.h.parked, c.h.stderr.String())
+	}
 	c.h.mu.Unlock()
-	return c.r.Read(p)
+	n, err := c.r.Read(p)
+	c.h.mu.Lock()
+	c.h.taken += n
+	c.h.mu.Unlock()
+	return n, err
+}
+
+// nothingPressedLocked reports whether no byte pressed waits to be read:
+// a terminal's queue empty (a flush drops what it holds), or every byte
+// written to the pipe taken. h.mu is held.
+func (h *lineHarness) nothingPressedLocked() bool {
+	if h.tty != nil {
+		return h.tty.queued() == 0
+	}
+	return h.taken == h.pressed
+}
+
+// pressedKeys is the session's input's write end, counting what is
+// written before it is written, so a read that starts with all of it taken
+// is known to block (0095-MADR R32, seam S7).
+type pressedKeys struct {
+	h *lineHarness
+	w io.WriteCloser
+}
+
+func (k *pressedKeys) Write(p []byte) (int, error) {
+	k.h.mu.Lock()
+	k.h.pressed += len(p)
+	k.h.mu.Unlock()
+	n, err := k.w.Write(p)
+	if n < len(p) {
+		k.h.mu.Lock()
+		k.h.pressed -= len(p) - n
+		k.h.mu.Unlock()
+	}
+	return n, err
+}
+
+func (k *pressedKeys) Close() error { return k.w.Close() }
+
+// parkedAt waits, through the hang guard, for the first read of the
+// session's input that started with nothing pressed left to take, so that
+// it blocks until the next press, at a point where stderr held want, and
+// returns stderr as it was then. Whatever the session writes before that
+// read is in it: the session writes before it asks for the read (0095-MADR
+// R32, seam S7, T4).
+func (h *lineHarness) parkedAt(want string) string {
+	h.t.Helper()
+	var at string
+	testwait.Until(h.t, "the session blocked in a read after "+strconv.Quote(want), func() bool {
+		h.mu.Lock()
+		defer h.mu.Unlock()
+		for _, s := range h.parked {
+			if strings.Contains(s, want) {
+				at = s
+				return true
+			}
+		}
+		return false
+	})
+	return at
 }
 
 // ttyQueue is a terminal's input queue: what is written waits there until
@@ -134,6 +205,13 @@ func (q *ttyQueue) Close() error {
 	return nil
 }
 
+// queued is how many bytes wait in the queue.
+func (q *ttyQueue) queued() int {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	return len(q.buf)
+}
+
 // flush drops what waits in the queue.
 func (q *ttyQueue) flush() {
 	q.mu.Lock()
@@ -183,12 +261,13 @@ func newModelHarness(t *testing.T, s *llmtest.Script, cwd string) *lineHarness {
 // the session goes on as it did before the offer.
 func (h *lineHarness) start(first Prompt) {
 	var keysR io.Reader
+	var keysW io.WriteCloser
 	if h.tty != nil {
-		keysR, h.keys = h.tty, h.tty
+		keysR, keysW = h.tty, h.tty
 	} else {
-		keysR, h.keys = io.Pipe()
+		keysR, keysW = io.Pipe()
 	}
-	keysW := h.keys
+	h.keys = &pressedKeys{h: h, w: keysW}
 	cwd := h.cwd
 	if cwd == "" {
 		cwd = acptest.Abs("/work")
@@ -241,13 +320,23 @@ func (h *lineHarness) press(s string) {
 	}
 }
 
-// wait returns the session's error once it ends.
+// wait returns the session's error once it ends, through the hang guard
+// (0095-MADR T9, R6; 2026-12-27, 0095-PLAN P2, in place of 10 s): a session
+// that never ends fails naming the wait, with stdout and stderr logged.
 func (h *lineHarness) wait() error {
 	h.t.Helper()
 	select {
 	case err := <-h.done:
 		return err
-	case <-time.After(10 * time.Second):
+	default:
+	}
+	g := testwait.New(h.t)
+	ctx, cancel := g.Context(h.t, "the line session's end")
+	defer cancel()
+	select {
+	case err := <-h.done:
+		return err
+	case <-ctx.Done():
 		h.t.Fatalf("the line session did not end; stdout %q, stderr %q", h.stdout.String(), h.stderr.String())
 		return nil
 	}

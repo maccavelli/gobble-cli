@@ -175,6 +175,18 @@ func promptWidth(o *Output) int {
 	return editor.MaxWidth
 }
 
+// askReadBound makes the context a read of askOn's keys runs under while
+// the asker or the key decoder waits on the clock: until at when timed,
+// the asker's deadline, else for the decoder's Esc timeout. Tests replace
+// it, so that a test ends the wait at an event, never after a window of
+// real time (0095-MADR R26, seam S1).
+var askReadBound = func(ctx context.Context, at time.Time, timed bool) (context.Context, context.CancelFunc) {
+	if timed {
+		return context.WithDeadline(ctx, at)
+	}
+	return context.WithTimeout(ctx, termkey.DefaultEscTimeout)
+}
+
 // askOn asks q on w, at width, in raw mode, reading the keys with read
 // until it is answered, and gives the answer and the rows it leaves in the
 // scrollback. A key no answer shows is ignored; c, Ctrl+C and the end of
@@ -206,10 +218,8 @@ func askOn(ctx context.Context, q ask.Question, width int, unicodeOK bool, w io.
 	buf := make([]byte, 256)
 	for !done {
 		rctx, cancel := ctx, context.CancelFunc(func() {})
-		if at, ok := a.Timeout(); ok {
-			rctx, cancel = context.WithDeadline(ctx, at)
-		} else if dec.Pending() {
-			rctx, cancel = context.WithTimeout(ctx, termkey.DefaultEscTimeout)
+		if at, ok := a.Timeout(); ok || dec.Pending() {
+			rctx, cancel = askReadBound(ctx, at, ok)
 		}
 		n, err := read(rctx, buf)
 		cancel()

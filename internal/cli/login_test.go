@@ -20,6 +20,7 @@ import (
 	"github.com/maccavelli/gobble-cli/acpclient/acptest"
 	"github.com/maccavelli/gobble-cli/internal/auth"
 	"github.com/maccavelli/gobble-cli/internal/cli/term"
+	"github.com/maccavelli/gobble-cli/internal/testwait"
 	"github.com/maccavelli/gobble-cli/llm"
 	"github.com/maccavelli/gobble-cli/llm/llmtest"
 	"github.com/maccavelli/gobble-cli/llm/provider"
@@ -757,16 +758,16 @@ func runAsync(f func() error) <-chan error {
 	return done
 }
 
-// waitDone waits for done within the harness's bound.
+// waitDone waits for done through the hang guard (0095-MADR T9, R15); a
+// command that never ends fails naming it, with stderr.
 func waitDone(t *testing.T, done <-chan error, stderr *syncBuffer) error {
 	t.Helper()
-	select {
-	case err := <-done:
-		return err
-	case <-time.After(10 * time.Second):
-		t.Fatalf("the command did not end; stderr %q", stderr.String())
-		return nil
-	}
+	t.Cleanup(func() {
+		if t.Failed() {
+			t.Logf("stderr at the end: %q", stderr.String())
+		}
+	})
+	return testwait.For(t, "the command's end", done)
 }
 
 // gobble setup, on a terminal: the key prompt waits after the provider
@@ -835,8 +836,11 @@ func TestFirstRunTypeAhead(t *testing.T) {
 		h.answer = "y" + enter + strconv.Itoa(providerNumber("claude")) + enter
 		h.start(Prompt{})
 		const keyPrompt = "Enter your Claude (Anthropic) API key: "
-		waitUntil(t, func() bool { return strings.Contains(h.stderr.String(), keyPrompt) })
-		time.Sleep(300 * time.Millisecond)
+		// (2026-12-27, 0095-PLAN P2 step 6: the check follows the read that
+		// blocks at the key prompt, S7, not 300 ms of real time.)
+		if s := h.parkedAt(keyPrompt); !strings.HasSuffix(s, keyPrompt) {
+			t.Errorf("something followed the key prompt before its read:\n%s", s)
+		}
 		if s := h.stderr.String(); !strings.HasSuffix(s, keyPrompt) {
 			t.Errorf("something followed the key prompt:\n%s", s)
 		}
@@ -895,10 +899,13 @@ func TestEditorKeepsKeysTypedWithLogin(t *testing.T) {
 	h := newLineHarness(t, agent)
 	h.start(Prompt{})
 	h.press("/login\r1\r")
-	waitUntil(t, func() bool { return strings.Contains(h.stderr.String(), "Number [1]: ") })
-	time.Sleep(300 * time.Millisecond)
-	if strings.Contains(h.stderr.String(), "API key: ") || strings.Contains(h.stderr.String(), "No choice") {
-		t.Fatalf("the provider menu took the keys typed with /login:\n%s", h.stderr)
+	// (2026-12-27, 0095-PLAN P2 step 6: the check follows the read that
+	// blocks at the menu, S7, not 300 ms of real time.)
+	at := h.parkedAt("Number [1]: ")
+	for _, s := range []string{at, h.stderr.String()} {
+		if strings.Contains(s, "API key: ") || strings.Contains(s, "No choice") {
+			t.Fatalf("the provider menu took the keys typed with /login:\n%s", s)
+		}
 	}
 	h.press(strconv.Itoa(providerNumber("gemini")) + "\r")
 	waitUntil(t, func() bool { return strings.Contains(h.stderr.String(), "Enter your Gemini (Google) API key: ") })

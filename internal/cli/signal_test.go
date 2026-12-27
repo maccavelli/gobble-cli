@@ -7,9 +7,9 @@ import (
 	"os"
 	"syscall"
 	"testing"
-	"time"
 
 	"github.com/maccavelli/gobble-cli/internal/cli/term"
+	"github.com/maccavelli/gobble-cli/internal/testwait"
 )
 
 // fakeNotify delivers sig on the channel watchSignals registers.
@@ -160,12 +160,16 @@ func TestWatchSignalsMarksInterrupt(t *testing.T) {
 				<-ctx.Done() // the interrupt nobody took: handed on after the mark
 			}
 			console.results <- stubResult{err: io.EOF}
+			// (2026-12-27, 0095-PLAN P2 step 7: the hang guard, in place of
+			// 2 s.)
+			guard, stopGuard := testwait.Context(t, "the console read again")
+			defer stopGuard()
 			select {
 			case <-console.started:
 			case s := <-done:
 				t.Fatalf("the empty read after the interrupt gave %s; want it read again", s)
-			case <-time.After(2 * time.Second):
-				t.Fatal("the console was not read again")
+			case <-guard.Done():
+				t.FailNow()
 			}
 			console.results <- stubResult{b: "n\r\n"}
 			if s := <-done; s != `"n\r\n", <nil>` {

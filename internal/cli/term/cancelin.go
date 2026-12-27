@@ -29,4 +29,15 @@ type GatedOptions struct {
 	Read     func(fd int, p []byte) (int, error)
 	Returned func()
 	Pipe     func(p []int) error
+	// Waiting and Closed are seams for tests, nil in production, so that a
+	// test proves a read's state by an event and never by a window of real
+	// time (0095-MADR R27, seam S2). Waiting is called each time a Read is
+	// about to wait, with the descriptors it waits on: the private
+	// descriptor and the wake pipe's read end while the gate is open, the
+	// wake pipe's read end alone while it is closed. Closed is called by
+	// Close, once the waiter has left any wait that includes the terminal,
+	// with what Close then reports: whether a read completed since the gate
+	// opened.
+	Waiting func(fds []int)
+	Closed  func(took bool)
 }

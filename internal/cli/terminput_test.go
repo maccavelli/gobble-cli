@@ -14,11 +14,13 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/maccavelli/go-tui-lib/v2/inline"
 
 	"github.com/maccavelli/gobble-cli/acpclient"
+	"github.com/maccavelli/gobble-cli/internal/testwait"
 )
 
 // The shared terminal input (0063-PLAN P2 steps 1, 2, 9, 10 and 12, A15 to
@@ -225,31 +227,42 @@ func TestTerminalInputReadsOnlyWhenAsked(t *testing.T) {
 
 // Follow-up 3 of the P1 review: the owed \n is dropped however late it
 // comes, here after the read that waits for it has waited a while.
+// (2026-12-27, 0095-PLAN P2 step 4: in a synctest bubble over io.Pipe;
+// synctest.Wait proves the read waits, and the while is the bubble's.)
 func TestOwedLFAfterADelay(t *testing.T) {
-	pr, pw := io.Pipe()
-	t.Cleanup(func() { _ = pw.Close() })
-	ti := newTerminalInput(inline.NewReader(pr), nil)
-	go func() { _, _ = io.WriteString(pw, "a\r") }()
-	if s, err := ti.line(t.Context()); err != nil || s != "a" {
-		t.Fatalf("line = %q, %v", s, err)
-	}
-	got := make(chan string, 1)
-	go func() {
-		s, err := ti.line(t.Context())
-		got <- fmt.Sprintf("%q, %v", s, err)
-	}()
-	time.Sleep(700 * time.Millisecond)
-	if _, err := io.WriteString(pw, "\nb\n"); err != nil {
-		t.Fatal(err)
-	}
-	select {
-	case s := <-got:
-		if s != `"b", <nil>` {
+	g := testwait.New(t)
+	synctest.Test(t, func(t *testing.T) {
+		pr, pw := io.Pipe()
+		ti := newTerminalInput(inline.NewReader(pr), nil)
+		// The input's end, then one more read, ends inline.Reader's
+		// goroutine, so the bubble is left with none, failed or not.
+		t.Cleanup(func() {
+			_ = pw.Close()
+			_, _ = ti.line(context.Background())
+		})
+		go func() { _, _ = io.WriteString(pw, "a\r") }()
+		if s, err := ti.line(t.Context()); err != nil || s != "a" {
+			t.Fatalf("line = %q, %v", s, err)
+		}
+		got := make(chan string, 1)
+		go func() {
+			s, err := ti.line(t.Context())
+			got <- fmt.Sprintf("%q, %v", s, err)
+		}()
+		synctest.Wait()
+		select {
+		case s := <-got:
+			t.Fatalf("the line returned %s before its \\n came; want it waiting", s)
+		default:
+		}
+		time.Sleep(700 * time.Millisecond)
+		if _, err := io.WriteString(pw, "\nb\n"); err != nil {
+			t.Fatal(err)
+		}
+		if s := g.For(t, "the line after a late \\n", got); s != `"b", <nil>` {
 			t.Fatalf("the line after a late \\n = %s; want \"b\"", s)
 		}
-	case <-time.After(5 * time.Second):
-		t.Fatal("the line was not read")
-	}
+	})
 }
 
 // Step 9 (MADR D12): flushNext makes the next read of the input flush the
@@ -510,25 +523,69 @@ func TestLongAnswerHasNoBound(t *testing.T) {
 
 // pipeInput is a terminal input over inline.Reader over a pipe, as the
 // process's is over standard input: a read the context gave up on stays
-// waiting in inline.Reader, which is what D13 is about.
-func pipeInput(t *testing.T) (*terminalInput, *io.PipeWriter) {
+// waiting in inline.Reader, which is what D13 is about. starts gets a value
+// each time inline.Reader starts a read of the pipe: from then on the read
+// waits there, whatever becomes of the context of the read that asked for it
+// (0095-MADR T4, R27).
+func pipeInput(t *testing.T) (ti *terminalInput, pw *io.PipeWriter, starts <-chan struct{}) {
 	t.Helper()
 	pr, pw := io.Pipe()
 	t.Cleanup(func() { _ = pw.Close() })
-	return newTerminalInput(inline.NewReader(pr), nil), pw
+	s := &startsReader{r: pr, starts: make(chan struct{}, 16)}
+	return newTerminalInput(inline.NewReader(s), nil), pw, s.starts
+}
+
+// startsReader tells starts each time a read of r starts; a value that
+// finds starts full is dropped.
+type startsReader struct {
+	r      io.Reader
+	starts chan struct{}
+}
+
+func (s *startsReader) Read(p []byte) (int, error) {
+	select {
+	case s.starts <- struct{}{}:
+	default:
+	}
+	return s.r.Read(p)
+}
+
+// startsIn tells starts each time a read of in starts; a value that finds
+// starts full is dropped.
+type startsIn struct {
+	in     keysIn
+	starts chan struct{}
+}
+
+func (s *startsIn) Read(ctx context.Context, p []byte) (int, error) {
+	select {
+	case s.starts <- struct{}{}:
+	default:
+	}
+	return s.in.Read(ctx, p)
 }
 
 // giveUp starts a read through read with a context that the program ends
-// once the read waits, and returns its error.
-func giveUp(t *testing.T, read func(context.Context) error) error {
+// once the read waits, which started returns at, and returns its error.
+// (2026-12-27, 0095-PLAN P2 step 4: the cancel follows the event, not
+// 100 ms of real time; each wait is the hang guard's, T9.)
+func giveUp(t *testing.T, started func(), read func(context.Context) error) error {
 	t.Helper()
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
-	go func() {
-		time.Sleep(100 * time.Millisecond)
-		cancel()
-	}()
-	return read(ctx)
+	done := make(chan error, 1)
+	go func() { done <- read(ctx) }()
+	started()
+	cancel()
+	return testwait.For(t, "the given-up read's return", done)
+}
+
+// startedOn is a giveUp's started: it returns once starts gets a value.
+func startedOn(t *testing.T, what string, starts <-chan struct{}) func() {
+	return func() {
+		t.Helper()
+		testwait.For(t, what, starts)
+	}
 }
 
 // stubResult is what one read of sentIn gives.
@@ -539,10 +596,24 @@ type stubResult struct {
 
 // sentIn gives each read what the test sends, waiting until ctx ends; a
 // send no read took goes to the next read, as a read inline.Reader keeps
-// waiting does.
-type sentIn struct{ results chan stubResult }
+// waiting does. starts, when not nil, gets a value as each read starts.
+type sentIn struct {
+	results chan stubResult
+	starts  chan struct{}
+}
+
+// newSentIn is a sentIn that tells its reads' starts.
+func newSentIn() *sentIn {
+	return &sentIn{results: make(chan stubResult), starts: make(chan struct{}, 16)}
+}
 
 func (s *sentIn) Read(ctx context.Context, p []byte) (int, error) {
+	if s.starts != nil {
+		select {
+		case s.starts <- struct{}{}:
+		default:
+		}
+	}
 	select {
 	case r := <-s.results:
 		return copy(p, r.b), r.err
@@ -556,8 +627,20 @@ func write(w io.Writer, s string) {
 	go func() { _, _ = io.WriteString(w, s) }()
 }
 
-// lineWithin reads a line within d, or fails.
-func lineWithin(t *testing.T, ti *terminalInput, d time.Duration) (string, error) {
+// writeTaken writes s to w in the background and tells, on the channel it
+// returns, when a read has taken the whole of it: a pipe's write returns
+// only then.
+func writeTaken(w io.Writer, s string) <-chan struct{} {
+	done := make(chan struct{})
+	go func() {
+		_, _ = io.WriteString(w, s)
+		close(done)
+	}()
+	return done
+}
+
+// nextLine reads a line through the hang guard (0095-MADR T9, R15).
+func nextLine(t *testing.T, ti *terminalInput) (string, error) {
 	t.Helper()
 	type res struct {
 		s   string
@@ -568,13 +651,8 @@ func lineWithin(t *testing.T, ti *terminalInput, d time.Duration) (string, error
 		s, err := ti.line(t.Context())
 		got <- res{s, err}
 	}()
-	select {
-	case r := <-got:
-		return r.s, r.err
-	case <-time.After(d):
-		t.Fatal("the line was not read")
-	}
-	return "", nil
+	r := testwait.For(t, "the next line", got)
+	return r.s, r.err
 }
 
 // A28 (rows R84, R86 to R89, R102): the read of a prompt a program gave
@@ -582,33 +660,39 @@ func lineWithin(t *testing.T, ti *terminalInput, d time.Duration) (string, error
 // the prompt waiting reads again; a timed wait inside a prompt that reads
 // again keeps its bytes; two give-ups drop one completion; the end of input
 // is not dropped; a read the person gave up with Ctrl+C is not dropped.
+//
+// (2026-12-27, 0095-PLAN P2 step 4: each give-up's cancel follows the start
+// of the read it gives up, and each sleep that let the given-up read take
+// its completion is that read's taking it: a pipe's write returns only once
+// a read has taken all of it. Each wait is the hang guard's.)
 func TestAbandonedRead(t *testing.T) {
+	paste := func(q *questions) func(context.Context) error {
+		return func(ctx context.Context) error { _, err := q.inputContext(ctx, "Paste"); return err }
+	}
 	t.Run("line dropped", func(t *testing.T) {
-		ti, pw := pipeInput(t)
+		ti, pw, starts := pipeInput(t)
 		q := &questions{ctx: t.Context(), in: ti, out: io.Discard}
-		if err := giveUp(t, func(ctx context.Context) error { _, err := q.inputContext(ctx, "Paste"); return err }); !errors.Is(err, context.Canceled) {
+		if err := giveUp(t, startedOn(t, "the paste read of the pipe", starts), paste(q)); !errors.Is(err, context.Canceled) {
 			t.Fatalf("the given-up read: %v", err)
 		}
-		write(pw, "hello\n")
-		time.Sleep(100 * time.Millisecond)
+		testwait.For(t, "the given-up read taking hello", writeTaken(pw, "hello\n"))
 		write(pw, "next\n")
-		if s, err := lineWithin(t, ti, 3*time.Second); err != nil || s != "next" {
+		if s, err := nextLine(t, ti); err != nil || s != "next" {
 			t.Fatalf("the next line = %q, %v; want \"next\", the given-up line dropped", s, err)
 		}
 	})
 	t.Run("keys dropped", func(t *testing.T) {
-		ti, pw := pipeInput(t)
+		ti, pw, starts := pipeInput(t)
 		q := &questions{ctx: t.Context(), in: ti, out: io.Discard}
-		_ = giveUp(t, func(ctx context.Context) error { _, err := q.inputContext(ctx, "Paste"); return err })
-		write(pw, "par")
-		time.Sleep(100 * time.Millisecond)
+		_ = giveUp(t, startedOn(t, "the paste read of the pipe", starts), paste(q))
+		testwait.For(t, "the given-up read taking par", writeTaken(pw, "par"))
 		write(pw, "next\n")
-		if s, err := lineWithin(t, ti, 3*time.Second); err != nil || s != "next" {
+		if s, err := nextLine(t, ti); err != nil || s != "next" {
 			t.Fatalf("the next line = %q, %v; want \"next\", the keys with no line end dropped whole", s, err)
 		}
 	})
 	t.Run("timed wait keeps its bytes", func(t *testing.T) {
-		ti, pw := pipeInput(t)
+		ti, pw, _ := pipeInput(t)
 		ctx, cancel := context.WithTimeout(t.Context(), 50*time.Millisecond)
 		defer cancel()
 		if _, err := ti.Read(ctx, make([]byte, 16)); !errors.Is(err, context.DeadlineExceeded) {
@@ -616,65 +700,73 @@ func TestAbandonedRead(t *testing.T) {
 		}
 		write(pw, "kept")
 		buf := make([]byte, 16)
-		bounded, stop := context.WithTimeout(t.Context(), 3*time.Second)
+		bounded, stop := testwait.Context(t, "the same caller's next read")
 		defer stop()
 		if n, err := ti.Read(bounded, buf); err != nil || string(buf[:n]) != "kept" {
 			t.Fatalf("the same caller's next read = %q, %v; want \"kept\"", buf[:n], err)
 		}
 	})
 	t.Run("two give-ups drop one", func(t *testing.T) {
-		ti, pw := pipeInput(t)
+		ti, pw, starts := pipeInput(t)
+		keys := &startsIn{in: ti.in, starts: make(chan struct{}, 16)}
+		ti.in = keys
 		q := &questions{ctx: t.Context(), in: ti, out: io.Discard}
-		for range 2 {
-			_ = giveUp(t, func(ctx context.Context) error { _, err := q.inputContext(ctx, "Paste"); return err })
+		_ = giveUp(t, startedOn(t, "the first paste read of the pipe", starts), paste(q))
+		// The second give-up's read waits for the first's, still left in
+		// inline.Reader: it starts no read of the pipe, so its start is its
+		// read of the input.
+		for range len(keys.starts) {
+			<-keys.starts
 		}
-		write(pw, "first\n")
-		time.Sleep(100 * time.Millisecond)
+		_ = giveUp(t, startedOn(t, "the second paste read", keys.starts), paste(q))
+		testwait.For(t, "the given-up read taking first", writeTaken(pw, "first\n"))
 		write(pw, "second\n")
-		if s, err := lineWithin(t, ti, 3*time.Second); err != nil || s != "second" {
+		if s, err := nextLine(t, ti); err != nil || s != "second" {
 			t.Fatalf("the next line = %q, %v; want \"second\": one completion dropped", s, err)
 		}
 	})
 	t.Run("the end of input is not dropped", func(t *testing.T) {
 		// Over a reader whose end of input is not kept for good, as
 		// inline.Reader keeps it, so dropping it would show.
-		in := &sentIn{results: make(chan stubResult)}
+		in := newSentIn()
 		ti := newTerminalInput(in, nil)
 		q := &questions{ctx: t.Context(), in: ti, out: io.Discard}
-		_ = giveUp(t, func(ctx context.Context) error { _, err := q.inputContext(ctx, "Paste"); return err })
+		_ = giveUp(t, startedOn(t, "the paste read", in.starts), paste(q))
 		go func() {
 			in.results <- stubResult{err: io.EOF}
 			in.results <- stubResult{b: "more\n"}
 		}()
-		if s, err := lineWithin(t, ti, 3*time.Second); !errors.Is(err, io.EOF) || !ti.ended() {
+		if s, err := nextLine(t, ti); !errors.Is(err, io.EOF) || !ti.ended() {
 			t.Fatalf("after the input ended: %q, %v, ended %v; want io.EOF, ended", s, err, ti.ended())
 		}
 	})
 	t.Run("Ctrl+C keeps it", func(t *testing.T) {
-		ti, pw := pipeInput(t)
+		ti, pw, starts := pipeInput(t)
 		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
 		q := &questions{ctx: ctx, in: ti, out: io.Discard}
-		go func() {
-			time.Sleep(100 * time.Millisecond)
-			cancel() // ls.ask's interrupt cancel: the question's own context
-		}()
-		if _, err := q.line(); !errors.Is(err, errCancelled) {
+		asked := make(chan error, 1)
+		go func() { _, err := q.line(); asked <- err }()
+		testwait.For(t, "the question's read of the pipe", starts)
+		cancel() // ls.ask's interrupt cancel: the question's own context
+		if err := testwait.For(t, "the interrupted question's return", asked); !errors.Is(err, errCancelled) {
 			t.Fatalf("the interrupted question: %v", err)
 		}
 		write(pw, "n\n")
-		if s, err := lineWithin(t, ti, 3*time.Second); err != nil || s != "n" {
+		if s, err := nextLine(t, ti); err != nil || s != "n" {
 			t.Fatalf("the next line = %q, %v; want \"n\", the person's next answer", s, err)
 		}
 	})
 	t.Run("taken whole with the read's own size", func(t *testing.T) {
-		ti, pw := pipeInput(t)
+		ti, pw, starts := pipeInput(t)
 		q := &questions{ctx: t.Context(), in: ti, out: io.Discard}
-		_ = giveUp(t, func(ctx context.Context) error { _, err := q.inputContext(ctx, "Paste"); return err })
-		write(pw, strings.Repeat("p", 400))
-		time.Sleep(100 * time.Millisecond)
+		_ = giveUp(t, startedOn(t, "the paste read of the pipe", starts), paste(q))
+		testwait.For(t, "the given-up read taking the 400 bytes", writeTaken(pw, strings.Repeat("p", 400)))
 		write(pw, "y")
 		buf := make([]byte, 256) // askOn's
-		n, err := ti.Read(t.Context(), buf)
+		bounded, stop := testwait.Context(t, "a waiting 256-byte read")
+		defer stop()
+		n, err := ti.Read(bounded, buf)
 		if err != nil || string(buf[:n]) != "y" {
 			t.Fatalf("a waiting 256-byte read = %q, %v; want \"y\", none of the 400 given-up bytes", buf[:n], err)
 		}
