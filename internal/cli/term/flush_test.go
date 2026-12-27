@@ -3,7 +3,8 @@ package term
 import (
 	"os"
 	"testing"
-	"time"
+
+	"github.com/maccavelli/gobble-cli/internal/testwait"
 )
 
 // On a pipe, FlushInput fails, and at once: a pipe is no terminal, so it has
@@ -23,13 +24,9 @@ func TestFlushInputOnAPipe(t *testing.T) {
 	}
 	done := make(chan error, 1)
 	go func() { done <- FlushInput(r) }()
-	select {
-	case err := <-done:
-		if err == nil {
-			t.Fatal("FlushInput on a pipe gave no error")
-		}
-	case <-time.After(5 * time.Second):
-		t.Fatal("FlushInput on a pipe blocked")
+	// The hang guard, not a window, ends a FlushInput that blocks (0095-MADR R15).
+	if err := testwait.For(t, "FlushInput on a pipe to return", done); err == nil {
+		t.Fatal("FlushInput on a pipe gave no error")
 	}
 	if err := FlushInput(nil); err == nil {
 		t.Fatal("FlushInput of no file gave no error")

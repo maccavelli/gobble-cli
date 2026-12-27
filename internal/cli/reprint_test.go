@@ -7,6 +7,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/maccavelli/gobble-cli/acpclient"
@@ -49,6 +50,29 @@ func inOrder(lines []string, words []string) bool {
 	return false
 }
 
+// nextPromptDrawn is true once log shows the line session's prompt after
+// the last output that holds after: the event itself, where a test used to
+// sleep until the prompt was drawn (0095-MADR R1, T4).
+func nextPromptDrawn(log *modeLog, after string) func() bool {
+	return func() bool {
+		s := log.String()
+		i := strings.LastIndex(s, after)
+		return i >= 0 && strings.Contains(s[i+len(after):], "\n\r"+sessionPrompt)
+	}
+}
+
+// reprintWritten is true once log, from byte n on, holds a reprint's clear
+// of the scrollback and the end of the synchronized update that follows
+// it: the whole reprint is written, so the screen is read after it, with
+// no window of time (0095-MADR R1, T4).
+func reprintWritten(log *modeLog, n int) func() bool {
+	return func() bool {
+		s := log.String()[n:]
+		i := strings.Index(s, "\x1b[3J")
+		return i >= 0 && strings.Contains(s[i:], "\x1b[?2026l")
+	}
+}
+
 // A resize at the prompt, once settled, clears the screen and reprints the
 // conversation at the new width: the reply's prose with every word whole,
 // its list continued, /help laid out again; then the line (0030-MADR D3, D4).
@@ -70,14 +94,13 @@ func TestLineSessionReprintsOnResize(t *testing.T) {
 	waitUntil(t, func() bool { return strings.Contains(strings.Join(strings.Fields(log.String()), " "), "to the point.") })
 	h.press("/help\r")
 	waitUntil(t, func() bool { return strings.Contains(log.String(), "Commands") })
-	time.Sleep(200 * time.Millisecond) // the next prompt drawn
+	waitUntil(t, nextPromptDrawn(log, "Commands")) // the prompt after /help
 	n := len(log.String())
 	width.Store(60)
 	h.resize <- struct{}{}
 	waitUntil(t, func() bool { return strings.Contains(log.String()[n:], "\x1b[6n") })
 	h.press("\x1b[5;3R")
-	waitUntil(t, func() bool { return strings.Contains(log.String()[n:], "\x1b[3J") })
-	time.Sleep(100 * time.Millisecond)
+	waitUntil(t, reprintWritten(log, n)) // the clear and the whole synchronized update
 	lines := afterLastClear(log.String(), 60)
 	h.press("\x04")
 	if err := h.wait(); err != nil {
@@ -122,44 +145,51 @@ func TestLineSessionReprintsOnResize(t *testing.T) {
 // paragraph's end, when nothing is held back, and goes on at the new width
 // with no word twice (0030-MADR D3, as amended by 0035-PLAN deviation 19).
 // A paragraph's line is held until the next, so the line's end is too soon.
+//
+// It runs in a synctest bubble (0095-MADR T1): the view's settle timer runs
+// on the bubble's clock, so the 300 ms the test lets pass, in which the
+// settle ends and the view still must not reprint mid-line, are virtual.
 func TestViewReprintsAtTheNextLineEnd(t *testing.T) {
-	var out, errw strings.Builder
-	s := term.Stream{TTY: true, Width: 100}
-	o := &Output{out: &out, err: &errw, caps: term.Caps{In: true, Out: s, Err: s, Unicode: true}, rec: newTranscript(100)}
-	var width atomic.Int64
-	width.Store(100)
-	v := newView(o, display{width: func() int { return int(width.Load()) }}, stepClock())
-	v.reprintWidth = func() int { return int(width.Load()) }
-	first := strings.Repeat("alpha beta gamma delta ", 6)
-	v.on(acpclient.Update{Kind: acpclient.KindAgentText, Text: first})
-	width.Store(40)
-	v.resized()
-	time.Sleep(300 * time.Millisecond)
-	if strings.Contains(out.String(), "\x1b[3J") {
-		t.Fatal("reprinted in the middle of a line")
-	}
-	v.on(acpclient.Update{Kind: acpclient.KindAgentText, Text: "end of the first.\n\n"})
-	if !strings.Contains(out.String(), "\x1b[3J") {
-		t.Fatal("not reprinted at the paragraph's end")
-	}
-	second := strings.Repeat("epsilon zeta eta theta ", 5) + "end.\n"
-	v.on(acpclient.Update{Kind: acpclient.KindAgentText, Text: second})
-	if err := v.finish(acpclient.Result{StopReason: "end_turn"}); err != nil {
-		t.Fatal(err)
-	}
-	lines := afterLastClear(out.String(), 40)
-	want := strings.Fields(first + "end of the first. " + second)
-	if !inOrder(lines, want) {
-		t.Errorf("the reply after the reprint is not its words, whole, once: %q", lines)
-	}
-	if n := strings.Count(strings.Join(lines, " "), "end of the first."); n != 1 {
-		t.Errorf("the reply's first paragraph shown %d times, want once: %q", n, lines)
-	}
-	for _, l := range lines {
-		if len(l) > 40 {
-			t.Errorf("a row of %d columns, more than 40: %q", len(l), l)
+	synctest.Test(t, func(t *testing.T) {
+		var out, errw strings.Builder
+		s := term.Stream{TTY: true, Width: 100}
+		o := &Output{out: &out, err: &errw, caps: term.Caps{In: true, Out: s, Err: s, Unicode: true}, rec: newTranscript(100)}
+		var width atomic.Int64
+		width.Store(100)
+		v := newView(o, display{width: func() int { return int(width.Load()) }}, stepClock())
+		v.reprintWidth = func() int { return int(width.Load()) }
+		first := strings.Repeat("alpha beta gamma delta ", 6)
+		v.on(acpclient.Update{Kind: acpclient.KindAgentText, Text: first})
+		width.Store(40)
+		v.resized()
+		time.Sleep(300 * time.Millisecond)
+		synctest.Wait() // the settle timer has fired and run
+		if strings.Contains(out.String(), "\x1b[3J") {
+			t.Fatal("reprinted in the middle of a line")
 		}
-	}
+		v.on(acpclient.Update{Kind: acpclient.KindAgentText, Text: "end of the first.\n\n"})
+		if !strings.Contains(out.String(), "\x1b[3J") {
+			t.Fatal("not reprinted at the paragraph's end")
+		}
+		second := strings.Repeat("epsilon zeta eta theta ", 5) + "end.\n"
+		v.on(acpclient.Update{Kind: acpclient.KindAgentText, Text: second})
+		if err := v.finish(acpclient.Result{StopReason: "end_turn"}); err != nil {
+			t.Fatal(err)
+		}
+		lines := afterLastClear(out.String(), 40)
+		want := strings.Fields(first + "end of the first. " + second)
+		if !inOrder(lines, want) {
+			t.Errorf("the reply after the reprint is not its words, whole, once: %q", lines)
+		}
+		if n := strings.Count(strings.Join(lines, " "), "end of the first."); n != 1 {
+			t.Errorf("the reply's first paragraph shown %d times, want once: %q", n, lines)
+		}
+		for _, l := range lines {
+			if len(l) > 40 {
+				t.Errorf("a row of %d columns, more than 40: %q", len(l), l)
+			}
+		}
+	})
 }
 
 // statusRow is a turn's status line as the harness shows it: its time.
@@ -167,23 +197,29 @@ var statusRow = regexp.MustCompile(`^\d+(\.\d+)?m?s\b`)
 
 // A reprint still due when the turn ends, the reply ending mid-line, is
 // handed to the editor, which reprints at the prompt (0030-MADR D3).
+//
+// It runs in a synctest bubble (0095-MADR T1), the settle timer on the
+// bubble's clock.
 func TestLateReprintGoesToTheEditor(t *testing.T) {
-	var out, errw strings.Builder
-	s := term.Stream{TTY: true, Width: 100}
-	o := &Output{out: &out, err: &errw, caps: term.Caps{In: true, Out: s, Err: s, Unicode: true}, rec: newTranscript(100)}
-	v := newView(o, display{width: func() int { return 100 }}, stepClock())
-	v.reprintWidth = func() int { return 80 } // a resize to 80 columns
-	var handed atomic.Int64
-	v.afterTurn = func() { handed.Add(1) }
-	v.on(acpclient.Update{Kind: acpclient.KindAgentText, Text: "a reply that ends in the middle of a line"})
-	v.resized()
-	time.Sleep(300 * time.Millisecond)
-	if err := v.finish(acpclient.Result{StopReason: "end_turn"}); err != nil {
-		t.Fatal(err)
-	}
-	if n := handed.Load(); n != 1 {
-		t.Fatalf("handed to the editor %d times, want 1", n)
-	}
+	synctest.Test(t, func(t *testing.T) {
+		var out, errw strings.Builder
+		s := term.Stream{TTY: true, Width: 100}
+		o := &Output{out: &out, err: &errw, caps: term.Caps{In: true, Out: s, Err: s, Unicode: true}, rec: newTranscript(100)}
+		v := newView(o, display{width: func() int { return 100 }}, stepClock())
+		v.reprintWidth = func() int { return 80 } // a resize to 80 columns
+		var handed atomic.Int64
+		v.afterTurn = func() { handed.Add(1) }
+		v.on(acpclient.Update{Kind: acpclient.KindAgentText, Text: "a reply that ends in the middle of a line"})
+		v.resized()
+		time.Sleep(300 * time.Millisecond)
+		synctest.Wait() // the settle timer has fired and run
+		if err := v.finish(acpclient.Result{StopReason: "end_turn"}); err != nil {
+			t.Fatal(err)
+		}
+		if n := handed.Load(); n != 1 {
+			t.Fatalf("handed to the editor %d times, want 1", n)
+		}
+	})
 }
 
 // The chat command keeps what is shown from its start in the line session
@@ -234,14 +270,13 @@ func TestLineSessionReprintsWhatCameBefore(t *testing.T) {
 	waitUntil(t, func() bool { return strings.Contains(log.String(), "reply-1") })
 	h.e.log().WarnContext(t.Context(), "model listing failed; offering the curated static list",
 		slog.String("provider", "kilo"), slog.String("kind", "other"))
-	time.Sleep(200 * time.Millisecond) // the next prompt drawn
+	waitUntil(t, nextPromptDrawn(log, "reply-1")) // the prompt after the reply
 	n := len(log.String())
 	width.Store(60)
 	h.resize <- struct{}{}
 	waitUntil(t, func() bool { return strings.Contains(log.String()[n:], "\x1b[6n") })
 	h.press("\x1b[5;3R")
-	waitUntil(t, func() bool { return strings.Contains(log.String()[n:], "\x1b[3J") })
-	time.Sleep(100 * time.Millisecond)
+	waitUntil(t, reprintWritten(log, n)) // the clear and the whole synchronized update
 	lines := afterLastClear(log.String(), 60)
 	h.press("\x04")
 	if err := h.wait(); err != nil {
