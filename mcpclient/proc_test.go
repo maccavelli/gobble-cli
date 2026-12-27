@@ -2,13 +2,19 @@ package mcpclient
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
+	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
+	"github.com/maccavelli/gobble-cli/internal/proctree"
+	"github.com/maccavelli/gobble-cli/internal/testwait"
 	"github.com/maccavelli/gobble-cli/mcpclient/mcptest"
 )
 
@@ -60,57 +66,130 @@ func readPIDs(t *testing.T, path string) (server, child int) {
 	return server, child
 }
 
-// goneWithin waits for each pid to exit, failing the test after d.
-func goneWithin(t *testing.T, d time.Duration, pids map[string]int) {
+// allGone waits until each pid has exited; the hang guard names a pid that
+// never does (0095-MADR R15, R18).
+func allGone(t *testing.T, pids map[string]int) {
 	t.Helper()
-	deadline := time.Now().Add(d)
 	for name, pid := range pids {
-		for alive(pid) {
-			if time.Now().After(deadline) {
-				t.Fatalf("the %s (pid %d) is still running %v after Close", name, pid, d)
-			}
-			time.Sleep(20 * time.Millisecond)
+		testwait.Until(t, fmt.Sprintf("the %s (pid %d) to exit after Close", name, pid), func() bool { return !alive(pid) })
+	}
+}
+
+// stopClock is a fake clock for a server's stop that records the duration
+// of each timer made on it, so that a test asserts which stop timings the
+// stop used, not how long Close took (0095-MADR R18, R24).
+type stopClock struct {
+	proctree.FakeClock
+	mu sync.Mutex
+	ds []time.Duration
+}
+
+func (c *stopClock) NewTimer(d time.Duration) proctree.Timer {
+	c.mu.Lock()
+	c.ds = append(c.ds, d)
+	c.mu.Unlock()
+	return c.FakeClock.NewTimer(d)
+}
+
+// timers is the duration of each timer made so far, in order.
+func (c *stopClock) timers() []time.Duration {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return slices.Clone(c.ds)
+}
+
+// pending waits until a timer is pending on c; the hang guard names what.
+func (c *stopClock) pending(t *testing.T, what string) {
+	t.Helper()
+	ready := make(chan struct{})
+	go func() {
+		c.WaitTimers(1)
+		close(ready)
+	}()
+	testwait.For(t, what, ready)
+}
+
+// newStopClock sets a stopClock for the rest of the test. Set it after the
+// fixture has started, so that only the stop runs on it.
+func newStopClock(t *testing.T) *stopClock {
+	t.Helper()
+	c := &stopClock{}
+	t.Cleanup(proctree.SetClock(c))
+	return c
+}
+
+// driveStubbornStop drives the stop of a server that ignores stdin's end
+// and SIGTERM on c: the StopGrace after stdin closes, then on Unix the
+// ladder's grace after SIGTERM, each advanced by exactly the timing given
+// once it is the one timer pending, after checking that the stop asked for
+// it. The wait after SIGKILL, or after Windows terminates the job, is left
+// to the processes' real end.
+func driveStubbornStop(t *testing.T, c *stopClock, grace, timeout time.Duration) {
+	t.Helper()
+	want := []time.Duration{grace}
+	if runtime.GOOS != "windows" { // Windows terminates the job: no grace after it
+		want = append(want, timeout)
+	}
+	for i, d := range want {
+		c.pending(t, fmt.Sprintf("the stop's timer %d (%v)", i+1, d))
+		if got := c.timers(); len(got) != i+1 || got[i] != d {
+			t.Fatalf("[R18] the stop's timers are %v, want %v first", got, want)
 		}
+		c.Advance(d)
+	}
+}
+
+// checkLaddered checks, on Unix, that the server's group got SIGTERM,
+// SIGCONT, then SIGKILL, before its reap.
+func checkLaddered(t *testing.T, r *trees, server int) {
+	t.Helper()
+	if runtime.GOOS == "windows" {
+		return
+	}
+	if evs := of(r.list(), server); !laddered(evs) {
+		t.Fatalf("[R18] the stubborn server's group was not laddered: %v", evs)
 	}
 }
 
 // A server that ignores SIGTERM and stdin's end, and its child that ignores
 // SIGTERM, are both gone after Close: SIGKILL to the group on Unix, the job
-// on Windows (0002-PLAN Phase 8; 0005-PLAN F8's line).
+// on Windows (0002-PLAN Phase 8; 0005-PLAN F8's line). The stop runs on a
+// fake clock: Pi's timings are the ones it waits out (0095-MADR R18).
 func TestStopStubbornServer(t *testing.T) {
 	m, pids := startFixture(t, mcptest.EnvStubborn)
 	server, child := readPIDs(t, pids)
-	start := time.Now()
+	c, r, got := newStopClock(t), recordTrees(t), steps(t)
 	closed := make(chan error, 1)
 	go func() { closed <- m.Close() }()
-	select {
-	case err := <-closed:
-		if err != nil {
-			t.Fatal(err)
-		}
-	case <-time.After(4 * time.Second):
-		t.Fatal("Close did not return within 4 s: the stubborn server was not stopped")
+	driveStubbornStop(t, c, stdinGrace, closeTimeout)
+	if err := testwait.For(t, "Close of the stubborn server", closed); err != nil {
+		t.Fatal(err)
 	}
-	t.Logf("Close took %v", time.Since(start))
-	goneWithin(t, 4*time.Second-time.Since(start), map[string]int{"server": server, "child": child})
+	if s := got(); !slices.Equal(s, []string{"close-stdin", "stop-tree"}) {
+		t.Fatalf("[R18] the stop's steps %q, want close-stdin then stop-tree", s)
+	}
+	checkLaddered(t, r, server)
+	allGone(t, map[string]int{"server": server, "child": child})
 }
 
 // The stop timings are options: a stubborn server, which ignores stdin's
 // end and SIGTERM, is stopped after StopGrace (and on Unix StopTimeout),
 // not after Pi's 500 ms grace (0018-MADR D17). On Windows the terminate
-// closes the job, so the grace alone decides; the bound is under Pi's
-// grace on both.
+// closes the job, so the grace alone decides. The stop runs on a fake
+// clock: the timers it makes are the options' (0095-MADR R18).
 func TestStopGraceOption(t *testing.T) {
-	m, pids := startFixtureWith(t, mcptest.EnvStubborn, Options{StopGrace: 10 * time.Millisecond, StopTimeout: 10 * time.Millisecond})
+	const grace, timeout = 10 * time.Millisecond, 20 * time.Millisecond
+	m, pids := startFixtureWith(t, mcptest.EnvStubborn, Options{StopGrace: grace, StopTimeout: timeout})
 	server, child := readPIDs(t, pids)
-	start := time.Now()
-	if err := m.Close(); err != nil {
+	c, r := newStopClock(t), recordTrees(t)
+	closed := make(chan error, 1)
+	go func() { closed <- m.Close() }()
+	driveStubbornStop(t, c, grace, timeout)
+	if err := testwait.For(t, "Close of the stubborn server with the options", closed); err != nil {
 		t.Fatal(err)
 	}
-	if bound := stdinGrace - 100*time.Millisecond; time.Since(start) > bound {
-		t.Fatalf("Close took %v, want under %v with 10 ms options (Pi's grace is %v)", time.Since(start), bound, stdinGrace)
-	}
-	goneWithin(t, 2*time.Second, map[string]int{"server": server, "child": child})
+	checkLaddered(t, r, server)
+	allGone(t, map[string]int{"server": server, "child": child})
 }
 
 // A server that exits on stdin's end leaves no child running: the group is
@@ -123,20 +202,25 @@ func TestStopLeavesNoOrphan(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Logf("Close took %v", time.Since(start))
-	goneWithin(t, time.Second, map[string]int{"server": server, "child": child})
+	allGone(t, map[string]int{"server": server, "child": child})
 }
 
 // A server that exits on stdin's end is stopped within the grace, with no
-// error.
+// error: on a fake clock that never moves, Close returns, so the stop never
+// waited its grace out (0095-MADR R18).
 func TestStopPoliteServer(t *testing.T) {
 	m, _ := startFixture(t, "")
-	start := time.Now()
-	if err := m.Close(); err != nil {
+	c, got := newStopClock(t), steps(t)
+	closed := make(chan error, 1)
+	go func() { closed <- m.Close() }()
+	if err := testwait.For(t, "Close of the polite server, its grace never passing", closed); err != nil {
 		t.Fatal(err)
 	}
-	t.Logf("Close took %v", time.Since(start))
-	if d := time.Since(start); d > time.Second {
-		t.Fatalf("Close took %v, want the server to stop within the %v grace", d, stdinGrace)
+	if ds := c.timers(); len(ds) == 0 || ds[0] != stdinGrace {
+		t.Fatalf("[R18] the stop's timers are %v, want the %v grace first", ds, stdinGrace)
+	}
+	if s := got(); !slices.Equal(s, []string{"close-stdin", "stop-tree"}) {
+		t.Fatalf("[R18] the stop's steps %q, want close-stdin then stop-tree", s)
 	}
 }
 

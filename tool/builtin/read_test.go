@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"encoding/binary"
 	"encoding/json/jsontext"
+	"errors"
 	"fmt"
 	"image"
 	"image/color"
@@ -17,9 +18,10 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"syscall"
 	"testing"
-	"time"
 
+	"github.com/maccavelli/gobble-cli/internal/testwait"
 	"github.com/maccavelli/gobble-cli/tool"
 )
 
@@ -322,45 +324,54 @@ func fifo(t *testing.T, p string) {
 	}
 }
 
-// outcome is a call run by runBounded, and how long it took.
+// outcome is a call run by runBounded.
 type outcome struct {
-	r    tool.Result
-	err  error
-	took time.Duration
+	r   tool.Result
+	err error
 }
 
-// runBounded runs tl with args and returns its outcome, failing the test
-// when the call is still running at deadline. A call blocked for good is
-// left behind.
-func runBounded(t *testing.T, tl tool.Tool, env tool.Env, args string, deadline time.Duration) outcome {
+// runBounded runs tl with args and returns its outcome; the hang guard
+// names a call still running at the test's deadline, which is left behind
+// (0095-MADR R15).
+func runBounded(t *testing.T, tl tool.Tool, env tool.Env, args string) outcome {
 	t.Helper()
 	done := make(chan outcome, 1)
-	start := time.Now()
 	go func() {
 		r, err := tl.Run(context.Background(), tool.Call{ID: "c1", Name: tl.Spec().Name, Args: jsontext.Value(args)}, env)
-		done <- outcome{r, err, time.Since(start)}
+		done <- outcome{r, err}
 	}()
-	select {
-	case o := <-done:
-		return o
-	case <-time.After(deadline):
-		t.Fatalf("%s %s was still running after %v", tl.Spec().Name, args, deadline)
-		return outcome{}
+	return testwait.For(t, tl.Spec().Name+" "+args, done)
+}
+
+// noReaderWaits reports that no open of the FIFO p for reading is waiting:
+// an open for writing that does not block fails with ENXIO while no reader
+// has the FIFO open, and succeeds once one has, or is waiting in its open.
+func noReaderWaits(t *testing.T, p string) {
+	t.Helper()
+	f, err := os.OpenFile(p, os.O_WRONLY|syscall.O_NONBLOCK, 0)
+	if err == nil {
+		_ = f.Close()
+		t.Fatalf("an open of %s for reading is still waiting for a writer", p)
+	}
+	if !errors.Is(err, syscall.ENXIO) {
+		t.Fatalf("the check's open of %s: %v, want ENXIO", p, err)
 	}
 }
 
 // read of a FIFO is refused at once, not left waiting for a writer
-// (0037-MADR D7).
+// (0037-MADR D7). No writer ever opens the FIFO, so a blocking open never
+// returns: the result coming at all proves the open did not block, and
+// once it has come no read of the FIFO is left waiting (0095-PLAN P6 step
+// 5).
 func TestReadRefusesFIFO(t *testing.T) {
 	dir := t.TempDir()
-	fifo(t, filepath.Join(dir, "pipe"))
-	o := runBounded(t, Read(), tool.Env{Cwd: dir}, `{"path":"pipe"}`, 2*time.Second)
+	pipe := filepath.Join(dir, "pipe")
+	fifo(t, pipe)
+	o := runBounded(t, Read(), tool.Env{Cwd: dir}, `{"path":"pipe"}`)
 	if o.err != nil || !o.r.IsError || o.r.Text() != "read pipe: not a regular file" {
 		t.Fatalf("read of a FIFO = %q (isError %v), %v; want the error \"read pipe: not a regular file\"", o.r.Text(), o.r.IsError, o.err)
 	}
-	if o.took > 100*time.Millisecond {
-		t.Fatalf("read of a FIFO took %v, want under 100ms", o.took)
-	}
+	noReaderWaits(t, pipe)
 }
 
 // edit and write read through read's open, so they refuse a FIFO too
@@ -375,7 +386,7 @@ func TestEditRefusesFIFO(t *testing.T) {
 		{Edit(), `{"path":"pipe","edits":[{"oldText":"a","newText":"b"}]}`, "edit pipe: not a regular file"},
 		{Write(), `{"path":"pipe","content":"b"}`, "write pipe: not a regular file"},
 	} {
-		o := runBounded(t, c.tl, tool.Env{Cwd: dir}, c.args, time.Second)
+		o := runBounded(t, c.tl, tool.Env{Cwd: dir}, c.args)
 		if o.err != nil || !o.r.IsError || o.r.Text() != c.want {
 			t.Fatalf("%s of a FIFO = %q (isError %v), %v; want the error %q", c.tl.Spec().Name, o.r.Text(), o.r.IsError, o.err, c.want)
 		}

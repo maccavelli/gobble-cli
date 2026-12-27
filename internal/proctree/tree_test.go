@@ -3,6 +3,7 @@ package proctree_test
 import (
 	"bufio"
 	"context"
+	"fmt"
 	"os"
 	"os/exec"
 	"strconv"
@@ -11,6 +12,7 @@ import (
 	"time"
 
 	"github.com/maccavelli/gobble-cli/internal/proctree"
+	"github.com/maccavelli/gobble-cli/internal/testwait"
 )
 
 // helperEnv selects what the test binary does when it is run as a helper:
@@ -67,15 +69,11 @@ func startTree(t *testing.T) (*exec.Cmd, *proctree.Tree, int) {
 	return cmd, tree, pid
 }
 
-// gone waits up to 5 s for pid to exit.
-func gone(pid int) bool {
-	for range 50 {
-		if !alive(pid) {
-			return true
-		}
-		time.Sleep(100 * time.Millisecond)
-	}
-	return false
+// gone waits until pid has exited; the hang guard names a grandchild that
+// outlives what stopped its tree (0095-MADR R15).
+func gone(t *testing.T, pid int, by string) {
+	t.Helper()
+	testwait.Until(t, fmt.Sprintf("grandchild %d to exit after %s", pid, by), func() bool { return !alive(pid) })
 }
 
 // Stopping the tree stops the grandchild too, which stopping only the
@@ -87,16 +85,12 @@ func TestTerminateReachesGrandchild(t *testing.T) {
 	}
 	tree.Terminate()
 	_ = cmd.Wait() //nolint:errcheck // a terminated process exits with an error
-	if !gone(child) {
-		t.Fatalf("grandchild %d outlived Terminate", child)
-	}
+	gone(t, child, "Terminate")
 }
 
 func TestKillReachesGrandchild(t *testing.T) {
 	cmd, tree, child := startTree(t)
 	tree.Kill()
 	_ = cmd.Wait() //nolint:errcheck // a killed process exits with an error
-	if !gone(child) {
-		t.Fatalf("grandchild %d outlived Kill", child)
-	}
+	gone(t, child, "Kill")
 }

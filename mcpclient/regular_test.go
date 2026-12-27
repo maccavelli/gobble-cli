@@ -8,9 +8,9 @@ import (
 	"runtime"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/maccavelli/gobble-cli/internal/fsx"
+	"github.com/maccavelli/gobble-cli/internal/testwait"
 )
 
 // fifo makes a FIFO at p with mkfifo(1), or skips where the platform
@@ -25,19 +25,16 @@ func fifo(t *testing.T, p string) {
 	}
 }
 
-// within runs f, failing the test when it has not returned by deadline.
-func within(t *testing.T, deadline time.Duration, f func()) {
+// returns runs f and waits until it returns; the hang guard names what when
+// f stays blocked (0095-MADR R15).
+func returns(t *testing.T, what string, f func()) {
 	t.Helper()
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
 		f()
 	}()
-	select {
-	case <-done:
-	case <-time.After(deadline):
-		t.Fatalf("still blocked after %v", deadline)
-	}
+	testwait.For(t, what, done)
 }
 
 // Load and an edit refuse a FIFO as mcp.json at once; a missing file is no
@@ -56,12 +53,12 @@ func TestConfigRefusesFIFO(t *testing.T) {
 	path := filepath.Join(dir, "mcp.json")
 	fifo(t, path)
 	var c Config
-	within(t, time.Second, func() { c = Load(path) })
+	returns(t, "Load of a FIFO", func() { c = Load(path) })
 	if len(c.Errors) != 1 || !strings.Contains(c.Errors[0], "not a regular file") {
 		t.Errorf("Load of a FIFO: errors %q, want one naming \"not a regular file\"", c.Errors)
 	}
 	var err error
-	within(t, time.Second, func() { _, err = Add(path, "a", []byte(`{"command": "x"}`)) })
+	returns(t, "an edit of a FIFO", func() { _, err = Add(path, "a", []byte(`{"command": "x"}`)) })
 	if !errors.Is(err, fsx.ErrNotRegular) {
 		t.Errorf("Add to a FIFO = %v, want fsx.ErrNotRegular", err)
 	}

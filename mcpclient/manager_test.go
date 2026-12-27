@@ -14,6 +14,7 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/maccavelli/gobble-cli/internal/testwait"
 	"github.com/maccavelli/gobble-cli/jsonx"
 	"github.com/maccavelli/gobble-cli/mcpclient/mcptest"
 	"github.com/maccavelli/gobble-cli/tool"
@@ -187,17 +188,16 @@ func TestRewrittenToolIsCalledAsGiven(t *testing.T) {
 }
 
 // A call that outlives the server's timeout is an error result naming it.
+// The tool sleeps for a day, so only the timeout ends the call; a call that
+// ignored it would hang, and the hang guard names it (0095-PLAN P6 step 3).
 func TestCallTimeout(t *testing.T) {
 	s := stdioFixture(t, "fx")
 	s.Timeout = 500 * time.Millisecond
 	m := connectAll(t, Options{}, s)
-	begin := time.Now()
-	res := call(t, byName(t, m.Tools(nil), "mcp__fx__sleep"), `{"ms":5000}`)
-	if !res.IsError || res.Text() != "MCP tool fx/sleep timed out after 0.5 s" {
-		t.Fatalf("sleep = %+v", res)
-	}
-	if d := time.Since(begin); d > 3*time.Second {
-		t.Fatalf("the timeout took %v", d)
+	done := runAsync(t.Context(), byName(t, m.Tools(nil), "mcp__fx__sleep"), `{"ms":86400000}`)
+	got := testwait.For(t, "the call's timeout result", done)
+	if got.err != nil || !got.r.IsError || got.r.Text() != "MCP tool fx/sleep timed out after 0.5 s" {
+		t.Fatalf("sleep = %+v, %v", got.r, got.err)
 	}
 }
 

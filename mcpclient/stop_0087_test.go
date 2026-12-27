@@ -265,7 +265,10 @@ func TestMCPServerExitLaddersMembers_0087(t *testing.T) {
 	cn.mu.Lock()
 	server := cn.stdio.cmd.Process.Pid // the server's own pid, not a late event of an earlier test's tree
 	cn.mu.Unlock()
-	call0087(t, byName(t, f.m.Tools(nil), "mcp__fx__exit"), `{}`)
+	// The server exits only once its answer is written (0095-PLAN P6 step 2).
+	if r := call0087(t, byName(t, f.m.Tools(nil), "mcp__fx__exit"), `{}`); r.IsError || r.Text() != exitAnswer {
+		t.Fatalf("[R1] the exit tool's answer was lost: %+v", r)
+	}
 	// The reap ends the ladder; a stop that sends SIGTERM twice, as built,
 	// has ended without one.
 	r.awaitFunc(func(evs []proctree.Event) bool {

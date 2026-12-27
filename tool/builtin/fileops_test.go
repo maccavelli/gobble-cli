@@ -12,9 +12,9 @@ import (
 	"strings"
 	"sync"
 	"testing"
-	"time"
 
 	"github.com/maccavelli/gobble-cli/internal/fsx"
+	"github.com/maccavelli/gobble-cli/internal/testwait"
 	"github.com/maccavelli/gobble-cli/tool"
 )
 
@@ -142,11 +142,7 @@ func TestMovesDoNotDeadlock(t *testing.T) {
 	}
 	done := make(chan struct{})
 	go func() { wg.Wait(); close(done) }()
-	select {
-	case <-done:
-	case <-time.After(20 * time.Second):
-		t.Fatal("opposite moves deadlocked")
-	}
+	testwait.For(t, "opposite moves to finish (a deadlock never does)", done)
 }
 
 // move and copy report both paths when they are outside the roots.
@@ -228,7 +224,7 @@ func TestCopyIntoItselfRealPath(t *testing.T) {
 	if err := os.Symlink(real, ws); err != nil {
 		t.Skipf("no symlinks here: %v", err)
 	}
-	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	ctx, cancel := testwait.Context(t, "the copy into itself")
 	defer cancel()
 	to := filepath.Join(fsx.RealPath(ws), "a", "b")
 	r, err := runCtx(ctx, Copy(), tool.Env{Cwd: ws, Roots: []string{ws}}, fmt.Sprintf(`{"from":"a","to":%q}`, to))

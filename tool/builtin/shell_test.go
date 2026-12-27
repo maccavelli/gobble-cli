@@ -8,9 +8,12 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
+	"github.com/maccavelli/gobble-cli/internal/proctree"
+	"github.com/maccavelli/gobble-cli/internal/testwait"
 	"github.com/maccavelli/gobble-cli/tool"
 )
 
@@ -80,22 +83,51 @@ func TestCommandTimeout(t *testing.T) {
 	}
 }
 
-// The timeout stops the command and what it started: the background
-// subshell would write its marker after 2 s, and must not.
+// The timeout stops the command and what it started. The command's timeout
+// runs on a fake clock, which the test moves once the background subshell
+// has started; the subshell waits for a file the test never creates, so
+// only the stop ends it. The stop then ends the whole tree: proctree reaps
+// the command before the call returns, which it does only once the tree is
+// empty, and the result names no survivor (0095-PLAN P6 step 4).
 func TestBashTimeoutStopsTheTree(t *testing.T) {
 	needBash(t)
+	c := fakeClock0087(t)
+	reaped := make(chan struct{})
+	var once sync.Once
+	t.Cleanup(proctree.SetHook(func(e proctree.Event) {
+		if e.Op == "reap" {
+			once.Do(func() { close(reaped) })
+		}
+	}))
 	env := tool.Env{Cwd: t.TempDir()}
-	start := time.Now()
-	r := runBash(t, testOptions(t), env, map[string]any{"command": "(sleep 2; echo late > marker) & sleep 30", "timeout": 1})
-	if d := time.Since(start); d > 6*time.Second {
-		t.Fatalf("the stop took %v", d)
+	done := runBashAsync(t.Context(), testOptions(t), env, `{"command":"(: > started; until [ -e never ]; do sleep 1; done) & sleep 30","timeout":1}`)
+	timed := make(chan struct{})
+	go func() {
+		c.WaitTimers(1)
+		close(timed)
+	}()
+	testwait.For(t, "the command's timeout timer", timed)
+	testwait.Until(t, "the background subshell to start", func() bool {
+		_, err := os.Stat(filepath.Join(env.Cwd, "started"))
+		return err == nil
+	})
+	select {
+	case out := <-done:
+		t.Fatalf("the command ended before its timeout: %+v, %v", out.r, out.err)
+	default:
 	}
-	if !r.IsError || !strings.HasSuffix(r.Text(), "[stopped after 1 s; give a larger timeout, at most 600]") {
-		t.Fatalf("stopped command = %q", r.Text())
+	c.Advance(time.Second)
+	out := testwait.For(t, "the stopped command's result", done)
+	if out.err != nil || !out.r.IsError || !strings.HasSuffix(out.r.Text(), "[stopped after 1 s; give a larger timeout, at most 600]") {
+		t.Fatalf("stopped command = %q, %v", out.r.Text(), out.err)
 	}
-	time.Sleep(3 * time.Second)
-	if _, err := os.Stat(filepath.Join(env.Cwd, "marker")); !errors.Is(err, os.ErrNotExist) {
-		t.Fatalf("the background subshell outlived the stop (marker: %v)", err)
+	select {
+	case <-reaped:
+	default:
+		t.Fatal("the call returned before the stop reaped the command: the tree was not empty")
+	}
+	if strings.Contains(out.r.Text(), "did not exit after SIGKILL") {
+		t.Fatalf("the stop left the tree running: %q", out.r.Text())
 	}
 }
 
@@ -112,18 +144,15 @@ func TestBashTermBeforeKill(t *testing.T) {
 	}
 }
 
-// A cancelled context stops the command and ends the call at once.
+// A cancelled context stops the command and ends the call; the hang guard
+// names a call the cancel does not end (0095-PLAN P6 step 4).
 func TestBashCancel(t *testing.T) {
 	needBash(t)
 	ctx, cancel := context.WithCancel(t.Context())
 	time.AfterFunc(200*time.Millisecond, cancel)
-	start := time.Now()
-	_, err := bashWith(testOptions(t)).Run(ctx, tool.Call{Name: "bash", Args: jsontext.Value(`{"command":"sleep 30"}`)}, tool.Env{Cwd: t.TempDir()})
-	if !errors.Is(err, context.Canceled) {
-		t.Fatalf("err = %v, want context.Canceled", err)
-	}
-	if d := time.Since(start); d > 6*time.Second {
-		t.Fatalf("cancel took %v", d)
+	done := runBashAsync(ctx, testOptions(t), tool.Env{Cwd: t.TempDir()}, `{"command":"sleep 30"}`)
+	if out := testwait.For(t, "the cancelled command's end", done); !errors.Is(out.err, context.Canceled) {
+		t.Fatalf("err = %v, want context.Canceled", out.err)
 	}
 }
 

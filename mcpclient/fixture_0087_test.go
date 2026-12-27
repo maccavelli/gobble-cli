@@ -101,6 +101,7 @@ func serve0087() int {
 		}
 	}
 	in := &stallReader{}
+	out := &answerWriter{sent: make(chan struct{})}
 	s := mcp.NewServer(&mcp.Implementation{Name: "gobble-0087", Version: "1.0.0"}, nil)
 	mcp.AddTool(s, &mcp.Tool{Name: "hold", Description: "Hold the call."},
 		func(ctx context.Context, _ *mcp.CallToolRequest, _ struct{}) (*mcp.CallToolResult, any, error) {
@@ -119,10 +120,10 @@ func serve0087() int {
 	mcp.AddTool(s, &mcp.Tool{Name: "exit", Description: "Exit once the answer is sent."},
 		func(context.Context, *mcp.CallToolRequest, struct{}) (*mcp.CallToolResult, any, error) {
 			go func() {
-				time.Sleep(100 * time.Millisecond) // the answer goes first
+				<-out.sent // the answer goes first: it is in the pipe (0095-PLAN P6 step 2)
 				os.Exit(0)
 			}()
-			return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: "bye"}}}, nil, nil
+			return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: exitAnswer}}}, nil, nil
 		})
 	mcp.AddTool(s, &mcp.Tool{Name: "big", Description: "Take a large argument."},
 		func(context.Context, *mcp.CallToolRequest, struct {
@@ -136,7 +137,7 @@ func serve0087() int {
 			<-ctx.Done()
 			return nil, ctx.Err()
 		})
-	err := s.Run(context.Background(), &mcp.IOTransport{Reader: io.NopCloser(in), Writer: os.Stdout})
+	err := s.Run(context.Background(), &mcp.IOTransport{Reader: io.NopCloser(in), Writer: out})
 	if os.Getenv(fxStay) == "1" {
 		time.Sleep(holderLife) // stdin has ended; this server stays
 	}
@@ -145,6 +146,31 @@ func serve0087() int {
 	}
 	return 0
 }
+
+// exitAnswer is the text of the exit tool's answer, which no other message
+// of the server holds.
+const exitAnswer = "exit-0087: the server exits once this answer is written"
+
+// answerWriter is the server's stdout. It closes sent once a write that
+// holds the exit tool's answer has returned: go-sdk writes each message,
+// newline and all, in one Write, and a write to a pipe that has returned is
+// in the pipe, which the server's exit does not take back, so the server
+// exits once its answer is flushed and acknowledged by the write, with no
+// window of real time (0095-PLAN P6 step 2).
+type answerWriter struct {
+	sent chan struct{}
+	once sync.Once
+}
+
+func (w *answerWriter) Write(p []byte) (int, error) {
+	n, err := os.Stdout.Write(p)
+	if err == nil && bytes.Contains(p, []byte(exitAnswer)) {
+		w.once.Do(func() { close(w.sent) })
+	}
+	return n, err
+}
+
+func (*answerWriter) Close() error { return os.Stdout.Close() }
 
 // mark records that the server holds a request of kind.
 func mark(kind string) {
