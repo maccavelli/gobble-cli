@@ -105,7 +105,6 @@ func closeReleaseManyTerminals(t *testing.T) {
 			Settings: func(string) SessionSettings { return SessionSettings{Subagents: SubagentSettings{Enabled: true}} }}
 		f := startMinionsWith(t, "BR123", opts, fsCaps, acp.NewSessionRequest{},
 			func(c *acptest.Client) acp.Client { deaf.Client = c; return deaf })
-		f.a.offerMinions = true
 		t.Cleanup(func() { close(deaf.never) }) // before the connection's cleanup, which waits for its handlers
 		released := make(chan time.Time, 1)
 		f.a.afterCloseRelease = func(id acp.SessionId) { // set before any close
@@ -2064,7 +2063,6 @@ func closeDeafTerminalRelease(t *testing.T) {
 			Settings: func(string) SessionSettings { return SessionSettings{Subagents: SubagentSettings{Enabled: true}} }}
 		f := startMinionsWith(t, "BR91", opts, fsCaps, acp.NewSessionRequest{},
 			func(c *acptest.Client) acp.Client { deaf.Client = c; return deaf })
-		f.a.offerMinions = true
 		t.Cleanup(func() { close(deaf.never) }) // before the connection's cleanup, which waits for its handlers
 		// Two minions, one terminal each, so the step's bound shows across
 		// minions; each release has its own bound (BR114, BR123).
@@ -2165,7 +2163,6 @@ func newBGTerminal(t *testing.T, row string, opts Options, wrap func(*acptest.Cl
 		opts.Settings = func(string) SessionSettings { return SessionSettings{Subagents: SubagentSettings{Enabled: true}} }
 	}
 	f := startMinionsWith(t, row, opts, fsCaps, acp.NewSessionRequest{}, wrap)
-	f.a.offerMinions = true
 	b.minionFixture = f
 	b.probes[string(b.root.id)] = newProbe(root...)
 	return b

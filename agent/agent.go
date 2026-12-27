@@ -46,6 +46,13 @@ type Config struct {
 	// MaxCalls bounds the model calls of one prompt; zero is
 	// DefaultMaxCalls.
 	MaxCalls int
+	// MaxToolCalls bounds the tool calls of one run, a minion's; zero bounds
+	// none. A call past it is refused with R90's text; the run then waits for
+	// its Background's work with no model call, and makes one closing call,
+	// with its tools declared and tool choice none, whose reply ends the turn
+	// with StopMaxTurnRequests, as does a closing call that fails (0089-MADR
+	// H5, H3, BR135; 0076-MADR R90, R141).
+	MaxToolCalls int
 	// Queue gives the turn the messages queued while it runs. Nil queues
 	// nothing.
 	Queue Queue
@@ -306,6 +313,12 @@ type turn struct {
 	// make, so no summary holds a report, reports first and the user's words
 	// last (0076-MADR R118, R138).
 	heldReports, heldUser []llm.Message
+	// toolCalls counts the run's tool calls against Config.MaxToolCalls;
+	// capped says one was refused for it, and closing that the next model
+	// call is the run's closing one, its tools declared with tool choice none
+	// (0089-MADR H5).
+	toolCalls       int
+	capped, closing bool
 }
 
 // encodeSpecs is specs as a request carries them, or nil for none.
@@ -435,6 +448,9 @@ func (t *turn) run(ctx context.Context) {
 			case t.bad >= badLimit:
 				t.fail(fmt.Errorf("the model sent invalid tool arguments %d times in a row, the last for %s", t.bad, t.badTool))
 				return
+			case t.capped:
+				t.closeAtCap(ctx)
+				return
 			}
 		}
 		reports := t.takeReports()
@@ -493,6 +509,74 @@ func (t *turn) takeReports() []llm.Message {
 // ends the turn for the caller to hold (0076-MADR R83, R98, R418).
 func (t *turn) waits(r *reply) bool {
 	return t.a.cfg.Background != nil && r.stop != llm.StopRefusal && t.a.cfg.Background.Outstanding() > 0
+}
+
+// closeAtCap ends a run whose tool call was refused at Config.MaxToolCalls
+// (0089-MADR H5, H3, BR135; 0076-MADR R90, R141): it waits, with no model
+// call, until none of its background work is outstanding; their reports and
+// the steering that came meanwhile then enter one closing call, its tools
+// declared with tool choice none, whose reply ends the turn with
+// StopMaxTurnRequests. A closing call that fails ends it the same way, its
+// failure logged, with no failed message (H3). Tool calls the closing reply
+// still asks for are not run and get no result: they leave the message, and
+// one log line counts them (BR135). A cancel during the wait ends the turn
+// cancelled, the reports it took given back.
+func (t *turn) closeAtCap(ctx context.Context) {
+	reports := t.takeReports()
+	for t.a.cfg.Background != nil && t.a.cfg.Background.Outstanding() > 0 {
+		reports = append(reports, t.a.cfg.Background.Wait(ctx)...)
+		if t.ctx.Err() != nil {
+			t.a.cfg.Background.Restore(reports)
+			t.end(StopCancelled)
+			return
+		}
+	}
+	reports = append(reports, t.takeReports()...)
+	if !t.hold(reports, t.steering()) {
+		return
+	}
+	if _, err := t.compact(false); err != nil {
+		t.dropHeld()
+		t.fail(err)
+		return
+	}
+	if !t.flushHeld() {
+		return
+	}
+	t.closing = true
+	reply, err := t.call(ctx)
+	switch {
+	case t.stopped:
+		return
+	case t.ctx.Err() != nil:
+		t.end(StopCancelled)
+		return
+	case err != nil:
+		if l := t.a.cfg.Logger; l != nil {
+			l.WarnContext(context.WithoutCancel(ctx), "agent: the closing call at the tool-call limit failed; the run ends limited",
+				slog.String("error", err.Error()))
+		}
+		t.end(StopMaxTurnRequests)
+		return
+	}
+	if n := len(reply.calls); n > 0 {
+		if l := t.a.cfg.Logger; l != nil {
+			l.WarnContext(context.WithoutCancel(ctx), "agent: the closing reply at the tool-call limit asked for tools; none ran",
+				slog.Int("calls", n))
+		}
+		reply.calls = nil
+	}
+	msg := reply.message()
+	t.added = append(t.added, msg)
+	if !t.emit(Message{Message: msg, Usage: reply.usage, StopReason: reply.stop}) {
+		return
+	}
+	t.end(StopMaxTurnRequests)
+}
+
+// toolCallLimitText is R90's refusal of a call past the run's limit of n.
+func toolCallLimitText(n int) string {
+	return fmt.Sprintf("Tool-call limit (%d) reached. Write your report now from what you have.", n)
 }
 
 // hold takes the messages a poll gave. With no report they enter at once, as
@@ -1043,6 +1127,11 @@ func (t *turn) call(ctx context.Context) (*reply, error) {
 	if s := t.a.cfg.Search; s != nil && len(req.Deferred) > 0 && t.tools[s.Spec().Name] != nil {
 		req.Search = s.Spec().Name
 	}
+	if t.closing {
+		// A run's closing call at its tool-call limit keeps its tools declared
+		// and asks for none to be called (0089-MADR H5, PR2).
+		req.ToolChoice = toolChoiceNone
+	}
 	if t.again {
 		// A call sent again after a cut carries its place in the run of cut
 		// retries, for its stream-health record (0070-MADR D17).
@@ -1147,68 +1236,336 @@ func (t *turn) call(ctx context.Context) (*reply, error) {
 	return r, nil
 }
 
-// runTools runs the calls one after another and returns their results as
-// one tool message. After a cancel, the calls not run get a cancelled
+// runTools runs the calls and returns their results as one tool message, in
+// call order. Consecutive calls whose tools are tool.Starter are one batch
+// (runBatch); any other call runs alone and closes the batch before it
+// (0089-MADR A11, BR133). After a cancel, the calls not run get a cancelled
 // result, so every call in the history has one.
 func (t *turn) runTools(calls []llm.ToolCallDone) (llm.Message, bool) {
 	m := llm.Message{Role: llm.RoleTool}
-	for i, c := range calls {
+	for i := 0; i < len(calls); {
 		if t.ctx.Err() != nil {
 			m.Content = append(m.Content, cancelledResults(calls[i:])[0].Content...)
 			break
 		}
+		n := 1
+		for t.starts(calls[i]) && i+n < len(calls) && t.starts(calls[i+n]) {
+			n++
+		}
 		var (
-			res tool.Result
-			ok  bool
+			results []ran
+			ok      bool
 		)
-		if t.repeated(c) {
-			res, ok = t.stopRepeat(c)
+		if t.starts(calls[i]) {
+			results, ok = t.runBatch(calls[i : i+n])
 		} else {
-			res, ok = t.runTool(c)
+			var r ran
+			r, ok = t.runOne(calls[i])
+			results = []ran{r}
 		}
 		if !ok {
 			return m, false
 		}
-		if res.BadArguments {
-			t.bad, t.badTool = t.bad+1, c.Name
-		} else {
-			t.bad = 0
+		for k, r := range results {
+			if !t.settle(&m, calls[i+k], r, t.halted && k == len(results)-1) {
+				return m, false
+			}
 		}
 		if t.halted {
-			m.Content = append(m.Content, llm.Content{Type: llm.ContentToolResult, ToolCallID: c.ID, ToolName: c.Name, Text: res.Text(), IsError: true})
-			if rest := cancelledResults(calls[i+1:]); len(rest) > 0 {
+			if rest := cancelledResults(calls[i+len(results):]); len(rest) > 0 {
 				m.Content = append(m.Content, rest[0].Content...)
 			}
 			break
 		}
-		m.Content = append(m.Content, llm.Content{Type: llm.ContentToolResult, ToolCallID: c.ID, ToolName: c.Name, Text: res.Text(), IsError: res.IsError})
-		at := len(m.Content) - 1
-		// The image follows that call's output (0036-MADR D7, D8).
-		if !res.IsError {
-			for _, im := range res.Images {
-				m.Content = append(m.Content, llm.Content{Type: llm.ContentImage, MediaType: im.MediaType, Data: im.Data})
+		i += len(results)
+	}
+	return m, true
+}
+
+// starts says c's tool is a tool.Starter, whose consecutive calls are one
+// batch (0089-MADR A11, BR133).
+func (t *turn) starts(c llm.ToolCallDone) bool {
+	_, ok := t.tools[c.Name].(tool.Starter)
+	return ok
+}
+
+// ran is a call's outcome for the tool message: its result, and the
+// permissions family its declined question loads after it (offerGrant).
+type ran struct {
+	res   tool.Result
+	grant []string
+}
+
+// runOne runs a call that is no Starter, one after another as every call
+// ran before batches: the run's tool-call limit first (0089-MADR H5), then
+// the repeated-call question, then the call.
+func (t *turn) runOne(c llm.ToolCallDone) (ran, bool) {
+	if res, refused, ok := t.overCap(c); refused || !ok {
+		return ran{res: res}, ok
+	}
+	var (
+		res tool.Result
+		ok  bool
+	)
+	if t.repeated(c) {
+		res, ok = t.stopRepeat(c)
+	} else {
+		res, ok = t.runTool(c)
+	}
+	r := ran{res: res, grant: t.grantLoad}
+	t.grantLoad = nil
+	return r, ok
+}
+
+// overCap counts c against Config.MaxToolCalls: a call past it is refused
+// with R90's text, its start and end yielded, and the run's closing call
+// follows the reply's calls (closeAtCap; 0089-MADR H5, B8).
+func (t *turn) overCap(c llm.ToolCallDone) (res tool.Result, refused, ok bool) {
+	limit := t.a.cfg.MaxToolCalls
+	if limit <= 0 {
+		return tool.Result{}, false, true
+	}
+	t.toolCalls++
+	if t.toolCalls <= limit {
+		return tool.Result{}, false, true
+	}
+	t.capped = true
+	call := tool.Call{ID: c.ID, Name: c.Name, Args: jsonx.From([]byte(c.Args))}
+	var spec tool.Spec
+	if tl, known := t.tools[c.Name]; known {
+		spec = tl.Spec()
+	}
+	res = tool.ErrorResult(toolCallLimitText(limit))
+	return res, true, t.emit(ToolStart{Call: call, Spec: spec, Title: c.Name}) && t.emit(ToolEnd{Call: call, Result: res})
+}
+
+// begun is a batch's call whose Start returned: its wait and halt, and where
+// its outcome goes.
+type begun struct {
+	at   int
+	call tool.Call
+	spec tool.Spec
+	wait func(context.Context) (tool.Result, error)
+	halt func()
+}
+
+// runBatch runs a batch of Starter calls (0089-MADR A11, A12, T6, BR133,
+// BR134). Phase A, on the loop goroutine, in call order: each call's limit,
+// its repeated-call question, its start, its permission decision, its
+// ToolRun and its Start; a refused start's result is its refusal, and the
+// others go on (A12). Then the waits are joined together, each ToolEnd
+// yielded as its wait returns, the results kept in call order. A refused
+// repeat question ends Phase A: the calls started are still joined, their
+// results kept, and the turn ends after the reply (BR134). When the consumer
+// stops, in Phase A or the join, each started call's halt is called before
+// the waits are joined, and no wait's context is cancelled (T6, MR14). It
+// returns the outcomes of the calls it reached, so after a halt or a cancel
+// it may return fewer than calls.
+func (t *turn) runBatch(calls []llm.ToolCallDone) ([]ran, bool) {
+	out := make([]ran, 0, len(calls))
+	var live []begun
+	ok := true
+	for _, c := range calls {
+		if t.ctx.Err() != nil {
+			break
+		}
+		if res, refused, k := t.overCap(c); refused || !k {
+			out, ok = append(out, ran{res: res}), k
+			if !ok {
+				break
+			}
+			continue
+		}
+		if t.repeated(c) {
+			res, run, k := t.askRepeat(c)
+			if !k {
+				ok = false
+				break
+			}
+			if !run {
+				out = append(out, ran{res: res})
+				if t.halted {
+					break
+				}
+				continue
 			}
 		}
-		// A load is named on the result that made it, and its event names
-		// the call, so a later request can replay it (0012-MADR D16, D18).
-		loads := func(names []string) bool {
-			if len(names) == 0 {
-				return true
+		b, res, done, k := t.start(c)
+		if !k {
+			ok = false
+			break
+		}
+		out = append(out, ran{res: res, grant: t.grantLoad})
+		t.grantLoad = nil
+		if !done {
+			b.at = len(out) - 1
+			live = append(live, b)
+		}
+	}
+	return out, t.join(live, out, ok)
+}
+
+// start is a Starter call's Phase A: its start, its permission decision,
+// its ToolRun, then its Start. done says it ended there, its ToolEnd yielded,
+// with res.
+func (t *turn) start(c llm.ToolCallDone) (b begun, res tool.Result, done, ok bool) {
+	call := tool.Call{ID: c.ID, Name: c.Name, Args: jsonx.From([]byte(c.Args))}
+	tl := t.tools[c.Name]
+	spec := tl.Spec()
+	title := spec.Name
+	if d, ok := tl.(tool.Describer); ok {
+		title = d.Describe(call, t.env)
+	}
+	if !t.emit(ToolStart{Call: call, Spec: spec, Title: title}) {
+		return begun{}, tool.Result{}, true, false
+	}
+	env := t.callEnv(call)
+	var outside []string
+	if cf, ok := tl.(tool.Confined); ok {
+		outside = cf.Outside(call, env)
+	}
+	var subject tool.Subject
+	if sj, ok := tl.(tool.Subjecter); ok {
+		subject = sj.Subject(call, env)
+	}
+	if res, denied, grantable := t.approve(call, spec, title, outside, subject); denied {
+		if grantable {
+			res = t.offerGrant(res)
+		}
+		return begun{}, res, true, t.emit(ToolEnd{Call: call, Result: res})
+	}
+	env.AllowOutside = len(outside) > 0
+	if !t.emit(ToolRun{Call: call}) {
+		return begun{}, tool.Result{}, true, false
+	}
+	st, isStarter := tl.(tool.Starter)
+	if !isStarter { // runTools batches Starter calls alone (starts)
+		res = tool.ErrorResult(spec.Name + " cannot start a call")
+		return begun{}, res, true, t.emit(ToolEnd{Call: call, Result: res})
+	}
+	wait, halt, err := st.Start(t.ctx, call, env)
+	if err != nil {
+		// A refused start's result is its refusal; the batch goes on (A12).
+		res = tool.ErrorResult(err.Error())
+		if t.ctx.Err() != nil {
+			res = tool.ErrorResult(cancelledText)
+		}
+		return begun{}, res, true, t.emit(ToolEnd{Call: call, Result: res})
+	}
+	if halt == nil {
+		halt = func() {}
+	}
+	return begun{call: call, spec: spec, wait: wait, halt: halt}, tool.Result{}, false, true
+}
+
+// join waits for the started calls together, each wait on a goroutine of
+// its own, which yields nothing: each result goes to its outcome, and each
+// ToolEnd is yielded on the loop goroutine as its wait returns, since an
+// iter.Seq2 yields from its own goroutine only (0089-MADR A11). emitting
+// false says the consumer has already stopped. Once it has, each started
+// call whose wait has not returned is halted, once, and the waits are still
+// joined, with their contexts left as they are (T6, MR14). Every wait has
+// returned when join returns.
+func (t *turn) join(live []begun, out []ran, emitting bool) bool {
+	type end struct {
+		k   int
+		res tool.Result
+	}
+	ends := make(chan end, len(live))
+	for k, b := range live {
+		go func() {
+			res, err := b.wait(t.ctx)
+			if err != nil {
+				res = t.failed(b.spec, err)
 			}
-			m.Content[at].Loads = append(m.Content[at].Loads, names...)
-			return t.emit(Loaded{Names: names, CallID: c.ID})
+			ends <- end{k, res}
+		}()
+	}
+	returned := make([]bool, len(live))
+	halted := false
+	haltRest := func() {
+		if halted {
+			return
 		}
-		if len(res.Load) > 0 && !res.IsError && !loads(t.load(res.Load)) {
-			return m, false
-		}
-		if load := t.grantLoad; len(load) > 0 {
-			t.grantLoad = nil
-			if !loads(t.load(load)) {
-				return m, false
+		halted = true
+		for k, b := range live {
+			if !returned[k] {
+				b.halt()
 			}
 		}
 	}
-	return m, true
+	if !emitting {
+		haltRest()
+	}
+	for range live {
+		e := <-ends
+		returned[e.k] = true
+		out[live[e.k].at].res = e.res
+		if emitting && !t.emit(ToolEnd{Call: live[e.k].call, Result: e.res}) {
+			emitting = false
+			haltRest()
+		}
+	}
+	return emitting
+}
+
+// failed is the result of a call whose Run, Start or wait returned err: the
+// cancelled text when the turn was cancelled, else the failure.
+func (t *turn) failed(spec tool.Spec, err error) tool.Result {
+	if t.ctx.Err() != nil {
+		return tool.ErrorResult(cancelledText)
+	}
+	return tool.ErrorResult(fmt.Sprintf("%s failed: %v", spec.Name, err))
+}
+
+// callEnv is the env a call runs with: the turn's, with the deferred tools
+// not loaded yet and the call's own progress.
+func (t *turn) callEnv(call tool.Call) tool.Env {
+	env := t.env
+	env.Deferred = t.deferredSpecs()
+	if progress := t.a.cfg.Progress; progress != nil {
+		env.Progress = func(p tool.Progress) { progress(call, p) }
+	}
+	return env
+}
+
+// settle adds call c's outcome to the tool message m: the count of refused
+// arguments, then, for the call a repeat halted, its result alone; else its
+// result, the images that follow it (0036-MADR D7, D8), and the loads it
+// made, named on it (0012-MADR D16, D18), then the permissions family its
+// declined question loads.
+func (t *turn) settle(m *llm.Message, c llm.ToolCallDone, r ran, halted bool) bool {
+	res := r.res
+	if res.BadArguments {
+		t.bad, t.badTool = t.bad+1, c.Name
+	} else {
+		t.bad = 0
+	}
+	if halted {
+		m.Content = append(m.Content, llm.Content{Type: llm.ContentToolResult, ToolCallID: c.ID, ToolName: c.Name, Text: res.Text(), IsError: true})
+		return true
+	}
+	m.Content = append(m.Content, llm.Content{Type: llm.ContentToolResult, ToolCallID: c.ID, ToolName: c.Name, Text: res.Text(), IsError: res.IsError})
+	at := len(m.Content) - 1
+	// The image follows that call's output (0036-MADR D7, D8).
+	if !res.IsError {
+		for _, im := range res.Images {
+			m.Content = append(m.Content, llm.Content{Type: llm.ContentImage, MediaType: im.MediaType, Data: im.Data})
+		}
+	}
+	// A load is named on the result that made it, and its event names the
+	// call, so a later request can replay it (0012-MADR D16, D18).
+	loads := func(names []string) bool {
+		if len(names) == 0 {
+			return true
+		}
+		m.Content[at].Loads = append(m.Content[at].Loads, names...)
+		return t.emit(Loaded{Names: names, CallID: c.ID})
+	}
+	if len(res.Load) > 0 && !res.IsError && !loads(t.load(res.Load)) {
+		return false
+	}
+	return loads(t.load(r.grant))
 }
 
 func (t *turn) runTool(c llm.ToolCallDone) (tool.Result, bool) {
@@ -1416,6 +1773,42 @@ func (t *turn) stopRepeat(c llm.ToolCallDone) (tool.Result, bool) {
 	res := tool.ErrorResult(stoppedText)
 	return res, t.emit(ToolStart{Call: call, Title: title}) && t.emit(ToolEnd{Call: call, Result: res})
 }
+
+// askRepeat is stopRepeat's question for a batch's call, which it does not
+// run: run says the call goes on to its start. Refused, or when the question
+// fails, the call does not run, its events are yielded with res, and the
+// turn ends after the reply (halted), the batch's started calls still joined
+// (0089-MADR BR134).
+func (t *turn) askRepeat(c llm.ToolCallDone) (res tool.Result, run, ok bool) {
+	n := t.repeat
+	t.repeat = 0
+	if t.a.cfg.Policy == nil {
+		return tool.Result{}, true, true
+	}
+	call := tool.Call{ID: c.ID, Name: c.Name, Args: jsonx.From([]byte(c.Args))}
+	title := c.Name
+	if tl, ok := t.tools[c.Name]; ok {
+		if d, ok := tl.(tool.Describer); ok {
+			title = d.Describe(call, t.env)
+		}
+	}
+	d, err := t.a.cfg.Policy.Decide(t.ctx, permission.Rule{Tool: c.Name, Mode: permission.ModeAsk, CallID: c.ID, Title: title,
+		Input: call.Args, Repeated: n})
+	switch {
+	case t.ctx.Err() != nil:
+		res = tool.ErrorResult(cancelledText)
+		return res, false, t.emit(ToolStart{Call: call, Title: title}) && t.emit(ToolEnd{Call: call, Result: res})
+	case err == nil && d.Allow:
+		return tool.Result{}, true, true
+	}
+	t.halted = true
+	res = tool.ErrorResult(stoppedText)
+	return res, false, t.emit(ToolStart{Call: call, Title: title}) && t.emit(ToolEnd{Call: call, Result: res})
+}
+
+// toolChoiceNone is llm.Request's ToolChoice for a call whose reply may call
+// no tool (0089-MADR H5).
+const toolChoiceNone = "none"
 
 // cancelledResults is a tool message answering each call with the
 // cancelled result, or nothing when there are no calls.

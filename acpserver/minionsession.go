@@ -159,13 +159,24 @@ func (a *Agent) openMinion(ctx context.Context, parent *liveSession, job subagen
 // minionTools are the tools a minion of parent may have: the parent's
 // prompt tools after visible(…) (G19), less todo, exit_plan_mode and
 // request_permissions (G17, G18); then the definition's disallowedTools
-// removed; then only its tools kept, when it names any (0076-MADR R22). An
-// empty set is R13's refusal. Depth 2's removals are P7's (R32).
+// removed; then only its tools kept, when it names any (0076-MADR R22). The
+// minion tool's name is kept, for the definition's filter, when parent is a
+// root that offers it and subagents.maxDepth is 2, so a depth-1 minion is
+// offered minion only when its definition allows it; a depth-2 minion's set
+// never holds it (0076-MADR R32; 0089-MADR A5, BR138). A set with no tool
+// but minion is R13's refusal, as an empty one: the minion tool is no tool
+// to do the task with.
 func (a *Agent) minionTools(ctx context.Context, parent *liveSession, spec subagent.Spec) ([]string, error) {
 	offered, _ := a.turnTools(ctx, a.connOf(parent), parent)
-	var names []string
+	candidates := make([]string, 0, len(offered)+1)
 	for _, t := range offered {
-		n := t.Spec().Name
+		candidates = append(candidates, t.Spec().Name)
+	}
+	if parent.minion == nil && a.offersMinions(parent) && a.limits.MaxDepth == 2 {
+		candidates = append(candidates, minionToolName)
+	}
+	var names []string
+	for _, n := range candidates {
 		switch {
 		case n == todoTool, n == exitPlanTool, n == requestPermissionsTool:
 		case slices.Contains(spec.DisallowedTools, n):
@@ -174,7 +185,7 @@ func (a *Agent) minionTools(ctx context.Context, parent *liveSession, spec subag
 			names = append(names, n)
 		}
 	}
-	if len(names) == 0 {
+	if len(names) == 0 || slices.Equal(names, []string{minionToolName}) {
 		return nil, errNoTools
 	}
 	return names, nil

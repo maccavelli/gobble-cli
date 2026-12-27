@@ -323,9 +323,14 @@ Where settings come from, lowest first: gobble's defaults, that file, a trusted 
 The blocks are `defaultProvider`, `defaultModel`, `smallModel` and `cacheRetention`; the session
 keys `defaultThinkingLevel`, `steeringMode`, `followUpMode` and `sessionDir`;
 `defaultProjectTrust`; `permissions.rules` and `permissions.allowBypass`; `personality` and
-`bombasticAccepted`; `compaction`; `retry`; `subagents`, the minions' settings, read but not yet
-used, since minions are still being built; `tools.bash`; `mcp`; `images.autoResize`; `modelData`;
-and `externalEditor`.
+`bombasticAccepted`; `compaction`; `retry`; `subagents`, the minions' settings; `tools.bash`; `mcp`;
+`images.autoResize`; `modelData`; and `externalEditor`.
+
+Minions are still being built. `subagents.enabled` offers the model the `minion` tool; it defaults
+to `false`, so you opt in. A settings file that already says `subagents.enabled: true`, as an
+uncommented block of an older template does, now offers it. The keys of features not built yet
+(`isolation`, `worktree`, `lockWaitMs`, `resources`, `tasks`) are read and do nothing: a value
+other than the default is reported once, naming the key and its file.
 
 Credentials never go in `settings.yaml`. They belong in `auth.json`.
 

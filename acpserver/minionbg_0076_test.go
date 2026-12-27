@@ -238,7 +238,6 @@ func newBGWith(t *testing.T, row string, opts Options, wrap func(*acptest.Client
 		opts.Settings = func(string) SessionSettings { return SessionSettings{Subagents: SubagentSettings{Enabled: true}} }
 	}
 	f := startMinionsWith(t, row, opts, acp.ClientCapabilities{}, acp.NewSessionRequest{}, wrap)
-	f.a.offerMinions = true
 	b.minionFixture = f
 	b.probes[string(b.root.id)] = newProbe(root...)
 	return b

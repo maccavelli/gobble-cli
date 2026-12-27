@@ -115,9 +115,10 @@ func TestNilSettingsIsToday(t *testing.T) {
 		Compaction: compaction.DefaultSettings, MCPStartupWait: DefaultStartupWait, Retry: llm.DefaultRetry, Home: home,
 	}
 	// The subagents.* defaults are R325's, checked under its tag here and
-	// in TestMinionDefaults_0076 (0076-MADR R325).
+	// in TestMinionDefaults_0076 (0076-MADR R325); subagents.enabled defaults
+	// to false from 0089's P6 (0089-MADR K5).
 	got := New(Options{}).sessionSettings("/x")
-	if want := (SubagentSettings{Enabled: true, MaxToolCalls: 50, Budget: "0", Isolation: "auto", WorktreeKeepDays: 7,
+	if want := (SubagentSettings{Enabled: false, MaxToolCalls: 50, Budget: "0", Isolation: "auto", WorktreeKeepDays: 7,
 		LockWait: 120 * time.Second, TasksMax: 40, TasksPerMinion: 5}); !subagentSettingsEqual(got.Subagents, want) {
 		t.Errorf("[R325] nil Settings' subagents = %+v, want %+v", got.Subagents, want)
 	}

@@ -330,6 +330,11 @@ type Agent struct {
 	// root's tree has taken the run's final spend, before its node's End, with
 	// the spend taken (0089-MADR BR50).
 	afterMinionSpend func(*minionRun, subagent.Spend)
+	// afterMinionWait, set only by tests before any turn, runs on a batch's
+	// wait goroutine as the offered minion tool's wait returns, with the
+	// call's id and its result: a halted run's report, which enters no message
+	// once the consumer has stopped, is read there (0089-MADR T6).
+	afterMinionWait func(call string, res tool.Result)
 	// closed says the Agent has closed.
 	closed bool
 	// closingRoots are the roots whose session/close is under way, or ended
@@ -369,10 +374,6 @@ type Agent struct {
 	// closedMCP, set only by tests, runs inside a root's MCP once-guard, as
 	// its servers close (0089-MADR L24).
 	closedMCP func(*liveSession)
-	// offerMinions, set only by tests, offers a root session's minion tool,
-	// which production keeps out of every turn until P12 (0076-MADR R341,
-	// R142).
-	offerMinions bool
 	// afterNodeEnd, set only by tests, runs on a run's goroutine right after
 	// its node's End and before the rest of its Ending tail (0089-MADR BR89);
 	// its binding has already left (BR71, BR80).
@@ -1579,6 +1580,8 @@ func (a *Agent) runTurn(turnCtx context.Context, s *liveSession, p acp.PromptReq
 		Warned:      s.warningLog(),
 		SaveRefusal: savedRefusal(a, w.provider),
 		OutputLimit: limits.limit,
+		// A minion's tool-call limit, none for a root (0089-MADR H5).
+		MaxToolCalls: maxToolCallsOf(s),
 		// A cap a service stated, which the call was sent again at, is
 		// learned (0071-MADR P19).
 		SaveObservation: func(o llm.LimitObservation) { a.learnedCap(s, w.provider, chosen, o) },
@@ -1620,6 +1623,7 @@ func (a *Agent) runTurn(turnCtx context.Context, s *liveSession, p acp.PromptReq
 			personality.Args{argModel: chosen})))
 	}
 	turnStart := a.now()
+	var appendErr error // a failed append, which stops the loop before the turn settles
 	for ev, err := range ag.Run(turnCtx, env, history, prompt) {
 		if err != nil {
 			out.flush()
@@ -1637,8 +1641,15 @@ func (a *Agent) runTurn(turnCtx context.Context, s *liveSession, p acp.PromptReq
 		w.event(ev)
 		if w.err != nil {
 			out.flush()
-			a.replayFile(s)                                                                 // the file holds the entries written before the failed one
-			return a.settleTurn(turnCtx, s, out, acp.PromptResponse{}, appendFailed(w.err)) // its progress ends before the response (R401, ACP-22)
+			a.replayFile(s) // the file holds the entries written before the failed one
+			// The consumer stops here, so a batch's started calls are halted and
+			// joined before the turn settles and holds its response (0089-MADR
+			// T6, T3, MR14).
+			appendErr = appendFailed(w.err)
+			break
+		}
+		if _, ok := ev.(agent.Message); ok && s.minion != nil {
+			a.noteRunningSpend(s) // a running minion's spend so far, which the budget counts (0089-MADR A6, H9)
 		}
 		limits.sayNote(out)
 		a.sayNotes(out, s)
@@ -1674,6 +1685,9 @@ func (a *Agent) runTurn(turnCtx context.Context, s *liveSession, p acp.PromptReq
 			resp, err := withTurnMetaAsked(s, resp, end.StopReason == agent.StopCancelled, limits.shown, limits.failed)
 			return a.settleTurn(turnCtx, s, out, resp, err)
 		}
+	}
+	if appendErr != nil {
+		return a.settleTurn(turnCtx, s, out, acp.PromptResponse{}, appendErr) // its progress ends before the response (R401, ACP-22)
 	}
 	resp, err := withTurnMetaAsked(s, acp.PromptResponse{StopReason: acp.StopReasonCancelled}, true, limits.shown, limits.failed)
 	return a.settleTurn(turnCtx, s, out, resp, err)

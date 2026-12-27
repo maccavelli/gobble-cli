@@ -16,11 +16,77 @@ import (
 	"github.com/maccavelli/gobble-cli/subagent"
 )
 
-// TestMinionDepth2_0089: a run's children at depth 2 (0089-MADR B16, MR15).
+// TestMinionDepth2_0089: a run's children at depth 2 (0089-MADR B16, MR15, L7).
 // P5c pass 3b1 builds parent_ending_joins_children's onStop check (PLB16b,
-// MR15's path 13); the rest of B16's leg is pass 3b2's.
+// MR15's path 13); the rest of B16's leg is pass 3b2's; L7's leg is P6's.
 func TestMinionDepth2_0089(t *testing.T) {
 	t.Run("parent_ending_joins_children", parentEndingJoinsChildren)
+	t.Run("queued_children_cancelled", queuedChildrenCancelled)
+}
+
+// queuedChildrenCancelled: on a level of one slot, a foreground depth-1 run
+// s2 with two foreground depth-2 children: the first runs, its tool held
+// until its context ends; the second waits Queued for the level's slot. s2's
+// model call is let go, so s2 ends with a child queued: the queued child ends
+// cancelled without opening (no session, no file, no model call), the running
+// one ends cancelled, and both ends are in s2's file (0089-MADR L7, B2, B16;
+// PLL7).
+func queuedChildrenCancelled(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		st := newRollStore()
+		b := newBG(t, "L7", Options{Store: st, Subagents: SubagentLimits{MaxConcurrent: 1}}, llmtest.Text("ok"))
+		s2 := b.minion("s2", llmtest.Text("depth-1 done"))
+		letS2 := s2.holdCall(1)
+		t.Cleanup(letS2)
+		b.letTool(t)
+		parent, err := (&minionTask{a: b.a, parent: b.root}).Start(t.Context(), minionJob("read"), nil)
+		if err != nil {
+			t.Fatalf("[L7] start s2: %v", err)
+		}
+		<-s2.reached(1)
+		ms := b.session("s2")
+		if ms == nil {
+			t.Fatal("[L7] s2's session is not open while its call is held")
+		}
+		b.fallback = holdTurns() // the running child's: its tool is the fixture's hold
+		child := func() subagent.Run {
+			job := holdJob()
+			job.Background, job.Report, job.Depth = false, nil, 2
+			run, err := (&minionTask{a: b.a, parent: ms}).Start(t.Context(), job, nil)
+			if err != nil {
+				t.Fatalf("[L7] start a depth-2 child: %v", err)
+			}
+			return run
+		}
+		running := child()
+		waitClosed(t, "L7", b.hold.entered, "the first child's tool never began")
+		queued := child()
+		synctest.Wait()
+		if n, ok := b.root.runs.Lookup(queued.Session()); !ok || n.State != subagent.Queued {
+			t.Fatalf("[L7] the second child %s is in state %v (held %v), want Queued behind the first", queued.Session(), n.State, ok)
+		}
+		letS2()
+		waitRun(t, "L7", parent)
+		waitRun(t, "L7", running)
+		waitRun(t, "L7", queued)
+		synctest.Wait()
+		qid := queued.Session()
+		if got := endStatuses(ms.log.Entries(), qid); !slices.Equal(got, []string{string(statusCancelled)}) {
+			t.Errorf("[L7,B2] s2's file holds the end(s) %q of its queued child %s, want one, cancelled", got, qid)
+		}
+		if b.session(acp.SessionId(qid)) != nil {
+			t.Errorf("[L7,B2] the queued child %s has a session, want none: it never opens", qid)
+		}
+		if _, _, _, err := st.Read(t.Context(), session.ID(qid)); err == nil {
+			t.Errorf("[L7,B2] the store holds a file of the queued child %s, want none", qid)
+		}
+		if n := len(b.probeOf(qid).Requests()); n != 0 {
+			t.Errorf("[L7,B2] the queued child %s made %d model call(s), want none", qid, n)
+		}
+		if got := endStatuses(ms.log.Entries(), running.Session()); !slices.Equal(got, []string{string(statusCancelled)}) {
+			t.Errorf("[L7,B16] s2's file holds the end(s) %q of its running child %s, want one, cancelled", got, running.Session())
+		}
+	})
 }
 
 // closeDepth2BeforeRollup is TestMinionClose_0089's depth2_before_depth1_rollup

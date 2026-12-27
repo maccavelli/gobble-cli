@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"sync"
 	"time"
@@ -86,7 +87,40 @@ func (e *runEnv) resolveSettings(cwd string, read config.Read, report func(strin
 	for _, d := range ds {
 		report("%s", d)
 	}
+	warnUnbuilt(r, report)
 	return r
+}
+
+// unbuiltKeys are the subagents keys of features not built yet, which the
+// settings still read: each says "not built" in the template (0089-MADR K9,
+// H4).
+var unbuiltKeys = []string{"subagents.isolation", "subagents.worktree.root", "subagents.worktree.include",
+	"subagents.worktree.keepDays", "subagents.lockWaitMs", "subagents.resources", "subagents.tasks.max",
+	"subagents.tasks.perMinion"}
+
+// unbuiltWarned are the unbuilt keys already warned of, once per process.
+var unbuiltWarned sync.Map
+
+// warnUnbuilt reports each unbuilt key that r sets to a value other than
+// its default, naming the key and the file that set it, once per process
+// (0089-MADR K9, H4).
+func warnUnbuilt(r config.Resolved, report func(string, ...any)) {
+	defaults := config.Defaults()
+	for _, path := range unbuiltKeys {
+		got, ok := r.Settings.Value(path)
+		want, _ := defaults.Value(path)
+		if !ok || reflect.DeepEqual(got, want) {
+			continue
+		}
+		if _, said := unbuiltWarned.LoadOrStore(path, true); said {
+			continue
+		}
+		from := r.Origins[path].File
+		if from == "" {
+			from = "the settings"
+		}
+		report("%s: %s: not built yet: gobble reads it and does nothing with it", from, path)
+	}
 }
 
 // toSession is a session's settings as acpserver takes them (0018-MADR

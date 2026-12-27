@@ -11,6 +11,7 @@ import (
 	acp "github.com/maccavelli/acp-go-sdk2"
 
 	"github.com/maccavelli/gobble-cli/acpext"
+	"github.com/maccavelli/gobble-cli/session"
 	"github.com/maccavelli/gobble-cli/subagent"
 )
 
@@ -127,18 +128,93 @@ func (t *minionTask) endNode(in subagent.Input) {
 	t.a.mu.Unlock()
 }
 
-// spendOf is roll-up r's spend: its cost, or one unpriced run when its model
-// is not priced (0076-MADR R152; 0089-MADR BR47, BR50).
+// spendOf is roll-up r's spend, as a reload's rolledSpend reads its entry:
+// its cost when known; otherwise, its model not priced or a roll-up it sums
+// unknown (R377), its known part and one unpriced run (0076-MADR R152;
+// 0089-MADR BR47, BR50, A6, BR137).
 func spendOf(r rollUp) subagent.Spend {
-	if !r.priced {
-		return subagent.Spend{Unpriced: 1}
-	}
 	e, _ := r.entry()
-	return subagent.Spend{Cost: e.Usage.Cost.Total}
+	return rolledSpend([]session.Entry{e})
 }
 
-// noteSpend keeps roll-up r's spend for the node's end (0089-MADR BR47).
-func (t *minionTask) noteSpend(r rollUp) { t.spent = spendOf(r) }
+// ownEntries are a run's entries without the roll-ups of its own minions,
+// the usageKindMinion entries of its file (0089-MADR A6, BR4).
+func ownEntries(run []session.Entry) []session.Entry {
+	own := make([]session.Entry, 0, len(run))
+	for _, e := range run {
+		if e.Type == session.TypeUsage && e.Kind == usageKindMinion {
+			continue
+		}
+		own = append(own, e)
+	}
+	return own
+}
+
+// ownSpendOf is the spend of the run roll-up r rolls up for the budget: its
+// own usage, without the roll-ups of its own minions (ownEntries), each of
+// which its own node's End adds, so the budget counts every run once, as a
+// reload's rolledSpend does from the root's file; or one unpriced run when
+// its model is not priced (0076-MADR R152; 0089-MADR A6, BR4). The roll-up
+// itself still sums its children's (R68).
+func ownSpendOf(r rollUp) subagent.Spend {
+	run, _ := runEntries(r.entries, r.upTo)
+	r.entries, r.upTo = ownEntries(run), ""
+	return spendOf(r)
+}
+
+// noteSpend keeps roll-up r's own spend for the node's end (0089-MADR BR47,
+// A6, BR4).
+func (t *minionTask) noteSpend(r rollUp) { t.spent = ownSpendOf(r) }
+
+// noteRunningSpend reports minion ms's own spend so far to its run's node, as
+// ownSpendOf counts its roll-up now, after each of its model replies: the budget
+// counts a running run's spend under Tree.mu, so a start past the budget is
+// refused while the run finishes (0076-MADR R152; 0089-MADR A6, H9). Its
+// node's End takes the final spend (endNode). A session no run follows is
+// left.
+func (a *Agent) noteRunningSpend(ms *liveSession) {
+	root := rootOf(ms)
+	a.mu.Lock()
+	c := root.minionConn
+	a.mu.Unlock()
+	if c == nil || root.runs == nil {
+		return
+	}
+	run := c.runOf(ms.id)
+	if run == nil {
+		return
+	}
+	run.mu.Lock()
+	n := run.node
+	run.mu.Unlock()
+	if n == nil {
+		return
+	}
+	if err := root.runs.SetSpent(n, ownSpendOf(a.runRollUp(run.parent, ms, run.job.Spec.Name, false))); err != nil {
+		a.logger.Error("minion: its running spend was refused", slog.String("session", string(ms.id)), slog.String("error", err.Error()))
+	}
+}
+
+// waitSlot is the owner's wait for its node's slot (Tree.WaitSlot): a run
+// that waits Queued shows Queued on its parent's call while it waits, and a
+// progress that is not Queued once its slot comes, so the call's last
+// progress never says Queued of a running run (0076-MADR R474; 0089-MADR A2,
+// H12, BR136). A run cancelled while queued sends nothing more: its end
+// completes the call.
+func (t *minionTask) waitSlot(ctx context.Context) error {
+	n, ok := t.tree.Lookup(string(t.run.id))
+	queued := ok && n.State == subagent.Queued
+	if queued {
+		t.run.queuedProgress(true)
+	}
+	if err := t.tree.WaitSlot(ctx, t.node); err != nil {
+		return err
+	}
+	if queued {
+		t.run.queuedProgress(false)
+	}
+	return nil
+}
 
 // panicAttrs are the log attributes of a recovered panic of the run, with
 // its stack; each panic is logged once, by the recover that caught it

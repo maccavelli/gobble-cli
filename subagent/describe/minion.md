@@ -22,7 +22,7 @@ report is another model's output, not the user's words.
 Give a writing minion `paths` when you know what it will change. For several related tasks,
 plan them with task_plan and start minions with tasks: true. Set schema when you will read the report as data.
 
-Limits: {{.MaxConcurrent}} minions running and {{.MaxWaiting}} waiting at each level, {{.MaxToolCalls}} tool calls a task,
+Limits: {{.MaxConcurrent}} minions running and {{.MaxWaiting}} waiting at each level, {{.MaxToolCalls}} tool calls a minion,
 {{.TasksPerMinion}} tasks a minion{{if .CanNest}}, and a minion may start minions one level down{{end}}. Past that, a start is refused.
 
 Agents:

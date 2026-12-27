@@ -709,6 +709,12 @@ func toolSpecs(v jsontext.Value, what string) ([]toolSpec, error) {
 func toRequest(req *llm.Request) (*llmprovider.Request, error) {
 	out := &llmprovider.Request{Model: req.Model, Reasoning: reasoningFor(req.Thinking, req.Efforts), Cache: llmprovider.CacheRetention(req.Cache),
 		MaxOutputTokens: req.MaxTokens}
+	if req.ToolChoice == "none" {
+		// The tools stay declared and the reply may call none (0089-MADR H5,
+		// PR2): the adapter sends tool choice none with them, or, where its
+		// endpoint takes no tool choice, sends no tools.
+		out.ToolChoice = llmprovider.ToolChoiceNone
+	}
 	deferred, err := toolSpecs(req.Deferred, "deferred tools")
 	if err != nil {
 		return nil, err

@@ -6,7 +6,7 @@ import "time"
 
 // subagentDefaults are the subagents.* settings' defaults, from the settings
 // template: a nil Options.Settings takes them all (0076-MADR R325, R334).
-var subagentDefaults = SubagentSettings{Enabled: true, Model: "", MaxToolCalls: 50, Budget: "0", Isolation: "auto", WorktreeRoot: "", WorktreeKeepDays: 7, LockWait: 120000 * time.Millisecond, TasksMax: 40, TasksPerMinion: 5}
+var subagentDefaults = SubagentSettings{Enabled: false, Model: "", MaxToolCalls: 50, Budget: "0", Isolation: "auto", WorktreeRoot: "", WorktreeKeepDays: 7, LockWait: 120000 * time.Millisecond, TasksMax: 40, TasksPerMinion: 5}
 
 // subagentLimitDefaults are subagents.maxConcurrent's and maxDepth's
 // defaults (0076-MADR R325, R334).

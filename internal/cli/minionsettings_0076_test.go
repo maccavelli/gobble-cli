@@ -1,7 +1,10 @@
 package cli
 
 import (
+	"fmt"
 	"reflect"
+	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -10,9 +13,10 @@ import (
 )
 
 // defaultSubagents are the subagents keys' defaults as a session takes
-// them (0076-MADR R230, R312).
+// them (0076-MADR R230, R312); enabled is false from 0089's P6 (0089-MADR
+// K5).
 var defaultSubagents = acpserver.SubagentSettings{
-	Enabled: true, Models: []string{}, MaxToolCalls: 50, Budget: "0", Isolation: "auto", WorktreeInclude: []string{},
+	Enabled: false, Models: []string{}, MaxToolCalls: 50, Budget: "0", Isolation: "auto", WorktreeInclude: []string{},
 	WorktreeKeepDays: 7, LockWait: 120 * time.Second, Resources: []string{}, TasksMax: 40, TasksPerMinion: 5,
 }
 
@@ -62,6 +66,48 @@ func TestMinionSettingsCarried_0076(t *testing.T) {
 		minionOverrides(t, e, "subagents.maxConcurrent=0")
 		if got := e.agentOptions().Subagents.MaxConcurrent; got != 1 {
 			t.Errorf("[R311] maxConcurrent 0 reached acpserver as %d, want 1", got)
+		}
+	})
+}
+
+// TestSubagentSettings_0089: a key of a feature not built yet, set to a
+// value other than its default, warns once per process, naming the key; its
+// default, set or not, says nothing (0089-MADR K9, H4). The settings
+// warning lives where the settings' diagnostics are reported, so its legs
+// are here; the config package's legs are in its minionsettings_0089_test.go.
+func TestSubagentSettings_0089(t *testing.T) {
+	resolve := func(t *testing.T, sets ...string) []string {
+		t.Helper()
+		unbuiltWarned.Clear()
+		t.Cleanup(unbuiltWarned.Clear)
+		e, _ := modelEnv(t)
+		minionOverrides(t, e, sets...)
+		var said []string
+		report := func(format string, args ...any) { said = append(said, fmt.Sprintf(format, args...)) }
+		for range 3 { // three sessions start in one process
+			e.resolveSettings(t.TempDir(), config.ReadSession, report)
+		}
+		return said
+	}
+	t.Run("unbuilt_key_warns_once", func(t *testing.T) {
+		said := resolve(t, "subagents.isolation=shared", "subagents.tasks.perMinion=2")
+		for _, key := range []string{"subagents.isolation", "subagents.tasks.perMinion"} {
+			n := 0
+			for _, s := range said {
+				if strings.Contains(s, key+": not built yet") {
+					n++
+				}
+			}
+			if n != 1 {
+				t.Errorf("[K9,H4] %s warned %d times over three sessions, want once naming it: %q", key, n, said)
+			}
+		}
+	})
+	t.Run("default_silent", func(t *testing.T) {
+		for _, sets := range [][]string{nil, {"subagents.isolation=auto", "subagents.lockWaitMs=120000"}} {
+			if said := resolve(t, sets...); slices.ContainsFunc(said, func(s string) bool { return strings.Contains(s, "not built") }) {
+				t.Errorf("[K9] the defaults (%q) warned: %q, want nothing", sets, said)
+			}
 		}
 	})
 }

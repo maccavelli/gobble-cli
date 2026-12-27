@@ -621,7 +621,8 @@ func TestMinionDirs_0076(t *testing.T) {
 // accepts is kept (0076-MADR R325).
 func TestMinionDefaults_0076(t *testing.T) {
 	t.Run("settings_nil", func(t *testing.T) {
-		want := SubagentSettings{Enabled: true, MaxToolCalls: 50, Budget: "0", Isolation: "auto", WorktreeKeepDays: 7,
+		// subagents.enabled defaults to false from 0089's P6 (0089-MADR K5).
+		want := SubagentSettings{Enabled: false, MaxToolCalls: 50, Budget: "0", Isolation: "auto", WorktreeKeepDays: 7,
 			LockWait: 120 * time.Second, TasksMax: 40, TasksPerMinion: 5}
 		if got := New(Options{}).sessionSettings("/x").Subagents; !subagentSettingsEqual(got, want) {
 			t.Errorf("[R325] nil settings give %+v, want %+v", got, want)

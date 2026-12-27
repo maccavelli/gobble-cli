@@ -62,7 +62,6 @@ func TestWaitingTurnInterim_0076(t *testing.T) {
 			}
 			return minion, nil
 		}})
-	acpserver.OfferMinions(a)
 	client := &acptest.Client{Allow: true}
 	c := acptest.Connect(t, a, client)
 	a.SetConnection(c.Agent)

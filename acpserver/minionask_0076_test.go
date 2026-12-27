@@ -156,7 +156,6 @@ func askRoot(t *testing.T, row string, opts Options, caps acp.ClientCapabilities
 		wrap = func(c *acptest.Client) acp.Client { ask.Client = c; return ask }
 	}
 	f := startMinionsWith(t, row, opts, caps, acp.NewSessionRequest{}, wrap)
-	f.a.offerMinions = true
 	f.mu.Lock()
 	f.scripts[string(f.root.id)] = llmtest.NewScript(root...)
 	f.mu.Unlock()

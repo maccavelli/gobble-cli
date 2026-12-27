@@ -96,6 +96,10 @@ type Request struct {
 	// provider's default (0005-PLAN F5-2). gobble names one on every turn
 	// and summary (0071-MADR D1, D6).
 	MaxTokens int `json:"maxTokens,omitzero"`
+	// ToolChoice is "none" when the reply may call no tool though Tools are
+	// declared, as a minion's closing call at its tool-call limit sends them;
+	// empty leaves the choice to the model (0089-MADR H5, PR2).
+	ToolChoice string `json:"toolChoice,omitzero"`
 }
 
 // Role is the author of a message.

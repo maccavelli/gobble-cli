@@ -50,7 +50,7 @@ retry:
   offlineWaitMs: 300000
   retryAfterCut: true
 subagents:
-  enabled: true
+  enabled: false
   model: ""
   models: []
   maxConcurrent: 4

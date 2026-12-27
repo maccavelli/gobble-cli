@@ -110,7 +110,8 @@ func TestMinionSettings_0076(t *testing.T) {
 func testMinionNewKeys(t *testing.T) {
 	r, ds := minionResolve(t, "", "")
 	want := map[string]any{
-		"subagents.enabled": true, "subagents.model": "", "subagents.models": []string{},
+		// enabled is false from 0089 P6 (0089-MADR K5).
+		"subagents.enabled": false, "subagents.model": "", "subagents.models": []string{},
 		"subagents.maxConcurrent": int64(4), "subagents.maxDepth": int64(2), "subagents.maxToolCalls": int64(50),
 		"subagents.budget": "0", "subagents.isolation": "auto", "subagents.worktree.root": "",
 		"subagents.worktree.include": []string{}, "subagents.worktree.keepDays": int64(7),

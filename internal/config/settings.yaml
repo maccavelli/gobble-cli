@@ -191,7 +191,8 @@
 
 # Whether the main agent may start minions: gobble sessions of their
 # own, each with its own context, tools and model, which work on one
-# task beside it and report back; false offers no minion tool. model is
+# task beside it and report back; true offers the minion tool, false,
+# the default, offers none, and an existing true now offers it. model is
 # the provider/model, or the class cheap, standard or strong, a minion
 # runs on when neither its call nor its agent names one; empty takes
 # the main agent's. models are the provider/model patterns a minion may
@@ -214,12 +215,15 @@
 # waits for a lockfile, generator or git lock another holds; resources
 # names more locks, such as a database. tasks.max bounds a session's
 # task board, finished tasks included; tasks.perMinion is how many
-# tasks one minion takes. A project's settings cannot set
+# tasks one minion takes. isolation, worktree, lockWaitMs, resources
+# and tasks are not built yet: gobble reads them and does nothing with
+# them, and a value other than its default warns once. A project's
+# settings cannot set
 # maxConcurrent, maxDepth, maxToolCalls, budget, worktree.root,
 # tasks.max or tasks.perMinion; this file and --set can, and
 # worktree.root must be outside the repository.
 # subagents:
-#   enabled: true
+#   enabled: false
 #   model: ""
 #   models: []
 #   maxConcurrent: 4

@@ -758,6 +758,27 @@ func TestTreeAPI_0089(t *testing.T) {
 	t.Run("node_signal", treeAPINodeSignal)
 	t.Run("wait_skips_abandoned", treeAPIWaitSkipsAbandoned)
 	t.Run("await_marks_nothing", treeAPIAwaitMarksNothing)
+	t.Run("add_rolled", treeAPIAddRolled)
+}
+
+// treeAPIAddRolled adds a reconciled roll-up's spend to a tree made with
+// none: the next admission's budget check counts it; a spend that is not one
+// is refused and leaves the ended runs' spend as it was (0089-MADR BR137).
+func treeAPIAddRolled(t *testing.T) {
+	const over = "Minion budget ($1.00) reached: this session's minions have cost $1.50. Do the task yourself."
+	tr := newTestTree(t, TreeConfig{Budget: 1})
+	m0 := admitted(t, "BR137", tr, Admission{ID: "m0", Depth: 1}) // nothing spent yet: admitted
+	endNode(t, "BR137", tr, m0)
+	if err := tr.AddRolled(Spend{Cost: 1.5}); err != nil {
+		t.Fatalf("[BR137] AddRolled($1.50) = %v, want nil", err)
+	}
+	refusedWith(t, "BR137", tr, Admission{ID: "m1", Depth: 1}, over)
+	for _, bad := range []Spend{{Cost: -1}, {Cost: math.NaN()}, {Cost: math.Inf(1)}, {Unpriced: -1}} {
+		if err := tr.AddRolled(bad); err == nil {
+			t.Errorf("[BR137] AddRolled(%+v) = nil, want it refused", bad)
+		}
+	}
+	refusedWith(t, "BR137", tr, Admission{ID: "m2", Depth: 1}, over) // still $1.50: the refused spends added nothing
 }
 
 // treeAPIAwaitMarksNothing awaits a snapshot of a live node and a done one

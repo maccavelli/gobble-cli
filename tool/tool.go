@@ -321,6 +321,23 @@ type Rerouter interface {
 	Reroute(call Call) (Call, bool)
 }
 
+// Starter is a tool whose call starts work on the loop goroutine, in call
+// order, and is waited for afterwards; consecutive Starter calls of one
+// reply are waited for together, and any other call closes the batch
+// (0076-MADR O6; 0089-MADR A11, BR133). Start runs after the call's start,
+// its permission decision and its ToolRun, as Run would. Its err is a start
+// refused: the error's text is the call's error result, and the batch's
+// other calls go on (A12); as cancelled when ctx is done. A call whose work
+// returns at once, such as a background minion's, or whose result is
+// decided before any work, such as arguments refused, has a wait that
+// returns that result at once. When the batch's consumer stops (T6), the loop calls each started
+// call's halt, then joins the waits; it cancels no wait's context (0089-MADR
+// MR14). A minion's halt is Tree.Stop(run, CauseHalt) for a foreground run,
+// and nothing for a background one.
+type Starter interface {
+	Start(ctx context.Context, call Call, env Env) (wait func(context.Context) (Result, error), halt func(), err error)
+}
+
 // Confined is implemented by a tool whose calls name files. Outside returns
 // the paths a call names that lie outside env.Roots. Such a call needs a
 // permission decision even when the tool is read-only, and runs with

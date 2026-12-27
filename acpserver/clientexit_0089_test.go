@@ -82,7 +82,6 @@ func newClientBG(t *testing.T, row string, opts Options) *clientFixture {
 	tails := &tailSet{}
 	var ag atomic.Pointer[Agent]
 	opts.onNew = func(a *Agent) {
-		a.offerMinions = true
 		a.afterNodeEnd = func(r *minionRun) {
 			tails.ended(r.id)
 			nodeEnds <- r.id

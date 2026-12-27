@@ -42,7 +42,6 @@ func minionRoot(t *testing.T, row string, opts Options, root ...llmtest.Turn) *m
 		opts.Settings = func(string) SessionSettings { return SessionSettings{Subagents: SubagentSettings{Enabled: true}} }
 	}
 	f := startMinions(t, row, opts, acp.ClientCapabilities{}, acp.NewSessionRequest{})
-	f.a.offerMinions = true
 	f.mu.Lock()
 	f.scripts[string(f.root.id)] = llmtest.NewScript(root...)
 	f.mu.Unlock()
@@ -198,8 +197,9 @@ func TestMinionBackground_0076(t *testing.T) {
 		if !strings.Contains(got, `session="s2"`) || !strings.Contains(got, `status="completed"`) || !strings.Contains(got, "Found it in a.go:3.") {
 			t.Errorf("[R26] the call's result %q, want the finished minion's report", got)
 		}
-		// The test switch offers the tool to roots only (R341; depth 2's is
-		// P7's). The minion's request is awaited on its own, not through the
+		// A depth-1 minion is offered the minion tool when subagents.maxDepth
+		// is 2, its default (0089-MADR A5, BR138, which retire R341's roots
+		// only). The minion's request is awaited on its own, not through the
 		// call's wait (R26's).
 		reqs := f.script("s2").Requests()
 		for deadline := time.Now().Add(5 * time.Second); len(reqs) == 0 && time.Now().Before(deadline); reqs = f.script("s2").Requests() {
@@ -208,8 +208,8 @@ func TestMinionBackground_0076(t *testing.T) {
 		if len(reqs) == 0 {
 			t.Fatal("[R341] the minion made no request")
 		}
-		if slices.Contains(offeredNames(t, "R341", reqs[0]), "minion") {
-			t.Error("[R341] the minion was offered the minion tool")
+		if !slices.Contains(offeredNames(t, "A5", reqs[0]), "minion") {
+			t.Error("[R341,A5] the depth-1 minion was not offered the minion tool at maxDepth 2")
 		}
 	})
 	t.Run("returns_at_once", backgroundReturnsAtOnce)

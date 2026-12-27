@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"runtime/debug"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -14,6 +15,7 @@ import (
 	acp "github.com/maccavelli/acp-go-sdk2"
 
 	"github.com/maccavelli/gobble-cli/llm/catalog"
+	"github.com/maccavelli/gobble-cli/session"
 	"github.com/maccavelli/gobble-cli/subagent"
 	"github.com/maccavelli/gobble-cli/tool"
 )
@@ -22,11 +24,42 @@ import (
 // with the root at its open, before it is published, with the test hooks
 // the Agent was made with (0089-MADR BR33, BR35, BR61a). Its lifetime is
 // the root's, from the context of the request that opened it. Its drain hook
-// is Agent.drained (0089-MADR L13, L26).
+// is Agent.drained (0089-MADR L13, L26). Its budget is the root's
+// subagents.budget, and its ended runs' spend the roll-ups its file holds
+// at the open (0076-MADR R152; 0089-MADR A6, BR4, H9).
 func (a *Agent) newRunTree(ctx context.Context, root *liveSession) *subagent.Tree {
 	root.abandon = make(chan struct{}) // closed once a close abandons a run of the tree (B16's join)
+	budget, err := strconv.ParseFloat(root.subagents.Budget, 64)
+	if err != nil || budget < 0 {
+		budget = 0 // the settings' loader checks it; a value it lets through that is not a budget is off
+	}
 	return subagent.NewRunTree(context.WithoutCancel(ctx), subagent.TreeConfig{Root: string(root.id), PerLevel: a.limits.MaxConcurrent,
-		MaxDepth: a.limits.MaxDepth, Hooks: a.treeHooks, Drained: func() { a.drained(root) }})
+		MaxDepth: a.limits.MaxDepth, Budget: budget, Rolled: rolledSpend(root.log.Entries()), Hooks: a.treeHooks,
+		Drained: func() { a.drained(root) }})
+}
+
+// rolledSpend is the spend of the minion roll-ups in a root's entries, read
+// at its open: their cost, and, for a roll-up of unknown cost, its known part
+// (rollMark.Known) and one unpriced run for each minion such a roll-up names
+// (0076-MADR R152, R377; the file-reading half of 0076 P7's minionSpend;
+// 0089-MADR BR4, A6).
+func rolledSpend(entries []session.Entry) subagent.Spend {
+	var s subagent.Spend
+	unknown := map[string]bool{}
+	for _, e := range entries {
+		m, ok := markOf(e)
+		if !ok || e.Usage == nil {
+			continue
+		}
+		if sessionTotals([]session.Entry{e}).costUnknown {
+			unknown[m.Session] = true
+			s.Cost += m.Known
+			continue
+		}
+		s.Cost += e.Usage.Cost.Total
+	}
+	s.Unpriced = len(unknown)
+	return s
 }
 
 // connFor is root's minionConn, made at its first minion's start or open,
@@ -150,6 +183,17 @@ func (t *minionTask) Start(ctx context.Context, job subagent.Job, progress func(
 	if err != nil {
 		stopPrompt()
 		return nil, err
+	}
+	if slot, ok := ctx.Value(haltKey{}).(*haltSlot); ok {
+		// The batch's consumer stop halts it: its signal and its subtree's
+		// closed with CauseHalt, then their contexts cancelled, its node's by
+		// Tree.Stop and its prompt's through the binding (0089-MADR T6, MR14,
+		// B12).
+		tree := owner.tree
+		slot.halt = func() {
+			tree.Stop(string(run.id), subagent.CauseHalt)
+			c.cancelStopped()
+		}
 	}
 	limit := closeWait // read here: the goroutine below outlives a test that changes it
 	go owner.runForeground(promptCtx, stopPrompt, c, limit)
@@ -298,7 +342,7 @@ func (t *minionTask) runForeground(ctx context.Context, stop context.CancelFunc,
 		endEarly(subagent.Cancelled, context.Cause(ctx))
 		return
 	}
-	if err := t.tree.WaitSlot(ctx, t.node); err != nil {
+	if err := t.waitSlot(ctx); err != nil {
 		endEarly(subagent.Cancelled, err) // a queued run stopped: it never opens (B2)
 		return
 	}
@@ -407,30 +451,108 @@ func (a *Agent) minionDefaults(s *liveSession) subagent.Defaults {
 	return d
 }
 
-// withMinionTool is tools with s's minion tool after them when s is a root
-// and subagents.enabled, under the test switch until P12 offers it
-// (0076-MADR R341, R17).
+// withMinionTool is tools with s's minion tool after them when s offers it
+// (offersMinions; 0089-MADR K5, A5, BR138).
 func (a *Agent) withMinionTool(s *liveSession, tools []tool.Tool) []tool.Tool {
-	if a.offerMinions && s.minion == nil && s.subagents.Enabled {
+	if a.offersMinions(s) {
 		return append(tools, a.minionTool(s))
 	}
 	return tools
 }
 
+// offersMinions says session s is offered the minion tool: a root when its
+// subagents.enabled, read at its start, is true (0089-MADR K5, X3); a
+// depth-1 minion when it may nest (canNest), its root offers the tool, read
+// at the root's start, and its definition kept the tool's name among its
+// tools at its spawn (minionTools; A5, H10, BR138); a depth-2 minion never.
+func (a *Agent) offersMinions(s *liveSession) bool {
+	if s.minion == nil {
+		return s.subagents.Enabled
+	}
+	return canNest(a, s) && s.minion.root.subagents.Enabled && slices.Contains(s.minion.tools, minionToolName)
+}
+
+// canNest says s is a depth-1 minion that may start minions of its own one
+// level down: subagents.maxDepth is 2 (0076-MADR R32, O10; 0089-MADR A5). A
+// depth-2 minion never may.
+func canNest(a *Agent, s *liveSession) bool {
+	return s.minion != nil && s.minion.depth == 1 && a.limits.MaxDepth == 2
+}
+
+// maxToolCallsOf is s's run's tool-call limit, agent.Config.MaxToolCalls:
+// subagents.maxToolCalls for a minion, none for a root (0076-MADR R34;
+// 0089-MADR H5).
+func maxToolCallsOf(s *liveSession) int {
+	if s.minion == nil {
+		return 0
+	}
+	return s.minion.maxToolCalls
+}
+
 // minionTool is s's minion tool: its runner, its session's defaults and
-// tools, read at each call (R345), offered as a direct tool when the
-// Agent's test switch is on (R341).
+// tools, read at each call (R345), offered as a direct tool (R341). A
+// depth-1 minion's starts minions at depth 2, which inherit from it (R32,
+// R87).
 func (a *Agent) minionTool(s *liveSession) tool.Tool {
 	o := subagent.Options{MaxConcurrent: a.limits.MaxConcurrent, MaxToolCalls: s.subagents.MaxToolCalls, MaxDepth: a.limits.MaxDepth,
 		TasksPerMinion: s.subagents.TasksPerMinion,
 		Defaults:       func() subagent.Defaults { return a.minionDefaults(s) },
 		Tools:          func(ctx context.Context, spec subagent.Spec) ([]string, error) { return a.minionTools(ctx, s, spec) }}
-	return offered{subagent.NewTool(&minionTask{a: a, parent: s}, &subagent.Registry{}, o)}
+	if s.minion != nil {
+		o.Depth, o.CanNest = s.minion.depth, canNest(a, s)
+	}
+	return offered{Tool: subagent.NewTool(&minionTask{a: a, parent: s}, &subagent.Registry{}, o), a: a}
 }
 
-// offered is a hidden tool offered as a direct one: the minion tool under
-// the test switch, before P12 offers it (R341, R142).
-type offered struct{ tool.Tool }
+// offered is the minion tool, hidden until P10's coordinator section,
+// offered as a direct one (R341, R142; 0089-MADR K5, X3). a is the Agent
+// whose test hook afterMinionWait its waits call (T6).
+type offered struct {
+	tool.Tool
+	a *Agent
+}
+
+var _ tool.Starter = offered{}
+
+// haltKey is the context key of a Start's halt slot, which minionTask.Start
+// fills for a foreground run with its halt (0089-MADR T6, MR14).
+type haltKey struct{}
+
+// haltSlot holds a started foreground run's halt.
+type haltSlot struct{ halt func() }
+
+// Start is the minion call's start as a tool.Starter, through the minion
+// tool's own (0089-MADR A11, T6): its halt is Tree.Stop(run, CauseHalt) on
+// the foreground run its start admitted, which records the cause on the
+// run's signal and its subtree's, closes them, then cancels the run's
+// context; it does nothing for a background run, a refused start or a call
+// whose result was decided at once. The wait calls the Agent's test hook
+// afterMinionWait, when set, with the call's id and its result as it
+// returns, so a test reads a halted run's report (T6).
+func (t offered) Start(ctx context.Context, call tool.Call, env tool.Env) (func(context.Context) (tool.Result, error), func(), error) {
+	st, ok := t.Tool.(tool.Starter)
+	if !ok {
+		return nil, nil, errors.New("minion: the tool cannot start a call")
+	}
+	slot := &haltSlot{}
+	wait, _, err := st.Start(context.WithValue(ctx, haltKey{}, slot), call, env)
+	if err != nil {
+		return nil, nil, err
+	}
+	if t.a != nil && t.a.afterMinionWait != nil {
+		inner, hook := wait, t.a.afterMinionWait
+		wait = func(ctx context.Context) (tool.Result, error) {
+			res, err := inner(ctx)
+			hook(call.ID, res)
+			return res, err
+		}
+	}
+	return wait, func() {
+		if slot.halt != nil {
+			slot.halt()
+		}
+	}, nil
+}
 
 func (t offered) Spec() tool.Spec {
 	s := t.Tool.Spec()
@@ -604,6 +726,21 @@ func (r *minionRun) stopStatus() subagent.Status {
 	return statusCancelled
 }
 
+// stopOf is the status a stop gives the run (stopStatus) and the error its
+// outcome carries: subagent.ErrHalted for a run cancelled by its batch's halt
+// (CauseHalt), whose report then says its parent's turn ended with an error;
+// nil otherwise (0089-MADR T6).
+func (r *minionRun) stopOf() (subagent.Status, error) {
+	stop := r.stopStatus()
+	if stop != statusCancelled {
+		return stop, nil
+	}
+	if s := r.signal(); s != nil && s.Cause() == subagent.CauseHalt {
+		return stop, subagent.ErrHalted
+	}
+	return stop, nil
+}
+
 // markClosedLocked is a root close's mark on the run, r.mu held: closed set,
 // and on the first mark closedLate from whether the run's signal is already
 // frozen at Ending's entry, read under the signal's leaf lock; a later mark
@@ -688,6 +825,16 @@ func (r *minionRun) step(id acp.ToolCallId, title string, kind acp.ToolKind, loc
 	r.progress(p)
 }
 
+// queuedProgress is the run's progress as its slot wait starts (queued) or
+// ends: its title and lines, Queued set while it waits (0076-MADR R474;
+// 0089-MADR A2, BR136).
+func (r *minionRun) queuedProgress(queued bool) {
+	r.mu.Lock()
+	p := tool.Progress{Title: r.label, Lines: slices.Clone(r.lines), Session: string(r.id), Queued: queued}
+	r.mu.Unlock()
+	r.progress(p)
+}
+
 // ended is a minion tool call's last status: a completed changing call's
 // files are the minion's, once each; a failed or refused one changed none
 // (R24).
@@ -744,12 +891,12 @@ func cutReply(text string) string {
 // node into Ending, which froze the signal. The run's goroutine closes done
 // once its roll-up is written (R375).
 func (r *minionRun) settle(resp acp.PromptResponse, err error) {
-	stop := r.stopStatus()
+	stop, why := r.stopOf()
 	r.mu.Lock()
 	o := subagent.Outcome{Session: string(r.id), Text: r.text, ToolCalls: r.calls, Touched: slices.Clone(r.touched)}
 	switch {
 	case stop != "":
-		o.Status = stop
+		o.Status, o.Err = stop, why
 	case err != nil:
 		o.Status, o.Err = statusFailed, err
 	case resp.StopReason == acp.StopReasonMaxTokens:

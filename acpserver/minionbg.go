@@ -204,9 +204,7 @@ func (a *Agent) inboxOf(s *liveSession) *subagent.Inbox { return s.inbox }
 // a session that starts no minion, and a depth-2 minion, polls and waits for
 // nothing (R395).
 func (a *Agent) backgroundOf(s *liveSession) agent.Background {
-	canStart := s.minion == nil && s.subagents.Enabled && a.offerMinions ||
-		s.minion != nil && s.minion.depth == 1 && a.limits.MaxDepth == 2
-	if canStart || s.inbox.Outstanding() > 0 || s.inbox.Pending() > 0 {
+	if a.offersMinions(s) || canNest(a, s) || s.inbox.Outstanding() > 0 || s.inbox.Pending() > 0 {
 		return turnBackground{Inbox: s.inbox}
 	}
 	return nil
@@ -270,12 +268,12 @@ func (a *Agent) writeSpawnAt(ctx context.Context, parent *liveSession, job subag
 // and cancelled for a cancel's (0089-MADR L2, DF3, B12, B13), anything else
 // failed with err.
 func (r *minionRun) outcomeOf(err error) subagent.Outcome {
-	stop := r.stopStatus()
+	stop, why := r.stopOf() // a halted run's carries ErrHalted (0089-MADR T6)
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	o := subagent.Outcome{Session: string(r.id), ToolCalls: r.calls, Touched: append([]string(nil), r.touched...)}
 	if stop != "" {
-		o.Status = stop
+		o.Status, o.Err = stop, why
 		return o
 	}
 	o.Status, o.Err = statusFailed, err
@@ -337,7 +335,7 @@ func (t *minionTask) runBackground(ctx context.Context, stop context.CancelFunc,
 		outcome, in = func() subagent.Outcome { return run.outcomeOf(context.Cause(ctx)) }, subagent.Cancelled
 		return
 	}
-	if err := t.tree.WaitSlot(ctx, t.node); err != nil {
+	if err := t.waitSlot(ctx); err != nil {
 		outcome, in = func() subagent.Outcome { return run.outcomeOf(err) }, subagent.Cancelled // a queued minion stopped: it never starts (R402, B2)
 		return
 	}

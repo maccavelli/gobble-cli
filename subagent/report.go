@@ -1,6 +1,7 @@
 package subagent
 
 import (
+	"errors"
 	"regexp"
 	"strconv"
 	"strings"
@@ -33,6 +34,14 @@ var statusLines = map[Status]string{
 // (0089-MADR B22).
 const noReply = "The minion ended without a reply."
 
+// ErrHalted is the error of a cancelled outcome whose run was halted: its
+// parent's turn ended with an error, so the batch that waited for it stopped
+// it (0089-MADR T6). Its report says so in place of the user's cancel line.
+var ErrHalted = errors.New("subagent: the parent's turn ended with an error")
+
+// haltedLine is the status line of a halted run (0089-MADR T6).
+const haltedLine = "Stopped because the parent's turn ended with an error."
+
 // attr escapes an attribute's value in the report's opening tag.
 var attr = strings.NewReplacer("&", "&amp;", `"`, "&quot;", "<", "&lt;")
 
@@ -63,6 +72,8 @@ func Report(o Outcome, agent, model string, spec bool) string {
 	switch {
 	case o.Status == "failed" && o.Err != nil:
 		line = o.Err.Error()
+	case o.Status == "cancelled" && errors.Is(o.Err, ErrHalted):
+		line = haltedLine // 0089-MADR T6
 	case o.Status == "completed" && strings.TrimRight(o.Text, "\n") == "":
 		line = noReply // 0089-MADR B22
 	}

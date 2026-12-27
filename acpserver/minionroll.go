@@ -71,6 +71,11 @@ type rollMark struct {
 	// ToolCalls is the run's tool calls, which an end written alone at a
 	// restart reads (R387).
 	ToolCalls int `json:"toolCalls,omitzero"`
+	// Known is the known part of the run's cost when the roll-up's own cost is
+	// unknown (R377), as knownCost reckons it: what the live budget counted
+	// for the run and its own minions, which a reload's rolledSpend counts
+	// (0089-MADR A6, BR137).
+	Known float64 `json:"knownCost,omitzero"`
 }
 
 // customEntry is a custom entry of type t holding v.
@@ -150,6 +155,9 @@ func (r rollUp) entry() (session.Entry, int) {
 		u.Unknown = jsontext.Value(`{"estimated":true}`)
 	}
 	mark := rollMark{Session: r.id, UpTo: r.upTo, ToolCalls: r.calls}
+	if unknown {
+		mark.Known = knownCost(run, r.priced)
+	}
 	if len(r.entries) > 0 {
 		mark.UpTo = r.entries[len(r.entries)-1].ID
 	}
@@ -160,6 +168,31 @@ func (r rollUp) entry() (session.Entry, int) {
 		e.Unknown = b
 	}
 	return e, t.toolCalls
+}
+
+// knownCost is the known part of the cost of a run whose roll-up's cost is
+// unknown (R377), from its entries run: its own usage's cost when its model is
+// priced, and each roll-up of its own minions at that roll-up's cost or, when
+// that is unknown too, at its own known part. It is what the live budget
+// counts for the run and its minions, each at its node's End (0089-MADR A6,
+// BR4, BR137).
+func knownCost(run []session.Entry, priced bool) float64 {
+	var c float64
+	if priced {
+		c = sessionTotals(ownEntries(run)).cost
+	}
+	for _, e := range run {
+		if e.Type != session.TypeUsage || e.Kind != usageKindMinion || e.Usage == nil {
+			continue
+		}
+		if sessionTotals([]session.Entry{e}).costUnknown {
+			m, _ := markOf(e)
+			c += m.Known
+			continue
+		}
+		c += e.Usage.Cost.Total
+	}
+	return c
 }
 
 // openSpawn is a spawn entry, and where it is in its parent's entries.
@@ -205,9 +238,12 @@ func unended(entries []session.Entry) []openSpawn {
 // logged and not retried, and no end is written; the minion is live in this
 // process, which R380 skips, so a live prompt of its parent after the process
 // has ended reconciles the run (R381). A failed end is logged, and that
-// reconciliation then writes the end alone (R387).
-func (a *Agent) writeRollUp(ctx context.Context, parent *liveSession, r rollUp, status string, toolCalls int) {
-	a.writeRollUpThen(ctx, parent, r, status, toolCalls, nil)
+// reconciliation then writes the end alone (R387). It says whether the
+// roll-up landed (0089-MADR BR137).
+func (a *Agent) writeRollUp(ctx context.Context, parent *liveSession, r rollUp, status string, toolCalls int) bool {
+	landed := false
+	a.writeRollUpThen(ctx, parent, r, status, toolCalls, func(w subagent.Written) { landed = landed || w == subagent.WrittenRollUp })
+	return landed
 }
 
 // writeRollUpThen is writeRollUp that calls landed, when it is set, with
@@ -383,7 +419,23 @@ func (a *Agent) reconcileIn(ctx context.Context, t *reconcileTarget) {
 		if sp.Background && !hasReport {
 			a.reportInterrupted(ctx, t.live, sp)
 		}
-		a.writeRollUp(ctx, t.live, r, status, -1)
+		if !a.writeRollUp(ctx, t.live, r, status, -1) {
+			continue
+		}
+		// Its root's budget counts it from now, before the turn starts, once its
+		// roll-up has landed: a write that failed leaves the spawn unended, and
+		// a later prompt's reconcile, which writes it again, adds it then, so
+		// the tree and the file count it once. A minion's file counts too: a
+		// depth-2 run reconciled at its depth-1 parent's turn had no node in
+		// this process, since an open session of it is skipped above, and the
+		// depth-1's own spend leaves its roll-up out (0089-MADR BR137, A6, BR4,
+		// H9).
+		if root := rootOf(t.live); root.runs != nil {
+			if err := root.runs.AddRolled(spendOf(r)); err != nil {
+				a.logger.WarnContext(ctx, "minion: a reconciled roll-up's spend was refused", slog.String("session", sp.Session),
+					slog.String("error", err.Error()))
+			}
+		}
 	}
 }
 

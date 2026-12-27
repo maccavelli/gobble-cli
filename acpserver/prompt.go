@@ -149,10 +149,19 @@ func (u *updates) endProgress(id acp.ToolCallId) {
 	u.calls[id] = &callProgress{ended: true}
 }
 
-// progressUpdate is a call's progress as its content: the last lines.
+// progressUpdate is a call's progress as its content: the last lines, after
+// the line Queued while a minion waits for its slot (0076-MADR R474;
+// 0089-MADR A2, H12, "ACP projection").
 func progressUpdate(id acp.ToolCallId, p tool.Progress) acp.SessionUpdate {
-	return acp.UpdateToolCall(id, acp.WithUpdateContent([]acp.ToolCallContent{acp.ToolContent(acp.TextBlock(strings.Join(p.Lines, "\n")))}))
+	lines := p.Lines
+	if p.Queued {
+		lines = append([]string{queuedLine}, lines...)
+	}
+	return acp.UpdateToolCall(id, acp.WithUpdateContent([]acp.ToolCallContent{acp.ToolContent(acp.TextBlock(strings.Join(lines, "\n")))}))
 }
+
+// queuedLine is a queued minion's line on its parent's call (0076-MADR R474).
+const queuedLine = "Queued"
 
 // notify sends an extension notification about the session, as send sends
 // an update: once one fails, nothing more is sent. gobble encodes params

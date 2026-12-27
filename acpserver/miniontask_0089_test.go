@@ -469,6 +469,7 @@ func TestMinionRun_0089(t *testing.T) {
 		t.Run("after_opened", runPanicAfterOpened)
 		t.Run("claimed_before_panic", runPanicClaimedFirst)
 		t.Run("after_end", runPanicAfterEnd)
+		t.Run("at_ending_entry_with_live_child", runPanicAtEndingWithChild) // P6 (MR15): it needs depth 2
 	})
 	t.Run("claims_its_turn", func(t *testing.T) {
 		t.Run("outer_cancel_reaches_turn", runOuterCancelReachesTurn)
@@ -2238,6 +2239,114 @@ func runPanicAfterEnd(t *testing.T) {
 		if rolls := len(rollUpsOf(entries, "s2")); rolls != 1 || ends != 1 {
 			t.Errorf("[B30,MR6] %d roll-up(s), %d end(s) of s2 after the panic past its end, want one of each: the recover writes only what is missing",
 				rolls, ends)
+		}
+	})
+}
+
+// runPanicAtEndingWithChild: a foreground depth-1 run s2 with a foreground
+// depth-2 child whose tool holds until its context ends; s2's model call is
+// let go, and a panic is injected at s2's Ending entry, after the move that
+// freezes its signal and before its join (the hook beforeMinionEnd, at the
+// point the MADR's B30 names atEnding). s2's top-level recover stops the
+// child first: onStop records CauseParentEnded on it while s2's context has
+// not ended; the child ends cancelled, its end in s2's file before s2's
+// roll-up in the root's; s2 ends failed "internal error", its roll-up and end
+// once each, done closed (0089-MADR B30, B16, MR15 path 15; PLB30b).
+func runPanicAtEndingWithChild(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var s2Run atomic.Pointer[minionRun]
+		var childID atomic.Value // string
+		var mu sync.Mutex
+		var atStop []bool // per CauseParentEnded stop of the child: had s2's context ended
+		hooks := &subagent.Hooks{OnStop: func(id string, c subagent.Cause, _ bool) {
+			if want, _ := childID.Load().(string); want == "" || id != want || c != subagent.CauseParentEnded {
+				return
+			}
+			r := s2Run.Load()
+			mu.Lock()
+			atStop = append(atStop, r != nil && r.ctx.Err() != nil)
+			mu.Unlock()
+		}}
+		st := newRollStore()
+		var order []string // "end <id>" and "roll-up <id>", across every file
+		st.before = func(e session.Entry) {
+			var end minionEnd
+			switch {
+			case e.CustomType == customMinionEnd && jsonx.Unmarshal(e.Data, &end) == nil:
+				mu.Lock()
+				order = append(order, "end "+end.Session)
+				mu.Unlock()
+			default:
+				if m, ok := markOf(e); ok {
+					mu.Lock()
+					order = append(order, "roll-up "+m.Session)
+					mu.Unlock()
+				}
+			}
+		}
+		b := newBG(t, "B30", Options{Store: st, treeHooks: hooks}, llmtest.Text("ok"))
+		b.letTool(t)
+		s2 := b.minion("s2", llmtest.Text("depth-1 done"))
+		letS2 := s2.holdCall(1)
+		t.Cleanup(letS2)
+		var fired atomic.Bool
+		b.a.beforeMinionEnd = func(r *minionRun) {
+			if r.id == "s2" && fired.CompareAndSwap(false, true) {
+				panic("a panic at s2's Ending entry")
+			}
+		}
+		started, err := (&minionTask{a: b.a, parent: b.root}).Start(t.Context(), minionJob("read"), nil)
+		if err != nil {
+			t.Fatalf("[B30] start s2: %v", err)
+		}
+		run := started.(*minionRun)
+		s2Run.Store(run)
+		<-s2.reached(1)
+		ms := b.session("s2")
+		if ms == nil {
+			t.Fatal("[B30] s2's session is not open while its call is held")
+		}
+		b.fallback = holdTurns() // the child's: its tool is the fixture's hold
+		job := holdJob()
+		job.Background, job.Report, job.Depth = false, nil, 2
+		child, err := (&minionTask{a: b.a, parent: ms}).Start(t.Context(), job, nil)
+		if err != nil {
+			t.Fatalf("[B30] start the depth-2 child: %v", err)
+		}
+		childID.Store(child.Session())
+		waitClosed(t, "B30", b.hold.entered, "the child's tool never began")
+		letS2()
+		waitClosed(t, "B30", run.Done(), "s2 never ended")
+		waitRun(t, "B30", child)
+		nodeEnded(t, "B30,BR72", b.root, child.Session())
+		nodeEnded(t, "B30,BR72", b.root, "s2")
+		synctest.Wait() // the rest of each tail
+		if !fired.Load() {
+			t.Fatal("[B30] the planted panic at s2's Ending entry never fired")
+		}
+		mu.Lock()
+		stops, got := slices.Clone(atStop), slices.Clone(order)
+		mu.Unlock()
+		if len(stops) == 0 {
+			t.Errorf("[B30,B16,MR15] onStop recorded no CauseParentEnded for the child %s after s2's panic at its Ending entry", child.Session())
+		}
+		for _, ended := range stops {
+			if ended {
+				t.Errorf("[B30,MR15] s2's context had ended when its child's signal closed with CauseParentEnded, want the child stopped first")
+			}
+		}
+		if got := endStatuses(ms.log.Entries(), child.Session()); !slices.Equal(got, []string{string(statusCancelled)}) {
+			t.Errorf("[B30,B16] s2's file holds the end(s) %q of its child %s, want one, cancelled", got, child.Session())
+		}
+		childEnd, parentRoll := slices.Index(got, "end "+child.Session()), slices.Index(got, "roll-up s2")
+		if childEnd < 0 || parentRoll < 0 || childEnd > parentRoll {
+			t.Errorf("[B30,E8] the appends ran %q: want the child %s's end before s2's roll-up", got, child.Session())
+		}
+		if o := run.Outcome(); o.Status != statusFailed || o.Err == nil || o.Err.Error() != "internal error" {
+			t.Errorf("[B30] s2's outcome %+v, want failed internal error", o)
+		}
+		if ends, _, rolls := b.countsOf("s2"); ends != 1 || rolls != 1 {
+			t.Errorf("[B30,MR6] %d end(s) and %d roll-up(s) of s2 in the root's file, want one of each", ends, rolls)
 		}
 	})
 }

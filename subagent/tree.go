@@ -275,6 +275,22 @@ func (t *Tree) SetSpent(n *Node, s Spend) error {
 	return nil
 }
 
+// AddRolled adds s, the spend of a roll-up the reconcile wrote into the
+// root's file after the tree was made, to the ended runs' spend the budget
+// counts, under Tree.mu, so the next admission's check counts it (0089-MADR
+// BR137, A6, H9). A spend that is not one, as SetSpent judges it, is refused
+// with an error and the ended runs' spend is left as it was.
+func (t *Tree) AddRolled(s Spend) error {
+	if s.Cost < 0 || math.IsNaN(s.Cost) || math.IsInf(s.Cost, 0) || s.Unpriced < 0 {
+		return fmt.Errorf("subagent: a reconciled spend of $%v with %d unpriced is not a spend", s.Cost, s.Unpriced)
+	}
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.rolled.Cost += s.Cost
+	t.rolled.Unpriced += s.Unpriced
+	return nil
+}
+
 // Lookup is a copy of live node id, made under Tree.mu: its ID, Parent,
 // Depth, State and Stopping mark, its Children and unexported fields left
 // zero; false for an id the tree does not hold, an ended run's included

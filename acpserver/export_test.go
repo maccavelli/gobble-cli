@@ -6,11 +6,6 @@ import (
 	"github.com/maccavelli/gobble-cli/session"
 )
 
-// OfferMinions is the tests' own switch: it offers a root's minion tool, which
-// production keeps out of every turn until P12 (0076-MADR R341, R404). It is
-// visible to this package's external tests only.
-func OfferMinions(a *Agent) { a.offerMinions = true }
-
 // EntriesOf is live session id's entries.
 func EntriesOf(a *Agent, id acp.SessionId) []session.Entry {
 	a.mu.Lock()

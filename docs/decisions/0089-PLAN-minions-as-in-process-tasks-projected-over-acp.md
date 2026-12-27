@@ -1,6 +1,6 @@
 ---
 status: in-progress
-date: 2026-12-26
+date: 2026-12-27
 associated-madr: "0089-MADR-minions-as-in-process-tasks-projected-over-acp.md"
 ---
 <!-- markdownlint-disable MD013 MD024 MD033 MD036 MD060 -->
@@ -1291,6 +1291,16 @@ and plant to the table below. P6 does not build until P5d is pushed and the rows
 
 *(2026-12-26, the owner ruled BR132 to BR141 (the MADR's rows carry each ruling, quoted). P6's Files, Rows and table below are amended by them; P6 builds after P5d is pushed.)*
 
+*(2026-12-26, Owner rulings (P6 pass 1 step 0), recorded before pass 2 as the execution record's "P6, deviation: Owner rulings on pass 1's step 0 (2026-12-26)": Files gain four files and two read-only callers (the last Files bullet); BR137's row gains `Tree.AddRolled`'s leg and plant; the MADR's names table gains `Tree.AddRolled`.)*
+
+*(2026-12-26, Owner rulings (P6 pass 2 step 0), recorded before pass 3 as the execution record's "P6, deviation: Owner ruling on pass 2's step 0 (2026-12-26)": the 70 files step 0's first scan named join the Files as read and unchanged (the last Files bullet), **"List the 70 as read, unchanged (Recommended)"**.)*
+
+*(2026-12-26, Owner rulings (P6 pass 3's stop), recorded before pass 4 as the execution record's "P6, deviation: Owner rulings on pass 3's stop (2026-12-26)": **"Add it + sweep for others"**, `internal/config/render_test.go` joins the Files and a sweep adds `acpserver/minionqueued_0089_test.go` and ten files read and unchanged (the last Files bullet); **"Accept with a dated note (Recommended)"**, K9's warning legs stay in `internal/cli/minionsettings_0076_test.go`.)*
+
+*(2026-12-26, P6 pass 5, recorded before the pass's code as the execution record's "P6, deviation: the code review of pass 4 and the owner's ruling on T6's sentence (2026-12-26)": **"Authorize the third pass (Recommended)"** authorizes P6's third build pass on the review's double count (A6, BR4, BR137); **"Add report.go, build it now"** adds `subagent/report.go` to the Files (the last Files bullet); A6's, T6's and BR137's rows gain their legs and plants.)*
+
+*(2026-12-27, P6 pass 6, recorded before the pass's code as the execution record's "P6, deviation: the delta review of pass 5 and the owner's ruling on the mixed-pricing gap (2026-12-27)": **"Authorize a fourth pass (Recommended)"** authorizes P6's fourth build pass on the review's zero count and its Minor (A6, BR4, BR137); **"Fix it in the same pass (Recommended)"** makes a reload count a mixed-pricing roll-up as live does; A6's and BR137's rows gain their legs and plants; no file joins the Files.)*
+
 **Goal.** Consecutive `minion` calls start in call order and are waited for together; depth-1 minions get `minion` when `maxDepth` is 2;
 the 50-call cap with its closing call; the budget at admission; `Queued` progress; `Agent.offerMinions` deleted and the tool offered when
 `subagents.enabled` is `true`, whose default becomes `false`; K9's warnings.
@@ -1327,6 +1337,19 @@ settings package; and on the branch for `MaxToolCalls`, `closeAtCap`, `canNest`,
   B16's wired leg), `internal/config/minionsettings_0089_test.go` (new: K9's and BR139's legs), `acpserver/minionsession.go`
   (`Agent.minionTools` keeps the name for the definition's filter, BR138; its comment about 0076's P7); `internal/config/merge.go` is not touched (BR139 as is)
 
+* added at the Owner rulings (2026-12-26, P6 pass 1 step 0): `subagent/tree.go` (`Tree.AddRolled`, BR137's one tree method, a
+  names-table row), `subagent/tree_0089_test.go` (its leg, `TestTreeAPI_0089/add_rolled`) and `acpserver/minionroll.go`
+  (`Agent.reconcileIn` calls `Tree.AddRolled` beside each live roll-up), **"Add the 3 files + a names row (Recommended)"**;
+  `acpserver/prompt.go` (`progressUpdate` renders `Queued`; A2, H12, BR136), **"Add prompt.go to P6 (Recommended)"**; read and
+  unchanged, `llm/provider/deferral_test.go` and `llm/provider/wire_test.go` (they call `toRequest`, whose signature does not
+  change), **"List them as read, unchanged (Recommended)"**
+
+* added at the Owner rulings (2026-12-26, P6 pass 2 step 0), read and unchanged, **"List the 70 as read, unchanged (Recommended)"**, the 70 files the first step 0 scan names (`p2-step0.log`), each by its path; a change to any of them in P6 is a stop. The 55 that use `llm.Request`, to which P6 adds `Request.ToolChoice`: `acpserver/agent_test.go`, `acpserver/autocompact_test.go`, `acpserver/compact_test.go`, `acpserver/compactupdate_test.go`, `acpserver/cutcall.go`, `acpserver/discover_test.go`, `acpserver/extensions_test.go`, `acpserver/failedentry_test.go`, `acpserver/history_test.go`, `acpserver/mcp_test.go`, `acpserver/minionbg4_0076_test.go`, `acpserver/minionentries_0076_test.go`, `acpserver/minionperm_0076_test.go`, `acpserver/minionshare_0076_test.go`, `acpserver/observation.go`, `acpserver/outputlimit.go`, `acpserver/outputlimit_test.go`, `acpserver/plan_test.go`, `acpserver/plansession_0085_test.go`, `acpserver/prompt_test.go`, `acpserver/resume_test.go`, `acpserver/skills_test.go`, `acpserver/sysprompt_test.go`, `acpserver/title.go`, `acpserver/title_0077_test.go`, `acpserver/title_test.go`, `acpserver/toolload_test.go`, `acpserver/trust_test.go`, `compaction/auto_test.go`, `compaction/compaction.go`, `compaction/summary_test.go`, `internal/cli/auth_test.go`, `internal/cli/limit_test.go`, `internal/cli/mcp_test.go`, `internal/cli/modeldatarun.go`, `internal/cli/personality_run_test.go`, `internal/cli/record_test.go`, `internal/cli/sessions_test.go`, `llm/llmtest/assert.go`, `llm/llmtest/assert_test.go`, `llm/llmtest/router_test.go`, `llm/llmtest/script.go`, `llm/llmtest/script_test.go`, `llm/provider/cache_test.go`, `llm/provider/image_test.go`, `llm/provider/login_test.go`, `llm/provider/maxtokens_test.go`, `llm/provider/passback_test.go`, `llm/provider/provider_test.go`, `llm/provider/record.go`, `llm/provider/record_test.go`, `llm/provider/replay_test.go`, `llm/provider/retry_example_test.go`, `llm/provider/strict_test.go`, `llm/provider/warning_test.go`. The 12 that use `agent.Config`, to which P6 adds `Config.MaxToolCalls`: `agent/agent_test.go`, `agent/background_0076_test.go`, `agent/compact_test.go`, `agent/cutretry_test.go`, `agent/keep_test.go`, `agent/loop_test.go`, `agent/outputlimit_test.go`, `agent/retry_test.go`, `agent/warning_test.go`, `llm/provider/rerun_test.go`, `llm/provider/sdk134_test.go`, `mcpclient/stop_0087_z_test.go`. `acpserver/config.go` (reads `subagentDefaults`), `internal/config/resolve.go` (calls `warningAt`) and `subagent/budget_0089_test.go` (uses `TreeConfig`)
+
+* added at the Owner rulings (2026-12-26, P6 pass 3's stop), **"Add it + sweep for others"**: `internal/config/render_test.go` (`TestRenderDocument`'s expected document pins `subagents.enabled: true`; it becomes `false`, K5's default, nothing else). From the sweep that ruling orders (the execution record's "P6, deviation: Owner rulings on pass 3's stop (2026-12-26)"): `acpserver/minionqueued_0089_test.go` (it declares `TestMinionQueued_0089`, which A2's `progress_queued` and BR136's `slot_granted_leaves_queued` and `queued_cancelled_ends` extend); read and unchanged, `acpserver/minionbg2_0076_test.go`, `acpserver/minionbg5_0076_test.go`, `acpserver/minionbg6_0076_test.go`, `acpserver/minionbg7_0076_test.go`, `acpserver/minioncanceltree_0089_test.go`, `acpserver/minioncanceltree_0089_windows_test.go`, `acpserver/minionmcpstop_0089_test.go`, `acpserver/minionreconcile_0089_test.go`, `acpserver/miniontree_0089_test.go` (each calls `minionTask.Start`, whose signature does not change: the halt's slot is read from the call's context) and `acpserver/turn_0089_test.go` (calls `Agent.runTurn`, whose signature does not change). `acpserver/minionrun_0076_test.go`, already listed, also has `TestMinionBackground_0076/foreground`'s assertion restated by A5 and BR138: at `maxDepth` 2, the default, its depth-1 minion is offered `minion`, where R341's offer to roots alone held before P6. **"Accept with a dated note (Recommended)"**: K9's legs stay in `internal/cli/minionsettings_0076_test.go` (above).
+
+* added at the Owner rulings (2026-12-26, P6 pass 4's review), **"Add report.go, build it now"**: `subagent/report.go` (T6's sentence for a halted run, `ErrHalted`). The pass's other changes are in files already listed: `acpserver/miniontask.go`, `acpserver/minionroll.go`, `acpserver/minion.go`, `acpserver/minionbg.go`, `acpserver/agent.go`, `acpserver/minionlimits_0089_test.go`, `agent/batch_0089_test.go`.
+
 **Rows.** K5 (default off), K9, A2, A5, A6, A11, A12, B8, T6, L7, H3, H4, H5, H10, H12, DF1, DF5, DF6, W4, T14 (its `cascade_depth2` and
 `halt` legs), MR14 (its P6 half: T6, T14), B30 (its leg with a live child, record pass 5), MR15 (its P6 half: that leg), BR133 to BR140 (each as the MADR's row rules it; BR141 is P10's).
 
@@ -1336,12 +1359,12 @@ settings package; and on the branch for `MaxToolCalls`, `closeAtCap`, `canNest`,
 | K9 | `TestSubagentSettings_0089/unbuilt_key_warns_once`, `…/default_silent` | no warning at the base | PLK9 |
 | A2, H12 | `TestMinionQueued_0089/progress_queued` | `Queued` is never set at the base | PLA2 |
 | A5, H10 | `TestMinionDepth_0089/offered_below_limit`, `…/withheld_at_limit` | depth-1 minions get no tool at the base | PLA5 |
-| A6 | `TestMinionBudget_0089/refuses_new`, `…/running_finish`, `…/unpriced_counted` | no budget at the base | PLA6 |
+| A6 | `TestMinionBudget_0089/refuses_new`, `…/running_finish`, `…/unpriced_counted`; *(2026-12-26, P6 pass 5, BR4)* `…/depth2_counted_once`; *(2026-12-27, P6 pass 6, "Fix it in the same pass (Recommended)")* `…/mixed_pricing_agrees` (cases `priced_parent_unpriced_child` and `unpriced_parent_priced_child`: live, after the end, after a reload and after a reconcile, each refused with the same cost and one unpriced run) | no budget at the base; *(pass 5)* the new leg fails at pass 4's tree: $1.70 counted; *(pass 6)* the new leg fails at pass 5's tree on its reload and its reconcile: no cost counted | PLA6; *(pass 5)* PLA6c, PLA6d; *(pass 6)* PLA6e (`rolledSpend` ignores the known part), PLA6f (the roll-up records no known part) |
 | A11 | `TestBatch_0089/starts_in_order`, `…/waits_together`, `…/results_in_call_order` | tools run one after another at the base | PLA11a, PLA11b |
 | A12 | `TestBatch_0089/one_refused` | as above | PLA12 |
 | B8, H5, DF6 | `TestToolCallCap_0089/refused_text`, `…/waits_for_its_minions`, `…/closing_call_tools_declared` | no cap at the base | PLH5 |
 | H3 | `TestToolCallCap_0089/closing_call_fails` | as above | PLH3 |
-| T6, DF5 | `TestBatch_0089/consumer_stops` (the stopped runs' cause is `CauseHalt`, MR1; from record pass 4 legs `halt_order` and `minion_halts_its_batch`: the stop before any context, no wait's context cancelled, the halting run not stopped) | as A11 | PLT6, PLT6b |
+| T6, DF5 | `TestBatch_0089/consumer_stops` (the stopped runs' cause is `CauseHalt`, MR1; from record pass 4 legs `halt_order` and `minion_halts_its_batch`: the stop before any context, no wait's context cancelled, the halting run not stopped; *(2026-12-26, P6 pass 5)* `halt_order` also reads each halted run's report at `Agent.afterMinionWait`: `status="cancelled"` and "Stopped because the parent's turn ended with an error.") | as A11; *(pass 5)* the report's assertion fails at pass 4's tree with the seam added: the user's cancel line | PLT6, PLT6b; *(pass 5)* PLT6c, PLT6d |
 | T14, MR14 | `TestStopPaths_0089/cascade_depth2`, `…/halt` (in `acpserver/stoppaths_0089_test.go`) | no depth 2 and no batches at the base | PLT14k, PLT14l |
 | B30, MR15 | `TestMinionRun_0089/panic_per_step`, leg `at_ending_entry_with_live_child` (record pass 5; hook `atEnding`; as the MADR's B30 states it) | no depth 2 at the base | PLB30b |
 | L7 | `TestMinionDepth2_0089/queued_children_cancelled` | no depth 2 at the base | PLL7 |
@@ -1351,7 +1374,7 @@ settings package; and on the branch for `MaxToolCalls`, `closeAtCap`, `canNest`,
 | BR134 | `TestBatch_0089/repeat_refused_joins_started` | as above | PLBR134 |
 | BR135 | `TestToolCallCap_0089/closing_reply_tool_calls_dropped` | no cap at the base | PLBR135 |
 | BR136 | `TestMinionQueued_0089/slot_granted_leaves_queued`, `…/queued_cancelled_ends` | `Queued` is never set at the base | PLBR136 |
-| BR137 | `TestMinionBudget_0089/reconciled_counted` | no budget at the base | PLBR137 |
+| BR137 | `TestMinionBudget_0089/reconciled_counted`; *(2026-12-26, Owner rulings (P6 pass 1 step 0))* `TestTreeAPI_0089/add_rolled`; *(2026-12-26, P6 pass 5)* `TestMinionBudget_0089/reconciled_once_after_failed_write`; *(2026-12-27, P6 pass 6)* `…/reconciled_at_depth1_turn` (a depth-2 roll-up reconciled at its depth-1 parent's turn is counted once, live and after a reload), `…/reconciled_unknown_counts_unpriced` (a priced roll-up whose cost is unknown counts its known part and one unpriced run, as `rolledSpend` reads it) | no budget at the base; `Tree.AddRolled` is new (its red from its plant); *(pass 5)* the new leg fails at pass 4's tree: $3.00 counted; *(pass 6)* the two new legs fail at pass 5's tree: the depth-2 run not counted live; no unpriced run counted | PLBR137; PLBR137b (`Tree.AddRolled` a no-op); *(pass 5)* PLBR137c (the spend added whether or not the roll-up landed); *(pass 6)* PLBR137d (a minion's file adds no spend again), PLBR137e (`spendOf` counts no unpriced run for a priced roll-up) |
 | BR138 | `TestMinionDepth_0089/definition_withholds`, `…/root_switch_governs` | depth-1 minions get no tool at the base | PLBR138 |
 | BR139 | `TestSubagentSettings_0089/project_can_opt_in` (pins the behaviour as it is: a project's `true` and `false` both apply) | passes at the base; a pin | PLBR139 |
 | BR140 | as K5's `enabled_offers`; docs rows | as K5 | PLK5a |
@@ -1366,6 +1389,8 @@ which seeds `Tree.rolled` when a root's tree is made (the budget's spend of ende
 `acpserver/minionp7_0076_test.go` and the order and refusal cases of `agent/batch_0076_test.go`, adapted. Not reused: `tool.Concurrent`,
 per-call goroutines in `runBatch`, `placeOrder`, the reservation and its four hooks, `acpserver/minionp7b_0076_test.go`. **Exit.** The
 criterion above; D1, D5 and D6 shown gone by their tests. **Size.** M.
+
+*(2026-12-26, a note for P7 onward, from [0095-MADR-wall-clock-free-tests.md](0095-MADR-wall-clock-free-tests.md) R38: every new test this stream adds in gobble uses 0095's patterns T1 to T9 and its hang guard, so no real-time window decides it. A site found in this stream's files by 0095's sweep goes back to this stream before the v0.14.0 re-tag.)*
 
 ### P7. Provider cooldown and the optional cap
 
@@ -6256,3 +6281,583 @@ record: P0 to P5d.
 * **Gates** on the clone with these edits: g10 with the same flags, exit 0, the same counts as before the edits (the MADR 95 of 130
   pass, 1 skipped, 34 `OTHER`; this PLAN 50 of 53 pass, 3 skipped), no `FAIL` line; `make check-records` exit 0 (its status check:
   `rows=168 fail=0 skipped=16`); `make markdownlint` exit 0 ("0 issues in 0 files"); run again with this line written, the same.
+
+### P6, pass 1 (2026-12-26)
+
+P6's first build pass, on the owner's word "proceed" (2026-12-26), over `3dd4c72` (`012acda`, then `b0c8bfa`, `ff68861` and the
+BR132 to BR141 rulings at `3dd4c72`). It stopped at step 0, before any code, under "Rules for every phase": a `FAIL` line, a file the
+scan names that the Files list lacks, and an exported name this PLAN does not name. Nothing is written but this entry and README's
+0089 PLAN row; nothing is staged or committed. Scripts and logs are in `<scratch>/gobble-p6/` (`p1*`).
+
+* **Re-ground at `3dd4c72`.** `012acda..3dd4c72` holds `b0c8bfa`, `ff68861` and `3dd4c72` (`677591e` is already an ancestor of
+  `012acda`). Of the paths P6 cites, it changes one: `acpserver/minionclose_0089_test.go` (`ff68861`, L22's close-wait leg), whose
+  `offerMinions` lines BR132 cites as `:2060` and `:2161` are now `:2067` and `:2168`; `:108` holds. Every symbol holds; line numbers
+  are not re-grounded (Rules). The range's other paths (`.github/workflows/ci.yml`, `Makefile`, `internal/cli/release_test.go`,
+  `internal/cli/selfupdate-release.json`, `scripts/check_installers.py`, `scripts/test_check_installers.py`, the 0089 and 0094
+  records) are outside P6.
+* **g10**, `--built P0,P1,P2,P3,P4,P5a,P5b,P5c,P5d --deleted-at 5cc4f77`, on a scratch clone of `3dd4c72`, go-shared's working tree
+  at `6597b8c`: exit 0; the MADR 95 of 130 pass, 1 skipped, 34 `OTHER`; this PLAN 50 of 53 pass, 3 skipped; no `FAIL` line
+  (`p1-step0.log`). The counts are the re-ground's.
+* **The Files mode, `--phase P6`**, gopls v0.23.0, exit 1 on both scans.
+  * First scan, 22 symbols with the struct types (`agent.Config`, `llm.Request`, `subagent.TreeConfig`, `subagentDefaults`) and
+    `warningAt` (`p1-step0.log`): 96 files, 75 `FAIL` lines. 71 of them name files that only use a type P6 adds a field to, such as
+    every user of `llm.Request` or `agent.Config`, whose code does not change.
+  * Second scan, the 16 functions, methods and fields P6 changes (`p1-step0b.log`): 19 files, 3 `FAIL` lines:
+    `acpserver/minionroll.go` (from `Agent.reconcileIn`), and `llm/provider/deferral_test.go` and `llm/provider/wire_test.go` (from
+    `toRequest`, which both call; its signature does not change).
+* **The stop: BR137 cannot be built inside P6's Files.** Its ruling adds each roll-up the reconcile writes to the root's tree "through
+  one new tree method (a names-table row)". The reconcile is `Agent.reconcileIn` (`acpserver/minionroll.go:332`, its live roll-up at
+  `:386`), and `acpserver/minionroll.go` is not in P6's Files. The tree is `subagent.Tree`, and `subagent/tree.go` is not in P6's
+  Files; it has no method that adds to `rolled` after `NewRunTree` (`rolled` is set from `TreeConfig.Rolled` at `:152` and added to
+  only by `Tree.End`, `:417` to `418`). The MADR's names table ("Names this record builds or deletes") has no row for the method.
+  BR137's option (2) would need a tree method as well.
+* **Two more, found by the same read**, for the same amendment:
+  * `toRequest`'s two test callers (the second scan): read and unchanged, as BR10 and BR13 listed such files.
+  * A2's and H12's wire: the fallback carries "`Queued` while waiting for a slot" on the parent's call (the MADR's "ACP projection"),
+    but `progressUpdate` (`acpserver/prompt.go:153` to `155`) renders only `tool.Progress.Lines`, and `acpserver/prompt.go` is not
+    in P6's Files.
+* **Open, for the owner**, each with three options, the recommended first:
+  * BR137's files. (1) **Amend P6's Files and the names table (recommended):** `subagent/tree.go` and `subagent/tree_0089_test.go`
+    (one exported tree method that adds a spend to `rolled` under `Tree.mu`, a names-table row built in P6, its core leg and plant),
+    and `acpserver/minionroll.go` (`Agent.reconcileIn` calls it for each live roll-up). Cost: one records pass; step 0 again.
+    (2) Re-rule BR137 to its option (3), counted from the next load. Cost: a budget passable after a crash, recorded; no new file.
+    (3) Move BR137 to P13 (resume) and build P6 without it. Cost: P6's table loses a row; the case stays unbuilt until P13.
+  * `toRequest`'s test callers. (1) **List `llm/provider/deferral_test.go` and `llm/provider/wire_test.go` as read and unchanged
+    in P6's Files (recommended).** Cost: record only. (2) Amend step 0 to scan a struct's new field's users, not the type's, and
+    record the second scan's list as P6's. Cost: a Rules edit. (3) Neither. Cost: step 0 keeps failing.
+  * `Queued` on the wire. (1) **Add `acpserver/prompt.go` to P6's Files; `progressUpdate` renders `Queued`; `progress_queued`
+    asserts the wire (recommended).** Cost: one file. (2) The run writes a `Queued` line into `Lines` (`acpserver/minion.go`, in
+    Files). Cost: display text held in the run's progress. (3) A2's leg asserts the in-process `tool.Progress` only. Cost: the wire
+    unasserted, against "ACP projection".
+* **Not run.** No code, test, plant or build gate: P6's red-first legs, its plants and g1 to g16 wait for the amendment. On a gate
+  tree of `3dd4c72` with this entry and README's 0089 PLAN row (`records_gates.py`, `p1gates/`): g10 with the flags above, exit 0,
+  the same counts; `make check-records` exit 0 (`rows=168 fail=0 skipped=16`); `make markdownlint` exit 0 ("0 issues in 0 files").
+* **Passes.** It wrote no code. P2's and P3's first attempts, which also stopped at step 0 before any code, were not counted as
+  build passes.
+
+### P6, deviation: Owner rulings on pass 1's step 0 (2026-12-26)
+
+Found by pass 1's step 0 (above): BR137's reconcile and tree outside P6's Files with no tree method to add to `rolled`; `toRequest`'s
+two test callers outside the Files; `Queued`'s wire rendering (`acpserver/prompt.go`) outside the Files. The owner ruled each, the
+recommended option, quoted:
+
+1. **"Add the 3 files + a names row (Recommended)"** (BR137). Files gain `subagent/tree.go`, `subagent/tree_0089_test.go` and
+   `acpserver/minionroll.go`. The MADR's names table gains `Tree.AddRolled` (`subagent`, P6), which adds a reconciled roll-up's spend
+   to `rolled` under `Tree.mu` after the tree is made (`rolled` set at `subagent/tree.go:152`, added to only by `Tree.End` at `:417`
+   to `418`); `Agent.reconcileIn` (`acpserver/minionroll.go:332`) calls it beside its live roll-up (`:386`). BR137's table row gains
+   `TestTreeAPI_0089/add_rolled` and PLBR137b.
+2. **"List them as read, unchanged (Recommended)"**. `llm/provider/deferral_test.go` and `llm/provider/wire_test.go` join the Files
+   as read and unchanged.
+3. **"Add prompt.go to P6 (Recommended)"**. `acpserver/prompt.go` joins the Files: `progressUpdate` (`:153` to `155`) renders
+   `Queued`, and `progress_queued` asserts it on the wire.
+
+Records changed: P6's Files (its last bullet), BR137's table row and P6's head note here; the MADR's head note, names table and its
+note, BR132's, BR137's, A2's and H12's dated notes, and the note "Owner rulings (2026-12-26, P6 pass 1 step 0)" after BR141. Step 0
+runs again in pass 2.
+
+### P6, pass 2 (2026-12-26)
+
+P6's second attempt, over `3dd4c72` with the deviation above in the tree. It stopped at step 0 again, before any code, under "Rules
+for every phase": the first Files scan still prints `FAIL` lines for files neither ruling lists. Nothing is written but the records
+amendment above, this entry and README's two 0089 rows; nothing is staged or committed. Script and log: `<scratch>/gobble-p6/`
+(`p2_step0.py`, `p2-step0.log`), on a scratch clone of `3dd4c72` with the tree's two 0089 records copied in.
+
+* **Cites re-read at `3dd4c72`.** `subagent/tree.go:152` (`rolled: c.Rolled`) and `:417` to `418` (`Tree.End`'s two additions);
+  `acpserver/minionroll.go:332` (`Agent.reconcileIn`) and `:386` (its `writeRollUp` for a live target); `acpserver/prompt.go:153`
+  to `155` (`progressUpdate`, `p.Lines` only). All hold.
+* **g10**, `--built P0,P1,P2,P3,P4,P5a,P5b,P5c,P5d --deleted-at 5cc4f77`, go-shared's working tree at `6597b8c`: exit 0; the MADR
+  95 of 130 pass, 1 skipped, 34 `OTHER`; this PLAN 50 of 53 pass, 3 skipped; no `FAIL` line. `Tree.AddRolled` is a P6 name, skipped
+  until P6 is built.
+* **The Files mode, `--phase P6`**, gopls v0.23.0, pass 1's two symbol lists unchanged:
+  * Second scan (16 functions, methods and fields): 19 files, **exit 0**, "0 not in P6's Files list". The three files it failed on
+    in pass 1 (`acpserver/minionroll.go`, `llm/provider/deferral_test.go`, `llm/provider/wire_test.go`) are listed now.
+  * First scan (22 symbols, with the struct types and `warningAt`): 96 files, **exit 1**, 70 `FAIL` lines, pass 1's 75 less the five
+    files now listed (`acpserver/minionroll.go`, `subagent/tree.go`, `subagent/tree_0089_test.go`, `llm/provider/deferral_test.go`,
+    `llm/provider/wire_test.go`). By source: 55 from `llm/llm.go:Request` and 12 from `agent/agent.go:Config` (files that use a type
+    P6 adds a field to, `Request.ToolChoice` and `Config.MaxToolCalls`, and whose code does not change); one each from
+    `acpserver/subagentdefaults_gen.go:subagentDefaults` (`acpserver/config.go`, which reads the regenerated defaults),
+    `internal/config/diag.go:warningAt` (`internal/config/resolve.go`, a caller) and `subagent/tree.go:TreeConfig`
+    (`subagent/budget_0089_test.go`, a user; P6 does not change `TreeConfig`). The list is in `p2-step0.log`.
+* **The stop.** The owner's rulings list the four files and the two `toRequest` callers; none covers the first scan's type users,
+  which pass 1 recorded but did not put to the owner. Step 0's rule ("a file the scan names that the Files list lacks ... stops the
+  phase before any code") and this pass's brief ("If anything else fails, stop") stop it.
+* **Open, for the owner**, three options, the recommended first:
+  1. **List the 70 as read and unchanged in P6's Files (recommended)**, by path (C85), as BR10, BR13 and the `toRequest` ruling did;
+     a change to any in P6 is a stop. Cost: one records edit of 70 paths; step 0 then passes and the build starts.
+  2. Amend Rules step 0: a struct a phase adds a field to is scanned by the new field (no users yet), not by the type, and a symbol a
+     phase only reads (`TreeConfig`, `warningAt`) is not scanned; the second scan's list stands as P6's. Cost: a Rules edit that binds
+     P7 to P14's step 0 as well.
+  3. A dated deviation for P6 alone: its step 0 is the second scan; the Rules stay. Cost: the same question returns at any later phase
+     that adds a field to a widely used type.
+* **Not run.** No code, test, plant or build gate (g1 to g6, g8, g11 to g16 wait for the owner's ruling). Run on this macOS machine
+  over the amended records: `make check-records` exit 0 (`rows=170 fail=0 skipped=16`); `make markdownlint` exit 0 ("0 issues in 0
+  files"); g7's record lint, the two 0089 records linted on scratch copies with the record excludes removed against their `HEAD`
+  copies, no new finding (the MADR 0 and 0, this PLAN 4 and 4); g10 again over the final records, exit 0, the counts above.
+* **Passes.** It wrote no code; as pass 1, it is not counted as a build pass.
+
+### P6, deviation: Owner ruling on pass 2's step 0 (2026-12-26)
+
+Found by pass 2's step 0 (above): the first Files scan named 70 files no ruling listed, each a user of a type or a reader of a symbol P6 touches, whose code P6 does not change. The owner ruled the recommended option, quoted: **"List the 70 as read, unchanged (Recommended)"**. P6's Files gain a last bullet listing the 70 by path, as read and unchanged, taken from `p2-step0.log`: 55 from `llm/llm.go:Request`, 12 from `agent/agent.go:Config`, and `acpserver/config.go` (from `acpserver/subagentdefaults_gen.go:subagentDefaults`), `internal/config/resolve.go` (from `internal/config/diag.go:warningAt`) and `subagent/budget_0089_test.go` (from `subagent/tree.go:TreeConfig`). A change to any of them in P6 is a stop. Rules step 0 is unchanged. Records changed: P6's head note and Files (its last bullet), this entry; the MADR's head note and its note "Owner rulings (2026-12-26, P6 pass 2 step 0)" after BR141. Step 0 runs again in pass 3.
+
+### P6, pass 3 (2026-12-26)
+
+P6's third attempt and its first build pass, over `3dd4c72` with the records in the tree. Passes 1 and 2 stopped at step 0 before
+any code and are not counted as build passes. This pass recorded the owner's ruling on pass 2's step 0 (the deviation entry
+above), passed step 0, wrote code, and stopped at a "Stops" item: an existing test outside P6's Files needs a change no row names.
+Nothing is staged or committed. Scripts and logs: `<scratch>/gobble-p6/` (`p3*`).
+
+* **Records first.** The ruling **"List the 70 as read, unchanged (Recommended)"** went in as the deviation entry above, P6's head
+  note and its last Files bullet (the 70 paths from `p2-step0.log`: 55 from `llm/llm.go:Request`, 12 from `agent/agent.go:Config`,
+  and `acpserver/config.go`, `internal/config/resolve.go`, `subagent/budget_0089_test.go`), and the MADR's head note and "Owner
+  rulings (2026-12-26, P6 pass 2 step 0)" note.
+* **Step 0**, on a scratch clone of `3dd4c72` with the tree's two 0089 records (`p3_step0.py`, `p3-step0.log`), go-shared's working
+  tree at `6597b8c`, gopls v0.23.0:
+  * g10, `--built P0,P1,P2,P3,P4,P5a,P5b,P5c,P5d --deleted-at 5cc4f77`: exit 0; the MADR 95 of 130 pass, 1 skipped, 34 `OTHER`; this
+    PLAN 50 of 53 pass, 3 skipped; no `FAIL` line.
+  * First Files scan (pass 1's 22 symbols): "96 files from 22 symbols, 0 not in P6's Files list", exit 0.
+  * Second Files scan (pass 1's 16 symbols): "19 files from 16 symbols, 0 not in P6's Files list", exit 0.
+* **Built, on this macOS machine, each package's tests green with `go test -count=1`:**
+  * `llm/llm.go` `Request.ToolChoice` (a string: "none", or empty); `llm/provider/provider.go` maps "none" to
+    `llmprovider.ToolChoiceNone`. `llm/provider/toolchoice_0089_test.go` `TestToolChoice_0089` (claude, openai, gemini, grok,
+    kilo): with "none" each body declares the tools with a tool choice of none, or declares no tools; without it, the tools and no
+    none.
+  * `tool/tool.go` `Starter`, as the MADR's "Packages and types" gives it; its doc adds that Start's error is a refused start whose
+    text is the call's result (A12).
+  * `agent/agent.go`: `Config.MaxToolCalls`; `turn.runTools` runs consecutive `Starter` calls as one batch (`runBatch`: each call's
+    limit, repeated-call question, start, permission, ToolRun and `Start` on the loop goroutine in call order; then `join`, one
+    goroutine per wait, each ToolEnd yielded on the loop goroutine as its wait returns, results in call order), any other call
+    alone (`runOne`), closing the batch (BR133); a refused start's result is its refusal (A12); a refused repeat question ends Phase A
+    and joins the started calls (BR134, `askRepeat`); a consumer stop halts each started call whose wait has not returned, once,
+    then joins, cancelling no wait's context (T6); `overCap` refuses each call past the limit with R90's text; `closeAtCap` waits
+    for the Background with no model call, then one closing call with its tools declared and `ToolChoice` "none", ending
+    `StopMaxTurnRequests` also when it fails (H3, logged) and with any tool calls of its reply dropped and counted in one log line
+    (BR135). `agent/batch_0089_test.go`: `TestBatch_0089/starts_in_order`, `…/waits_together` (a barrier in a synctest bubble),
+    `…/results_in_call_order`, `…/one_refused`, `…/other_call_closes_batch`, `…/repeat_refused_joins_started`, `…/consumer_stops`;
+    `TestToolCallCap_0089/refused_text`, `…/waits_for_its_minions`, `…/closing_call_tools_declared`, `…/closing_call_fails`,
+    `…/closing_reply_tool_calls_dropped`.
+  * `subagent/tool.go`: the minion tool implements `Starter` (`callTool.Start`, through Run's own path with an unexported slot in
+    the context: a foreground run's wait, `runForeground`, returned unrun; a background run's result or a refusal from a wait that
+    returns it at once; a run that started is always waited for). Its own halt does nothing, since `Run.Cancel` is inert (BR95);
+    the halt of a foreground run, `Tree.Stop(r, CauseHalt)`, is to come from acpserver's `offered` tool through its runner
+    (`minionTask.Start`), with no new exported name. `subagent/describe/minion.md` and both goldens: "tool calls a minion".
+  * `subagent/tree.go` `Tree.AddRolled`; `subagent/tree_0089_test.go` `TestTreeAPI_0089/add_rolled`.
+  * `internal/config/keys.go` (`subagents.enabled`'s default `boolFalse`; each K9 key's doc says "Not built yet"),
+    `internal/config/settings.yaml` (the block's `enabled: false`; which keys are not built; an existing `true` now offers the
+    tool, BR140), `internal/config/testdata/settings.schema.json` (`go run ./internal/config/genschema`),
+    `acpserver/subagentdefaults_gen.go` (`go run ./internal/config/genminion`: `Enabled: false`). `internal/cli/settings.go`
+    `warnUnbuilt`: a K9 key whose resolved value is not its default is reported once per process, naming the key and its file.
+    Tests: `internal/config/minionsettings_0089_test.go` `TestSubagentSettings_0089/project_can_opt_in` (BR139), `…/default_off`
+    (K5), `…/unbuilt_keys_marked` (K9); `internal/cli/minionsettings_0076_test.go` `TestSubagentSettings_0089/unbuilt_key_warns_once`,
+    `…/default_silent` (K9, H4), and its `defaultSubagents` pin `Enabled: false`; `internal/config/minionsettings_0076_test.go`'s
+    default pin `false`.
+* **The stop.** With the default flipped (K5), `internal/config/render_test.go` `TestRenderDocument` fails: its expected rendering
+  of the defaults holds `subagents:` `enabled: true`. The file is not in P6's Files and no row names it ("Stops": a file outside
+  Files; an existing test needing a change no row names). In the same runs, `acpserver/minion_0076_test.go`
+  `TestMinionDefaults_0076/settings_nil` and `acpserver/settings_test.go` `TestNilSettingsIsToday` also fail on the flip; both
+  files are in P6's Files and wait for the acpserver step. `go test -count=1` on this macOS machine: `./internal/config/` exit 1
+  (`TestRenderDocument` alone), `./internal/cli/` exit 0, `./acpserver/` exit 1 (those two alone), `./agent/ ./tool/
+  ./llm/...` exit 0, `./subagent/` exit 0. On the Linux machine, `run-on-host --host <linux-host> --with-git -- go test -count=1` over
+  every package but `mcpclient` (`p3_suite.py`, `p3-suite-linux.log`): exit 1, the same three failures and no other, so at this
+  state `internal/config/render_test.go` is the one file outside Files the flip reaches. `mcpclient` was left out of the run, as
+  the brief directs (its 0087 test is another stream's); no hang was seen.
+* **A choice the PLAN left to step 0, recorded.** K9's warning is in `internal/cli/settings.go`, the PLAN's first named place:
+  the config package's per-key diagnostics come from `internal/config/merge.go` (out, BR139 as ruled) and
+  `internal/config/resolve.go` (read and unchanged), so `internal/config/diag.go` cannot carry it. Its two warning legs are
+  therefore in `internal/cli/minionsettings_0076_test.go` (in Files), not in `internal/config/minionsettings_0089_test.go`, which
+  BR132 names for K9's and BR139's legs; that file holds BR139's leg and K9's template leg.
+* **Open, for the owner**, three options each, the recommended first:
+  1. `internal/config/render_test.go`. (1) **Add it to P6's Files: its expected document's `enabled: true` becomes `false`, K5's
+     default, nothing else (recommended).** Cost: a records edit; one line of a test; the suite run above shows no other file
+     outside Files at this state. (2) The same, plus a records pass that searches every test for anything the acpserver step's
+     deletion of `Agent.offerMinions` and the offer's change reach outside Files, before the build resumes. Cost: one more
+     records pass; the grep for `offerMinions` already finds only Files' entries. (3) Move the default's flip to P14 with the
+     opt-in, re-ruling K5. Cost: reverses the owner's K5 ruling; from P6 the tool is offered by default.
+     Doing nothing: P6 cannot pass its suite gate, since K5's default and the test disagree.
+  2. K9's warning legs. (1) **Accept them in `internal/cli/minionsettings_0076_test.go`, a dated note on BR132 and K9 (recommended).**
+     Cost: record only. (2) A new `internal/cli/minionsettings_0089_test.go` for them, added to Files. Cost: one file; a records
+     edit. (3) Add `internal/config/merge.go` to Files and emit the warning there with its legs in `internal/config`. Cost: a
+     production change BR139's ruling kept out of P6. Doing nothing: the legs stand where BR132 does not name them.
+* **Not run.** The acpserver step (`Agent.offerMinions` deleted, the offer by `subagents.enabled` with BR138's depth-1 rule,
+  `canNest`, `maxToolCallsOf` and `MaxToolCalls` into a minion's `agent.Config`, `newRunTree`'s `Budget` and `Rolled`,
+  `Agent.reconcileIn` calling `Tree.AddRolled`, the running spend, `Queued` through `progressUpdate`, the foreground halt, the
+  fixtures that set `offerMinions`) and its legs (K5, A2, BR136, A5, BR138, A6, BR137's `reconciled_counted`, T6's
+  `minion_halts_its_batch`, T14's `cascade_depth2` and `halt`, B30's leg, L7, DF1 and W4); every plant (g11); g2 to g6, g8, g13,
+  g15, g16; the docs rows. A red run at the base was not taken for the new names' legs: their red comes from their plants, not yet
+  run. TestToolChoice_0089 was not yet seen to fail with the mapping removed.
+* **State left in the tree for the next pass**, uncommitted: the files above, compiling (`go build ./...` exit 0, `go vet` on the
+  changed packages exit 0). The stop's one failing test is the expected effect of K5 on a file outside Files.
+* **Passes.** This is P6's first build pass.
+
+### P6, deviation: Owner rulings on pass 3's stop (2026-12-26)
+
+Found by pass 3 (above): K5's flip breaks `internal/config/render_test.go` `TestRenderDocument`, outside P6's Files; and K9's
+warning legs stand in `internal/cli/minionsettings_0076_test.go`, not where BR132 names them. The owner ruled, each quoted:
+
+1. **"Add it + sweep for others"**. `internal/config/render_test.go` joins P6's Files; its expected document's `subagents.enabled: true` becomes `false`
+   (K5). Then a records pass for anything else the acpserver step (not built at pass 3) reaches outside the Files: test pins,
+   goldens, fixtures, and callers of what P6 changes or deletes (`offerMinions`'s removal; the BR138 offer; the halt as
+   `Tree.Stop(r, CauseHalt)` passed through the offered tool and `minionTask.Start` with an unexported context slot; `Queued`
+   in `acpserver/prompt.go`; `Tree.AddRolled` in `Agent.reconcileIn`; the budget and the rolled spend).
+2. **"Accept with a dated note (Recommended)"**. K9's warning is in `internal/cli/settings.go`; its legs are in `internal/cli/minionsettings_0076_test.go`, already
+   in Files. BR132 and K9 carry dated notes in the MADR.
+
+**The sweep** (pass 4, records first; scripts and logs `<scratch>/gobble-p6/p4*`), on a scratch clone of `3dd4c72` holding
+the tree's pass 3 state with the acpserver step sketched (the offer, `canNest`, `maxToolCallsOf`, `offered.Start` and its halt
+slot, `Queued` through `progressUpdate`, `newRunTree`'s `Budget` and `Rolled`, the running spend, `Agent.reconcileIn`'s
+`Tree.AddRolled`) and the tests' `offerMinions` lines removed:
+
+* The compiler, `go vet ./acpserver/` with `offerMinions` deleted: nine uses, each in a file the Files list holds
+  (`acpserver/clientexit_0089_test.go`, `acpserver/export_test.go`, `acpserver/minionask_0076_test.go`,
+  `acpserver/minionbg_0076_test.go`, `acpserver/minionclose_0089_test.go` three times, `acpserver/minionrun_0076_test.go`,
+  `acpserver/stoppaths_0089_test.go`), plus `OfferMinions`'s one call in `acpserver/waitingturn_0076_test.go` (listed). Each
+  fixture already sets `subagents.enabled: true` through its settings, so the line goes and every assertion stays.
+  `CGO_ENABLED=0` vet for windows and linux: exit 0.
+* Step 0's Files mode (`p4_sweep.py`, `p4-sweep.log`) over 23 symbols the step changes or calls: "31 files from 23 symbols, 10
+  not in P6's Files list", exit 1. The ten: `acpserver/minionbg2_0076_test.go`, `acpserver/minionbg5_0076_test.go`, `acpserver/minionbg6_0076_test.go`, `acpserver/minionbg7_0076_test.go`, `acpserver/minioncanceltree_0089_test.go`, `acpserver/minioncanceltree_0089_windows_test.go`, `acpserver/minionmcpstop_0089_test.go`, `acpserver/minionreconcile_0089_test.go`, `acpserver/miniontree_0089_test.go` (from `minionTask.Start`) and `acpserver/turn_0089_test.go` (from
+  `Agent.runTurn`), each a caller whose code does not change.
+* `go test -count=1 ./...` on the Linux machine (`p4_suite.py`, `p4-sketch-suite-linux.log`), every package, `mcpclient`
+  included (it passed, no hang): exit 1, two failures, both in `acpserver/minionrun_0076_test.go` (in Files):
+  `TestMinionTool_0076/no_tools` (R13: with no tool left but the kept `minion` name, the depth-1 started) and
+  `TestMinionBackground_0076/foreground` (its R341 assertion that a depth-1 is never offered `minion`). No other package
+  failed, `internal/config` included once `render_test.go`'s pin was flipped.
+* `TestMinionQueued_0089`, which A2's and BR136's legs extend, is declared in `acpserver/minionqueued_0089_test.go` (its doc
+  comment: "A2's progress leg is P6's"), outside the Files.
+
+**Resolved inside the rows, no decision needed.** R13 stands: a set whose only tool is the kept `minion` name is R13's
+refusal, as an empty one (`Agent.minionTools`), so `TestMinionTool_0076/no_tools` passes unchanged. A5 and BR138 retire R341's
+roots-only offer: `TestMinionBackground_0076/foreground` asserts the depth-1 is offered `minion` at `maxDepth` 2, its tag
+`[R341,A5]`.
+
+**Files added** (P6's last Files bullet): `internal/config/render_test.go` (the ruling); `acpserver/minionqueued_0089_test.go`
+(it declares A2's and BR136's test); read and unchanged, the ten above. **No stop:** the sweep found no file whose change needs a
+design decision no row covers. Records changed: P6's head note and Files (its last bullet), this entry; the MADR's head note,
+K9's and BR132's dated notes, and its note "Owner rulings (2026-12-26, P6 pass 3's stop)" after BR141.
+
+### P6, pass 4 (2026-12-26)
+
+P6's fourth attempt and its second build pass (passes 1 and 2 stopped at step 0 before any code; pass 3 was the first build
+pass). Over `3dd4c72` with pass 3's code uncommitted in the tree. It recorded the owner's rulings on pass 3's stop and the
+sweep they ordered (the deviation entry above), then built the acpserver step. Nothing is staged or committed. Scripts and logs:
+`<scratch>/gobble-p6/` (`p4*`, `mk_plants_p6.py`, `plants-p6*`).
+
+* **Records first.** The rulings **"Add it + sweep for others"** and **"Accept with a dated note (Recommended)"**, verbatim, in
+  the deviation entry above, P6's head note and last Files bullet, and the MADR's head note, K9's and BR132's dated notes and its
+  note "Owner rulings (2026-12-26, P6 pass 3's stop)". The sweep found no file whose change needs a decision no row covers.
+* **Red at the base** (`p4_legs.py`, `p4-red.log`), the new legs over the tree's pass 3 production with its test switch still
+  set, each leg alone with a 60 s backstop: 17 of 25 not passing. On their assertions: `offered_below_limit`,
+  `withheld_at_limit`, `root_switch_governs`, the four budget legs, the three `TestMinionQueued_0089` legs, `cascade_depth2`,
+  `halt`, `TestMinionDefaults_0076/settings_nil`, `TestNilSettingsIsToday`, `TestRenderDocument`; hanging (no batches at the
+  base): `halt_order`, `minion_halts_its_batch`. Passing at the base, their red taken from their plants: `default_off` (pass 3
+  had flipped the default), `enabled_offers`, `definition_withholds`, `mcp_state_changes_mid_batch`, `queued_children_cancelled`
+  and `at_ending_entry_with_live_child` (depth 2 started directly, as P5's legs do), and the two R13 and R341 guards.
+* **Built (the acpserver step).** `Agent.offerMinions` and `OfferMinions` deleted; the offer is `Agent.offersMinions`: a root's
+  `subagents.enabled`, read at its start (K5, X3), and a depth-1's `canNest`, its root's switch and its definition's kept
+  `minion` name (A5, H10, BR138); `Agent.minionTools` keeps the name for the definition's filter when the parent is a root
+  that offers it at `maxDepth` 2, and a set whose only tool is `minion` is R13's refusal; `Agent.minionTool` passes `Depth` and
+  `CanNest`; `Agent.backgroundOf` reads the offer; `maxToolCallsOf` gives a minion's `agent.Config.MaxToolCalls` (H5);
+  `Agent.newRunTree` passes `Budget` (the root's `subagents.budget`) and `Rolled` (`rolledSpend`, the roll-ups in the root's file
+  at its open; A6, BR4); `Agent.noteRunningSpend` reports a running minion's spend after each reply (A6, H9);
+  `Agent.reconcileIn` calls `Tree.AddRolled` on a root's tree for each live roll-up (BR137); `minionTask.waitSlot` sends
+  `Queued` while the run waits for its slot and a progress without it once the slot comes (A2, H12, BR136), and
+  `progressUpdate` renders it as the line `Queued` (A2's note); `offered` is a `tool.Starter` whose halt, through an
+  unexported context slot `minionTask.Start` fills for a foreground run, is `Tree.Stop(r, CauseHalt)` and then the binding's
+  cancel, `minionConn.cancelStopped` (T6, MR14, B12). The tests' `offerMinions` lines removed in the nine fixtures the sweep
+  named, every assertion kept; `TestMinionDefaults_0076/settings_nil` and `TestNilSettingsIsToday` pin `Enabled: false`;
+  `TestRenderDocument` pins `enabled: false`; `TestMinionBackground_0076/foreground`'s assertion restated by A5.
+* **Legs** (all green on this macOS machine, `p4-green2.log`, 25 of 25): `TestMinionOffered_0089/default_off`,
+  `…/enabled_offers` (K5, BR140); `TestMinionDepth_0089/offered_below_limit`, `…/withheld_at_limit` (A5, H10),
+  `…/definition_withholds`, `…/root_switch_governs` (BR138); `TestMinionBudget_0089/refuses_new`, `…/running_finish`,
+  `…/unpriced_counted` (A6, H9), `…/reconciled_counted` (BR137); `TestMinionQueued_0089/progress_queued` (A2, H12),
+  `…/slot_granted_leaves_queued`, `…/queued_cancelled_ends` (BR136); `TestBatch_0089/consumer_stops/halt_order`,
+  `…/minion_halts_its_batch` (T6, DF5, MR14); `TestBatch_0089/mcp_state_changes_mid_batch` with `phase_a_on_loop_goroutine`
+  and `failure_made_visible_in_batch` (DF1, W4); `TestStopPaths_0089/cascade_depth2`, `…/halt` (T14, MR14);
+  `TestMinionRun_0089/panic_per_step/at_ending_entry_with_live_child` (B30, MR15; the hook at that point is
+  `beforeMinionEnd`, BR37, at Ending's entry after the move that freezes the signal and before the join, the place B30 names
+  `atEnding`); `TestMinionDepth2_0089/queued_children_cancelled` (L7, B2). Pass 3's agent, provider, subagent, config and cli
+  legs stay green (`go test -count=1` of `./agent/ ./llm/provider/ ./subagent/ ./internal/config/ ./internal/cli/ ./tool/`, each
+  `ok`).
+* **Dated deviations (2026-12-26), each inside a decided row, no row's outcome changed:**
+  1. T6's consumer stop did not reach a batch: `Agent.runTurn` settled the turn (T3's hold, which waits for the background runs)
+     inside the loop body on a failed append, so the batch's halt waited behind that hold. It now leaves the loop on the failed
+     append, so the agent's join halts and joins the started calls, and settles after the loop (`acpserver/agent.go`).
+  2. The halt closes the signals with `Tree.Stop` and then cancels the runs' prompts through the binding
+     (`minionConn.cancelStopped`), as `joinChildren` does; `Tree.Stop` alone cancels only the node's context.
+  3. R13 with BR138's kept name: a minion whose only tool would be `minion` is refused "the minion would run with no tools", so
+     `TestMinionTool_0076/no_tools` holds unchanged.
+  4. A window in pass 3's own test, found by g4's repeats on the Linux machine: `TestBatch_0089/consumer_stops` (agent)
+     returned a wait as soon as its own call was halted, so a second halt could see the first wait returned ("[T6] [c1] had
+     returned before the halt"). Each wait now returns once every started call is halted, so the assertion reads the order T6
+     states; `-race -count=200` with `GOMAXPROCS=2` green on this macOS machine. Under the PLAN's "Concurrency windows" rule.
+  5. Lint, fixed without a suppression: pass 3's `TestBatch_0089` (agent) split into one function per leg (gocognit), its cap
+     helper's results reordered (ST1008); `agent/agent.go`'s unchecked `tool.Starter` assertion, two `WarnContext` calls and an
+     init clause; a constant error in `offered.Start` (perfsprint); two loops in tests modernized.
+  6. DF1's leg could not catch PLDF1 as first written: the race detector saw no race, the parallel starts' accesses to the
+     root's MCP state being ordered by `Agent.mu`. Its first sub-test, `phase_a_on_loop_goroutine`, now holds the batch's first
+     admission at the tree's hook `afterAdmit` in a `testing/synctest` bubble and asserts no other call of the batch is
+     admitted meanwhile; a version that held the spawn append instead hung, since a second start waits there on the log's lock,
+     which a bubble does not count as durably blocked. W4's assertion is its second sub-test, `failure_made_visible_in_batch`.
+     The T6 legs' fixture `heldMinions` was also made safe before a minion's claim (a let before the claim releases it at the
+     claim), after `halt_order` and `minion_halts_its_batch` hung on a let that came before it.
+* **Plants** (`plants-p6-final.log`, go-shared `plant.py`, each on a scratch clone): 27 of 27 caught, each by its row's test: 26 in the full run over the final tree (`plants-p6-final.log`, "plants: 27 run, 26 caught, 1 not caught") and PLDF1 once its leg's first sub-test was rewritten (`plants-p6-df1.log`, "1 run, 1 caught"). PLK5a, PLK9, PLA2, PLA5 (the offer and the kept name both ignoring `maxDepth`), PLA6, PLA11a, PLA11b, PLA12, PLH5, PLH3, PLT6 (the halt removed: `halt_order` hangs, caught at `go test`'s timeout), PLT6b, PLT14k, PLT14l, PLB30b (caught at the test's own bound for a defect: the child never ends), PLL7, PLDF1, PLBR133, PLBR134, PLBR135, PLBR136, PLBR137, PLBR137b, PLBR138, PLBR139, PLTC (`TestToolChoice_0089` with the mapping to `llmprovider.ToolChoiceNone` removed), and 0087's PL15 (the loop leaving a call at a deadline of its own) on `TestEveryKindReturnsAfterCancel_0087`, which stays green. A first full run (`plants-p6.log`) left four not caught, each re-aimed at its row's leg, not the leg loosened: PLA5 (BR138's kept name still withheld the tool at `maxDepth` 1), PLA11a (its start waited for its goroutine, so nothing changed), PLA12 (the rest of the batch started as a second batch) and PLDF1 (see deviation 6).
+* **Gates.**
+  * Pre-add (g2): `make pre-add-check` over the 37 changed Go files, through `run-heavy` on this macOS machine: exit 0, "37
+    file(s) clean (gofmt, golangci-lint, govulncheck)".
+  * `go vet ./...` and golangci-lint (the repository's config) with `CGO_ENABLED=0` for linux, darwin and windows: each exit
+    0, "0 issues."; `go mod tidy -diff` for the module and for `acpext`: exit 0 each.
+  * g1, this macOS machine: the 25 legs above, exit 0; `go test -count=1` of `./agent/ ./llm/provider/ ./subagent/
+    ./internal/config/ ./internal/cli/ ./tool/`, each `ok`.
+  * g4: `GOMAXPROCS=2 go test -race -count=50` over P6's goroutine and timer legs in five groups (`p4_repeats.py`): the Linux
+    machine, exit 0 for each group (the first run's agent group failed on deviation 4's window, then green); this macOS
+    machine, exit 0 for each group; the rewritten DF1 sub-test alone: the Linux machine exit 0, this macOS machine exit
+    0. `make race`: the Linux machine exit 0 (45 packages `ok`, `mcpclient` included, no hang); this macOS machine
+    exit 2 on its first run, one failure outside P6, `llm/provider` `TestSignInGrokBrowser` ("the paste prompt was read 0 times
+    in 5.387583ms, want once, given up", `signin_test.go:260`; P6 does not reach the sign-in path; `-race -count=20` of it
+    alone green), and exit 0 on its second.
+  * g16, the Windows laptop: `go test -count=1 ./...` exit 0 (44 packages `ok`, `mcpclient` included, no hang), over the tree
+    before the DF1 sub-test's rewrite; `go test -count=1 -run ^TestBatch_0089$ ./acpserver/` after it, exit 0. The
+    first copy to the laptop failed (scp exit 255, nothing ran); the second ran.
+  * g7, over the final records: `make check-records` exit 0 (`rows=172 fail=0 skipped=16`); `make markdownlint` exit 0 ("0
+    issues in 0 files"); the two 0089 records linted on scratch copies with the record excludes removed, against their `HEAD`
+    copies: no new finding (the MADR 0 and 0, this PLAN 4 and 4). g10 run again over them: exit 0, the counts below. g8: exit 1 on two hits, both this PLAN's placeholder
+    `/home/user/project` (its lines 1263 and 3413), present at `3dd4c72`; no hit in a file this pass wrote otherwise.
+  * g10, on a gate clone of the tree (`p4_step0.py`, `p4-step0.log`), `--built P0,P1,P2,P3,P4,P5a,P5b,P5c,P5d --deleted-at
+    5cc4f77`: exit 0; the MADR 96 of 131 pass, 1 skipped, 34 `OTHER`; this PLAN 55 of 61 pass, 6 skipped. Step 0's Files mode:
+    pass 1's two lists, "95 files from 22 symbols" and "12 files from 16 symbols", each "0 not in P6's Files list", each exit
+    1 on one `FAIL` line, `Agent.offerMinions` no longer declared (this pass deleted it, K5); the sweep's list, "33 files from
+    23 symbols, 0 not in P6's Files list", exit 0.
+  * g13: `make archtest` exit 0; `make check-acpext-deps` exit 0. `make check-installers`: its unit tests `ok`; its self-test
+    exits 2, "the staged set has no SHA256SUMS" (it needs a staged release, `RELEASE_DIR`; not in preflight; P6 does not touch
+    the installers).
+* **Follow-ups (outside the rows' tests):**
+  * T6's report sentence for a halted run, "Stopped because the parent's turn ended with an error.", is not built: a halted
+    run's result enters no message (its parent's turn ends on its error, its consumer stopped), so no leg can read it, and
+    building it needs `subagent/report.go`, outside P6's Files. The halted runs end `cancelled`, as T6 states.
+  * The budget at depth 2 counts a child twice: `Tree.End` adds the child's spend to `rolled`, and its depth-1 parent's
+    roll-up, which holds its children's (0076 R68), adds it again at the parent's end (and in its running spend). No P6 leg
+    reaches it.
+  * `TestMinionBackground_0076/foreground` waits for the minion's request with a 5 s wall-clock loop (as built before P6).
+  * g8's two hits are this PLAN's placeholders `/home/user/project` (lines 1263 and 3413), there at `3dd4c72`.
+  * Docs: `README.md` — fixed (settings: `subagents.enabled` defaults to `false`, an existing `true` now offers minions, the
+    unbuilt keys reported); `docs/architecture.md` — fixed (`agent`'s batches and tool-call limit, `tool.Starter`); the settings
+    template — fixed in pass 3; release notes — open: the tree has no release-notes file; BR140's sentence goes in the release
+    body at the tag.
+* **Not run:** g15 (`code-reviewer` on the staged diff: nothing is staged, and this pass spawns no agent); g5, g6, g9 (the
+  coordinator's before a push).
+* **Passes.** This is P6's second build pass.
+
+### P6, deviation: the code review of pass 4 and the owner's ruling on T6's sentence (2026-12-26)
+
+Found by the code review of pass 4 (FIX REQUIRED): one Critical finding, confidence 95, against A6 and BR4. At depth 2 the budget counts a child's spend twice. When a depth-2 child ends, `Tree.End` adds its spend to `rolled` (`subagent/tree.go:433`); its roll-up is also written into its depth-1 parent's file as a usage entry (`acpserver/minionroll.go:157`, `Type: session.TypeUsage, Kind: usageKindMinion`, through `writeRollUpThen` from `acpserver/miniontask.go:307`), and the parent's roll-up sums it again (`acpserver/commands.go:219` through `acpserver/minionroll.go:139` to `141`), as does the parent's running spend (`Agent.noteRunningSpend`, `acpserver/miniontask.go:149` to `170`). A reload's `rolledSpend` (`acpserver/minion.go:45`) reads the root's file alone and counts it once, so the totals disagree. One Minor finding: `agent/batch_0089_test.go:350`, `if len(returnedAtHalt) > 0`, can never fire, since each wait blocks on both halt channels (`:329` to `331`). The review's open question: does `Tree.AddRolled` (`acpserver/minionroll.go:390`), which runs even when `writeRollUp` failed and only logged, count twice when the reconcile runs again in the same process? The follow-up pass 4 left: T6's sentence for a halted run is not built.
+
+The owner, quoted:
+
+1. **"Authorize the third pass (Recommended)"**: P6's third build pass, this one (pass 5), fixes the double count, answers the open question, and drops the dead assertion. There is no fourth pass: any stop goes to the owner.
+2. **"Add report.go, build it now"**: `subagent/report.go` joins P6's Files; a halted run's report carries "Stopped because the parent's turn ended with an error."; a test observes the text, its seam named; a plant.
+
+**Decided inside the rows (the MADR's dated notes on A6, BR4, BR137 and T6).** A live minion's budget spend leaves out the `usageKindMinion` entries of its file, not the roll-up itself (`ownSpendOf`). The open question is a real double count: the reconcile runs at every prompt of a root (`Agent.runTurn`, `acpserver/agent.go:1454`), and a roll-up whose write failed leaves its spawn unended, so a later prompt writes it again and `Tree.AddRolled` ran at each attempt; it now adds the spend once the roll-up has landed. T6's sentence: `subagent.ErrHalted` on a halted run's `cancelled` outcome, which `subagent.Report` renders as the sentence; the seam is the test hook `Agent.afterMinionWait`.
+
+**Files added:** `subagent/report.go` (P6's last Files bullet). Records changed: P6's head note, Files and its table's A6, T6 and BR137 rows, this entry; the MADR's head note, A6's, BR4's, BR137's and T6's dated notes, two names-table rows and its note "Owner rulings (2026-12-26, P6 pass 4's review)" after BR141.
+
+### P6, pass 5 (2026-12-26)
+
+P6's fifth attempt and its third build pass (passes 1 and 2 stopped at step 0 before any code; passes 3 and 4 were the
+first two build passes), authorized by the owner, **"Authorize the third pass (Recommended)"**, on the code review of
+pass 4 (FIX REQUIRED), with the ruling **"Add report.go, build it now"**. Over `3dd4c72` with passes 3 and 4 uncommitted in
+the tree. There is no fourth pass: any stop goes to the owner. Nothing is staged or committed. Scripts and logs:
+`<scratch>/gobble-p6/` (`p5*`, `mk_plants_p6_p5.py`, `plants-p6-p5*`).
+
+* **Records first.** The authorization and the ruling, verbatim, in the deviation entry above, P6's head note, its last
+  Files bullet (`subagent/report.go`) and its table's A6, T6 and BR137 rows; the MADR's head note, A6's, BR4's, BR137's and
+  T6's dated notes, two names-table rows (`subagent.ErrHalted`; `ownSpendOf`, `minionRun.stopOf`, `offered.a`,
+  `Agent.afterMinionWait`) and its note "Owner rulings (2026-12-26, P6 pass 4's review)".
+* **The double count (A6, BR4).** `acpserver/miniontask.go` `ownSpendOf`: a roll-up's spend for the budget without the
+  `usageKindMinion` entries of the run's file, the roll-ups of its own minions, which their own node's End adds.
+  `minionTask.noteSpend` (the final spend) and `Agent.noteRunningSpend` (the running spend) use it; `spendOf` stays for the
+  reconcile, whose roll-up's children are in no live tree, and the roll-up written into the parent's file is unchanged.
+* **The review's open question, answered (BR137).** A real double count: `Agent.reconcileMinions` runs at every prompt of a
+  root (`Agent.runTurn`, `acpserver/agent.go:1454`); a roll-up whose append fails is logged, writes no end, and leaves its
+  spawn unended, so the next prompt writes it again, and `Tree.AddRolled` had run at each attempt. `Agent.writeRollUp` now
+  says whether the roll-up landed (through `writeRollUpThen`'s `WrittenRollUp`), and `Agent.reconcileIn` adds the spend only
+  then. (The first form, the landed callback in `reconcileIn` with `writeRollUp` left to the tests, failed the pre-add
+  lint: unparam, `writeRollUp`'s `status` then always `completed`. Its fix moved the callback into `writeRollUp`.)
+* **T6's sentence (the ruling).** `subagent/report.go`: `ErrHalted`, and `Report` writes "Stopped because the parent's
+  turn ended with an error." for a `cancelled` outcome whose error is `ErrHalted`, in place of the user's cancel line.
+  `acpserver/minion.go` `minionRun.stopOf` gives `ErrHalted` with a `cancelled` stop whose signal's cause is `CauseHalt`;
+  `minionRun.outcomeOf` (`acpserver/minionbg.go`) and `minionRun.settle` take it. The seam, named: the test hook
+  `Agent.afterMinionWait` (`acpserver/agent.go`), which `offered.Start`'s wait calls with the call's id and its result as
+  the wait returns; `offered` carries its Agent (`offered.a`).
+* **The Minor.** `agent/batch_0089_test.go`: the dead `returnedAtHalt` check and its bookkeeping dropped; a comment states
+  that each wait blocks until both halts have run, so a join before the halts leaves the bubble durably blocked and
+  synctest's deadlock detection fails the test. Seen so: PLT6e (below), the agent's join without its halt, panics "deadlock:
+  all goroutines in bubble are blocked".
+* **Legs, red at pass 4's tree** (`p5-red.log`, `go test -count=1` on this macOS machine, the seam added for T6):
+  `TestMinionBudget_0089/depth2_counted_once` (A6, BR4), each of its three starts refused at $1.70, want $1.10;
+  `…/reconciled_once_after_failed_write` (BR137), refused at $3.00, want $1.50; `TestBatch_0089/consumer_stops/halt_order`'s
+  report assertion (T6), c1's and c2's reports with "Cancelled by the user. Do not start it again unless asked.". One
+  assertion of the new depth-2 leg failed for a reason of its own and was restated before the fix: s2's roll-up costs
+  $1.1001, the scripted text and read replies carrying a few tokens each, so it is read in cents, as R152's refusal writes
+  it (it holds the child's $0.60 either way). `budgetReconciledCounted` now shares two helpers with the new BR137 leg,
+  `crashedSpend` and `budgetReloaded`, its assertions unchanged. **Green** after the fix (`p5-green1.log`, `p5-green2.log`),
+  and `go test -count=1` of `./acpserver/ ./agent/ ./subagent/ ./tool/ ./llm/provider/ ./internal/config/
+  ./internal/cli/`, each `ok` (`p5-pkgs.log`).
+* **Plants** (go-shared `plant.py` at `6597b8c`, each on a scratch clone, `plants-p6-p5.log`): 33 of 33 caught. The full run,
+  "plants: 33 run, 32 caught, 1 not caught": pass 4's 27 (PLBR137 re-aimed at the reconcile's new guard, its effect the same)
+  and PLA6c (`[A6,BR4]` at $1.70), PLA6d (the running half alone, at $1.70 while s2 runs), PLT6c and PLT6d (the user's
+  cancel line in c1's report), PLT6e (the deadlock above). PLBR137c's first form did not compile (`landed` left unused), so
+  its want was not in the output; re-aimed to keep `landed` used and add the spend whatever it says, it is caught at $3.00
+  (`plants-p6-p5-br137c.log`, "1 run, 1 caught").
+* **Gates.**
+  * Pre-add (g2): `make pre-add-check` over the 38 changed Go files, through `run-heavy` on this macOS machine: exit 2 on the
+    first run (the unparam finding above), exit 0 after the fix, "38 file(s) clean (gofmt, golangci-lint, govulncheck)".
+  * `go vet ./...` and golangci-lint with `CGO_ENABLED=0` for linux, darwin and windows (`p4_vetlint.py`, `run-heavy`): each
+    exit 0; linux's vet run again over the final tree, exit 0. `go mod tidy -diff` for the module and for `acpext`: exit 0 each.
+  * g4, `GOMAXPROCS=2 go test -race -count=50` of `^TestMinionBudget_0089$|^TestBatch_0089$/^consumer_stops$` (acpserver)
+    and `^TestBatch_0089$/^consumer_stops$` (agent): the Linux machine exit 0 and exit 0 (the acpserver group run again over
+    the final tree, exit 0); this macOS machine exit 0 and exit 0.
+  * `make race`: this macOS machine exit 0 (45 packages `ok`); the Linux machine exit 0 (45 packages `ok`, `mcpclient` included, no hang). A first
+    Linux run, over the tree before the unparam fix, was stopped before it ran and sent again.
+  * g16, the Windows laptop: `go test ./...` exit 0 (44 packages `ok`). A first copy, over the tree before the unparam fix,
+    was stopped before it ran and sent again.
+  * g7: `make check-records` exit 0 (`rows=172 fail=0 skipped=16`); `make markdownlint` exit 0 ("0 issues in 0 files"); the
+    two 0089 records linted on scratch copies with the record excludes removed, against their `HEAD` copies: no new finding (the MADR 0 and 0, this PLAN 4 and 4). g10 run
+    again over the final records: exit 0, the MADR 96 of 131 pass, this PLAN 56 of 63 pass, 7 skipped, no `FAIL` line.
+  * g10, on a gate clone of the tree (`p4_step0.py`, `p5-step0.log`): exit 0; the MADR 96 of 131 pass, 1 skipped, 34 `OTHER`;
+    this PLAN 55 of 61 pass, 6 skipped. Step 0's Files mode: pass 1's two lists, "95 files from 22 symbols" and "12 files from
+    16 symbols", each "0 not in P6's Files list", each exit 1 on `Agent.offerMinions` no longer declared (as at pass 4); the
+    sweep's list, "33 files from 23 symbols, 0 not in P6's Files list", exit 0.
+  * g13: `make archtest` exit 0; `make check-acpext-deps` exit 0.
+  * No untouched test failed in any run of this pass.
+* **Follow-ups (outside the rows' tests):**
+  * The mixed case A6's note records: a depth-1 run on a priced model with a child on an unpriced one is counted, live, at
+    the depth-1's own cost plus one unpriced run; a reload reads its roll-up, whose cost R377 makes unknown, as one unpriced
+    run and no cost. Before this pass both counted no cost for it. No leg reaches it.
+  * A halted run's subtree carries `CauseHalt` (T6), so a depth-2 run under a halted depth-1 also reports "Stopped because
+    the parent's turn ended with an error.", though its own parent's turn was halted, not failed.
+  * Pass 4's other follow-ups stand: `TestMinionBackground_0076/foreground`'s 5 s wall-clock loop; g8's two placeholder hits
+    in this PLAN; the release notes' BR140 sentence at the tag.
+* **Not run:** g15 (`code-reviewer` on the staged diff: nothing is staged, and this pass spawns no agent); g5, g6, g9 (the
+  coordinator's before a push).
+* **Passes.** This is P6's third build pass.
+
+### P6, deviation: the delta review of pass 5 and the owner's ruling on the mixed-pricing gap (2026-12-27)
+
+Found by the delta review of pass 5 (FIX REQUIRED), against A6, BR4 and BR137:
+
+1. **Important, a regression from pass 5: a spend counted zero times.** `Agent.runTurn` reconciles at a minion's turn too
+   (`acpserver/miniontask.go:471` to `acpserver/agent.go:1459`). A depth-2 roll-up whose write failed is reconciled later, at a
+   turn of its depth-1 parent after a restart or a root's reload, and lands in the depth-1's file; `acpserver/minionroll.go:390`,
+   `if landed && t.live.minion == nil && t.live.runs != nil {`, adds its spend only for a root, and `ownSpendOf`
+   (`acpserver/miniontask.go:151`) leaves it out of the depth-1's own spend. The live tree never counts it; a reload does,
+   inside the depth-1's next roll-up.
+2. **Minor.** `spendOf` (`acpserver/miniontask.go:133` to `139`) gives a priced roll-up whose cost is unknown `{Cost: 0,
+   Unpriced: 0}`, so a reconcile's `Tree.AddRolled` drops the unpriced run a reload's `rolledSpend` (`acpserver/minion.go:53`
+   to `55`) counts.
+3. **The gap pass 5 recorded** (its first follow-up): a priced depth-1 with a child on an unpriced model is counted, live, at
+   its own cost and one unpriced run; a reload reads its roll-up, whose cost R377 makes unknown, as one unpriced run and no
+   cost. This changes admission, not only the refusal's text.
+
+The owner, quoted:
+
+1. **"Authorize a fourth pass (Recommended)"**: P6's fourth build pass, this one (pass 6), fixes items 1 and 2. There is no
+   fifth: any stop goes to the owner.
+2. **"Fix it in the same pass (Recommended)"**, on item 3: reload matches live; the depth-1's own known cost is kept when its
+   roll-up sums an unpriced child, within R377; the least invasive design is worked out and recorded; a leg in which the live,
+   after-end, after-reload and after-reconcile totals agree, and a plant; A6's note "counts the same total" corrected.
+
+**Decided inside the rows (the MADR's dated notes on A6, BR4 and BR137, and its note "Owner rulings (2026-12-27, P6 pass 5's
+review)").**
+
+* Item 1: once a reconciled roll-up has landed, the reconcile adds `spendOf(r)` to the tree of the target's root,
+  `rootOf(t.live).runs`, for a minion's file as for a root's. It cannot count twice: a minion whose session is open in this
+  root, ended ones included (its holder keeps it until the root closes, BR38), or whose run any tree holds, is skipped
+  (`acpserver/minionroll.go:345`), so the reconciled run has no node whose End added it; and the depth-1's own spend leaves the
+  roll-up out (`ownSpendOf`).
+* Items 2 and 3, one design. A roll-up whose cost is unknown keeps `Cost` zero and its `costUnknown` flag, as R377 states, and
+  its mark records the known part of its total, `rollMark.Known` (`"knownCost"`): its own usage's cost when its model is priced,
+  plus each roll-up of its own minions, at that roll-up's cost or, when unknown, that roll-up's own known part. That is what the
+  live tree counts in cost for the run and its children. `rolledSpend` adds a known part to the cost beside the unpriced run it
+  already counts, and `spendOf` is `rolledSpend` of the one roll-up entry, so the reconcile and a reload count one roll-up the
+  same way, and a priced roll-up whose cost is unknown counts one unpriced run. The roll-up's usage, which `/usage` and the
+  usage updates read, is unchanged; a file written before has no known part, which reads as zero, as before.
+* The same definition covers the mirror case the review did not name: a depth-1 on an unpriced model with a child on a priced
+  one is counted, live, at the child's cost and one unpriced run, and a reload counted no cost for it. Its roll-up's known part is
+  the child's cost, so the leg carries it as a second case.
+* Not changed: the unpriced count is still one per run live and one per minion session on a reload, so a depth-1 with two
+  unpriced children, or an unpriced depth-1 with an unpriced child, is counted with one more unpriced run live than on a reload.
+  The count changes the refusal's text, never the admission (`subagent.CheckBudget` admits on cost alone). It is recorded as a
+  follow-up.
+
+**Files added:** none. The pass changes `acpserver/minionroll.go`, `acpserver/miniontask.go`, `acpserver/minion.go` and
+`acpserver/minionlimits_0089_test.go`, all listed. Records changed: P6's head note and its table's A6 and BR137 rows, this
+entry; the MADR's head note, A6's, BR4's and BR137's dated notes, a names-table row, and its note "Owner rulings (2026-12-27, P6
+pass 5's review)" after BR141.
+
+### P6, pass 6 (2026-12-27)
+
+P6's sixth attempt and its fourth build pass (passes 1 and 2 stopped at step 0 before any code; passes 3 to 5 were the first
+three build passes), authorized by the owner, **"Authorize a fourth pass (Recommended)"**, on the delta review of pass 5 (FIX
+REQUIRED), with the ruling **"Fix it in the same pass (Recommended)"**. Over `3dd4c72` with passes 3 to 5 uncommitted in the
+tree. There is no fifth pass: any stop goes to the owner. Nothing is staged or committed. Scripts and logs:
+`<scratch>/gobble-p6/` (`p6*`, `mk_plants_p6_p6.py`, `plants-p6-p6*`).
+
+* **Records first.** The authorization and the ruling, verbatim, in the deviation entry above, P6's head note and its table's
+  A6 and BR137 rows; the MADR's head note, A6's (its "counts the same total" struck and corrected), BR4's and BR137's dated
+  notes, one names-table row and its note "Owner rulings (2026-12-27, P6 pass 5's review)".
+* **The zero count (BR137, BR4).** `acpserver/minionroll.go` `Agent.reconcileIn`: once a reconciled roll-up has landed, its
+  spend goes to `rootOf(t.live).runs` through `Tree.AddRolled`, for a minion's file as for a root's; a roll-up whose write
+  failed adds nothing and stays unended, as at pass 5.
+* **The Minor and the mixed-pricing gap (A6, BR137; 0076 R377).** `rollMark.Known` (`"knownCost"`), set by `rollUp.entry`
+  when the roll-up's cost is unknown, from `knownCost`: the run's own usage's cost when its model is priced (`ownEntries`, the
+  entries `ownSpendOf` keeps), plus each roll-up of its own minions at that roll-up's cost or, when unknown, its known part.
+  The roll-up's usage is unchanged, its cost still zero and `costUnknown`. `rolledSpend` (`acpserver/minion.go`) adds a known
+  part beside the unpriced run it counts; `spendOf` (`acpserver/miniontask.go`) is `rolledSpend` of the one roll-up entry, so
+  a priced roll-up of unknown cost counts its known part and one unpriced run, and the reconcile and a reload count a roll-up
+  alike. `ownSpendOf` now takes its entries from `ownEntries`.
+* **Legs, red at pass 5's tree** (`p6-red.log`, `go test -count=1 -run ^TestMinionBudget_0089$` on this macOS machine):
+  `TestMinionBudget_0089/reconciled_at_depth1_turn` (BR137, BR4), the start after s2's turn admitted, want refused at $1.20;
+  `…/reconciled_unknown_counts_unpriced` (BR137, A6), "$0 with 0 unpriced, want $0.50 with 1", and the reload's reading of
+  the same entry ("$0 with 1") unequal to it; `…/mixed_pricing_agrees` (A6), in both cases the reload's and the reconcile's
+  first minion call started a minion, want refused with "$1.20, and 1 more ran on an unpriced model". The live and after-end
+  assertions passed at pass 5's tree, as the gap pass 5 recorded says. One leg was restated before the fix for a reason of its
+  own: its first form had the priced depth-1 spend $1.20 on the reply that starts its child, so the budget refused the child
+  ("s2 spawned [], want one child on m2", an assertion added then that the child ran on its model); the depth-1 now spends
+  $0.20 before the child and $1.00 after it. **Green** after the fix (`p6-green1.log`), and `go test -count=1` of `./acpserver/
+  ./agent/ ./subagent/ ./tool/ ./llm/provider/ ./internal/config/ ./internal/cli/`, each `ok` (`p6-pkgs.log`).
+* **Plants** (go-shared `plant.py` at `6597b8c`, each on a scratch clone, `plants-p6-p6.log`): "plants: 37 run, 37 caught, 0
+  not caught". Pass 5's 33, PLBR137 and PLBR137c re-aimed at the reconcile's new add (PLBR137c caught at $3.00), and four new:
+  PLBR137d (pass 5's root-only guard restored: the start after s2's turn admitted), PLBR137e (`spendOf` with no unpriced run
+  for a priced roll-up: "$0.5 with 0 unpriced"), PLA6e (`rolledSpend` ignores the known part: after a reload a minion started),
+  PLA6f (no known part recorded: after a reconcile a minion started). PLDF1 was caught in the full run.
+* **Gates, all on this macOS machine, the heavy runs through `run-heavy`.**
+  * Pre-add (g2): `make pre-add-check` over the 38 changed Go files: exit 0, "38 file(s) clean (gofmt, golangci-lint,
+    govulncheck)" (`p6-preadd.log`).
+  * `go vet ./...` and golangci-lint with `CGO_ENABLED=0` for linux, darwin and windows (`p4_vetlint.py`): each exit 0; `go
+    mod tidy -diff` for the module and for `acpext`: exit 0 each (`p6-vetlint/`).
+  * g4: `GOMAXPROCS=2 go test -race -count=50 -run ^TestMinionBudget_0089$ ./acpserver/`: exit 0 (`p6-race-darwin.log`).
+  * g7: `make check-records` exit 0 before this entry (`rows=172 fail=0 skipped=16`). Over the final records it exits 2 in
+    the tree on one line outside this pass, `FAIL 0085-PLAN-adopt-go-llmprovider-sdk-v1-35-2.md readme=in-progress
+    record=complete`: another session changed that PLAN's front matter during this pass and has not yet changed its index row.
+    This pass does not touch it. On a gate clone of the tree with that one file at `HEAD`: exit 0, `rows=172 fail=0
+    skipped=16`. `make markdownlint` exit 0 ("0 issues in 0 files"). The two 0089 records linted on scratch copies with the
+    record excludes removed, against their `HEAD` copies: no new finding (the MADR 0 and 0, this PLAN 4 and 4).
+  * g10, on that gate clone (`p4_step0.py`, `p6-step0.log`): exit 0; the MADR 96 of 131 pass, 1 skipped, 34 `OTHER`; this PLAN
+    57 of 64 pass, 7 skipped. Step 0's Files mode: pass 1's two lists, "95 files from 22 symbols" and "12 files from 16
+    symbols", each "0 not in P6's Files list", each exit 1 on `Agent.offerMinions` no longer declared (as at passes 4 and 5);
+    the sweep's list, "33 files from 23 symbols, 0 not in P6's Files list", exit 0.
+  * g13: `make archtest` exit 0; `make check-acpext-deps` exit 0.
+  * No untouched test failed in any run of this pass.
+* **Follow-ups (outside the rows' tests):**
+  * The unpriced count: live counts one unpriced run per run, a reload one per minion session, so a depth-1 with two unpriced
+    children, or an unpriced depth-1 with an unpriced child, shows one more unpriced run live. It is in the refusal's text, not
+    the admission.
+  * The zero-count path is reached in this build only by a direct turn of a minion opened over a file that holds an unended
+    spawn, which the tests make (`directTurn`): a minion's run opens a fresh session and its one turn reconciles nothing, and
+    `resume` is P13's. The leg pins the reconcile's add for when it is reachable.
+  * Pass 5's follow-ups stand: a depth-2 run under a halted depth-1 also reports the halted sentence;
+    `TestMinionBackground_0076/foreground`'s 5 s wall-clock loop; g8's two placeholder hits in this PLAN; the release notes'
+    BR140 sentence at the tag.
+* **Not run:** g15 (`code-reviewer` on the staged diff: nothing is staged, and this pass spawns no agent); g5, g6, g9, g16 and
+  the Linux race run (the coordinator's, before a push).
+* **Passes.** This is P6's fourth build pass.
+
+*Delta review and commit (2026-12-27).* The pass 6 delta review approved: every path pass 6 touched counts a spend once, `rollMark.Known` reads older session files as 0, and the per-run versus per-session unpriced count changes only the refusal text. It found one older gap from pass 5's design: a depth-2 run whose roll-up write fails, under a depth-1 that then ends normally, is counted live but zero times after a reload until the depth-1's next roll-up, because the reconcile walks only unended spawns (`minionroll.go:370`); the leg `reconciled_at_depth1_turn` writes s2's root roll-up by hand (`minionlimits_0089_test.go:517`), an order production does not produce. Owner, verbatim: "Commit P6, follow-up for the gap (Recommended)". Follow-up: fix the reload gap and the leg's ordering early in P7, or in P13 where resume and replay are built.

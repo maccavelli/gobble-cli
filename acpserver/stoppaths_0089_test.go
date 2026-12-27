@@ -23,6 +23,7 @@ import (
 	"github.com/maccavelli/gobble-cli/llm"
 	"github.com/maccavelli/gobble-cli/llm/llmtest"
 	"github.com/maccavelli/gobble-cli/llm/provider"
+	"github.com/maccavelli/gobble-cli/session"
 	"github.com/maccavelli/gobble-cli/subagent"
 )
 
@@ -38,7 +39,7 @@ import (
 // otherwise; each leg asserts, with synctest.Wait and the tree's onStop,
 // which signals closed with which cause, that the waiting turn returned, and
 // the response and run statuses. cascade_depth2 and halt are P6's (depth 2
-// and batches).
+// and batches), each waiting on a depth-2 run rather than at T1.
 func TestStopPaths_0089(t *testing.T) {
 	t.Run("session_cancel", stopSessionCancel)
 	t.Run("minion_cancel", stopMinionCancel)
@@ -62,6 +63,129 @@ func TestStopPaths_0089(t *testing.T) {
 	})
 	t.Run("serve_joins_watcher", stopServeJoinsWatcher)
 	t.Run("root_opened_after_input_end", stopRootOpenedAfterInputEnd)
+	t.Run("cascade_depth2", stopCascadeDepth2) // P6: depth 2
+	t.Run("halt", stopHaltDepth2)              // P6: depth 2 and batches
+}
+
+// depth2Child makes the turn of each minion whose parent is s2 take the
+// fixture's hold tool (holdTurns), whatever its id.
+func (b *bgFixture) depth2Child() {
+	b.a.beforeMinionClaim = func(ms *liveSession) {
+		if ms.minion != nil && ms.minion.parent.id == "s2" {
+			b.minion(string(ms.id), holdTurns()...)
+		}
+	}
+}
+
+// childOf is s2's one minion's id, read from s2's file.
+func (b *bgFixture) childOf(t *testing.T, row string) string {
+	t.Helper()
+	ms := b.session("s2")
+	if ms == nil {
+		t.Fatalf("[%s] s2's session is gone", row)
+	}
+	kids := spawnsOf(ms.log.Entries(), "s2")
+	if len(kids) != 1 {
+		t.Fatalf("[%s] s2 spawned %d minion(s), want one", row, len(kids))
+	}
+	return kids[0].Session
+}
+
+// stopCascadeDepth2: the root's foreground call starts s2, whose foreground
+// call starts a depth-2 run whose tool blocks until its context ends; the
+// root's session/cancel closes the turn's signal and both runs' with
+// CauseTurn; s2's wait on its child drains and returns, both end cancelled,
+// and the turn answers cancelled (T14, MR14; PLT14k).
+func stopCascadeDepth2(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		stops := &stopLog{}
+		b := newBG(t, "T14", Options{treeHooks: stops.hooks()}, llmtest.ToolCall("c1", "minion", fgArgs), llmtest.Text("after"),
+			llmtest.Text("more"))
+		b.letTool(t)
+		b.minion("s2", llmtest.ToolCall("d1", "minion", fgArgs), llmtest.Text("depth-1 done"))
+		b.depth2Child()
+		done := b.promptAsync(t, "go")
+		waitClosed(t, "T14", b.hold.entered, "the depth-2 run's tool never began")
+		synctest.Wait()
+		child := b.childOf(t, "T14")
+		b.cancelRoot(t, "T14")
+		r := answeredNow(t, "T14", done, "the root's turn still waits after session/cancel: the depth-1 run's wait on its child did not drain")
+		if r.err != nil || r.resp.StopReason != acp.StopReasonCancelled {
+			t.Errorf("[T14] the cancelled turn answered %q, %v; want cancelled", r.resp.StopReason, r.err)
+		}
+		onlyCause(t, "T14", stops, subagent.CauseTurn, "s1", "s2", child)
+		b.endedWith(t, "T14", "s2", statusCancelled)
+		if got := endStatuses(b.session("s2").log.Entries(), child); !slices.Equal(got, []string{string(statusCancelled)}) {
+			t.Errorf("[T14] s2's file holds the end(s) %q of its child %s, want one, cancelled", got, child)
+		}
+	})
+}
+
+// stopHaltDepth2: the root's reply is [c1 foreground, c2 foreground]; c1's
+// s2 waits on its own foreground depth-2 run, whose tool blocks until its
+// context ends; c2's minion's model call is held until then, and let go: its
+// result fails to append, so the root's batch halts: CauseHalt on s2 and its
+// child, none on c2's run, which returned, or on the turn; s2's wait on its
+// child drains, both end cancelled, and the turn answers its error (T14, T6,
+// MR14; PLT14l).
+func stopHaltDepth2(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		stops := &stopLog{}
+		st := newRollStore()
+		st.failAppend = func(e session.Entry) bool { return e.Message != nil && e.Message.ToolCallID == "c2" }
+		b := newBG(t, "T14", Options{Store: st, treeHooks: stops.hooks()},
+			replyOf([3]string{"c1", "minion", fgArgs}, [3]string{"c2", "minion", fgArgs}), llmtest.Text("never"))
+		b.letTool(t)
+		b.minion("s2", llmtest.ToolCall("d1", "minion", fgArgs), llmtest.Text("depth-1 done"))
+		var mu sync.Mutex
+		var lets []func()
+		b.a.beforeMinionClaim = func(ms *liveSession) {
+			switch {
+			case ms.minion != nil && ms.minion.parent.id == "s2":
+				b.minion(string(ms.id), holdTurns()...)
+			case ms.id != "s2":
+				let := b.minion(string(ms.id), llmtest.Text("second")).holdCall(1)
+				mu.Lock()
+				lets = append(lets, let)
+				mu.Unlock()
+			}
+		}
+		letAll := func() {
+			mu.Lock()
+			defer mu.Unlock()
+			for _, let := range lets {
+				let()
+			}
+		}
+		t.Cleanup(letAll)
+		done := b.promptAsync(t, "go")
+		waitClosed(t, "T14", b.hold.entered, "s2's depth-2 run's tool never began")
+		synctest.Wait()
+		child := b.childOf(t, "T14")
+		if len(stops.all()) != 0 {
+			t.Fatalf("[T14] onStop recorded %+v before c2's run was let go, want nothing", stops.all())
+		}
+		letAll() // c2's run ends; its result's append fails
+		synctest.Wait()
+		for _, s := range stops.all() {
+			if s.cause != subagent.CauseHalt || s.id != "s2" && s.id != child {
+				t.Errorf("[T14,T6] onStop recorded %s's stop with cause %v, want CauseHalt on s2 and its child %s alone: %+v",
+					s.id, s.cause, child, stops.all())
+			}
+		}
+		for _, id := range []string{"s2", child} {
+			if len(causes(stops, id)) == 0 {
+				t.Errorf("[T14,T6] onStop recorded no stop of %s, want CauseHalt: %+v", id, stops.all())
+			}
+		}
+		b.endedWith(t, "T14", "s2", statusCancelled)
+		if got := endStatuses(b.session("s2").log.Entries(), child); !slices.Equal(got, []string{string(statusCancelled)}) {
+			t.Errorf("[T14] s2's file holds the end(s) %q of its child %s, want one, cancelled: the halted depth-1's wait drained", got, child)
+		}
+		if r := answeredNow(t, "T14", done, "the halted turn never answered"); r.err == nil {
+			t.Errorf("[T14,T3] the halted turn answered %q with no error, want the append's failure", r.resp.StopReason)
+		}
+	})
 }
 
 // --- the fixtures ---
@@ -274,7 +398,6 @@ func newServedBG(t *testing.T, row string, opts Options, cfg servedConfig, root 
 	opts = servedOpts(b, opts)
 	var ag *Agent
 	opts.onNew = func(a *Agent) {
-		a.offerMinions = true
 		ag = a
 		if cfg.hooks != nil {
 			cfg.hooks(a)

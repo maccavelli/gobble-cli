@@ -132,6 +132,40 @@ func (t callTool) Run(ctx context.Context, call tool.Call, env tool.Env) (tool.R
 	return t.Tool.Run(context.WithValue(ctx, callKey{}, call.ID), call, env)
 }
 
+// startKey is the context key of a Start's slot: a foreground call that
+// finds one starts its run and leaves its wait there, unrun (0089-MADR A11).
+type startKey struct{}
+
+// startSlot is where a foreground call's run leaves its wait.
+type startSlot struct {
+	wait func(context.Context) (tool.Result, error)
+}
+
+var _ tool.Starter = callTool{}
+
+// Start is the minion call's start, as a tool.Starter (0089-MADR A11, T6):
+// the call's checks, its model and tools, and its run's admission and spawn,
+// on the caller's goroutine, by Run's own path; a foreground run's wait is
+// runForeground, returned unrun, and a background run's result, or a
+// refusal, comes from a wait that returns it at once. A run that started
+// is always waited for, even when the call's context ended meanwhile. The
+// tool's own halt does nothing: a run is stopped only through its node's
+// stop signal, and Run.Cancel decides nothing (0089-MADR MR1, BR95), so a
+// runner whose tool halts a foreground run wraps Start (acpserver's offered
+// tool, through its Runner).
+func (t callTool) Start(ctx context.Context, call tool.Call, env tool.Env) (func(context.Context) (tool.Result, error), func(), error) {
+	slot := &startSlot{}
+	res, err := t.Run(context.WithValue(ctx, startKey{}, slot), call, env)
+	halt := func() {}
+	if slot.wait != nil {
+		return slot.wait, halt, nil
+	}
+	if err != nil {
+		return nil, nil, err
+	}
+	return func(context.Context) (tool.Result, error) { return res, nil }, halt, nil
+}
+
 func (callTool) Subject(call tool.Call, env tool.Env) tool.Subject { return subject(call, env) }
 
 func (callTool) Describe(call tool.Call, env tool.Env) string { return title(call, env) }
@@ -230,7 +264,16 @@ func launch(ctx context.Context, r Runner, spec Spec, req Request, o Options, en
 		res.Summary = "Started minion " + run.Session()
 		return res, nil
 	}
-	return runForeground(ctx, r, job, resolved, spec, req, o, env)
+	run, err := r.Start(ctx, job, env.Progress)
+	if err != nil {
+		return tool.Result{}, err
+	}
+	wait := func(ctx context.Context) (tool.Result, error) { return runForeground(ctx, run, resolved, spec, req, o) }
+	if slot, ok := ctx.Value(startKey{}).(*startSlot); ok {
+		slot.wait = wait // Start's: the batch joins it (0089-MADR A11)
+		return tool.Result{}, nil
+	}
+	return wait(ctx)
 }
 
 // startText is a background call's result: the minion's id, which is named
@@ -239,18 +282,15 @@ func startText(id, agent, description string) string {
 	return "Started minion " + id + " (" + agent + ": " + description + "). It runs in the background; its report arrives as a message when it ends."
 }
 
-// runForeground runs a foreground minion (R26) and waits for it. A cancelled
-// call calls the run's Cancel and still waits for Done: acpserver's Cancel
-// decides nothing, since a run is stopped only through its node's stop
-// signal, which a stop path closes, and its Done then closes by that signal's
-// cause, at its bound at the latest (0089-MADR MR1, T5, BR95, BR104). The
-// result is its report (R24): titled by the description, summarized by its
-// first line, located at the files it changed.
-func runForeground(ctx context.Context, r Runner, job Job, resolved Resolved, spec Spec, req Request, o Options, env tool.Env) (tool.Result, error) {
-	run, err := r.Start(ctx, job, env.Progress)
-	if err != nil {
-		return tool.Result{}, err
-	}
+// runForeground is a started foreground minion's wait (R26): Run's, after
+// the start, and the wait a Start returns (0089-MADR A11). A call whose
+// context ends calls the run's Cancel and still waits for Done: acpserver's
+// Cancel decides nothing, since a run is stopped only through its node's
+// stop signal, which a stop path closes, and its Done then closes by that
+// signal's cause, at its bound at the latest (0089-MADR MR1, T5, BR95,
+// BR104). The result is its report (R24): titled by the description,
+// summarized by its first line, located at the files it changed.
+func runForeground(ctx context.Context, run Run, resolved Resolved, spec Spec, req Request, o Options) (tool.Result, error) {
 	select {
 	case <-run.Done():
 	case <-ctx.Done():
