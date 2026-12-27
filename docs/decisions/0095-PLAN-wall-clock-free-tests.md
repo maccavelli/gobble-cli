@@ -1,6 +1,6 @@
 ---
-status: proposed
-date: 2026-12-26
+status: in-progress
+date: 2026-12-27
 associated-madr: "0095-MADR-wall-clock-free-tests.md"
 ---
 <!-- markdownlint-disable MD013 MD024 MD033 MD036 MD060 -->
@@ -16,6 +16,23 @@ review and acceptance inside P0. They now come first (step 0 below), and P0 buil
 stays `proposed` until the owner approves it; P0 cannot start before that. P4 also waits for 0089 P6 to be committed, P4's one S5
 site waits for an acp-go-sdk2 release, and P7's one S9 site waits for a go-llmprovider-sdk release.)*
 
+*(2026-12-27: approved by the owner, quoted exactly: "Approve; start P0 after P6 lands (Recommended)". 0089 P6 is committed
+(`dde6e76`, on main at `2f61aa9`). `in-progress`: P0 pass 1 ran on 2026-12-27; see the execution record.)*
+
+*(2026-12-27: the owner ruled pass 1's deviation 1, quoted exactly: "Create the guard before the bubble". P0 pass 2 built
+it, with MADR R41 amended; see the execution record.)*
+
+*(2026-12-27: the code review of P0 passes 1 and 2 returned FIX REQUIRED. The owner ruled, quoted exactly: "Out of
+preflight, host step (Recommended)" and "Fixed virtual budget (Recommended)", and authorised a third pass: "Pass 3: all
+four (Recommended)". MADR rows R42 and R43 and R41 (9); P0's step 4, step 6 and Files row, Verification and P8 amended
+below; see the execution record, P0 pass 3.)*
+
+*(2026-12-27: the delta review of P0 pass 3 returned FIX REQUIRED; the owner authorised a fourth pass, quoted exactly:
+"Pass 4: deterministic (Recommended)". The owner's rulings on go-llmprovider-sdk 0105 ("Amend 0095 now (Recommended)",
+"Second seam in auth", "Release 0105 first as v1.37.0 (Recommended)") amend P7 step 3; acp-go-sdk2 0067's chosen
+`(*Process).Abandon()` amends P4 step 12. MADR R19, R30, R40, R41 (9), R42 and the new R44; see the execution record,
+P0 pass 4.)*
+
 ## Goal
 
 No gobble test passes or fails because of a window of real time. Every A and D site in the MADR's survey is converted to the
@@ -30,12 +47,16 @@ In scope:
 * The B-ok sites, which take the same hang-guard form (R6).
 * Six small non-test seams: S1 in `internal/cli/permission.go`, S2 in `internal/cli/term` (the `Gated` options), S3 in the
   `internal/fsx` glob matcher, S4 in `internal/cli/modeldata.go`, S6 in `mcpclient/mcptest/mcptest.go`, and S8 (the session
-  stamp-order seam, R4) in internal/cli.
+  stamp-order seam, R4) in internal/cli. *(2026-12-27, MADR R44: and S10, a test-only listing-option hook in
+  `llm/provider/list.go`, nil in production, in P7 step 3.)* *(2026-12-27, MADR R45: and S11, a test-only session hook in
+  `llm/provider/signinrun.go`, nil in production, in P7 step 3; eight seams in all.)*
 * The `hangGuard` helper (T9, R5, R41) in `internal/testwait`, which P0 creates, its self-test, and archtest rule 16 (only acptest,
   mcptest and `_test.go` files import it).
 * The pin bumps of acp-go-sdk2 (P4) and go-llmprovider-sdk (P7) in `go.mod` and `go.sum`, once each release exists.
 * Two new scripts, `scripts/wallclock_survey.py` and `scripts/wallclock_plant.py`, with their self-tests, and a Makefile target
-  that runs those self-tests from `make preflight`.
+  that runs those self-tests from `make preflight`. *(2026-12-27, MADR R42: only the survey's self-test, with
+  `scripts/check_wallclock_preflight.py`, runs from preflight, as `make check-wallclock-scripts`; the plant harness's
+  self-test is `make check-wallclock-plant`, a pre-push host step.)*
 * A paragraph in `docs/guides/developing.md` that names the test patterns.
 
 Out of scope:
@@ -83,6 +104,11 @@ Out of scope:
     `make pre-add-check FILES="<changed files>"` and `make preflight` on the macOS host.
   * G6, the survey: `python3 scripts/wallclock_survey.py --files <phase files>` lists no A or D site, and no B-risk or B-ok site
     that the hang guard converts, other than those a ruling keeps.
+* **The guard inside a bubble** *(2026-12-27, MADR R41 (6) to (8), the owner's ruling "Create the guard before the
+  bubble")*. A wait outside a bubble calls `testwait.For`, `testwait.Until` or `testwait.Context` with the test's `t`. A
+  wait inside a `synctest` bubble uses a `Guard` that the test makes with `g := testwait.New(t)` before `synctest.Test`,
+  and calls `g.For`, `g.Until` or `g.Context` with the bubble's `t`; a helper that waits inside a bubble takes the `Guard`
+  as a parameter. `testwait.New` or a package function called inside a bubble fails the test naming the misuse.
 * **Exit criterion.** Every phase exits when there is no blocker, every row the phase owns has its test, every LP passes and every
   DP is caught, and G1 to G6 are green. The execution record keeps each command's exit code and the path of its log.
 
@@ -111,6 +137,14 @@ work for P0.
 4. Self-test both scripts:
    * Run the survey on a fixture tree with one site of each class, and see it fail when one fixture's class is broken.
    * Run the plant harness on a fixture test with a 10 ms window. It must FAIL under LP2. A fixed copy of that test must PASS.
+     *(2026-12-27, MADR R42: a real window decides this self-test, so it is `make check-wallclock-plant`, a pre-push host
+     step, and not in preflight or CI. `scripts/check_wallclock_preflight.py`, in `make check-wallclock-scripts`, fails
+     when preflight would run it; plants: the self-test put back in `check-wallclock-scripts`, `check-wallclock-plant`
+     called from preflight, and the survey self-test taken out of preflight.)* *(Added 2026-12-27, pass 4: the check
+     also flags a dry-run line that names the target `check-wallclock-plant`; plant: a literal
+     `make --no-print-directory check-wallclock-plant` recipe line in preflight.)*
+   * *(Added 2026-12-27, MADR R43.)* The survey lists `context.WithTimeoutCause` and `context.WithDeadlineCause` sites;
+     plant: the old pattern restored.
 5. Check 0089 P6's state and every other live phase's. List the changed files of 0089 P6 and of every later live 0089 phase, of
    0090, and of any other stream, and compare them with each phase's file list (MADR F11, R34, R38). Any site the sweep finds in
    such a stream's files is listed for that stream, not edited. P1 to P3 and P5
@@ -128,12 +162,32 @@ work for P0.
    * `-timeout 0` waits without limit;
    * rule 16 flags an import from non-test code outside acptest and mcptest, and passes the two allowed packages and `_test.go`
      files.
+   * *(Added 2026-12-27, deviation 1's ruling, MADR R41 (6) to (8).)* `testwait.New(tb)` reads the deadline outside any
+     bubble and returns a `Guard` whose `For`, `Until` and `Context` work inside a bubble on `Epoch` plus the time left at
+     `New`; a `Guard` made before the bubble works inside it; `New`, or a package function, called inside a bubble fails
+     naming the misuse. Plants: the misuse check removed; the captured deadline not used, or not mapped, on a bubble's
+     clock.
+   * *(Added 2026-12-27, MADR R41 (9), the owner's ruling "Fixed virtual budget (Recommended)".)* On a bubble's clock
+     the deadline is `Epoch` plus `testwait.BubbleBudget` (10 minutes), with no grace, whatever real time was left at
+     `New`; with no deadline a wait in a bubble has no limit. Plants: the real time left at `New` restored as the
+     bubble's budget; the grace applied on a bubble's clock.
+   * *(Added 2026-12-27, MADR R41 (9) re-worded, the owner's ruling "Pass 4: deterministic (Recommended)".)* Past the
+     deadline, on a bubble's clock and on the real one, a wait whose event is already there returns it on every run
+     (`-count=200`), and a wait with no event fails at once; `Until` checks its condition again when the timer fires; a
+     `Context` whose cancel has begun ends `Canceled`; a failure on a bubble's clock names the bubble's budget. Plants:
+     `For`'s plain select restored (under `-count=200`); `Until` without the second check; `ErrHang` set after a cancel
+     began; the bubble's failure text naming go test's `-timeout`.
 7. Record the cross-repository dependencies: the acp-go-sdk2 MADR and PLAN for S5 (R19) and the go-llmprovider-sdk MADR and PLAN
    for S9 (R40), each number to be assigned and written separately, and each release. Only P4 step 12 and P7 step 3's
    `lateRenewals` site depend on them. P0 records their status, and does not build them.
 
 Files: `scripts/wallclock_survey.py`, `scripts/wallclock_plant.py`, `internal/testwait`, `internal/archtest/check.go` (rule 16) with its test, their fixtures under `scripts/testdata/wallclock/`, and the
-`check-wallclock-scripts` self-test target in the Makefile, run by `make preflight`.
+`check-wallclock-scripts` self-test target in the Makefile, ~~run by `make preflight`~~. *(Added 2026-12-27, deviation 2:
+`docs/architecture.md`, its `internal/testwait` row and rule 16. Pass 2 also amends the MADR, R41 with notes on T9 and
+R17, for deviation 1.)* *(Amended 2026-12-27, MADR R42: preflight runs the target, which now holds only the survey's
+self-test and the new `scripts/check_wallclock_preflight.py`; the plant harness's self-test is its own
+target, `check-wallclock-plant`, outside preflight and CI, run as a pre-push host step (Verification, and P8 step 4).
+Pass 3 also amends the MADR: R41 (9), R42 and R43.)*
 
 Exit: the survey reproduces, or every delta is recorded; both scripts have been seen failing on a broken input; every cited line
 matches; the stream check is recorded; the `hangGuard` helper and rule 16 have been seen failing on a broken input.
@@ -142,7 +196,9 @@ matches; the stream check is recorded; the `hangGuard` helper and rule 16 have b
 
 1. `internal/cli/term/resize_test.go`: R16. Show the red at the base under LP3, then convert.
 2. `internal/cli/term/consolein_test.go`: R17. Run the console stub helpers (`waitStarted`, `give`, `result`) inside the bubble.
-   Their 2 s and 3 s bounds take the hang-guard form (R15).
+   Their 2 s and 3 s bounds take the hang-guard form (R15). *(2026-12-27, R41 (6) to (8) and R17's note: each test makes
+   `g := testwait.New(t)` before `synctest.Test`, and the helpers take `g` and call `g.For` with the bubble's `t`; none
+   calls `testwait.New` or a package function inside the bubble.)*
 3. `internal/cli/editor/resize_test.go`: T1, on the `editor/keys_test.go` precedent. The sleeps before the first draw become
    `synctest.Wait`. The settle timer (`editor.go:484`) runs virtually.
 4. `internal/cli/reprint_test.go`: the sleeps before the next prompt (`:73`, `:237`) and after a clear (`:80`, `:244`) become waits
@@ -249,6 +305,19 @@ matches; the stream check is recorded; the `hangGuard` helper and rule 16 have b
     so the abandon path returns when the stuck agent is dropped, and the wrong path hangs and `-timeout` names it. If the release
     is not out when the other P4 steps are done, P4 lands without this step, and step 12 lands as its own commit later; P8 does not
     close until it has landed.
+    *(Amended 2026-12-27, MADR R19 and R30. The acp-go-sdk2 record is `0067-MADR-abandon-an-in-process-agent-on-demand.md`
+    with its PLAN; the seam is `(*agentproc.Process).Abandon()`, and the release is `v1.40.0`. The step is:*
+    1. *The pin: `go get github.com/maccavelli/acp-go-sdk2@v1.40.0`, then `go mod tidy`, from `v1.38.0` (`go.mod:15`).
+       That also brings `v1.39.0` and `v1.39.1` into gobble. 0087-PLAN P3 moves the same pin to `v1.39.1`. If 0087 P3
+       has landed, this is the minor bump from `v1.39.1` alone. If this step lands first, the execution record lists the
+       `v1.39.x` changes it carried, and 0087 P3's bump is already met, which that PLAN's record then states. Whichever
+       lands second re-runs the other's tests that touch `agentproc` or `proctree`.*
+    2. *The hook: `acpclient/export_test.go` gains a test-only function beside `SetCloseTimeout` that calls
+       `c.proc.Abandon()` on a `*Conn`. It is test code; no product file changes (R33).*
+    3. *The test: `TestCloseAbandonsAStuckAgent` calls `SetCloseTimeout(t, time.Hour)`, calls the hook, calls `Close`,
+       and asserts `errors.Is(err, agentproc.ErrAbandoned)`, with no elapsed-time check.*
+    4. *The plant: the hook made inert. With `closeTimeout` an hour, `Close` waits out both steps, the test hangs, and
+       the plant run's short `-timeout` names it.*
 
 Shared with 0089 P6: `acpserver/minion_0076_test.go`, `minionask_0076_test.go`, `minionrun_0076_test.go`, `settings_test.go` and
 `minionbg_0076_test.go` (R34).
@@ -260,7 +329,7 @@ Shared with 0089 P6: `acpserver/minion_0076_test.go`, `minionask_0076_test.go`, 
 | R1 | `Stream` (the slow-stop fake), `TestCloseWaitsForHandlers`, `questionLateAlways`, `TestModelDataRefreshCost_0072` (acpserver), `otherWriter` | each row's DP |
 | R3, R25 | `Run` (`minionrun_0076_test.go:262`), `TestMinionProgressAfterEnd_0076`, `TestCleanupWaitsForHandlers`, `TestCloseBoundedWhenAHandlerHangs` | DP: a progress update after the end; DP: the close timeout ignored |
 | R31, R13 | `TestStartupWait`, `TestSessionSettingsApplied`, `TestNoticesWhenOffered`, `TestNoNoticeWithoutTheCapability`, `TestNoticesAreNotReplayed` | DP: the hold released before the first prompt |
-| R19, R30 | `TestCloseAbandonsAStuckAgent` (step 12) | DP: the abandon never happens, so the test hangs and `-timeout` names it |
+| R19, R30 | `TestCloseAbandonsAStuckAgent` (step 12) | DP: the abandon never happens, so the test hangs and `-timeout` names it *(2026-12-27: the hook in `acpclient/export_test.go` made inert)* |
 | R15 | every converted helper's callers | the helper's DP |
 
 ### P5. fsx, filelock, auth, config, session/jsonl and permission (M: A 5, D 7, B-risk 12; seam S3)
@@ -318,9 +387,34 @@ Shared with 0089 P6: `acpserver/minion_0076_test.go`, `minionask_0076_test.go`, 
    blocked (R39), so the bubble's clock never reaches the SDK's 10 s listing bound or the 11 s renewal. Its conversion is R40's
    S9, a listing-bound seam in go-llmprovider-sdk (placeholder: the go-llmprovider-sdk MADR and PLAN, numbers to be assigned,
    written separately). After that release, bump gobble's pin (`go get`, then `go mod tidy` leaves `go.mod` and `go.sum` changed
-   only by the pin), set the bound to an hour (T2), and the wrong path hangs and `-timeout` names it. Until then this one site
+   only by the pin), ~~set the bound to an hour (T2), and the wrong path hangs and `-timeout` names it~~ *(struck 2026-12-27,
+   MADR R40's amendment: an hour-long bound loses the test's claim)*. Until then this one site
    stays as it is; P7 lands without it if the release is not out, the site lands as its own commit later, and P8 does not close
    until it has landed.
+   *(Amended 2026-12-27, MADR R40 and R44, the owner's ruling on go-llmprovider-sdk 0105, quoted exactly: "Amend 0095 now
+   (Recommended)". The go-llmprovider-sdk record is `0105-MADR-injectable-model-listing-bound.md` with its PLAN; the seam
+   is `catalog.WithListingContext(fn)`. The step is:*
+   1. *The release order and the pin. 0105 releases first, as `v1.37.0` (the owner: "Release 0105 first as v1.37.0
+      (Recommended)"), and 0102 moves to `v1.38.0`. `go get github.com/maccavelli/go-llmprovider-sdk@v1.37.0`, then
+      `go mod tidy`, from `v1.35.2` (`go.mod:16`). ~~That also brings `v1.36.0` (0100, 0103)~~; the execution record lists
+      what the bump carried, and the `llm/provider` and `internal/cli` package runs pass against it before the test
+      changes.* *(Corrected 2026-12-27, record fix after P0, MADR R40 (f): the bump brings `v1.36.0` (0100, 0103) and, under 0105 LB-Q3, 0102's Phase 1: `chatcompat.DiscoveryEndpointsFromEnv`, `chatcompat.WithDiscoveryEndpoints`, `wizard.Options.LocalServerEndpoints` and the `LLMPROVIDER_DISCOVERY_ENDPOINTS` variable. No gobble file uses them, so no gobble behaviour changes; the execution record names them as carried.)*
+   2. *The hook (R44, S10): an unexported `[]llmprovider.Option` in `llm/provider/list.go`, nil in production, which
+      `listWith` appends after the options it builds today; a helper in `llm/provider/export_test.go` sets it and
+      restores it in `t.Cleanup`.*
+   3. *The test, the event-ended bound. Its `fn` records that it was called and returns a context the test ends as a
+      deadline ends it, ~~using the helper 0105 provides for that end~~ *(corrected 2026-12-27, MADR R40 (c): 0105's `eventBound` is test-side in the SDK, so gobble writes its own small event-ended context in `llm/provider`'s test files, whose `Err` is `context.DeadlineExceeded` once the test ends it; a plain `WithCancelCause` reports `Canceled` and takes 0105 LB28's static path. `fn` returns it for its first call only, the listing's own bound (`discovery.go:278`), and an unended `context.WithCancel(parent)` for any later call, the nested fetch bound (`discovery.go:421`): ending both at once is a random pick, and the own bound is the one the token wait, and so the held renewal, reads)*. `lateRenewals` holds the renewal on a channel the
+      test releases, not on `time.After(listingBound + time.Second)` (`signinrun_test.go:1051`), and reports that the
+      renewal started. The test waits, through `internal/testwait`, for the call of `fn` and for the renewal to start.
+      It then ends the bound, waits for the listing to call the returned `CancelFunc`, and only then releases the
+      renewal. The rotated and refused assertions stay as they are. `listingBound` and its comment go.*
+   4. *The renewal's own bound: 0105's second seam, in `auth` (the owner: "Second seam in auth"), for
+      `oauthRefreshAttemptTimeout`, 15 s (`auth/oauth_session.go:56`). ~~The test sets it so that no 15 s real bound sits
+      in the renewal's path. If gobble cannot reach it through R44's hook or its sign-in options, that is a deviation:
+      stop and prompt.~~ *(Settled 2026-12-27, record fix after P0, MADR R40 (e) and the new row R45: the seam is `(*OAuthSession).UseRefreshAttemptContext`, called on the session before `checkListing` (0105 LB6). gobble reaches it through a second test-only seam, S11: an unexported `func(*auth.OAuthSession)` variable in `llm/provider/signinrun.go`, nil in production, which `finish` calls with `sess`, when `sess != nil`, before `checkListing` (`signinrun.go:208`); a helper in `llm/provider/export_test.go` sets it and restores it in `t.Cleanup`. The test's hook gives the session a function returning `context.WithCancel(parent)`.)*
+   5. *The plants: DP1, `finish` saves without the token wait (`signinrun.go:215` skipped), so both subtests fail on
+      their assertions. DP2, the hook not applied in `listWith`, so the wait for `fn`'s call is never met and the hang
+      guard names it.* *(2026-12-27: and DP3, R45's hook not called in `finish`: the renewal runs under the 15 s attempt bound, and the test's assertion that the held renewal's request context has no deadline fails.)*
 4. `retry_example_test.go:81` (R22): remove the 100 ms wall-time assertion (`:81-83`). The bubble's exact assertions at `:71-76`
    stay. Then add a dated note to [0004-PLAN-go-module-architecture.md](0004-PLAN-go-module-architecture.md) Phase 3's acceptance
    criterion (`:333`, `:869`): the wall-time bound is withdrawn by [0095-MADR-wall-clock-free-tests.md](0095-MADR-wall-clock-free-tests.md)
@@ -333,7 +427,8 @@ Shared with 0089 P6: `acpserver/minion_0076_test.go`, `minionask_0076_test.go`, 
 | :--- | :--- | :--- |
 | R1, R25 | `TestListFallsBack`, `TestSignInGrokBrowser` | DP: the fallback skipped; DP: the input read twice |
 | R3, R25 | `TestRetrySettings` | DP: retry waits ignored |
-| R40 | `TestStartSignInRenewalOutlivesTheListing` (`lateRenewals`; step 3, after the SDK release) | DP: the renewal bound ignored, so the test hangs and `-timeout` names it |
+| R40 | `TestStartSignInRenewalOutlivesTheListing` (`lateRenewals`; step 3, after the SDK release) | ~~DP: the renewal bound ignored, so the test hangs and `-timeout` names it~~ *(restated 2026-12-27, MADR R40:)* DP1: the save does not wait for the renewal, so both subtests fail; DP2: R44's hook not applied, so the hang guard names the wait for `fn`'s call |
+| R44 | the `llm/provider` package run, unchanged; `TestStartSignInRenewalOutlivesTheListing` *(added 2026-12-27)* | R40's DP2 |
 | R39 | every T1 test, through P0's survey | DP: a socket planted in a T1 test is flagged |
 | R22 | `TestRetryBackoffInVirtualTime` | DP: the back-off ignores its waits, so the exact virtual-time assertion fails |
 | R15 | the helpers' callers | the helper's DP |
@@ -345,6 +440,9 @@ Shared with 0089 P6: `acpserver/minion_0076_test.go`, `minionask_0076_test.go`, 
    streams before the re-tag, and the survey flags none in this sweep's own files. The S5 site (P4 step 12) has landed, so the survey shows no D site in `acpclient/close_test.go`.
 2. Add the patterns T1 to T9 to `docs/guides/developing.md`, with a pointer to the MADR.
 3. Update the README rows. Move this PLAN to `complete`, and the MADR stays `accepted`.
+4. *(Added 2026-12-27, MADR R42.)* Run the plant harness's self-test as a host step on the macOS host:
+   `~/.agents/skills/available-dev-hosts/scripts/run-heavy -- make check-wallclock-plant`, exit 0 with every case PASS,
+   recorded with its log path. It is not part of preflight or CI; `make check-wallclock-scripts` fails if preflight runs it.
 
 ## Verification
 
@@ -352,6 +450,10 @@ Shared with 0089 P6: `acpserver/minion_0076_test.go`, `minionask_0076_test.go`, 
   each command, its exit code, and its log path.
 * Before the push that precedes the re-tag (R35): `go test -count=1 ./...` on the Linux, macOS and native Windows hosts, and
   `make race` on Linux and macOS, once, through `run-on-host`. `go mod tidy` leaves `go.mod` and `go.sum` unchanged.
+  *(Added 2026-12-27, MADR R42.)* And the plant harness's self-test, a host step on the macOS host, one at a time with
+  the other heavy runs: `~/.agents/skills/available-dev-hosts/scripts/run-heavy -- make check-wallclock-plant`. A real
+  10 ms window decides it, so it is in neither preflight nor CI. Every push that changes `scripts/wallclock_plant.py`,
+  `scripts/test_wallclock_plant.py` or `scripts/testdata/wallclock/plant/` runs it first, as does P8 (step 4).
 * The MADR's Confirmation holds for every converted test: it passes LP1 to LP3 and fails on its DP.
 
 ## Rollout and Rollback
@@ -366,4 +468,457 @@ Shared with 0089 P6: `acpserver/minion_0076_test.go`, `minionask_0076_test.go`, 
 
 ## Execution record
 
-Not started.
+### P0, pass 1 (2026-12-27)
+
+Base `2f61aa9` (main, with 0089 P6 committed as `dde6e76`). One host, this macOS machine: the heavy runs went through
+`run-heavy`, one at a time. Nothing staged or committed. Log paths are under the pass's scratch directory, written
+`<scratch>` here.
+
+**Step 1, the re-ground.** The cites of F1, F3, F7, F8, F10, F11, R16 to R32 and the evidence index, 118 of them, were
+listed in a cites file (`<scratch>/reground-cites-0095.tsv`, base `e9777de`) and run through
+`python3 scripts/evidence/reground.py <cites> --head 2f61aa9`: exit 0, `reground: 118 cites: 118 held, 0 moved, 0 gone,
+0 fail`. No MADR line moved. The PLAN's P4 cites into 0089 P6's files (`minion_0076_test.go:804`, `:857`, `:933`,
+`minionask_0076_test.go:256`, `:453`, `:476`, `minionrun_0076_test.go:262`, `:354`, `:612`) were taken on P6's
+uncommitted tree; at `2f61aa9` those sites sit at exactly those lines again (P6's commit put them back), so they hold.
+
+**Step 2, the survey.** `scripts/wallclock_survey.py` ports the coordinator's scripts. Its 360 class entries are keyed by
+file, enclosing function and whitespace-normalised line text, with an occurrence index only where one key holds sites of
+two classes (27 entries); the comparison sites found by hand are located by a unique text in their file (R37). Run at
+`e9777de` without the R13 extension it gives A 67, D 38, B-risk 114, B-ok 66, C 77, F 8, N 62, I 4, P 44, X 59, and no
+entry unmatched: the MADR's counts. With R13 (string durations, a child's `sleep`) it finds 36 more sites, and one more is
+`e8e8691`'s 1 ms poll (F3). Each was read and classified:
+
+| Delta | Sites | Class | Phase |
+| :--- | :--- | :--- | :--- |
+| R13, the delay that decides a notice (F8) | `acpserver/notices_test.go:57` | A | P4 (S6, R31) |
+| R13, the 2 s background writer behind `:96`'s window | `tool/builtin/shell_test.go:89` | A | P6 step 4, with `:96` |
+| R13, `EnvDelay` feeding a D assertion | `acpserver/mcp_test.go:238`, `acpserver/settings_test.go:75` | D | P4 (S6, R31) |
+| R13, a child's `sleep` the test kills or cancels | 12 sites in `minioncanceltree_0089_test.go`, `minioncanceltree_0089_windows_test.go`, `prompt_test.go` (2), `agent/agent_test.go`, `ladder_0087_unix_test.go` (3), `stop_0087_z_test.go`, `shell_0087_unix_test.go` (2), `shell_test.go:109` | C | none |
+| R13, durations and words as data | 20 sites in `line_test.go`, `render/status_test.go`, `config/resolve_test.go` (4), `provider/cache_test.go` (4), `limit_test.go` (3), `wire_test.go` (2), `mcptest.go` (2 names), `manager_test.go:197`, `prompt_test.go:414`, `agent_test.go:417` | N | none |
+| `e8e8691`'s poll (F3) | `mcpclient/fixture_0087_test.go:89` (`stall`) | C | none |
+| 0089 P6's commit | `acpserver/minionqueued_0089_test.go:104`, in a bubble | X | none |
+
+So at `2f61aa9`: 577 sites, A 69, D 40, B-risk 114, B-ok 66, C 90, F 8, N 82, I 4, P 44, X 60, none unreviewed, every entry
+matched. The working tree with P0's files adds the five sites of `internal/testwait/testwait_test.go` (C 3, N 1, X 1):
+582. P6's commit added no A, D or B-risk site, so R38 sends nothing back to 0089.
+
+* **C, F and X re-checked (R7, R8, R11).** The survey's re-check list (an X site outside a found bubble, a C site whose
+  own select case fails the test) is empty at `2f61aa9`, after one entry's note: `agent/retry_test.go:33`
+  (`probing.Probe`) is X because every `probing` is made inside `synctest.Test` (read, `retry_test.go:92-321`). Every
+  other C, F and X site is the same text, in the same function, as at `e9777de`, where it was classified by reading.
+* **The 21 drifted rows (F3)**, by name, as the line-keyed classes missed them at `e9777de`: `clientexit_0089_test.go`
+  `clientExitDeaf`; `minion_0076_test.go` `linkClosedAgentClosed`, `linkClosedRootClosedWhileOpening`,
+  `linkClosedTurnEndedBeforeLog`; `minionask_0076_test.go` `waitAsked`, `questionOneAtATime`, `questionLateAlways`;
+  `minionbg_0076_test.go` `waitsFor`, `untracked`, `deafBound`; `minionclose_0089_test.go` `closeSpawnRaces`;
+  `minionrun_0076_test.go` `TestMinionProviderRefusals_0076`; `miniontask_0089_test.go` `runPanicAfterCancel`,
+  `runOuterCancelReachesTurn`; `stoppaths_0089_test.go` `waitingServed`; `waitingturn_0076_test.go`
+  `TestWaitingTurnInterim_0076` (2); `mcpclient/fixture_0087_test.go` `stall`, `serve0087`, `mainThreadExited`, `marked`.
+  Keyed by text, all classify; between `e9777de` and `2f61aa9` 52 sites moved lines and every entry still matched.
+* **R39.** The survey follows each T1 test, existing or planned, through its callers and the package helpers it calls (to
+  depth 3) to `httptest.`, `net.`, `exec.` or `os.Pipe(`. No function that holds a bubble today is flagged. Two planned T1
+  sites are, and are re-mapped: `internal/cli/oauthsessions_test.go:212` (`TestEndListingsRefreshBound` reaches
+  `heldIssuer`'s `httptest` server) takes P3 step 1's other choice, T2 with `refreshWaitBound` at an hour; and
+  `llm/provider/signinrun_test.go:1051` (`lateRenewals`, through `signInIssuer` and `newTestIssuer`) is R40's S9 site.
+
+**Steps 3 and 4, the plant harness and the self-tests.** `scripts/wallclock_plant.py` runs each `PKG:TEST` alone under LP1
+(`GOMAXPROCS=1`, `-count=50`) and LP2 (`-count=20` beside twice as many busy processes as the host has CPUs), always
+with an explicit `-timeout` (default `30m`), prints one PASS or FAIL line per test and mode, goes on after a failure,
+fails a test `go test` does not find, and exits 1 on any FAIL. `scripts/test_wallclock_survey.py` (10 cases) runs the
+survey over `scripts/testdata/wallclock/survey`, one site of each class with its own tables, and over copies with lines
+moved, a socket planted in a bubble and an EXTRA site gone. `scripts/test_wallclock_plant.py` (4 cases) runs the harness
+on `scripts/testdata/wallclock/plant`, a Go module copied to a temporary directory: `TestWindow` gives about 8 ms of this
+host's unloaded work (sized by `TestCalibrate`) a 10 ms window and fails under LP2; `TestFixed`, the same work with no
+window, passes LP1 and LP2. Finding while building it: on this macOS machine a short burst of a process that has just
+woken is not slowed by LP2's load (8 ms of work took 6.4 ms beside 20 busy processes), so the fixture spends 300 ms of CPU
+first; with that, five self-test runs in a row passed. `make check-wallclock-scripts` runs both, and `make preflight`
+runs that target.
+
+**Step 5, the streams.** `git status --porcelain` at the pass's start: ` M docs/README.md`, `?? docs/decisions/0090-MADR-*`,
+`?? docs/decisions/0090-PLAN-*`, all 0090's (another session's drafts); 0090 has not started. No later 0089 phase has an
+uncommitted file. Of P0's files only `docs/README.md` is shared, and this pass changed only its two 0095 rows. No P6 file
+is in the lists of P1 to P3 or P5 to P7; P4 may now build from a base that holds `dde6e76`, and P6 of this PLAN from one
+that holds `e8e8691`, which `2f61aa9` does.
+
+**Step 6, the hang guard and rule 16.** `internal/testwait` (stability internal): `For[T](tb, what, ch) T` waits for a
+value or a close, `Until(tb, what, cond)` polls every 10 ms, and `Context(tb, what)` gives a context for code that takes
+one, ending with `ErrHang`. Each waits until `t.Deadline()` less `Grace` (5 s), or until the deadline itself when less
+than 5 s is left (never at once while time is left), writes every goroutine's stack (`runtime.Stack` with all) to the
+log, then fails naming the wait (`Fatalf` for `For` and `Until`, `Errorf` from any goroutine for `Context`). With no
+deadline (`-timeout 0`, or a `testing.TB` without `Deadline`) it waits without limit. Inside a synctest bubble see
+deviation 1. Archtest rule 16 (`internal/archtest/check.go`, `checkRule16`): no non-test code imports
+`internal/testwait` except `acpclient/acptest` and `mcpclient/mcptest` themselves (a package below either is refused);
+`_test.go` files may. Its cases: the module, production code, another test-support package, a package under acptest, the two allowed
+packages, and tests. The guard's self-tests: the time it asks for from each deadline (an hour, just over the grace,
+exactly the grace, 3 s, a nanosecond, now, past, `-timeout 0`, no `Deadline` method); an event that comes; the dump
+then the failure, in that order; `Until`; `Context` firing and cancelled; in a bubble; and four cases in a copy of the
+test binary with a real `*testing.T`: a hang under `-test.timeout=1h` with the timer fired at once (the dump with the
+waiting test's frame before the `Fatalf`, no `test timed out`), 3 s left after a first hang in the same binary and 2 s
+left inside `t.Cleanup` (asked for exactly `3s` and `2s`, each failing naming its wait), `-test.timeout=0` (no timer
+asked for), and a bubble whose event never comes (reported by the guard, not by synctest's deadlock check).
+
+**Step 7, the other repositories.** S5 (R19, R30): the acp-go-sdk2 MADR and PLAN for the abandon-bound seam, number to be
+assigned, are not written, and no release carries the seam; P4 step 12 waits for both. S9 (R40): the go-llmprovider-sdk
+MADR and PLAN for the listing-bound seam, number to be assigned, are not written, and no release carries it; P7 step 3's
+`lateRenewals` site waits for both. P0 builds neither.
+
+**Gates (this macOS machine).**
+
+| Gate | Command | Exit |
+| :--- | :--- | :--- |
+| pre-add | `make pre-add-check FILES="<the nine changed .go files>"` | 0 (a first run, exit 2, found `noctx` on `exec.Command` in the self-test; fixed to `exec.CommandContext`) |
+| vet | `GOOS=linux\|darwin\|windows go vet ./internal/testwait/ ./internal/archtest/` | 0, 0, 0 |
+| lint | `GOOS=linux\|darwin\|windows golangci-lint run --config .golangci.yml ./internal/testwait/... ./internal/archtest/...` | 0, 0, 0 |
+| tidy | `go mod tidy -diff` | 0, no diff |
+| archtest | `go test -count=1 ./internal/archtest/...` | 0 |
+| race | `run-heavy -- env GOMAXPROCS=2 CGO_ENABLED=1 go test -race -count=50 -timeout 30m ./internal/testwait/` | 0 (`ok … 57.351s`) |
+| G6 | `python3 scripts/wallclock_survey.py --check --files internal/testwait/testwait_test.go internal/archtest/check_test.go` | 0 |
+| self-tests | `make check-wallclock-scripts` | 0 (survey 10 of 10, plant 4 of 4) |
+| records | `make check-records`, `make markdownlint` | 0 (`rows=172 fail=0 skipped=16`), 0 (68 files, 0 issues) |
+
+**Plants: 30 of 30 caught.** `run-heavy -- python3 <go-shared>/scripts/plant.py --repo . <scratch>/plants-p0.json`
+(go-shared `6597b8c`), each plant on its own scratch clone: exit 0, `plants: 30 run, 30 caught, 0 not caught`. Each
+plant and the first failure line that caught it:
+
+| Plant | Row | Break | Caught by |
+| :--- | :--- | :--- | :--- |
+| H1 | R41 | no stack dump before the failure | `testwait_test.go:162: calls = ["fatal: …"], want a log then a fatal` |
+| H2 | R41 | fires at once with less than the grace left | `testwait_test.go:115: after = 0s, true; want 5s, true` |
+| H3 | R41 | no grace | `testwait_test.go:115: after = 1h0m0s, true; want 59m55s, true` |
+| H4 | R41 | a timer under `-timeout 0` | `testwait_test.go:115: after = 0s, true; want 0s, false` |
+| H5 | R41 | `For` does not wait | `testwait_test.go:275: For = 0, want 7` |
+| H6 | R41 | no bubble handling (`t.Deadline` called in a bubble) | `TestAfterInBubble did not finish` |
+| H6b | R41 | any panic of `Deadline` swallowed | `testwait_test.go:262: after returned from a Deadline that panicked` |
+| H7 | R41 | a cancelled `Context` ends as a hang | `testwait_test.go:234: cause = testwait: the hang deadline came, want context.Canceled` |
+| H8 | R41 | a `Context` at the hang deadline marks nothing failed | `testwait_test.go:223: calls = ["log: … the hang deadline came; every goroutine's stack: …"]` |
+| H9 | R41 | `Until` returns after one poll | `testwait_test.go:193: polls = 1, calls []; want 3 and no failure` |
+| H10 | R41 | a real `For` whose event never comes, the package run at `-timeout 8s`, no fake timer | `testwait_test.go:281: testwait: the planted wait: the hang deadline came; every goroutine's stack:` |
+| A1 | R41 | rule 16 not checked | `check_test.go:343: missing "internal/cli imports …/internal/testwait"` |
+| A2 | R41 | any `*test` package allowed | `check_test.go:343: missing "internal/fsaccess/fsaccesstest imports …/internal/testwait"` |
+| A3 | R41 | a package below acptest allowed | `check_test.go:343: missing "acpclient/acptest/sub imports …/internal/testwait"` |
+| A4 | R41 | tests refused | `check_test.go:340: unexpected edge:` |
+| A5 | R41 | a real non-test import (archtest itself) | `check_test.go:340: unexpected edge:` (the module case) |
+| S1 | R37 | a fixture class broken (TestWindow A to C) | `FAIL totals: totals {'A': 2, … 'C': 3, …}, want {'A': 3, … 'C': 2, …}` |
+| S2 | R13 | string durations not scanned | `FAIL kinds: TestEnv's string duration and child sleep: …` |
+| S3 | R37 | classes keyed by line | `FAIL moved_lines: totals after moving lines {…, 'UNREVIEWED': 10}` |
+| S4 | R37 | occurrence ignored | `FAIL occurrence: TestTwice classes ['B-risk', 'UNREVIEWED'], want ['B-risk', 'A']` |
+| S5 | R39 | helpers not followed | `FAIL r39_planned: missing 'R39 flag: pkg/sites_test.go:103 TestPlanned … -> listen (net.)'` |
+| S6 | R39 | a socket in a bubble not flagged (the R39 DP) | `FAIL r39_plant: missing 'R39 violation: pkg/clean_test.go TestCleanBubble: TestCleanBubble (httptest.)'` |
+| S7 | R37 | `--check` never fails | `FAIL check: --check over the fixture: exit 0, want 1` |
+| S8 | R37 | KEEP ignored | `FAIL keep: KEEP not honoured:` |
+| S9 | R37 | a missing EXTRA site silent | `FAIL extra_missing: exit 1, want 1 with the EXTRA problem:` |
+| S10 | R37 | an unknown `--files` accepted | `FAIL bad_files: exit 0 for an unknown --files:` |
+| W1 | R37 | LP2 starts no busy processes | `FAIL window_fails_under_lp2: exit 0, want 1 with a FAIL LP2 line naming the window:` |
+| W2 | R37 | a pass reported as a failure | `FAIL fixed_passes: exit 1, want 0 with PASS LP1 and PASS LP2:` |
+| W3 | R37 | a test go test does not find passes | `FAIL missing_test_fails: exit 0, want 1, the missing test failed and the next one run:` |
+| W4 | R37 | an unknown mode accepted | `FAIL bad_usage: ['--modes', 'LP9', '.:TestFixed']: exit 0, want 2:` |
+
+**Exit.** Every P0 step done; both scripts, the guard and rule 16 seen failing on broken input; every cited line held; the
+stream check recorded; the gates green on one host. P0 does not exit until the owner rules deviation 1.
+
+**Deviations.**
+
+1. *(2026-12-27, ~~open: the owner's ruling is needed before P0 can exit~~; ruled 2026-12-27, quoted exactly: "Create the
+   guard before the bubble". Built in pass 2, which removes the fallback described here; MADR R41 (6) to (8).)* R41 says the guard fires at `t.Deadline()` less
+   5 s. Inside a `synctest` bubble `t.Deadline()` panics (`testing: t.Deadline called inside synctest bubble`, seen in
+   this pass's first run of `TestForInBubble`), and the bubble's clock is virtual, so no real deadline can be read
+   there; yet P1 runs the console stub's helpers, which take the guard, inside bubbles (R17, R15). As built, pending the
+   ruling: the guard recovers that one panic (any other panic goes on) and waits `BubbleSpan`, 24 hours of the bubble's
+   virtual time, longer than any bound the code under test sets, an hour knob included. The bubble's clock moves only
+   when every goroutine in it is durably blocked, so a wait whose event never comes is reported, naming the wait with
+   the dump, as soon as the bubble blocks (`TestChildBubbleHang`); an event an hour of virtual time away still comes
+   first (`TestForInBubble`). No real time decides. A bubble kept busy forever by a ticker reaches 24 virtual hours only
+   after that many ticks, and until then go test's own `-timeout` is the guard. The MADR gains an amendment to R41 when
+   the owner rules.
+2. *(2026-12-27, ~~a follow-up, not built~~; fixed in pass 2, as its brief directs, with `docs/architecture.md` added to
+   P0's files.)* `docs/architecture.md` lists the archtest rules and the packages; it does not
+   yet name rule 16 or `internal/testwait`. ~~It is outside P0's files. P8's docs step, or a docs audit of this phase,
+   adds both.~~
+
+### P0, pass 2 (2026-12-27)
+
+The owner's ruling on pass 1's deviation 1, quoted exactly: "Create the guard before the bubble". Base `2f61aa9` with pass
+1's uncommitted files. One host, this macOS machine; heavy runs through `run-heavy`, one at a time. Nothing staged or
+committed. The stream check of step 5 holds: `git status --porcelain` shows only 0095's files and 0090's two untracked
+drafts (another session's; not touched), and `docs/README.md` carries 0090's lines beside this pass's two 0095 rows.
+
+**The guard (MADR R41 (6) to (8)).** `internal/testwait` now has `New(tb) *Guard`, which reads `tb.Deadline()` and the
+real time left; it is called outside any bubble. `(*Guard).For[T](tb, what, ch) T`, `(*Guard).Until(tb, what, cond)` and
+`(*Guard).Context(tb, what)` take the waiting test's `t` (the bubble's, inside one) and work outside and inside a bubble.
+The package functions `For`, `Until` and `Context` are `New(tb)` and the method in one call. `New` on a bubble's clock
+calls `tb.Fatalf` naming the misuse ("testwait: New called inside a synctest bubble, where the test's deadline cannot be
+read: make the Guard before synctest.Test and pass it in") before any `Deadline` call, and returns nil to a fake `tb`
+whose `Fatalf` returns; the package functions then return zero values (a cancelled context). Pass 1's `BubbleSpan`,
+`deadlineOf` and the panic recovery are removed. The mapping: on a bubble's clock the deadline is `Epoch` (midnight UTC
+2000-01-01, where `testing/synctest` documents every bubble's clock starts) plus the real time left at `New`, so one
+deadline holds for every wait in the bubble and the 5 s grace and the rule for less than 5 s left apply to it. A clock
+is a bubble's when `time.Now` carries no monotonic reading, which `Time.String` documents as its final `m=` field and
+which the runtime leaves out inside a bubble (`runtime/time.go`, `time_runtimeNow`, Go 1.27.5); `TestOnBubbleClock` pins
+both that and the epoch. Go 1.27.5 allows a type parameter on a method; gofmt, vet and golangci-lint 2.15.0 (built with
+Go 1.27.5) accept it.
+
+**Self-tests.** Kept from pass 1: the time asked for from each deadline (plus real time passing), an event that comes,
+the dump then the failure, `Until`, `Context` firing and cancelled, a panic of `Deadline` going on (now through `New`),
+and the four child cases. New: `TestAfterOnBubbleClock` (an hour left at `New`: 59m55s at the bubble's start, 55 s
+59 minutes in, 3 s three seconds before, 0 at and past the deadline, no limit with no deadline);
+`TestOnBubbleClock`; `TestNewInBubbleFails` (`New`, `For`, `Until` and `Context` inside a bubble each record the misuse
+alone and never call `Deadline`); `TestGuardMadeOutsideWorksInBubble` (a `Guard` made at a fixed time with an hour
+left: an event an hour less 6 virtual seconds away comes, an event that never comes fires at exactly `Epoch` plus 59m55s
+with the dump and a failure naming the wait; `Until` and `Context` with a minute left fire at exactly 55 s, and a
+cancelled `Context` ends `Canceled`); and the child case `TestChildNewInBubble` (with a real `*testing.T`, `New` in a
+bubble fails naming the misuse, never with testing's `t.Deadline called inside synctest bubble` panic, and does not
+return). `TestChildBubbleHang` now makes the `Guard` before the bubble. Pass 1's `TestAfterInBubble` and
+`TestForInBubble` are replaced by these. The survey's table gains the one new child site
+(`TestChildNewInBubble`, C); `internal/testwait/testwait_test.go` now holds nine sites (C 4, N 1, X 4).
+
+**Deviation 2.** `docs/architecture.md` gains an `internal/testwait` row in the package table and a paragraph for rule 16
+after the numbered rules (written as a paragraph because the list stops at 13; see the follow-up below).
+
+**Gates (this macOS machine).**
+
+| Gate | Command | Exit |
+| :--- | :--- | :--- |
+| pre-add | `make pre-add-check FILES="<the five changed .go files>"` | 0 (`5 file(s) clean (gofmt, golangci-lint, govulncheck)`) |
+| vet | `GOOS=linux\|darwin\|windows go vet ./internal/testwait/ ./internal/archtest/` | 0, 0, 0 |
+| lint | `GOOS=linux\|darwin\|windows golangci-lint run --config .golangci.yml ./internal/testwait/... ./internal/archtest/...` | 0, 0, 0 (`0 issues.`) |
+| tidy | `go mod tidy -diff` | 0, no diff |
+| archtest | `go test -count=1 ./internal/archtest/...` | 0 |
+| race | `run-heavy -- env GOMAXPROCS=2 CGO_ENABLED=1 go test -race -count=50 -timeout 30m ./internal/testwait/` | 0 (`ok … 58.041s`) |
+| G6 | `python3 scripts/wallclock_survey.py --check --files internal/testwait/testwait_test.go internal/archtest/check_test.go` | 0 (a first run, exit 1, found the new child site unreviewed; classified C) |
+| self-tests | `make check-wallclock-scripts` | 0 (survey 10 of 10, plant 4 of 4) |
+| records | `make check-records`, `make markdownlint` | 0 (`rows=172 fail=0 skipped=16`), 0 (68 files, 0 issues) |
+
+**Plants: 34 of 34 caught.** `run-heavy -- python3 <go-shared>/scripts/plant.py --repo . <scratch>/plants-p0b.json`
+(go-shared `6597b8c`), each plant on its own scratch clone: exit 0, `plants: 34 run, 34 caught, 0 not caught`. A1 to A5,
+S1 to S10, W1 to W4 and H10 are pass 1's, unchanged, and caught as in pass 1; H1 to H5 and H7 to H9 break the same
+behaviour at the same code, now in the `Guard`'s methods, with the new tests added to their lists. H6 and H6b targeted
+pass 1's panic fallback, which the ruling removed; they now break what replaced it. The first run of this file
+(`plants: 34 run, 32 caught, 2 not caught`) had two defects of the plants file, not of the code: H6 as first written
+(`return false`) left the `strings` import unused, so the package did not build; and H3's list missed
+`TestGuardMadeOutsideWorksInBubble`, which also failed under it ("a failure is not the row's"). Both fixed in the plants
+file; the second run is the one recorded. Each plant changed or added in pass 2 and the first failure line that caught it:
+
+| Plant | Row | Break | Caught by |
+| :--- | :--- | :--- | :--- |
+| H1 | R41 | no stack dump before the failure | `testwait_test.go:311: calls = ["fatal: …"], want a log then a fatal` |
+| H2 | R41 | fires at once with less than the grace left | `testwait_test.go:156: after = 0s, true; want 5s, true` |
+| H3 | R41 | no grace | `testwait_test.go:156: after = 1h0m0s, true; want 59m55s, true` |
+| H4 | R41 | a timer with no deadline | `testwait_test.go:156: after = 0s, true; want 0s, false` |
+| H5 | R41 | `For` does not wait | `testwait_test.go:442: For = 0, want 7` |
+| H6 | R41 | a bubble's clock not told from the real one | `testwait_test.go:222: time.Now inside a bubble not read as a bubble's clock` |
+| H6b | R41 | a panic of `Deadline` swallowed in `New` | `testwait_test.go:405: New returned from a Deadline that panicked` |
+| H7 | R41 | a cancelled `Context` ends as a hang | `testwait_test.go:384: cause = testwait: the hang deadline came, want context.Canceled` |
+| H8 | R41 | a `Context` at the hang deadline marks nothing failed | `testwait_test.go:373: calls = ["log: … the hang deadline came; every goroutine's stack: …"]` |
+| H9 | R41 | `Until` returns after one poll | `testwait_test.go:343: polls = 1, calls []; want 3 and no failure` |
+| H10 | R41 | a real `For` whose event never comes, at `-timeout 8s` | `testwait_test.go:499: testwait: the planted wait: the hang deadline came; every goroutine's stack:` |
+| H11 | R41 | the misuse check removed | `testwait_test.go:244: New in a bubble returned a Guard` |
+| H12 | R41 | the real deadline used on a bubble's clock | `testwait_test.go:196: after = 236580h59m55s, true; want 59m55s, true` |
+| H13 | R41 | no limit on a bubble's clock | `testwait_test.go:196: after = 0s, false; want 59m55s, true` |
+| H14 | R41 | a fresh span per wait, not one deadline | `testwait_test.go:196: after = 59m55s, true; want 55s, true` |
+
+**Follow-up (not built).** `docs/architecture.md`'s numbered import rules stop at 13: rules 14 and 15 (`fsaccesstest`,
+`jsonltest`) are in `internal/archtest/doc.go`, whose comment says the architecture file lists them. Adding them is
+outside P0's files.
+
+**Exit.** Every P0 step done; deviation 1 built to the owner's ruling and deviation 2 fixed; the MADR amended (R41 (6) to
+(8), notes on T9 and R17) and P1 step 2 and the common steps carry the new call pattern; both scripts, the guard and
+rule 16 seen failing on broken input (34 plants); the gates green on one host. No blocker and no open deviation: P0 is
+met. The commit is the owner's.
+
+### P0, pass 3 (2026-12-27)
+
+The code review of passes 1 and 2 returned FIX REQUIRED. The owner's rulings, quoted exactly: "Out of preflight, host
+step (Recommended)" (Important), "Fixed virtual budget (Recommended)" (Minor), and the third pass itself, "Pass 3: all
+four (Recommended)", which also covers the survey's `Cause` forms and the plant fixture's comment. Base `2f61aa9` with
+passes 1 and 2's uncommitted files. One host, this macOS machine; heavy runs through `run-heavy`, one at a time. Nothing
+staged or committed. The stream check holds: `git status --porcelain` shows only 0095's files and 0090's two untracked
+drafts (another session's; not touched), and in `docs/README.md` only the two 0095 rows changed.
+
+**1. The plant self-test leaves preflight (MADR R42).** `make check-wallclock-scripts`, which preflight runs, now holds
+the survey's self-test and `scripts/check_wallclock_preflight.py`; the plant harness's self-test is its own target,
+`make check-wallclock-plant`, outside preflight and CI, a pre-push host step named in Verification and P8 step 4.
+`scripts/check_wallclock_preflight.py` expands `make -n preflight` (with the calling make's `MAKEFLAGS`, `MFLAGS`,
+`MAKELEVEL` and `MAKEOVERRIDES` dropped, so the dry run is a make of its own) and prints `FAIL no_plant` when
+`test_wallclock_plant.py` is among the commands preflight would run, directly or through a target it calls; its control
+case, `FAIL control`, fires when the dry run fails or does not reach `test_wallclock_survey.py`. GNU make runs a recipe
+line that names `$(MAKE)` even under `-n`, so the check's own recipe line names no `$(MAKE)` and the dry run does not
+recurse into it. `docs/architecture.md` gains a `make check-wallclock-plant` entry beside the other targets outside
+preflight, and the `scripts/test_wallclock_plant.py` docstring says where it runs.
+
+**2. The fixed virtual budget (MADR R41 (9)).** `testwait.BubbleBudget` is `10 * time.Minute`. On a bubble's clock
+`after` returns `max(Epoch.Add(BubbleBudget).Sub(now), 0)`, with no grace; `New` records only whether the test has a
+deadline, and the `Guard`'s `left` field (the real time left at `New`) is gone. The real path, (2)'s grace and the rule
+for less than 5 s left, is unchanged; with no deadline a wait in a bubble still has no limit. The package comment's
+"No real time decides" now reads that inside a bubble the deadline does not depend on real time. Tests:
+`TestAfterOnBubbleClock` on the budget (10 m at the start, 1 m nine minutes in, 3 s and 1 ns before with no grace, 0 at
+and past); the new `TestBubbleDeadlineIgnoresRealTime` (a `Guard` made with 30 h, 1 h, 10 m, 1 m, 5 s, 3 s, 1 ns, 0 and
+−1 s of real time left gets 10 m at the bubble's start and 9 m a minute in); `TestGuardMadeOutsideWorksInBubble` firing
+at exactly `Epoch` plus 10 m with an hour, a minute and 3 s left at `New`, and a `Context` made once the deadline has
+come firing at once with no more virtual time. The first race gate (`race.log`, exit 1, 2 of 50 runs) showed a defect
+of this pass's test, not of the code: the `Context` subtest made its cancelled context after the hang, exactly at the
+deadline, where (9) fires a new wait at once, so the timer raced `stop()` (`testwait_test.go:523: cause = testwait: the
+hang deadline came, want context.Canceled`). The cancelled context now runs first, at the bubble's start, and asserts
+it logged nothing; the wait made at the deadline is pinned as its own assertion. The re-run passed.
+
+**3. The survey's `Cause` forms (MADR R43).** `scripts/wallclock_survey.py`'s pattern is
+`context\.With(Timeout|Deadline)(Cause)?\b`, and the kind names the form (`context.WithTimeoutCause`,
+`context.WithDeadlineCause`). The self-test's new `cause` case adds a file with one of each to a fixture copy and
+finds both at their lines and kinds (11 cases). No tracked Go file uses either form: the whole-module survey gives 587
+sites (A 69, D 40, B-risk 114, B-ok 66, C 94, F 8, N 83, I 4, P 44, X 65), pass 2's 577 at `2f61aa9` plus the ten
+sites of `internal/testwait/testwait_test.go` (C 4, N 1, X 5).
+
+**4. The fixture's comment.** `scripts/testdata/wallclock/plant/window_test.go` now says about 8 ms, naming `WORK_NS`.
+
+**Gates (this macOS machine).** Logs under `<scratch>/p0c/`.
+
+| Gate | Command | Exit |
+| :--- | :--- | :--- |
+| pre-add | `make pre-add-check FILES="<the three changed .go files>"` | 0 (`3 file(s) clean (gofmt, golangci-lint, govulncheck)`), again after the test fix: 0 |
+| vet | `GOOS=linux\|darwin\|windows go vet ./internal/testwait/ ./internal/archtest/` | 0, 0, 0 (again after the test fix: 0, 0, 0) |
+| lint | `GOOS=linux\|darwin\|windows golangci-lint run --config .golangci.yml ./internal/testwait/... ./internal/archtest/...` | 0, 0, 0 (`0 issues.`; linux and windows again after the test fix: 0, 0; darwin through pre-add) |
+| tidy | `go mod tidy -diff` | 0, no diff |
+| archtest | `go test -count=1 ./internal/archtest/...` | 0 |
+| race | `run-heavy -- env GOMAXPROCS=2 CGO_ENABLED=1 go test -race -count=50 -timeout 30m ./internal/testwait/` | first run 1 (the test defect above); after the fix 0 (`ok … 70.247s`) |
+| G6 | `python3 scripts/wallclock_survey.py --check --files internal/testwait/testwait_test.go internal/archtest/check_test.go` | 0 (10 sites: C 4, N 1, X 5) |
+| self-tests | `make check-wallclock-scripts` | 0 (survey 11 of 11; preflight check 2 of 2) |
+| plant host step | `run-heavy -- make check-wallclock-plant` | 0 (4 of 4) |
+| records | `make check-records`, `make markdownlint` | 0, 0 |
+
+**Plants: 40 of 40 caught.** `run-heavy -- python3 <go-shared>/scripts/plant.py --repo . <scratch>/p0c/plants-p0c.json`
+(go-shared `6597b8c`), each plant on its own scratch clone: exit 0, `plants: 40 run, 40 caught, 0 not caught`. H1, H4
+to H11, A1 to A5, S1 to S10 and W1 to W4 are pass 2's, caught as before. H2 and H3 now list only the real path's
+tests, since the grace no longer applies in a bubble. H12 to H14 break the same behaviour as in pass 2 at R41 (9)'s
+code. New and re-aimed plants and the first failure line that caught each:
+
+| Plant | Row | Break | Caught by |
+| :--- | :--- | :--- | :--- |
+| H12 | R41 | the real deadline used on a bubble's clock | `testwait_test.go:197: after = 236581h0m0s, true; want 10m0s, true` |
+| H13 | R41 | no limit on a bubble's clock | `testwait_test.go:197: after = 0s, false; want 10m0s, true` |
+| H14 | R41 | a fresh span per wait, not one deadline | `testwait_test.go:197: after = 10m0s, true; want 1m0s, true` |
+| H15 | R41 (9) | the real time left at `New` restored as the bubble's budget | `testwait_test.go:197: after = 1h0m0s, true; want 10m0s, true` |
+| H16 | R41 (9) | the grace applied on a bubble's clock | `testwait_test.go:197: after = 9m55s, true; want 10m0s, true` |
+| S11 | R43 | the old pattern (the `Cause` forms unmatched) | `FAIL cause: TestCause sites [], want [('11', 'context.WithTimeoutCause'), ('13', 'context.WithDeadlineCause')]` |
+| P1 | R42 | the plant self-test put back in `check-wallclock-scripts` | `FAIL no_plant: preflight runs the plant self-test, which a wall clock decides: ['python3 scripts/test_wallclock_plant.py']` |
+| P2 | R42 | `check-wallclock-plant` called from preflight | `FAIL no_plant: preflight runs the plant self-test, which a wall clock decides: ['python3 scripts/test_wallclock_plant.py']` |
+| P3 | R42 | the survey self-test taken out of preflight | `FAIL control: make -n preflight does not list test_wallclock_survey.py, which preflight runs` |
+
+**Follow-up (~~not built~~ fixed in P0 pass 4, 2026-12-27, as its brief directs).** The guard's failure text still says "(go test -timeout less 5s)" when a wait fires on a
+bubble's clock, where (9) puts the deadline at `Epoch` plus 10 minutes with no grace. It is outside the review's
+findings.
+
+**Exit.** The four findings fixed to the owner's rulings; the MADR amended (R41 (9), R42, R43, notes on T9 and R37);
+P0's steps 4 and 6, Files row, Scope, Verification and P8 amended; every new check seen failing on broken input (40
+plants); the gates green on one host. No blocker and no open deviation: P0 is met. The commit is the owner's.
+
+### P0, pass 4 (2026-12-27)
+
+The delta review of pass 3 returned FIX REQUIRED: one Important finding, one Minor, and pass 3's follow-up. The owner's
+ruling, quoted exactly: "Pass 4: deterministic (Recommended)". Base `2f61aa9` with passes 1 to 3's uncommitted files.
+One host, this macOS machine; heavy runs through `run-heavy`, one at a time. Nothing staged or committed. The stream
+check holds: `git status --porcelain` shows only 0095's files and 0090's two untracked drafts (another session's; not
+touched), and in `docs/README.md` only the two 0095 rows changed. Logs under `<scratch>/p0d/`.
+
+**1. An event already there wins over an expired deadline (Important; MADR R41 (9) re-worded).** Past `Epoch` plus
+`BubbleBudget`, `after` returns 0, and pass 3's `For` selected between a channel that already held a value and a timer
+that had already fired; Go's `select` picks among ready cases at random, so the review's probe failed 100 of 200 runs.
+`For` now takes a value or close that is ready, without blocking, before it waits on the event and the timer, so a
+deadline that has passed fails the wait only when nothing is ready. The same shape, fixed the same way: `Until` checks its
+condition once more when the timer fires and fails only if it still does not hold; the `Context` goroutine sets
+`ErrHang`, as well as the failure, only when no cancel has begun (pass 3 set it whenever the timer fired, so a cancel
+under way could end with `ErrHang`). The real path, past its deadline, gets the same rule. New tests:
+`TestForReadyPastBudget` (in a bubble, `time.Sleep(BubbleBudget + time.Minute)`, then eight rounds of `For` on a
+buffered channel that holds a value, `For` on a closed channel and `Until` on a condition that holds, none failing; then a
+`For` with no event fails at once, at exactly `BubbleBudget` plus a minute of virtual time, with the dump and the
+bubble's failure text); `TestWaitReadyAtDeadline` (the fake clock with its timer already fired and the deadline past:
+20 `For` waits on a value already there succeed, a wait with no event fails naming go test's `-timeout`; `Until` whose
+condition holds at its second check, as the timer fires, fails nothing); `TestContextCancelBeforeHang` (in a bubble,
+the fake timer fires inside `cancel`, after it marks the context stopped and before it sets the cause, and
+`synctest.Wait` lets the guard's goroutine run: the cause is `context.Canceled` and nothing is logged).
+
+**2. A literal `make` recipe line (Minor; MADR R42).** `make -n` follows only a recipe line that names `$(MAKE)`, so a
+literal `make check-wallclock-plant` line is printed, not followed, and pass 3's check, which looked for
+`test_wallclock_plant.py` alone, missed it. `scripts/check_wallclock_preflight.py` also flags any dry-run line that names
+`check-wallclock-plant` as a whole word (`(?<![\w-])check-wallclock-plant(?![\w-])`), so its claim "directly or through
+a target it calls" stands; the docstring says why. `make -n preflight` at this tree names the target on no line
+(`PASS no_plant`).
+
+**3. The bubble's failure text (pass 3's follow-up).** `window()` returns, with `after`'s duration, what set the
+deadline; a failure on a bubble's clock reads "(the synctest bubble's budget, 10m0s of virtual time from its start)",
+and one outside a bubble keeps "(go test -timeout less 5s)", both built from `BubbleBudget` and `Grace`. The package
+comment says both.
+
+**Part B, the records (no code).** MADR R40 is amended to go-llmprovider-sdk `0105-MADR-injectable-model-listing-bound.md`
+on the owner's rulings "Amend 0095 now (Recommended)", "Second seam in auth" and "Release 0105 first as v1.37.0
+(Recommended)": the seam `catalog.WithListingContext(fn)`; why an hour-long bound loses the claim (`waitToken`,
+go-llmprovider-sdk `llmprovider/auth/oauth_session.go:234-239`); the event-ended bound pattern; the planted cases
+restated as DP1 (the save does not wait) and DP2 (the hook not applied); the dependency on 0105's second seam, in `auth`,
+for the 15 s refresh bound (`oauth_session.go:56`); the release order. New row R44 (S10): the test-only listing-option
+hook in `llm/provider/list.go`, because `listWith` (`list.go:136-149`) builds its options from `sdkOptions`
+(`provider.go:164-180`) with no passthrough. R19 and R30 name acp-go-sdk2 `0067-MADR-abandon-an-in-process-agent-on-demand.md`'s
+`(*Process).Abandon()`, gobble's test-only hook in `acpclient/export_test.go`, and the pin from `v1.38.0` to `v1.40.0`
+with `v1.39.x` and 0087-PLAN P3's `v1.39.1` bump. P4 step 12 and P7 step 3 carry the steps. The cites were read at this
+tree: `list.go:136-149`, `provider.go:164-180`, `signinrun.go:208`, `:215`, `signinrun_test.go:985`, `:1051`,
+`acpclient/export_test.go:9`, `go.mod:15`, `:16`, and in go-llmprovider-sdk `oauth_session.go:56`, `:229`, `:234-239`.
+One fact found: acp-go-sdk2's remote has no `v1.40.0` tag on 2026-12-27 (`git ls-remote --tags origin "v1.40*"` printed
+nothing; the latest tag is `v1.39.1`), so R19 and P4 step 12 name `v1.40.0` as 0067's release, not as published.
+
+**Gates (this macOS machine).**
+
+| Gate | Command | Exit |
+| :--- | :--- | :--- |
+| pre-add | `make pre-add-check FILES="internal/testwait/testwait.go internal/testwait/testwait_test.go"` | 0 (`2 file(s) clean (gofmt, golangci-lint, govulncheck)`) |
+| vet | `GOOS=linux\|darwin\|windows go vet ./internal/testwait/ ./internal/archtest/` | 0, 0, 0 |
+| lint | `GOOS=linux\|darwin\|windows golangci-lint run --config .golangci.yml ./internal/testwait/... ./internal/archtest/...` | 0, 0, 0 |
+| tidy | `go mod tidy -diff` | 0, no diff |
+| archtest | `go test -count=1 ./internal/archtest/...` | 0 |
+| race | `run-heavy -- env GOMAXPROCS=2 CGO_ENABLED=1 go test -race -count=50 -timeout 30m ./internal/testwait/` | 0 (`ok … 71.122s`) |
+| the new tests | `run-heavy -- env GOMAXPROCS=2 CGO_ENABLED=1 go test -race -count=200 -timeout 30m -run '^(TestForReadyPastBudget\|TestWaitReadyAtDeadline\|TestContextCancelBeforeHang)$' ./internal/testwait/` | 0 (`ok … 1.320s`) |
+| G6 | `python3 scripts/wallclock_survey.py --check --files internal/testwait/testwait_test.go internal/archtest/check_test.go` | 0 (12 sites: C 4, N 1, X 7) |
+| self-tests | `make check-wallclock-scripts` | 0 (survey 11 of 11; preflight check 2 of 2) |
+| plant host step | `run-heavy -- make check-wallclock-plant` | 0 (4 of 4) |
+| records | `make check-records`, `make markdownlint` | 0 (`rows=172 fail=0 skipped=16`), 0 (68 files, 0 issues) |
+
+**Plants: 46 of 46 caught.** `run-heavy -- python3 <go-shared>/scripts/plant.py --repo . <scratch>/p0d/plants-p0d.json`
+(go-shared `6597b8c`), each plant on its own scratch clone: exit 0, `plants: 46 run, 46 caught, 0 not caught`. Pass 3's
+40 are kept: H4 and H12 to H16 re-aimed at `window()`'s three results, and pass 4's tests added to the lists of H1, H5,
+H6, H7 and the bubble plants, which also fail them; each caught as in pass 3. The new plants and the first failure line
+that caught each:
+
+| Plant | Row | Break | Caught by |
+| :--- | :--- | :--- | :--- |
+| H17 | R41 (9) | `For`'s plain select restored (no receive of a ready event first), run as `go test -count=200 -run '^TestForReadyPastBudget$'` | `testwait_test.go:569: a wait on an event already there failed past the budget: ["log: testwait: an event already there: the hang deadline came; …` |
+| H17b | R41 (9) | the same break, the package at `-count=1` | `testwait_test.go:561: For past the budget = 0, want 2` |
+| H18 | R41 (9) | `Until` fails at the timer without checking its condition again | `testwait_test.go:619: checks = 1, calls ["log: testwait: a condition that holds as the timer fires: the hang deadline came; …` |
+| H19 | R41 (9) | `ErrHang` set when a cancel has begun | `testwait_test.go:645: cause = testwait: the hang deadline came, want context.Canceled` |
+| H20 | R41 (9) | a bubble's failure names go test's `-timeout` | `testwait_test.go:579: calls = ["log: testwait: an event that is not there: …"], want a dump then a fatal naming the wait and the bubble's budget` |
+| P4 | R42 | a literal `make --no-print-directory check-wallclock-plant` recipe line in preflight | `FAIL no_plant: preflight runs the plant self-test, which a wall clock decides: ['make --no-print-directory check-wallclock-plant']` |
+
+H17's clean baseline, the same `-count=200` command on the unplanted base, ran green before any plant, as `plant.py`
+requires. **The control.** P4's break against pass 3's check (the target's name not flagged), run as its own plants
+file (`<scratch>/p0d/plants-p0d-control.json`): exit 1, `FAIL P4-control-old-check [R42]: nothing failed`,
+`plants: 1 run, 0 caught, 1 not caught`. It reproduces the gap the review found, and P4 shows the fix closes it.
+
+**Exit.** The Important and Minor findings and pass 3's follow-up fixed to the owner's ruling; the MADR amended (R41 (9)
+re-worded, R42, R19, R30, R40, the new R44, the rulings and the Consequences); P0 steps 4 and 6, Scope, P4 step 12 and
+P7 step 3 amended; every new check seen failing on broken input (46 plants, and the control showing the old check's
+gap); the gates green on one host. No blocker and no open deviation: P0 is met. The commit is the owner's.
+
+### Record fix after P0, before its commit (2026-12-27, records only, no code)
+
+Three amendments of pass 4's P7 step 3 did not match go-llmprovider-sdk `0105-MADR-injectable-model-listing-bound.md` as
+written (accepted, uncommitted). Fixed, struck through and not rewritten, in MADR R40 (c), (e) and (f), the new row R45,
+and P7 steps 3.1, 3.3, 3.4 and 3.5 above:
+
+1. **The auth seam's reach (R40 (e), step 3.4).** 0105 records `(*OAuthSession).UseRefreshAttemptContext`, called on the
+   session before `checkListing` (0105 LB6). gobble's `finish` holds the session only as a local (`signinrun.go:197-207`),
+   and R44 passes options to `catalog.List` only. The coordinator's decision, under the owner's ruling "Amend 0095 now
+   (Recommended)": a second test-only seam, S11 (row R45), unexported, nil in production, in R44's style.
+2. **The event-ended bound (R40 (c), step 3.3).** 0105's `eventBound` is test-side in the SDK, so gobble writes its own
+   small context whose `Err` is `DeadlineExceeded` at the event. The test ends one call only, the listing's own bound
+   (`discovery.go:278`), per 0105 LB28's split by site; ending it and the fetch bound (`:421`) together is a random pick.
+3. **What the pin brings (R40 (f), step 3.1).** `v1.37.0` also carries 0102's Phase 1 (0105 LB-Q3). No gobble file uses
+   those names, so no gobble behaviour is affected.
+
+**Follow-up (not built).** The `Until` leg of `TestForReadyPastBudget` (`internal/testwait/testwait_test.go:566`,
+`g.Until(f, "a condition that already holds", func() bool { return true })`) is vacuous: its condition already holds, so it
+cannot fail on the path it names. `TestWaitReadyAtDeadline/Until` covers that path. Fold it into a later `internal/testwait`
+pass, or drop the leg.

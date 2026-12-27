@@ -13,6 +13,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -628,6 +629,30 @@ func checkRule15(pkgs []modPkg) []Violation {
 	return vs
 }
 
+// testwaitPath is the tests' hang guard (0095-MADR R41).
+const testwaitPath = modulePath + "/internal/testwait"
+
+// testwaitUsers are the non-test packages that may import internal/testwait:
+// acptest and mcptest, whose waits are other packages' test support
+// (0095-MADR R41).
+var testwaitUsers = []string{"acpclient/acptest", "mcpclient/mcptest"}
+
+// checkRule16: no non-test code imports internal/testwait except acptest
+// and mcptest; a package's tests may (0095-MADR R41).
+func checkRule16(pkgs []modPkg) []Violation {
+	var vs []Violation
+	for _, e := range edges(pkgs) {
+		if e.test || e.to != testwaitPath {
+			continue
+		}
+		if rel, ok := relOf(e.from); ok && slices.Contains(testwaitUsers, rel) {
+			continue
+		}
+		vs = add(vs, 16, e)
+	}
+	return vs
+}
+
 // isStdlib reports whether imp is a standard library package: its first
 // path element has no dot.
 func isStdlib(imp string) bool {
@@ -667,6 +692,8 @@ func checkRule(rule int, pkgs []modPkg) []Violation {
 		return checkRule14(pkgs)
 	case 15:
 		return checkRule15(pkgs)
+	case 16:
+		return checkRule16(pkgs)
 	default:
 		return []Violation{{Rule: rule, From: "archtest", To: "unknown rule"}}
 	}

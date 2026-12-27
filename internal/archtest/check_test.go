@@ -300,6 +300,28 @@ func TestImportRules(t *testing.T) {
 			{ImportPath: modulePath + "/acpserver", TestImports: []string{jsonlTestPath}},
 			{ImportPath: modulePath + "/session/jsonl/jsonltest", XTestImports: []string{jsonlTestPath}},
 		}},
+		// 0095-MADR R41: only acptest, mcptest and tests import the hang guard.
+		{name: "rule 16 module", rule: 16},
+		{name: "rule 16 production code", rule: 16, want: "internal/cli imports " + testwaitPath, pkgs: []modPkg{{
+			ImportPath: modulePath + "/internal/cli",
+			Imports:    []string{testwaitPath},
+		}}},
+		{name: "rule 16 another test support package", rule: 16, want: "internal/fsaccess/fsaccesstest imports " + testwaitPath, pkgs: []modPkg{{
+			ImportPath: fsaccessTestPath,
+			Imports:    []string{testwaitPath},
+		}}},
+		{name: "rule 16 a package under acptest", rule: 16, want: "acpclient/acptest/sub imports " + testwaitPath, pkgs: []modPkg{{
+			ImportPath: modulePath + "/acpclient/acptest/sub",
+			Imports:    []string{testwaitPath},
+		}}},
+		{name: "rule 16 acptest and mcptest may import it", rule: 16, pkgs: []modPkg{
+			{ImportPath: modulePath + "/acpclient/acptest", Imports: []string{testwaitPath}},
+			{ImportPath: modulePath + "/mcpclient/mcptest", Imports: []string{testwaitPath}},
+		}},
+		{name: "rule 16 tests may import it", rule: 16, pkgs: []modPkg{
+			{ImportPath: modulePath + "/internal/cli", TestImports: []string{testwaitPath}},
+			{ImportPath: modulePath + "/acpserver", XTestImports: []string{testwaitPath}},
+		}},
 		{name: "rule 10 acpext is another module, not one of jsonx's", rule: 10, pkgs: []modPkg{{
 			ImportPath: modulePath + "/jsonx",
 			Imports:    []string{acpextPath},

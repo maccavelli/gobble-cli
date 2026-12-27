@@ -95,7 +95,7 @@ LDFLAGS := -X $(BUILDINFO).version=$(VERSION) -X $(BUILDINFO).kind=$(BUILD_KIND)
 
 .PHONY: build install test race vet fmt lint staticcheck vulncheck tidy clean \
 	pre-add-check preflight check-cgo-off verify-build-metadata fix-check archtest apidiff check-acpext-deps \
-	check-records check-go-precheck check-icon check-installers check-libs check-test-isolation markdownlint probe-conhost probe-conpty probe-pty completion-shells perf $(BIN)
+	check-records check-go-precheck check-icon check-installers check-libs check-test-isolation check-wallclock-scripts check-wallclock-plant markdownlint probe-conhost probe-conpty probe-pty completion-shells perf $(BIN)
 
 # Shipped binaries are pure Go. check-cgo-off refuses CGO_ENABLED other than 0
 # and any `import "C"` in a .go file (0004-PLAN phase 0 accept).
@@ -206,6 +206,7 @@ preflight: check-cgo-off
 	@echo "==> check-records"; $(MAKE) --no-print-directory check-records
 	@echo "==> check-go-precheck"; $(MAKE) --no-print-directory check-go-precheck
 	@echo "==> check-icon"; $(MAKE) --no-print-directory check-icon
+	@echo "==> check-wallclock-scripts"; $(MAKE) --no-print-directory check-wallclock-scripts
 	@echo "==> markdownlint"; $(MAKE) --no-print-directory markdownlint
 	@echo "preflight passed"
 
@@ -267,6 +268,19 @@ check-go-precheck:
 # every platform (0044-MADR D3).
 check-icon:
 	$(PYTHON) scripts/gen_icon.py --check
+
+# The wall-clock survey's self-test against its fixtures under scripts/testdata/wallclock, and the check that
+# preflight does not run the load-plant self-test; each case prints PASS or FAIL and a planted break turns its
+# case red (0095-PLAN P0 step 4). No real time decides either, so both run in preflight.
+check-wallclock-scripts:
+	$(PYTHON) scripts/test_wallclock_survey.py
+	$(PYTHON) scripts/check_wallclock_preflight.py
+
+# The load-plant harness's self-test: a real 10 ms window must fail under LP2's CPU load, so a wall clock
+# decides it. Not part of preflight or CI (0095-MADR R37, amended 2026-12-27): a pre-push host step on the
+# macOS host, run through the fleet's heavy-run queue (0095-PLAN, Verification).
+check-wallclock-plant:
+	$(PYTHON) scripts/test_wallclock_plant.py
 
 # A staged release installed with its own generated installers, every case and then every plant
 # (0094-MADR S23): the harness's unit tests, then RELEASE_DIR at RELEASE_TAG with INSTALLER (sh or ps1)

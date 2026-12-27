@@ -157,6 +157,7 @@ keeps its provider list equal to the registry's; magic-cli-remote imports it too
 | `internal/buildinfo` | internal | The build's version, commit, toolchain, platform and User-Agent. |
 | `internal/logging` | internal | The one slog logger: a rolling owner-only file, and warnings on stderr, both redacted. On a terminal a record is gobble's own diagnostic, handed unwrapped to `Options.Show`, which wraps it with `Wrap` at the width of the moment. `OpenFileView` also gives the same logger's file-only view, over its one file handler, so a record given to it reaches the log file and never stderr; with no file it writes nothing (0052-PLAN P5). |
 | `internal/archtest` | internal | The import rules below, as a test. |
+| `internal/testwait` | internal | The tests' hang guard ([0095-MADR](decisions/0095-MADR-wall-clock-free-tests.md) T9, R41). `New(t)`, called outside any synctest bubble, reads the test's deadline; the `Guard`'s `For`, `Until` and `Context` wait for an event until that deadline less 5 s, or the deadline itself when less is left, then write every goroutine's stack and fail naming the wait. Inside a bubble the deadline is the bubble's start plus a fixed 10 minutes of virtual time (`BubbleBudget`), with no grace, whatever real time the test had left, and `New` called inside a bubble fails naming the misuse. The package functions `For`, `Until` and `Context` do both steps for a wait outside a bubble. Only tests, `acptest` and `mcptest` import it (rule 16). |
 | `internal/auth` | internal | `<config>/auth.json` in Pi's shape, owner-only and locked for every change, and Pi's credential order (0005-PLAN F4-3a); its OAuth logins as `provider.LoginStore`, each provider's refreshes under their own lock (0005-PLAN F4-3b), the issued OAuth clients in `<state>/clients.json` (`Clients`, which `ClientLogins` gives a sign-in as `provider.ClientStore`), and the host id in `<state>/host-id` (`HostID`), placed through an owner-only temporary file renamed under `<state>/host-id.lock` by the caller that finds the file still absent or empty, so two callers keep one id and an empty file left by an interrupted write is replaced (0052-MADR D4's note of 2026-11-21). `clients.json`'s changes are read and written under `clients.json.lock`. `Migrate` is the one-time migration of `auth.json` (0052-MADR D9): it reads the file without a lock and, only when there is work, takes `auth.json.lock`, reads again, backs the file up to an owner-only `auth.json.bak-<UTC>` beside it, drops each OAuth entry's dormant `key` and `workspace` while keeping every other member's bytes, adopts the ChatGPT plan entry's host id and client into the state directory, and, after releasing the lock, carries the old `chatgptPlanBackground` setting into the plan consent. It reaches `llm/provider` only through the hooks `internal/cli` gives it (`PlanSession`, `CarryConsent`), and an `auth.json` it cannot read is `ErrUnreadable`. |
 | `internal/config` | internal | Settings: a commented `settings.yaml` from an embedded template, layered global, project (trusted) and `--set`, edited in place; the JSON Schema. `permissions.rules` is a list whose layers are joined, not replaced, and which `AppendRule` and `RemoveRule` edit in place; the `subagents.*` lists of strings (`KindList`) are replaced by a later layer, set from a file or `--set` but not by `gobble config set`, and a project's `subagents.models` narrows the owner's instead (0076-MADR R306 to R308). `images.autoResize` defaults to true and is read per session (0036-MADR D8). `modelData.refreshHours` (24, at most 8,760) and `modelData.warnDays` (7, at most 3,650) are global, read at process start; 0 turns each off (0072-MADR D11). |
 | `internal/config/genschema` | internal | The command that writes the settings' JSON Schema, `internal/config/testdata/settings.schema.json`. |
@@ -198,6 +199,11 @@ package only a test imports has its closure checked too:
 12. Only `acpserver`, `acpclient/...` and `internal/cli/...` import `acpext` (0042-MADR D4).
 13. `internal/config` imports no `subagent`, and `internal/modelmatch`, the `subagents.models` rule both share, imports only
     the standard library (0076-MADR R321).
+
+Rule 16 keeps `internal/testwait`, the tests' hang guard, to tests: no non-test code imports it except
+`acpclient/acptest` and `mcpclient/mcptest` themselves, and a package below either is refused; `_test.go` files may
+([0095-MADR](decisions/0095-MADR-wall-clock-free-tests.md) R41). Rules 14 and 15 are listed in `internal/archtest`'s
+package comment.
 
 `golangci-lint` keeps `encoding/json` (v1) out of every file, tests included, by `depguard`, and v2's
 `Marshal`, `MarshalWrite`, `MarshalEncode`, `Unmarshal`, `UnmarshalRead` and `UnmarshalDecode` out of non-test
@@ -249,6 +255,9 @@ and no `tool` directive: its gates run the root's tools.
   report says to fix the advisory's package name. To have an advisory matched, write its package name as the
   module path. `make probe-conhost`, `make probe-conpty`, `make probe-pty` and `make completion-shells` run checks
   that need a console, a pseudo console, a pseudo-terminal or the real shells.
+- `make check-wallclock-plant`: the load-plant harness's self-test, outside `preflight` and CI because a real 10 ms
+  window under CPU load decides it; a pre-push host step on the macOS host ([0095-MADR](decisions/0095-MADR-wall-clock-free-tests.md)
+  R42). `make check-wallclock-scripts`, in `preflight`, fails if `preflight` would run it.
 - `make check-test-isolation`: the tests of both modules again, outside `preflight`. Every file a test was found to read
   from above its temp root (`AGENTS.md`, `.agents/skills`, `.git`, a `.gitignore` of `*`) is planted above two temp
   roots of 130 characters or more, one for `TMPDIR`, `TMP` and `TEMP` and one for `GOTMPDIR`. It fails on any failing

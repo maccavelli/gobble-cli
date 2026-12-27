@@ -1,0 +1,20 @@
+{
+  "classes": [
+    ["pkg/sites_test.go", "TestWindow", "case <-time.After(50 * time.Millisecond): // nothing within the window", null, ["A", "no notice within 50 ms", "", "S", ""]],
+    ["pkg/sites_test.go", "TestTimer", "if d := time.Since(start); d > 2*time.Second {", null, ["D", "took under 2 s", "", "S", ""]],
+    ["pkg/sites_test.go", "TestPoll", "time.Sleep(5 * time.Millisecond)", null, ["C", "poll interval", "", "", ""]],
+    ["pkg/sites_test.go", "fakeServe", "time.Sleep(10 * time.Millisecond)", null, ["F", "fixture latency", "", "", ""]],
+    ["pkg/sites_test.go", "removeBuildDir", "deadline := time.Now().Add(window)", null, ["I", "build-directory retry", "", "", ""]],
+    ["pkg/sites_test.go", "TestEnv", "t.Setenv(\"FIXTURE_DELAY\", \"1500ms\")", null, ["F", "a fixture delay", "", "", ""]],
+    ["pkg/sites_test.go", "TestEnv", "_ = exec.Command(\"sh\", \"-c\", \"sleep 30\")", null, ["C", "child lifetime", "", "", ""]],
+    ["pkg/sites_test.go", "TestTwice", "case <-time.After(5 * time.Second):", 0, ["B-risk", "first", "", "S", ""]],
+    ["pkg/sites_test.go", "TestTwice", "case <-time.After(5 * time.Second):", 1, ["A", "second: nothing within 5 s", "", "S", ""]],
+    ["pkg/sites_test.go", "TestPlanned", "if d := time.Since(time.Time{}); d < 0 {", null, ["D", "a planned T1 site", "synctest.Test (fixture)", "S", ""]]
+  ],
+  "extra": [
+    ["pkg/sites_test.go", "took > 100*time.Millisecond", "A", "under 100 ms", "", "S", ""]
+  ],
+  "probe_files": ["pkg/pty_unix_test.go"],
+  "t1_planned": [],
+  "keep": []
+}
