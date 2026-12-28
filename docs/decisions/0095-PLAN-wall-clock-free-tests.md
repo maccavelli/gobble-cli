@@ -1252,3 +1252,137 @@ on `sweep-p2` as `d28f785` (the global hook wrote the message). No blocker and n
 **Landing (2026-12-27).** Landed on main as `20fbd08` (cherry-picked from `d28f785`); code review: APPROVE. The only conflict was `scripts/wallclock_survey.py`'s CLASSES table, resolved by keeping both sides' deletions and P1's re-classed X rows. `go vet ./...` exit 0. G6: the landed phases' files have no unreviewed sites; module total 191 FAIL lines remain for P3, P4 and P7 (233 before P2).
 
 **Follow-up (review note, not built).** The `internal/cli/term/cancelin.go` doc should say the `Closed` hook runs under `g.mu` and must not block.
+
+### P6, pass 1 (2026-12-27)
+
+Stream D, in a scratch clone at `533a3f1` (P0 committed), branch `sweep-p6`, commit `f282f82`. The stream check at the
+start: the shared tree's `git status --porcelain` showed only 0090's drafts (` M docs/README.md`,
+`?? docs/decisions/0090-MADR-*`, `?? docs/decisions/0090-PLAN-*`); no P6 file was in the way. Logs are under the stream's
+scratch directory, written `<scratch>` here.
+
+**Sites converted (21: A 5, D 2, B-risk 9, B-ok 1, and the four N sites that went with them).**
+
+1. Step 1 (R18, R24, T3). `mcpclient/proc_test.go`: `TestStopStubbornServer`, `TestStopGraceOption` and
+   `TestStopPoliteServer` run their stop on a fake clock, `stopClock`, a `proctree.FakeClock` that also records each
+   timer's duration. The test checks that the stop asked for the option's timings (StopGrace, then on Unix StopTimeout as
+   the ladder's grace), advances by exactly those amounts once each timer is the only one pending, and checks the steps
+   (close-stdin, then stop-tree) and, on Unix, the ladder (SIGTERM, SIGCONT, SIGKILL, then reap). Polite: Close returns
+   on a clock that never moves. `goneWithin` is now `allGone`, a `testwait.Until` on each pid. `TestStopGraceOption`'s
+   StopTimeout is now 20 ms, not 10 ms, so that a swap of the two options fails.
+2. Step 2 (R1, T5). `mcpclient/fixture_0087_test.go`: the exit tool's goroutine exits once its answer has been written.
+   The server's stdout is now `answerWriter`, which closes `sent` after the `Write` holding the answer has returned. go-sdk
+   writes each message, newline included, in one `Write`, and the pipe keeps that data after the server exits. This
+   replaces the 100 ms sleep. The 0087 blocked-write fixtures (`stallReader`, `gatedStdin`, `firstByte`) are unchanged.
+3. Step 3 (R1, T4 + T9). `mcpclient/manager_test.go` `TestCallTimeout`: the tool now sleeps for a day, and the result
+   arrives through `testwait.For`. The 3 s bound is gone.
+4. Step 4 (R18, R24, T3). `tool/builtin/shell_test.go` `TestBashTimeoutStopsTheTree`: the command's timeout runs on the
+   fake clock, which the test advances only after the background subshell has started. The subshell waits for a file that
+   is never created. Before the advance, a non-blocking check confirms the call has not returned. Afterwards the test
+   checks the stopped text, checks that proctree's `reap` fired before the call returned (End reaps synchronously only
+   once the tree is empty), and checks that no survivor note appears. The :89, :90 and :96 sites are converted.
+   `TestBashCancel` (:125) waits on `testwait.For`; its 200 ms cancel trigger is C (T0).
+5. Step 5 (R1, T4). `tool/builtin/read_test.go`: `runBounded` takes the hang-guard form, with no deadline parameter and
+   no `took`. `TestReadRefusesFIFO`: no writer ever opens the FIFO, so a blocking open never returns, and the result coming
+   back at all proves the open did not block. After the result, `noReaderWaits` makes a non-blocking write open, which
+   must fail with ENXIO, proving that no read of the FIFO is still parked in its open. The 100 ms bound is gone. See note 1.
+6. Step 6 (R15, T9). `internal/proctree/tree_test.go` `gone`, `mcpclient/regular_test.go` `within` (now `returns`) and
+   `tool/builtin/fileops_test.go:231` (`testwait.Context`) take the hang-guard form. `fileops_test.go:147`
+   (`TestMovesDoNotDeadlock`, B-ok, R6) now uses `testwait.For`; see note 2.
+
+**Survey (G6).** `python3 scripts/wallclock_survey.py --check --files <the 10 P6 files>`: exit 0, 14 sites (C 12, N 2).
+The whole module: 568 sites (A 64, D 38, B-risk 105, B-ok 65, C 94, F 8, N 79, I 4, P 44, X 67), down 21 from P0's 589.
+`scripts/test_wallclock_survey.py`: 11 of 11. Table edits cover this stream's files only: 22 CLASSES entries removed,
+two changed (the `TestCallTimeout` failure text, N; the new subshell command line, C), and the one EXTRA entry for
+`read_test.go` removed (note 3).
+
+**Plants: 13 of 13 caught** (`<scratch>/plants-p6b.json`, go-shared `6597b8c`, `run-heavy` on this macOS machine, exit
+0, `plants: 13 run, 13 caught, 0 not caught`; log `<scratch>/plants-p6b.log`):
+
+| Plant | Row | Break | Caught by |
+| :--- | :--- | :--- | :--- |
+| P6-G | R18 | the grace option ignored (`grace: stdinGrace`) | `proc_test.go:187: [R18] the stop's timers are [500ms], want [10ms 20ms] first` |
+| P6-K | R18 | no SIGKILL after the grace (`tree_unix.go` ladder) | `proc_test.go:165: testwait: Close of the stubborn server: the hang deadline came` |
+| P6-T | R24 | the timeout kills only the leader, not the tree | `shell_test.go:127: the call returned before the stop reaped the command: the tree was not empty` |
+| P6-A | R1 | the server exits before its answer is written | `stop_0087_test.go:270: [R1] the exit tool's answer was lost` |
+| P6-C | R1 | the call's timeout ignored (`WithCancel`) | `manager_test.go:198: testwait: the call's timeout result: the hang deadline came` |
+| P6-F | R1 | a blocking FIFO open (`nonblock` dropped) | `read_test.go:370: testwait: read {"path":"pipe"}: the hang deadline came` |
+| H1 | R15 | `allGone`'s pid never exits | `proc_test.go:205: testwait: the server (pid N) to exit after Close` |
+| H2 | R15 | `returns`' f never returns | `regular_test.go:57: testwait: Load of a FIFO` |
+| H3 | R15 | `gone`'s pid never exits | `tree_test.go:95: testwait: grandchild N to exit after Kill` |
+| H4 | R15 | `runBounded`'s result never sent | `grep_test.go:15: testwait: grep {"pattern":"hit"}` |
+| H5 | R15 | the cancel ignored in `runShell` | `shell_test.go:154: testwait: the cancelled command's end` |
+| H6 | R15 | the moves' done never closed | `fileops_test.go:145: testwait: opposite moves to finish` |
+| H7 | R15 | copy into itself not refused | `--- FAIL: TestCopyIntoItselfRealPath (25.13s)` (the guard's context fired) |
+
+The first plants run (`<scratch>/plants-p6.json`, 3 of 13 caught) had a defect in the plants file, not in the code.
+plant.py runs the whole package and judges every failure, so the neighbouring tests that also failed under a plant (for
+example `TestNormalEndLaddersLeftMember_0087`'s `[R7]`) counted against the row. The second file uses command plants
+filtered with `-run`. That run also found that P6-A failed nothing; see note 4.
+
+**Load plants.** LP1 and LP2 (`scripts/wallclock_plant.py`, 17 tests): the Linux machine 34 of 34 PASS
+(`<scratch>/lp12-linux.log`), this macOS machine 34 of 34 PASS (`<scratch>/lp12-macos.log`). LP3 (a delay on the far side
+of each sync point, on scratch clones, `<scratch>/lp3.py`): 18 cases as expected. The base is red and the converted test
+green for the stop grace and polite stop (1.5 s before stdin's close), the stubborn stop, the call timeout (3 s after
+the call), the FIFO read (150 ms before the open), the bash timeout and the bash cancel (6 s before `End`), and the exit
+tool (250 ms before the answer, with the base given note 4's answer check). Logs: `<scratch>/lp3.log`,
+`<scratch>/lp3-r1.log`. The first LP3 run's base exit case passed (15 of 16 as expected), because the base test never
+checked the answer (note 4).
+
+**Gates.**
+
+| Gate | Host | Command | Exit |
+| :--- | :--- | :--- | :--- |
+| G1 race | the Linux machine | `run-on-host --need linux --no-wsl --race -- env GOMAXPROCS=2 CGO_ENABLED=1 go test -race -count=50 -timeout 30m -run '<17 changed tests>' ./mcpclient/ ./tool/builtin/ ./internal/proctree/` | 0 (198 s, 26 s, 4 s); after note 4's line, `TestMCPServerExitLaddersMembers_0087` again: 0 |
+| G3 Windows | the Windows laptop | `run-on-host --host <laptop> --with-git -- sh -c 'go test -count=50 -timeout 30m -v -run "<17 tests>" ...'` | 0: 11 tests passed 50 times each; the 6 FIFO or Unix-only tests skipped by design |
+| (extra) race | the Windows laptop | the G1 command, which `--need any --race` placed there | 0; not counted as G1, which needs Linux or macOS |
+| G4 | as above | LP1, LP2, LP3, plants | all as expected |
+| G6 | this macOS machine | survey `--check` on the 10 files | 0 |
+| pre-add | this macOS machine | `make pre-add-check FILES="<10 .go files and the survey>"` | 0 (`10 file(s) clean`) |
+| vet | this macOS machine | `GOOS=darwin\|linux (CGO_ENABLED=0)\|windows go vet` on the 3 packages | 0, 0, 0 |
+| lint | this macOS machine | `GOOS=darwin\|linux\|windows golangci-lint run --config .golangci.yml` on the 3 packages | 0, 0, 0 (`0 issues.`) |
+| tidy | this macOS machine | `go mod tidy -diff` | 0, no diff |
+| archtest | this macOS machine | `go test -count=1 ./internal/archtest/...` | 0 |
+| packages | this macOS machine | `go test -count=1 ./mcpclient/... ./tool/builtin/ ./internal/proctree/` on the final tree | 0 |
+
+G2 (the macOS race run) and G5 (full-module suites, `make race`, `make preflight`) were not run. The brief asked for one
+race host, Linux or macOS, and the program rule of 2026-12-20 keeps full-module runs for the pre-push host run. The
+Linux LP1/LP2 run and the G3 run came before note 4's one-line assertion; the macOS LP1/LP2 run, the plants and the
+later Linux race run came after it.
+
+**Notes (no decision changed; for the coordinator's review).**
+
+1. Step 5 names "a read-path hook". gobble has no read-path hook in `tool/builtin`, and adding one to product code
+   would be a new seam, which R33 and the Scope's seam list do not hold. The test proves the claim without a hook: the
+   result coming back at all, then a non-blocking writer open that must fail with ENXIO. P6-F catches a blocking open.
+2. `fileops_test.go:147` (B-ok) is not named in P6's steps. R6 and G6 cover it, and it sits in a P6 file.
+3. Two files outside P6's step text were edited, both inside P6's packages and touched by no other stream:
+   `tool/builtin/grep_test.go`, whose two `runBounded` calls drop their bound argument, the only change there; and the
+   survey's EXTRA entry for `read_test.go`, whose site is gone, so G6 would otherwise fail with "EXTRA missing". The
+   brief allowed only CLASSES entries; the PLAN allows "the entries for its own files".
+4. `mcpclient/stop_0087_test.go` `TestMCPServerExitLaddersMembers_0087` gains one assertion: the exit tool's answer
+   must arrive (`[R1]`). Without it, no test could catch R1's DP "the answer dropped on exit". P6-A failed nothing until
+   this line was added, and the old 100 ms window could not be shown red at the base.
+
+### P6, pass 2 (2026-12-27)
+
+Rebased `sweep-p6` onto gobble main 2df92e1 with no conflict. Review fix: `TestBashCancel` (tool/builtin/shell_test.go)
+now runs `: > started; until [ -e never ]; do sleep 1; done`, a wait for a file the test never creates, so only the stop
+can end it. The 200 ms `AfterFunc` is gone: the test cancels once `started` exists. Its survey row moved with it (old
+AfterFunc row removed, new C row for the command).
+
+Plant (scratch copy, not the tree): in shell.go's `ctx.Done()` case, add `<-tree.Exit()` so a cancel does not stop the
+command. `go test -timeout 30s -run 'TestBashCancel$'` failed, exit 1, at 25 s: "testwait: the cancelled command's
+end: the hang deadline came". The copy was deleted.
+
+| Gate | Host | Result |
+| --- | --- | --- |
+| race `-count=50 GOMAXPROCS=2`, TestBashCancel + TestBashTimeoutStopsTheTree | `<linux-host>` | 0 (13 s) |
+| Windows `-count=50`, same two tests | the Windows laptop | 0 |
+| G6 survey `--check` on the 10 files | this Mac | 0 (first run 1: stale AfterFunc row, new line unreviewed; both fixed) |
+| pre-add, vet and lint darwin/linux (CGO_ENABLED=0)/windows, tidy, archtest, tool/builtin tests | this Mac | all 0 |
+
+New commit: f7566a1.
+
+**Landing (2026-12-27).** Landed on main as `55b2bbd` (pass 1) and `70bf48e` (pass 2, which rebased onto gobble main `2df92e1`). Code review: pass 1 found one Important issue, fixed in pass 2; pass 2 APPROVE.
+
+**Pass 1 review notes accepted.** (a) is note 1 (the read-path hook is not built; the ENXIO check proves the claim); (b) is note 2 (`fileops_test.go:147` is a B-ok site covered by R6 and G6); (c) is note 3 (the two out-of-step edits in `grep_test.go` and the survey's `EXTRA` row for `read_test.go`); (d) is note 4 (the answer assertion in `TestMCPServerExitLaddersMembers_0087`). All four are accepted by review as written.
