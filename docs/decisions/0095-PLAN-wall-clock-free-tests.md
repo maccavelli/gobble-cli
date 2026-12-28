@@ -986,3 +986,269 @@ and P7 steps 3.1, 3.3, 3.4 and 3.5 above:
 `g.Until(f, "a condition that already holds", func() bool { return true })`) is vacuous: its condition already holds, so it
 cannot fail on the path it names. `TestWaitReadyAtDeadline/Until` covers that path. Fold it into a later `internal/testwait`
 pass, or drop the leg.
+
+### P1, pass 1 (2026-12-27)
+
+Stream A, scratch clone on branch `sweep-p1` from `533a3f1`; one commit (`7fa4b6c`). Gates ran on the macOS machine through
+`run-heavy`.
+
+**Sites converted (34 in 6 files: A 10, D 11, B-risk 10, C 3).**
+
+* `internal/cli/term/resize_test.go`, `TestPollSizeNotices` (R16, T1): in a bubble; `synctest.Wait` follows each change and
+  each sleep; sleeps of 23, 8 and 8 ms, none a multiple of the 5 ms poll; the notice is taken with `g.For`.
+* `internal/cli/term/consolein_test.go` (R17, T1, R15): every stub test runs in `consoleBubble` (a helper in that file) with
+  a Guard made before the bubble. `waitStarted`, `give` and `result` take the Guard (`g.For`, `g.Context`). Exact virtual
+  bounds: `TestConsoleRuleOnlyOnAConsole` d == 0, `TestConsoleNoMarkWithoutWaitingRead` and `TestConsoleWaitBound`
+  d == `MarkWait`; `TestConsoleWaitsForLateMark` uses `synctest.Wait` and non-blocking checks in place of the 2 s window.
+* `internal/cli/term/flush_test.go`, `resize_unix_test.go` (R15): `testwait.For`.
+* `internal/cli/editor/resize_test.go` (T1): `resizeRun`, `TestReprintOnSettle`, `TestReprintFramesKeepThePrompt` and
+  `TestResizesReprintOnce` in bubbles; sleeps before the first draw became `synctest.Wait`; the 3 s polls became
+  `g.Until` (with `synctest.Wait` in the condition); the 20 ms typed-ahead sleep became a hand-off (the editor's reply is
+  held until `synctest.Wait` shows the key was taken). Helpers `resizeBubble` and `reprintSession.untilScreen` are in that
+  file. The key feeds are closed in cleanup so the input reader goroutine ends with the bubble.
+* `internal/cli/reprint_test.go` (T4, T1): the two line-session tests wait for the prompt (`nextPromptDrawn`) and for the
+  reprint's clear plus the end of its synchronized update (`reprintWritten`) in place of the 200 ms and 100 ms sleeps; the two
+  view tests run in bubbles.
+* `scripts/wallclock_survey.py`: `CLASSES` entries only (26 entries for gone sites dropped, 5 D entries moved to X, one X
+  entry added), plus the 3 `EXTRA` rows for the consolein comparisons that no longer exist (see deviation 1).
+
+**Verification (this macOS machine).**
+
+* G2: `run-heavy -- env GOMAXPROCS=2 go test -race -count=50 -timeout 30m -run '<changed tests>' ./internal/cli/term ./internal/cli/editor ./internal/cli`: exit 0.
+* G6: `python3 scripts/wallclock_survey.py --check --files <6 files>`: exit 0, 10 sites, all X.
+* Plants (go-shared `plant.py`, scratch clone, 19 plants, command plants `go test -run ^Test$`): 19 caught. R16 DP1 (notice on
+  every tick) "noticed a resize while the size stood still"; R16 DP2 (never notify) guard "a resize notice"; R17 `MarkWait`
+  ignored, three tests, "after 0s of virtual time" / "before the late mark"; pipe waits for a mark, "an empty read was excused";
+  stub read never starts, guard "a read of the console to start"; `FlushInput` blocks and SIGWINCH ignored, guard fires at
+  the 20 s test timeout minus 5 s; reprint on every resize "3 reprints, want 1"; reprint never settles (two tests) guard
+  "the screen to show"; no redraw on resize (three tests) guard "the line laid out at 43"; view reprints mid-line "reprinted in
+  the middle of a line"; late reprint not handed "handed to the editor 0 times"; line session never reprints (two tests)
+  "condition not met within 5 s".
+* LP3: at the base, a 30 ms real sleep before the poller's size call turns the old test red (`resize_test.go:48: two resizes
+  made while a notice waited gave two notices`). The new test under a real CPU delay at the same place passes. A planted
+  virtual `time.Sleep` fails it, by design: it changes the bubble's own timeline.
+* LP1 and LP2 (`scripts/wallclock_plant.py --race`, 17 tests): 34 run, 34 passed.
+* pre-add, `make pre-add-check`: exit 0. vet and golangci-lint over `./internal/cli/...`: darwin 0, windows 0, linux 0 (with
+  `CGO_ENABLED=0`; the first linux run without it failed in `runtime/cgo` on this machine, not in the code). `go mod tidy`:
+  exit 0, `go.mod` and `go.sum` unchanged. `make archtest`: exit 0. `make check-wallclock-scripts`: exit 0.
+
+**Deviations.**
+
+1. The 3 `EXTRA` rows for the three `consolein_test.go` comparison sites (`d >= MarkWait`, `d < MarkWait`, the 100/500 ms
+   window) were removed from `scripts/wallclock_survey.py`: those comparisons no longer exist and `--check` fails on a
+   missing `EXTRA` site. `EXTRA` is a data table, not script logic; no logic changed. The coordinator may rule otherwise.
+2. G6 prints "re-check: X not in a bubble" for two sleeps in `consolein_test.go` (`TestConsoleWaitsForLateMark`,
+   `TestConsoleWaitBound`): the bubble is opened by `consoleBubble`, which the survey does not see through. It is a listing
+   to read, not a failure (exit 0); both sleeps are inside the bubble.
+3. `TestResizesReprintOnce` and the unconverted-by-bubble `TestReprintOnSettle` keep `t.Setenv` outside the bubble; no change
+   in behaviour.
+
+**Follow-ups.** None outside the record's rows. The Windows-native and Linux runs of these tests (G1, G3) belong to the
+pre-push host run.
+
+**Landing (2026-12-27).** Landed on main as `7fa4b6c`; code review: APPROVE. G6 for this phase: the landed phases' files have no unreviewed sites; the module total (191 FAIL lines after P2 landed) remains for P3, P4 and P7.
+
+**Follow-ups (review notes, not built).**
+
+* `internal/cli/reprint_test.go:274`: the comment should say which prompt it waits for.
+* Line-session waits still use `waitUntil`'s 5 s real bound until P3.
+* G6's re-check reports `X not in a bubble` for `internal/cli/term/consolein_test.go:274` (`TestConsoleWaitsForLateMark`) and `:315` (`TestConsoleWaitBound`), on main before and after P2. Fix the row classification or the bubble detection in a later pass.
+
+### P5, pass 1 (2026-12-27)
+
+Stream C, built in a scratch clone on branch `sweep-p5` from `533a3f1`. No deviation changed a decision.
+
+**Seam S3 (R28).** `internal/fsx/glob.go`: `matchSegs` counts the table cells it fills and, when a test has set the unexported
+`globStepSink` (an `atomic.Pointer[atomic.Int64]`, nil in production), adds the count once at its end: one atomic load in
+production, no other change. The constant set against the base matcher: it fills exactly pattern segments times (name segments
+plus 1) cells (for the four `TestGlobLinear` cases: 64, 64, 546, 546 at the base), so the test asserts steps at most
+`len(segs) * (nameSegments+1)`, and that the count is not zero.
+
+**Sites converted (survey at the base: A 5, D 7, B-risk 12, B-ok 1).**
+
+* R20/R28 `TestGlobLinear`: step count (T6).
+* R23 `TestReplaceFileNotTransient`: `renameWindow` an hour (T2); the elapsed assertion is gone, the hang guard names a retry.
+* R1 `TestWriteIsAtomic`: the reader runs until the writes end and each write waits for two more reads (T6, count not time);
+  `renameWindow` an hour, because on Windows a hammering reader starved a write past the 2 s window under LP1 (seen failing,
+  then fixed; LP1 passes on Windows after it).
+* R1 `TestLockSerialises`: waits for the waiter to queue (`refs == 2`), then a non-blocking check (T4), plus an `early` flag set
+  by the waiter against the holder's release.
+* R3/R25 in bubbles (T1): `TestCreateNewTempRemoval_0079/transient_forever` (63 ms and 7 removals, exact),
+  `TestReadRegularFileRetryLoop` (exact virtual wait per case: 3 ms, 63 ms, 1 ms, 1 ms, 0; R4), `TestLockRetries`,
+  `TestLockOutlastsPiBudget`, `TestLockDeadline` (exactly `Deadline`), `TestLogins_LockRefreshHeldWithDoneContext` (no virtual
+  time at all). Each runs the call in a goroutine behind a `testwait.Guard` made before the bubble.
+* R14/R4 Windows: `holdBriefly` callers in a bubble (wait at least 100 ms virtual), `TestReplaceFileGivesUp` (exactly 63 ms).
+* R15/R5/R6 hang guard: `bounded` (fsx), `within` (config, permission), `openUnlocked` and the three `fileclosed` selects
+  (`closedBound` removed), `TestLoadRefusesFIFO`, `TestRefreshLockSeparate` (guard context), `TestLockPair`.
+* Bubble leak protection (not in the PLAN's text): a call the guard gave up on, with no context of its own, would keep a bubble
+  alive for ever; the stubs for the removal, the open and the Windows reader end it when the bubble's test ends. Without it the
+  deadline-ignored plant for `CreateNew` hung to `-timeout`.
+
+`scripts/wallclock_survey.py`: only P5's `CLASSES` entries: 18 entries for removed sites dropped, 6 now `X`.
+G6: `--check --files <P5 test files>`: exit 0, C 4, N 1, X 13.
+
+**Plants (scratch clones, go-shared `plant.py`): 20 of 20 caught** (`plants.json` in the stream's scratch directory), including
+the hang plants, which fail through the guard with its stack dump naming the wait (`-timeout 20s`). Two earlier plant designs
+were fixed (not the tests): a lock plant that crashed the binary, and four that broke other tests of their package, so they
+now break one test each. Windows plants (hand-planted on a scratch clone, run on the Windows laptop): early give-up fails
+`TestReplaceFileGivesUp` with "gave up after 31ms of virtual time; want exactly 63ms"; retry dropped fails both `holdBriefly`
+tests. LP3 (real 120 ms to 1.3 s delay on a scratch clone through `select(2)`, which a bubble does not count): base red for
+`TestGlobLinear`, `TestReplaceFileNotTransient` and `TestLockDeadline`; every converted test green.
+
+**Gates.** Linux (race, `-count=50`, `GOMAXPROCS=2`): exit 0. macOS race, same: exit 0. Windows `-count=50` plus the
+Windows-only tests: exit 0; a race run that landed on the Windows laptop also passed. Module `go test ./...` on the Windows
+laptop: exit 0. LP1 and LP2 on the macOS machine: 17 tests, all PASS in both modes (exit 0); LP1 on the Windows laptop for the
+four Windows-leg tests: PASS. Commit `8ea15a9` on `sweep-p5`. Pre-add (gofmt, golangci-lint, govulncheck): clean; vet and golangci-lint for
+darwin, linux and windows: clean; tidy unchanged; archtest ok.
+
+**Not done.** `internal/fsx/read_windows_test.go` only lost the deadline argument of `bounded`; `TestReadRegularFileSurvivesAHeldHandle`
+was not otherwise touched (its open seam closes the holder). The Linux-host LP1/LP2 run queued 30 minutes behind other streams
+and was cancelled; LP1 and LP2 ran on this macOS machine (and LP1 on Windows).
+
+**Landing (2026-12-27).** Landed on main as `2df92e1`; code review: APPROVE. G6 for this phase: the landed phases' files have no unreviewed sites; the module total (191 FAIL lines after P2 landed) remains for P3, P4 and P7.
+
+**Deviation note.** `TestWriteIsAtomic`'s `renameWindow` of 1 h goes beyond P5 step 2, which names T6 only.
+
+**Follow-ups (review notes, not built).**
+
+* `internal/fsx/workspace_test.go` ~:218-224: the comment claims a hang guard covers `w.WriteFile`; it is `-timeout` that does.
+* `internal/fsx/workspace_test.go` ~:271: the `n < 40` check cannot fail.
+
+### P2, pass 1 (2026-12-27)
+
+Stream B (the parallel-streams amendment). Base `533a3f1`, built in a scratch clone on the branch `sweep-p2`. Heavy runs
+went to the Linux machine through `run-on-host --host <linux-host> --with-git`, one at a time in its queue; vet, lint,
+pre-add, tidy, archtest and G6 ran on this macOS machine, which is light. Log paths are under the stream's scratch
+directory, written `<scratch>` here. Nothing in the PLAN, the MADR or `docs/README.md` was edited.
+
+**Sites.** G6 at the base over P2's files listed 41 gated sites: A 26, D 1, B-risk 11, B-ok 3 (`<scratch>/survey-base.tsv`),
+the PLAN's A 26, D 1, B-risk 11, plus three B-ok sites: `term/cancelin_test.go` `TestCancelableWakePipe` (10 s) and
+`TestCancelableConcurrent` (10 s), and `login_test.go` `waitDone` (10 s). All 41 are converted. One more B-ok site joined
+the phase because S7's stub lives in `internal/cli/line_test.go`, which step 6 therefore edits: the line harness's
+`wait` (10 s), converted to the hang guard under R6. Two C sites were converted as well, because the converted test
+needs the read to have started before its bound ends: `gated_unix_test.go` `TestCancelableTimedWait`'s 50 ms timed wait
+became an event-ended bound, and `term/cancelin_test.go` `TestCancelableConcurrent`'s 10 ms poll went with its 10 s
+bound. `scripts/wallclock_survey.py`: the 45 `CLASSES` entries that matched no site after the conversion removed (the converted sites, and the C entries of
+the polls and the timed wait that went with them), and
+`TestOwedLFAfterADelay`'s 700 ms sleep, now inside `synctest.Test`, re-classed X. Nothing else in the script changed.
+
+**Seams.**
+
+* S2 (R27), `internal/cli/term/cancelin.go` and `cancelin_unix.go`: `GatedOptions` gains `Waiting func(fds []int)`,
+  called before each wait with the descriptors it waits on (the terminal and the wake pipe with the gate open, the wake
+  pipe alone with it closed), and `Closed func(took bool)`, called by `Close` once the waiter has left any wait that
+  includes the terminal, with what `Close` reports: the drop's completion. Both nil in production; `cancelin_other.go`
+  is unchanged.
+* S1 (R26), `internal/cli/permission.go`: `askReadBound(ctx, at, timed)` makes the read context for both the asker's
+  deadline (`context.WithDeadline(ctx, at)`) and the decoder's Esc timeout (`context.WithTimeout(ctx,
+  termkey.DefaultEscTimeout)`), as `askOn` did inline; `askOn` calls it when `a.Timeout()` is set or the decoder is
+  pending, the same two cases.
+* S7 (R32), test code only, `internal/cli/line_test.go`: the harness counts the bytes written to the session's input
+  (`pressedKeys`, counted before each write) and read from it; a read that starts with all of them taken (or, over a
+  terminal queue, with the queue empty) blocks until the next press, and the stub records stderr as it was then.
+  `parkedAt(want)` waits, through the hang guard, for the first such read after `want` was written. The session writes
+  before it asks for the read, so whatever followed the prompt is in that snapshot. No product code hid the block.
+
+**Patterns, by step.** Step 1: the term tests wait for `Waiting` events, check at the event that the wake pipe is empty
+(so the wait blocks) and, after a close, that the next wait is on the wake pipe alone, then check at once; a close during
+a read waits for the event "`Close` is blocked on the reader's lock", read from the goroutines' stacks, and `Closed`
+proves it returned after the read. Step 2: `gated_unix_test.go` uses the same events through `gateSeams`; each event
+carries the read(2) count and a sequence number, so a wait is told from an earlier read's. Step 3: the S1 test replaces
+`askReadBound` with a bound the test ends as a deadline does (`endedBound`, `Err` `DeadlineExceeded`), ends it once that
+read waits on the terminal, and types the key once the next read waits there, after the timed read's `Close`. Step 4:
+`giveUp(t, started, read)` cancels once `started` returns: the gated reader's wait on the terminal, inline.Reader's read
+of the pipe (`pipeInput`'s third result), or `sentIn`'s read; each sleep that let a given-up read take its completion is
+`writeTaken` (a pipe's write returns only once a read took all of it); `TestOwedLFAfterADelay` runs in a bubble over
+`io.Pipe`. Step 5: the withdrawals and Ctrl+C give-ups follow `sentIn`'s read start. Step 6: `parkedAt`. Step 7: `expect`,
+`noFurtherOffer`, `lineWithin` (now `nextLine`), `waitDone`, the harness's `wait`, the term `within` (now `readOf`) and
+the 3 s read contexts take the hang guard (`testwait.For`, `Until`, `Context`); `signal_test.go:167` selects on a
+`testwait.Context`.
+
+**Found and fixed inside the pass (no decision changed).** (1) The first package run on the Linux machine hung in
+`TestCancelableWait`: the stack (SIGQUIT to the test binary) showed `parkedClosed` waiting at its `next` after a
+`clear()` had dropped the closed-gate wait that came before it. The helper now passes over waits on the terminal and
+takes the first on the wake pipe alone; `clear()` is gone. (2) The first `-race -count=50` run hung in
+`TestPermissionTimedWaitOverLayer` at `parked`: when the next read reopens the gate before the reader leaves its read(2)
+loop, no closed-gate wait comes. The test now waits for the timed read's `Close` (`closedAfter`) and the next wait on the
+terminal after it (`waitingAfter`), and skips the wake-pipe check there, where the next opening's wake can already sit.
+(3) A failure of `closeDuringRead` before its release left the read, and so `Stop`, blocked: a cleanup now releases it.
+
+**Gates.**
+
+| Gate | Command | Host | Exit |
+| :--- | :--- | :--- | :--- |
+| package, once | `go test -count=1 -timeout 10m ./internal/cli/...` | the Linux machine | 0 (`<scratch>/pkg2.log`; the first try, `pkg1.log`, hung as in (1)) |
+| G1, race | `env GOMAXPROCS=2 go test -race -count=50 -timeout 90m -run '<the 22 changed tests>' ./internal/cli/ ./internal/cli/term/` | the Linux machine | 0 (`race50b.log`: cli 47.951s, term 10.075s; the first try, `race50.log`, hung as in (2)) |
+| G1, term after (3) | `env GOMAXPROCS=2 go test -race -count=50 -timeout 30m ./internal/cli/term/` | the Linux machine | 0 (`race50term.log`, the whole package, 74.041s) |
+| race, whole packages | `env GOMAXPROCS=2 go test -race -count=1 -timeout 30m ./internal/cli/...` | the Linux machine | 0 (`racepkg.log`; the harness change reaches every line-harness test) |
+| G4, LP1 and LP2 | `python3 scripts/wallclock_plant.py <21 PKG:TEST>` | the Linux machine | 0, `42 run, 42 passed` (`lp12.log`) |
+| G4, LP3 | `<scratch>/lp3.py` cases (below) | the Linux machine | see below |
+| G4, DPs | go-shared `scripts/plant.py` (`e4deec5` on that host) over `<scratch>/plants-p2.json` | the Linux machine | below |
+| G6 | `python3 scripts/wallclock_survey.py --check --files <P2's 10 test files>` | this macOS machine | 0 (5 sites: C 3, N 1, X 1) |
+| pre-add | `make pre-add-check FILES="<the 13 changed .go files>"` | this macOS machine | 0 (`13 file(s) clean (gofmt, golangci-lint, govulncheck)`) |
+| vet | `GOOS=windows`, `CGO_ENABLED=0 GOOS=linux`, `GOOS=darwin go vet ./internal/cli/ ./internal/cli/term/` | this macOS machine | 0, 0, 0 |
+| lint | the same three with `golangci-lint run --config .golangci.yml` (v2.15.0) | this macOS machine | 0, 0, 0 (a first darwin run found `gocognit` on `TestCancelableWait` and a `SplitSeq` modernize; a first windows run found `endedBound` unused there: fixed by moving `closeDuringRead` out and `endedBound` into `gated_unix_test.go`) |
+| tidy | `go mod tidy -diff` | this macOS machine | 0, no diff |
+| archtest | `go test -count=1 ./internal/archtest/...` | this macOS machine | 0 |
+| survey self-tests | `make check-wallclock-scripts` | this macOS machine | 0 (survey 11 of 11, preflight check 2 of 2) |
+
+G2 (the macOS race run) and G3 (native Windows) are not run in this pass: stream B's gate host is the Linux machine
+(owner's rulings of 2026-12-20 and the parallel-streams amendment); the three-host run is the coordinator's, before the
+push.
+
+**LP3** (a delay on the far side of each row's sync point; `pass` must pass, `red-at-base` puts P2's test files back as
+at `533a3f1` and must fail):
+
+| Case | Delay | Result |
+| :--- | :--- | :--- |
+| LP3-R27-cli | 1500 ms before the gated wait (`cancelin_unix.go`) | PASS (cli 25.6 s) |
+| LP3-R27-term-red-at-base | the same, base `term/cancelin_test.go` | PASS: red, `cancelin_test.go:210: the read did not return within 2s` |
+| LP3-R27-term | the same, `TestCancelableWait`, `TestCancelableWakePipe`, `TestCancelableConcurrent` | FAIL: `TestCancelableConcurrent` ran into `-timeout 10m` (about 290 reads at 1.5 s each); split as below |
+| LP3-R27-term-wait-wakepipe | 1500 ms, the first two | PASS (term 18.1 s) |
+| LP3-R27-term-concurrent-250ms | 250 ms at the same place, `TestCancelableConcurrent` | stopped after 10 min: a livelock the plant makes, not a window. The delay sits after the reader has marked itself in the wait, so each of the toggler's `Close` calls shuts the gate during it and the reader always finds it shut; the 10 s bound at the base would fail the same way. The row's sync point is "every byte read", so the delay moved to the reader's loop: |
+| LP3-R27-term-concurrent-reader-20ms | 20 ms at the top of the reader's loop, before the drain | PASS (term 6.0 s) |
+| LP3-R26 | 400 ms in `askOn` before the bound is chosen | PASS |
+| LP3-R26-red-at-base | the same, base test files | PASS: red, the base test hangs (the key read with the Esc, `-timeout 60s`) |
+| LP3-giveUp-and-T1 | 250 ms in `fill` before the read of `in` | PASS |
+| LP3-S7 | 250 ms before the key prompt's, the menu's and the offer's reads | PASS |
+
+**Plants: 16 of 16 caught** (`plantsb.log`, 15 of 16, and `plantsc.log`, S7d alone, 1 of 1). Each on its own scratch
+clone, as a command plant naming its test:
+
+| Plant | Row | Break | Caught by |
+| :--- | :--- | :--- | :--- |
+| S2a | R27 | the drop skipped (`fill`) | `terminput_test.go:681: the next line = "hello", <nil>; want "next", the given-up line dropped` |
+| S2b | R27 | the wait-entered hook moved before the drain | `cancelin_test.go:221: … the read waits with a byte in the wake pipe; want it drained, so the wait blocks` |
+| S2c | R27 | the wake pipe not drained before a wait (plant 91's break) | `gated_unix_test.go:290: … the read waits with a byte in the wake pipe` |
+| S2d | R27 | `Closed` told the opposite of `Close`'s report | `gated_unix_test.go:292: the gate's close reported a read; none was made` |
+| S2e | R27 | the reader's lock let go around read(2), so `Close` does not wait for it | `cancelin_test.go:373: the close returned while a read was in progress` |
+| S1 | R26 | the Esc deadline never applied | `gated_unix_test.go:497: testwait: the read bound after the lone Esc: the awaited event never came …` (`-timeout 40s`) |
+| S7a | R32 | text written after the key prompt, before its read | `login_test.go:842: something followed the key prompt before its read` |
+| S7b | R32 | a notice written at the provider menu, before its read | `login_test.go:907: the provider menu took the keys typed with /login` |
+| S7c | R32 | the provider menu's title written before the repeated offer | `firstrun_test.go:256: the provider menu was shown 2 times before the repeated offer was answered` |
+| S7d | R32 | the typed-ahead keys kept before the repeated offer (`login.go`, `discard` removed) | `--- FAIL: TestFirstRunTypeAheadDroppedBeforeRepeatedOffer (0.06s)` (run as `/^CR$`) |
+| LF | R25 | the owed `\n` not dropped | `terminput_test.go:263: the line after a late \n = "", <nil>; want "b"` |
+| H-expect | R15 | the menu's `Number [1]: ` changed, so `expect` never holds | `firstrun_test.go:131: testwait: the provider menu: the awaited event never came …` |
+| H-nextLine | R15 | `EIO` retried as `EAGAIN`, so the line never comes | `gated_unix_test.go:902: testwait: the next line: the awaited event never came …` |
+| H-noFurtherOffer | R15 | the line session never starts | `fileaccess_0092_test.go:439: testwait: FAIL corrupt: the session's prompt: the awaited event never came …` |
+| H-signal | R15 | the console reader blocks instead of reading again | `testwait.go:307: testwait: the console read again: the awaited event never came …` |
+| H-wait | R15 | the line session never returns | `line_test.go:354: the line session did not end; …` |
+
+The first plant run (`plants.log`, 13 of 16) and the second (`plantsb.log`, 15 of 16) each had plants-file defects, not
+code defects: S2e's test, failing before its release, hung in `Stop` and lost its message (fixed in the test, (3)
+above), and H-expect, H-signal and, in the second run, S7d named a test with subtests, where the first subtest's guard
+fires near the deadline and go test's own timeout panic in the next subtest drops the buffered failure; each now names
+one subtest (`/^CR$`, `/^taken$`). S7d's second-run miss is its slow path: the kept keys answer the repeated offer, the
+offer's `[y/N]` suffix is gone before `expect` sees it, and the guard fires; its first run caught it on the fast path.
+
+**Not done.** No CHANGELOG line: the change is test code and two internal test seams, nil or identical in production
+(R33), as P0's commit also had none. No user doc names `GatedOptions` or `askOn`'s bound. `waitDone`'s and `readOf`'s
+hang path was not planted separately (each is one `testwait.For`, whose failure P0's H10 plants).
+
+**Exit.** Every P2 site converted; S1, S2 and S7 built; every row of P2 has its test; LP1 and LP2 green; LP3 green with
+the base red where the test was a window; every DP caught; G1, G6, pre-add, vet, lint, tidy and archtest green. Committed
+on `sweep-p2` as `d28f785` (the global hook wrote the message). No blocker and no open deviation.
+
+**Landing (2026-12-27).** Landed on main as `20fbd08` (cherry-picked from `d28f785`); code review: APPROVE. The only conflict was `scripts/wallclock_survey.py`'s CLASSES table, resolved by keeping both sides' deletions and P1's re-classed X rows. `go vet ./...` exit 0. G6: the landed phases' files have no unreviewed sites; module total 191 FAIL lines remain for P3, P4 and P7 (233 before P2).
+
+**Follow-up (review note, not built).** The `internal/cli/term/cancelin.go` doc should say the `Closed` hook runs under `g.mu` and must not block.
