@@ -110,13 +110,6 @@ PROBE_FILES = frozenset(
 # Comparison sites the token scan does not list (a duration compared with a
 # bound): (file, unique text in that file, class, waits for, seam, size, note).
 EXTRA = [
-    ("acpserver/minion_0076_test.go", "took := heeds.endedAt.Sub(start); took > 2*time.Second", "A",
-     "m2 cancelled <= 2s vs closeWait 5s", "setCloseWait(time.Hour) (existing var) so the wrong path hangs; "
-     "go test -timeout guards", "S", ""),
-    ("internal/cli/modeldatarun_test.go", "c != ExitOK || to.Sub(from) >= 2*time.Second", "A",
-     "exit < 2s after input end vs modelDataExitWait 5s", "modelDataExitWait=hour", "S", ""),
-    ("internal/cli/modeldatatty_unix_test.go", "c != ExitOK || to.Sub(from) >= 2*time.Second", "A",
-     "exit < 2s after Ctrl+D", "modelDataExitWait=hour", "S", ""),
     ("llm/provider/signinrun_test.go", "string(authcontract.FailureCanceled) || took > 2*time.Second", "B-risk",
      "cancel within 2s, stall forever", LB, "S", ""),
 ]
