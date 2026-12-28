@@ -1386,3 +1386,177 @@ New commit: f7566a1.
 **Landing (2026-12-27).** Landed on main as `55b2bbd` (pass 1) and `70bf48e` (pass 2, which rebased onto gobble main `2df92e1`). Code review: pass 1 found one Important issue, fixed in pass 2; pass 2 APPROVE.
 
 **Pass 1 review notes accepted.** (a) is note 1 (the read-path hook is not built; the ENXIO check proves the claim); (b) is note 2 (`fileops_test.go:147` is a B-ok site covered by R6 and G6); (c) is note 3 (the two out-of-step edits in `grep_test.go` and the survey's `EXTRA` row for `read_test.go`); (d) is note 4 (the answer assertion in `TestMCPServerExitLaddersMembers_0087`). All four are accepted by review as written.
+
+### P3, pass 1 (2026-12-27)
+
+Stream B (the parallel-streams amendment). Base `d28f785` (P2's commit), built in a scratch clone on the branch `sweep-p3`.
+Heavy runs went to the Linux machine through `run-on-host --host <linux-host> --with-git`, one at a time in its queue;
+R14's Windows-only test ran once on the native Windows laptop through `run-on-host --need windows`, because its row's
+plant can only run there. Vet, lint, pre-add, tidy, archtest and G6 ran on this macOS machine. Log paths are under the
+stream's scratch directory, written `<scratch>` here. Nothing in the PLAN, the MADR or `docs/README.md` was edited.
+
+**Sites.** G6 at the base over P3's 13 test files listed 36 gated sites (`<scratch>/survey-base.tsv`): A 5, D 8 and
+B-risk 13, as the PLAN counts them, plus 10 B-ok sites in those files (`modeldata_test.go` 4, `modeldatarun_test.go` 4,
+`modeldatatty_unix_test.go` 2), converted under R6 as P2 converted its own. All 36 are converted, with 3 C polls that
+went along with them (`waitUntil`'s, `waitRecorded`'s and `waitForCount`'s sleeps). Two negative windows that sit behind
+the removed `waitForWithin` and that the token scan does not list were converted too: `models_test.go`
+`TestModelListingRetries`'s 200 ms `noRetry`, and `choice_test.go` `TestSettledWaitsForAStaleListing`'s 200 ms
+`settledWithin`. In `scripts/wallclock_survey.py`, only P3's data entries changed: the 32 `CLASSES` entries that matched
+no site after the conversion were removed, the 5 sites now inside a bubble were re-classed X, and the 2 `EXTRA` comparison
+entries whose text is gone were removed. Whole module, from the base to this pass: 544 sites to 510; A 43 to 38, D 39 to
+31, B-risk 103 to 90, B-ok 62 to 52, C 90 to 87, X 68 to 73.
+
+**Seams.**
+
+* S4 (R29), `internal/cli/modeldata.go` `fetchAndKeepModelData`: the fetch context is `context.WithDeadline(ctx,
+  modelDataNow().Add(mode.wait()))` in place of `context.WithTimeout(ctx, mode.wait())`. In gobble `modelDataNow` is
+  `time.Now`, so the instant is the same (R33).
+* S8 (R4), `internal/cli/agent.go`: a package variable `sessionStampNow func() time.Time`, nil in gobble, is passed as
+  acpserver's existing `Options.Now`. acpserver turns nil into `time.Now`, so no acpserver file changed. Tests set it,
+  through `stampsInOrder` in `sessions_test.go`, to a clock that steps: each stamp is at least 1 ms after the one before,
+  never behind the real clock, and kept across tests. `mustRun` installs it in place of its 5 ms sleep.
+
+**Patterns, by step.**
+
+* **Step 1.** `TestEndListingsBound`, `TestEndListingsCacheBound` and `TestEndListingsRefreshBound` run in a bubble and
+  assert the bound exactly (T1). Each sets its knob to 50 ms, not the default, so a bound that ignores the knob fails.
+  `TestEndListingsWaitsForARefresh` runs in a bubble too: `synctest.Wait`, then a check made at once (T4), with
+  `refreshWaitBound` at an hour (T2). The refresh is held below the SDK's own 15 s attempt timeout.
+  * **Deviation 1, no decision changed:** this reverses P0's re-map of `oauthsessions_test.go:212` to T2. The issuer that
+    `heldIssuer` gives is now served in memory, by `issuerOnly` with a token handler, in place of `httptest`. The test
+    therefore holds no socket, R39 holds, and the survey's R39 check flags nothing. T2 with the knob at an hour could not
+    test the bound firing at all.
+  * `TestRunEndsListings`: the 100 ms "unwind" sleep becomes a held channel (T5), with `endListingsWait` at an hour (T2).
+    `parkedIn` reads every goroutine's stack and returns once the run is parked in `endListings`' select (T4).
+  * `TestModelListingRetries` counts `spawn` calls (T4). The waits through `startFact`, `startRefresh` and `waitFor` take
+    the guard; helpers used inside a bubble take a `testwait.Guard` made before it.
+* **Step 2.** `runEndACPCommand` and `runEndInteractiveCommand` run with `modelDataExitWait` at an hour, with no elapsed
+  check (T2). `:477` is now `runEndWaitingCommand`: `modelDataExitWait` at an hour and the fetch held; the test sees the run
+  parked in `endModelData` (`parkedIn`), checks that Main has not returned, releases the fetch, then asserts the copy was
+  written and the attempt recorded ok (R4, T2, T4). `timeout_120s` fixes `modelDataNow` and asserts the deadline exactly
+  (S4, T7).
+* **Step 3.** `TestModelDataRefreshCost_0072` collects until the document is freed, through `testwait.Until` (T8).
+* **Step 4.** `TestModelDataHeldWindows_0072`: each subtest runs in a bubble (R14, T1).
+* **Step 5.** S8, plus a new `TestSessionStampsInRunOrder`. It asserts that the test's clock was called and that every
+  stamp of the first run falls before every stamp of the second (T7).
+* **Step 6.** The helpers take the hang guard:
+  * `waitUntil` becomes `testwait.Until`, with the same signature. Its one caller on another goroutine,
+    `TestPrintCancelSendsSessionCancel`, now runs Main on its own goroutine and waits on the test's goroutine.
+  * `within` takes a name in place of its duration.
+  * `settled` uses `testwait.Until` over a new non-blocking `settledNow`; `settledWithin` and `waitForWithin` are gone.
+  * `waitClosed`, `waitRecorded` and `ptyScreen.waitForCount` take the guard, and the interactive case logs the screen on
+    failure through `t.Cleanup`.
+  * The inline B-risk and B-ok sites (`choice_test.go:154`, `modeldata_test.go` 6 sites, `builddir_0077_test.go:67`) use
+    `testwait.For`.
+
+**Found and fixed inside the pass (no decision changed).**
+
+1. LP1 on the Linux machine hung in `command/interactive`, while `-race -count=50` and the package run had passed. A
+   SIGQUIT and a 6-minute reproduction (`<scratch>/diag1.log`) showed the CLI still at its prompt: the Ctrl+D had been
+   lost. The test waited for "done" and for two "> ", but the echo of "hello" redraws a "> " before the reply, so the count
+   could be met while the turn still ran. The turn runs out of raw mode, where the line discipline takes Ctrl+D. This
+   window was already in the base test, which failed after 20 s instead of hanging. Fix: `ptyScreen.waitAfter` waits for
+   a "> " after "done", which only `ReadPrompt` draws, in raw mode. LP3 confirms it: a 1.5 s delay at the end of the turn
+   leaves the base red ("did not exit within 20 s of Ctrl+D") and this pass green.
+2. A failure in `TestModelListingRetries` before the release hung in its `group.Wait` cleanup, so the failure was never
+   reported (seen with plant T4-retry-early). A cleanup now releases the retry first.
+
+**Gates.**
+
+| Gate | Command | Host | Exit |
+| :--- | :--- | :--- | :--- |
+| package, once | `go test -count=1 -timeout 20m ./internal/cli/...` | the Linux machine | 0 (`pkg1.log`; again on the final tree, `pkg2.log`) |
+| G1, race | `env GOMAXPROCS=2 go test -race -count=50 -timeout 90m -run '<the 29 changed tests>' ./internal/cli/ ./internal/cli/complete/` | the Linux machine | 0 (`race50.log`: cli 344.7 s); after fixes (1) and (2): `TestModelDataRunEnd_0072` 0 (`race50b.log`), `TestModelListingRetries` 0 (`race50c.log`) |
+| race, whole packages | `env GOMAXPROCS=2 go test -race -count=1 -timeout 30m ./internal/cli/...` | the Linux machine | 0 (`racepkg.log`, with fix (1)) |
+| G4, LP1 and LP2 | `python3 scripts/wallclock_plant.py <21 PKG:TEST>` | the Linux machine | 1, 41 of 42 (`lp12.log`: LP1 `TestModelDataRunEnd_0072` hung, as in (1)); after the fixes, 0, 2 of 2 each (`lp12b.log`, `lp12c.log`) |
+| G4, LP3 | `<scratch>/work/lp3.py` (below) | the Linux machine | 10 of 11 (`lp3.log`), then 2 of 2 (`lp3b.log`) |
+| G4, DPs | go-shared `scripts/plant.py` (`e4deec5` on that host) over `<scratch>/work/plants-p3.json` | the Linux machine | 0, 23 of 23 (`plantsb.log`); the first run, `plants.log`, 18 of 23, below |
+| R14 on Windows | `<scratch>/work/lp3.py` over `win-p3.json` | the native Windows laptop | 0, 3 of 3 (`win.log`) |
+| G6 | `python3 scripts/wallclock_survey.py --check --files <P3's 13 test files>` | this macOS machine | 0 (14 sites: N 5, X 9) |
+| pre-add | `make pre-add-check FILES="<the 15 changed .go files>"` | this macOS machine | 0 (`15 file(s) clean (gofmt, golangci-lint, govulncheck)`) |
+| vet | `GOOS=darwin`, `CGO_ENABLED=0 GOOS=linux`, `GOOS=windows go vet ./internal/cli/ ./internal/cli/complete/` | this macOS machine | 0, 0, 0 |
+| lint | the same three with `golangci-lint run --config .golangci.yml` | this macOS machine | 0, 0, 0 (a first darwin run found `gocognit` 52 on `TestModelDataRunEnd_0072`; fixed by moving the command case into `runEndWaitingCommand`) |
+| tidy | `go mod tidy -diff` | this macOS machine | 0, no diff |
+| archtest | `go test -count=1 ./internal/archtest/...` | this macOS machine | 0 |
+| survey self-tests | `make check-wallclock-scripts` | this macOS machine | 0 |
+
+G2 (the macOS race run) and G3 (native Windows over every changed test) did not run in this pass: stream B's gate host
+is the Linux machine, and the three-host run is the coordinator's, before the push.
+
+**LP3.** A real delay, `nanosleep(2)`, which a bubble's clock does not see, planted on the far side of each row's sync
+point. `head` must pass; `base` is `d28f785`'s tree with the same delay and must fail.
+
+| Case | Delay | Result |
+| :--- | :--- | :--- |
+| endListings, head | 3 s after the listing wait, in `endListings` (7 tests) | PASS |
+| endListings, base | the same; `TestEndListingsBound`, `CacheBound`, `RefreshBound` | PASS: red, "endListings took 3.05 s, want the bound, 50ms"; "took 3.00 s"; "took 3.05 s, want the refresh bound" |
+| endModelData, head | 3 s at the top of `endModelData` (`TestModelDataRunEnd_0072`) | PASS |
+| endModelData, base | the same; `command/acp`, `command/interactive` | PASS: red, "3.00 s after its input ended; want 0 within 2 s"; "3.00 s after Ctrl+D; want 0 within 2 s" |
+| fetch, head | 1.5 s before `fetchModelData` (`timeout_120s`) | PASS |
+| fetch, base | the same | PASS: red, "the command's fetch had 1m58.5s; want 120 s" |
+| turn end, head | 1.5 s after `ls.turn`, before raw mode returns (`command/interactive`) | PASS |
+| turn end, base | the same | PASS: red, "did not exit within 20 s of Ctrl+D" |
+
+The first try at the turn-end case put the delay before `beforePrompt`, and the base stayed green: that is after raw mode
+is restored, where a typed Ctrl+D is kept. That led to the mechanism described in (1).
+
+**Plants: 23 of 23 caught** (`plantsb.log`). Each ran on its own scratch clone as a command plant naming its test.
+
+| Plant | Row | Break | Caught by |
+| :--- | :--- | :--- | :--- |
+| EL1 | R3 | `endListings` does not wait for the listings | `models_test.go:281: endListings took 0s, want the bound, 50ms` |
+| EL2 | R1 | the same | `models_test.go:336: Main returned … with claude's listing still unwinding` |
+| EW1, EW2 | R3 | the listing bound ignores `endListingsWait` (6 s) | `models_test.go:281` and `sdkcache_test.go:146: endListings took 6s, want the bound, 50ms` |
+| EC | R3 | the cache's close is not waited for | `sdkcache_test.go:146: endListings took 0s` |
+| ER1a | R2 | the refresh is not waited for | `oauthsessions_test.go:206: endListings returned while the refresh was blocked at the issuer` |
+| ER1b | R3 | the same | `oauthsessions_test.go:245: endListings took 0s, want the refresh bound, 50ms` |
+| ER2 | R3 | the refresh bound ignores `refreshWaitBound` (60 s) | `oauthsessions_test.go:245: endListings took 45.6s` |
+| R23a, R23b | R23 | gobble acp and the interactive CLI wait at their end | `modeldatarun_test.go:606` and `modeldatatty_unix_test.go:80: attempt … Result:failed Reason:timeout; want the cancelled refresh recorded as canceled (M84)` |
+| R4a, R4b | R4 | the exit wait is skipped (headless, models) | `modeldatarun_test.go:510: … with the refresh's fetch held; want the run to wait for its refresh` |
+| S8a | R4 | `Now: sessionStampNow` removed | `sessions_test.go:121: no session stamp came from the test's clock` |
+| S8b | R4 | equal stamps (the clock does not step) | `sessions_test.go:144: … is not before the second run's first` |
+| R29a | R29 | `mode.wait()` gives 60 s for the command | `modeldatarun_test.go:921: … deadline 09:31:00; want 09:32:00, 120 s after now` |
+| R29b | R29 | S4 reverted to `WithTimeout` | the same line, the real clock's deadline |
+| R1 | R1 | the replaced document kept alive | `modeldatahandin_test.go:82: testwait: the replaced document freed …: the awaited event never came` |
+| H-waitUntil | R21 | the prompt is never sent | `print_test.go:290: testwait: waitUntil's condition: the awaited event never came` |
+| H-within | R15 | models.json read with `os.ReadFile`, which blocks on a FIFO | `regular_test.go:48: testwait: the read of a FIFO models.json: …` |
+| H-settled | R15 | every listing counted as still listing | `choice_test.go:92: testwait: every listing ended and none shown listing: …` |
+| H-waitRecorded | R15 | the end of the attempt is not recorded | `modeldatarun_test.go:606: testwait: the cancelled refresh to record its end: …` |
+| T4-settled | R2 | no listing counted as still listing | `choice_test.go:277: settled while claude's listing ran` |
+| T4-retry-early | R2 | the retry gate ignored | `models_test.go:197: 2 spawned and 1 fetches at the start, want the first listing alone` |
+
+R14 on the Windows laptop (`win.log`): the bubbled test passes. With the rename retry dropped it fails, "the replace under
+a reader held for 200 ms: … Access is denied." With the read retry dropped it fails, "the read under a replace held for
+200 ms: … being used by another process."
+
+The first plant run (`plants.log`, 18 of 23) had 4 plants-file defects and 1 test defect:
+
+* R23a, R23b, H-settled and T4-settled did not compile: a variable was left unused.
+* T4-retry-early was caught, but its message was lost in the cleanup hang that fix (2) removes.
+
+Also, R23's break does not hang under the hour knob, as the row's DP expected. The background fetch's own 30 s deadline
+ends the refresh, so the run exits 30 s later with the attempt recorded failed, not canceled, and the test fails on that,
+every time. The plants file names that text.
+
+**Not done.**
+
+* No CHANGELOG line: test code and two seams that behave in production as before (R33), as P2.
+* `startFact`, `startRefresh`, `waitClosed` and `ptyScreen.waitForCount`/`waitAfter`'s hang path was not planted
+  separately; each is one `testwait.For` or `Until`, which P0's H10 plants.
+* `internal/cli/acp_test.go:60`, a B-ok 15 s context in `TestACPLoginOffersMenu`, is in a file that no phase's file list
+  names (not P2's or P3's). It is left as it was, for the coordinator to assign before P8.
+
+**Deviations.** One, no decision changed (deviation 1 above): `TestEndListingsRefreshBound` and
+`TestEndListingsWaitsForARefresh` take P3 step 1's T1 option over an in-memory issuer, in place of P0's re-map to T2.
+R39 holds, since no socket is opened. The coordinator should record it in the PLAN at landing, or send it back if T2 is
+wanted.
+
+**Exit.** Every P3 site converted; S4 and S8 built; every row of P3 has its test; LP1, LP2 and LP3 green, with the base
+red where the test was a window; every DP caught, R14's on the Windows laptop; G1, G6, pre-add, vet, lint, tidy and
+archtest green. Committed on `sweep-p3` as `a2d63d8` (the global hook wrote the message). No blocker.
+
+**Landing (2026-12-28).** Landed on main as `f4ab2bf` (cherry-picked from `a2d63d8`); code review: APPROVE. The only conflict was `scripts/wallclock_survey.py`'s `EXTRA` list (P3's `modeldatarun` and `modeldatatty` entries against P2's `consolein` entries) and the `CLASSES` deletions; both sides only delete or reclassify data rows, so both sides' changes were kept. `go vet ./...` exit 0. G6 over P3's 13 test files exit 0; the module-wide G6 still exits 1 until P4, P7 and P8.
+
+**Deviation 1 accepted.** Review accepted deviation 1 (the listing tests `TestEndListingsRefreshBound` and `TestEndListingsWaitsForARefresh` in a synctest bubble with an in-memory issuer, T1 in place of P0's re-map to T2) as written.
+
+**Assigned to P8.** `internal/cli/acp_test.go:60` (a B-ok 15 s context in `TestACPLoginOffersMenu`, in no phase's file list) is assigned to P8.
