@@ -3,6 +3,7 @@ package acpserver
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"maps"
 	"os"
 	"slices"
@@ -14,6 +15,7 @@ import (
 	acp "github.com/maccavelli/acp-go-sdk2"
 
 	"github.com/maccavelli/gobble-cli/acpext"
+	"github.com/maccavelli/gobble-cli/internal/testwait"
 	"github.com/maccavelli/gobble-cli/jsonx"
 	"github.com/maccavelli/gobble-cli/llm"
 	"github.com/maccavelli/gobble-cli/llm/llmtest"
@@ -440,14 +442,10 @@ func TestMinionStandIn_0089(t *testing.T) {
 			_, err := f.c.Client.CloseSession(context.WithoutCancel(t.Context()), acp.CloseSessionRequest{SessionId: f.root.id})
 			closed <- err
 		}()
-		select {
-		case err := <-closed:
-			if err != nil {
-				t.Fatalf("[BR43] the root's close: %v", err)
-			}
-		case <-time.After(defectBound):
-			t.Fatalf("[BR43] the root's close with a live stand-in did not return within %v under a closeWait of %v: it waited for the stand-in",
-				defectBound, closeWait)
+		// A close that waits for the stand-in hangs here under the hour of
+		// closeWait, and the hang guard names it (0095-MADR T9).
+		if err := testwait.For(t, "[BR43] the root's close with a live stand-in, under an hour of closeWait", closed); err != nil {
+			t.Fatalf("[BR43] the root's close: %v", err)
 		}
 		for _, e := range customs[minionEnd](f.root.log.Entries(), customMinionEnd) {
 			if e.Session == "m1" {
@@ -592,11 +590,7 @@ func closeClaimsStartWindowParentCall(t *testing.T) {
 	closeReturns(t, "BR59", b.closeAsync(t), "it waited for the run held in its start")
 	setCloseWait(t, time.Hour) // the turn's expiry, made at the run's start, does not claim it
 	let()
-	select {
-	case <-done:
-	case <-time.After(defectBound):
-		t.Fatal("[BR59] the root's prompt never answered once the start was let go")
-	}
+	testwait.For(t, "[BR59] the root's prompt's answer once the start was let go", done)
 	nodeEnded(t, "BR59", b.root, "s2")
 	if n := len(b.probeOf("s2").Requests()); n != 0 {
 		t.Errorf("[BR59,L11] the run stopped in its start made %d model call(s), want none: it never opens", n)
@@ -652,16 +646,13 @@ func (b *bgFixture) closeAsync(t *testing.T) <-chan error {
 	return done
 }
 
-// closeReturns waits up to the file's defectBound for the close's answer.
+// closeReturns waits, through the hang guard, for the close's answer
+// (0095-MADR T9).
 func closeReturns(t *testing.T, row string, done <-chan error, why string) {
 	t.Helper()
-	select {
-	case err := <-done:
-		if err != nil {
-			t.Fatalf("[%s] the root's close: %v", row, err)
-		}
-	case <-time.After(defectBound):
-		t.Fatalf("[%s] the root's close did not return within %v under a closeWait of %v: %s", row, defectBound, closeWait, why)
+	err := waitEvent(t, fmt.Sprintf("[%s] the root's close under a closeWait of %v (the defect: %s)", row, closeWait, why), done)
+	if err != nil {
+		t.Fatalf("[%s] the root's close: %v", row, err)
 	}
 }
 
@@ -1087,12 +1078,7 @@ func closeClaimsStartWindow(t *testing.T) {
 	waitClosed(t, "BR54", entered, "the start never reached hook AfterCommit")
 	closeReturns(t, "BR54", b.closeAsync(t), "it waited for the run held in its start")
 	let()
-	var got started
-	select {
-	case got = <-out:
-	case <-time.After(defectBound):
-		t.Fatalf("[BR54] the start did not return within %v once let go", defectBound)
-	}
+	got := testwait.For(t, "[BR54] the start to return once let go", out)
 	if got.err != nil {
 		t.Fatalf("[BR54] the start = %v, want its run", got.err)
 	}

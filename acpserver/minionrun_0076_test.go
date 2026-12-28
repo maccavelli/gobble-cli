@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"context"
 	"encoding/json/jsontext"
+	"fmt"
 	"io"
 	"log/slog"
 	"os"
@@ -13,11 +14,13 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	acp "github.com/maccavelli/acp-go-sdk2"
 
 	"github.com/maccavelli/gobble-cli/acpclient/acptest"
+	"github.com/maccavelli/gobble-cli/internal/testwait"
 	"github.com/maccavelli/gobble-cli/jsonx"
 	"github.com/maccavelli/gobble-cli/llm"
 	"github.com/maccavelli/gobble-cli/llm/llmtest"
@@ -113,7 +116,7 @@ func TestMinionProviderRefusals_0076(t *testing.T) {
 		r := &minionTask{a: f.a, parent: f.root}
 		var ids []string
 		for range 3 { // a slot held back would leave the next waiting
-			ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+			ctx, cancel := testwait.Context(t, "[R327] the refused start")
 			run, err := r.Start(ctx, job, nil)
 			cancel()
 			if err != nil {
@@ -201,13 +204,7 @@ func TestMinionBackground_0076(t *testing.T) {
 		// is 2, its default (0089-MADR A5, BR138, which retire R341's roots
 		// only). The minion's request is awaited on its own, not through the
 		// call's wait (R26's).
-		reqs := f.script("s2").Requests()
-		for deadline := time.Now().Add(5 * time.Second); len(reqs) == 0 && time.Now().Before(deadline); reqs = f.script("s2").Requests() {
-			time.Sleep(10 * time.Millisecond)
-		}
-		if len(reqs) == 0 {
-			t.Fatal("[R341] the minion made no request")
-		}
+		reqs := awaitRequests(t, "R341", f, "s2")
 		if !slices.Contains(offeredNames(t, "A5", reqs[0]), "minion") {
 			t.Error("[R341,A5] the depth-1 minion was not offered the minion tool at maxDepth 2")
 		}
@@ -243,7 +240,9 @@ func TestMinionRepeatGuard_0076(t *testing.T) {
 
 // stepper is a tool that reports n steps through its call's progress sink
 // while it runs, as a minion's run does, then waits pause and ends: R58's
-// wire, apart from how a minion call waits for its run (R347).
+// wire, apart from how a minion call waits for its run (R347). Its tests run
+// it in a synctest bubble, so pause and the progress timer are on the
+// bubble's clock (0095-MADR T1).
 type stepper struct {
 	n     int
 	pause time.Duration
@@ -267,17 +266,18 @@ func (s stepper) Run(_ context.Context, _ tool.Call, env tool.Env) (tool.Result,
 // often than every 250 ms, and nothing under the minion's id (0076-MADR
 // R58), over a tool that reports while it runs (R347).
 func TestMinionFallback_0076(t *testing.T) {
-	run := func(t *testing.T, s stepper) (*minionFixture, []string) {
+	run := func(t *testing.T, s stepper) (f *minionFixture, progress []string) {
 		t.Helper()
-		f := minionRoot(t, "R58", Options{Tools: []tool.Tool{s}}, llmtest.ToolCall("c1", "steps", "{}"), llmtest.Text("ok"))
-		f.rootPrompt(t, "R58")
-		var progress []string
-		for _, u := range f.outer.Updates() {
-			if tc := u.Update.ToolCallUpdate; tc != nil && tc.ToolCallId == "c1" && tc.Status == nil && len(tc.Content) > 0 &&
-				tc.Content[0].Content != nil && tc.Content[0].Content.Content.Text != nil {
-				progress = append(progress, tc.Content[0].Content.Content.Text.Text)
+		synctest.Test(t, func(t *testing.T) {
+			f = minionRoot(t, "R58", Options{Tools: []tool.Tool{s}}, llmtest.ToolCall("c1", "steps", "{}"), llmtest.Text("ok"))
+			f.rootPrompt(t, "R58")
+			for _, u := range f.outer.Updates() {
+				if tc := u.Update.ToolCallUpdate; tc != nil && tc.ToolCallId == "c1" && tc.Status == nil && len(tc.Content) > 0 &&
+					tc.Content[0].Content != nil && tc.Content[0].Content.Content.Text != nil {
+					progress = append(progress, tc.Content[0].Content.Content.Text.Text)
+				}
 			}
-		}
+		})
 		return f, progress
 	}
 	t.Run("progress", func(t *testing.T) {
@@ -349,12 +349,10 @@ func TestMinionRunnerProgress_0076(t *testing.T) {
 // model (0076-MADR R132).
 func TestMinionParentSwitch_0076(t *testing.T) {
 	f := minionRoot(t, "R132", Options{}, minionCall("c1", ""), llmtest.Text("ok"), minionCall("c2", ""), llmtest.Text("ok again"))
+	// A request that never comes fails the wait, naming it, rather than
+	// letting the test carry on out of order (0095-MADR T4).
 	minionModel := func(id string) string {
-		reqs := f.script(id).Requests()
-		for deadline := time.Now().Add(5 * time.Second); len(reqs) == 0 && time.Now().Before(deadline); time.Sleep(10 * time.Millisecond) {
-			reqs = f.script(id).Requests()
-		}
-		return reqModel(reqs)
+		return reqModel(awaitRequests(t, "R132", f, id))
 	}
 	f.rootPrompt(t, "R132") // the first spawn, on m
 	if got := minionModel("s2"); got != "m" {
@@ -399,11 +397,7 @@ func TestMinionResult_0076(t *testing.T) {
 		if err != nil {
 			t.Fatalf("[%s] start: %v", row, err)
 		}
-		select {
-		case <-run.Done():
-		case <-time.After(10 * time.Second):
-			t.Fatalf("[%s] the minion did not end", row)
-		}
+		testwait.For(t, fmt.Sprintf("[%s] the minion's end", row), run.Done())
 		return run.Outcome()
 	}
 	t.Run("completed", func(t *testing.T) {
@@ -509,21 +503,13 @@ func TestMinionResult_0076(t *testing.T) {
 			t.Fatalf("[R24] start: %v", err)
 		}
 		cancelMinion(t, f.a, "R24,BR95", run.Session()) // the user's cancel of the minion (0089-MADR BR95)
-		select {
-		case <-run.Done():
-		case <-time.After(10 * time.Second):
-			t.Fatal("[R24] a minion cancelled before its turn ran on")
-		}
+		testwait.For(t, "[R24] the end of a minion cancelled before its turn", run.Done())
 		if o := run.Outcome(); o.Status != "cancelled" {
 			t.Errorf("[R24] outcome %+v, want cancelled", o)
 		}
 		select {
 		case <-held.entered:
-			select {
-			case <-held.ended:
-			case <-time.After(10 * time.Second):
-				t.Error("[R24] the cancelled minion's model call ran on")
-			}
+			testwait.For(t, "[R24] the cancelled minion's model call to end", held.ended)
 		default:
 		}
 	})
@@ -576,45 +562,49 @@ func TestMinionReportFraming_0076(t *testing.T) {
 // minion's last step can, goes nowhere: no update follows the call's end,
 // and a held update's timer, still to fire, finds nothing to send (R58).
 func TestMinionProgressAfterEnd_0076(t *testing.T) {
-	toClientR, toClientW := io.Pipe()
-	toAgentR, toAgentW := io.Pipe()
-	t.Cleanup(func() {
-		toAgentW.Close()  //nolint:errcheck,gosec // test cleanup
-		toClientR.Close() //nolint:errcheck,gosec // test cleanup
-	})
-	conn := acp.NewAgentSideConnection(&acptest.ScriptAgent{}, toClientW, toAgentR, acp.WithLogger(slog.New(slog.DiscardHandler)))
-	lines := make(chan string, 16)
-	go func() {
-		r := bufio.NewReader(toClientR)
-		for {
-			b, err := r.ReadString('\n')
-			if err != nil {
-				return
+	// In a synctest bubble over in-memory pipes: the held update's timer fires
+	// on the bubble's clock, and synctest.Wait lets every send land before the
+	// check (0095-MADR T1).
+	g := testwait.New(t)
+	synctest.Test(t, func(t *testing.T) {
+		toClientR, toClientW := io.Pipe()
+		toAgentR, toAgentW := io.Pipe()
+		t.Cleanup(func() {
+			toAgentW.Close()  //nolint:errcheck,gosec // test cleanup
+			toClientR.Close() //nolint:errcheck,gosec // test cleanup
+		})
+		conn := acp.NewAgentSideConnection(&acptest.ScriptAgent{}, toClientW, toAgentR, acp.WithLogger(slog.New(slog.DiscardHandler)))
+		t.Cleanup(func() { _ = conn.Close() }) //nolint:errcheck // test connection
+		lines := make(chan string, 16)
+		go func() {
+			r := bufio.NewReader(toClientR)
+			for {
+				b, err := r.ReadString('\n')
+				if err != nil {
+					return
+				}
+				lines <- b
 			}
-			lines <- b
+		}()
+		// A connection sends no update before initialize has completed.
+		if _, err := io.WriteString(toAgentW, `{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":1}}`+"\n"); err != nil {
+			t.Fatal(err)
 		}
-	}()
-	// A connection sends no update before initialize has completed.
-	if _, err := io.WriteString(toAgentW, `{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":1}}`+"\n"); err != nil {
-		t.Fatal(err)
-	}
-	select {
-	case <-lines:
-	case <-time.After(5 * time.Second):
-		t.Fatal("no answer to initialize")
-	}
-	u := newUpdates(t.Context(), conn, "s1")
-	call := tool.Call{ID: "c1", Name: "minion"}
-	u.progress(call, tool.Progress{Lines: []string{"one"}})
-	u.progress(call, tool.Progress{Lines: []string{"two"}})
-	u.endProgress("c1")
-	u.progress(call, tool.Progress{Lines: []string{"three"}})
-	time.Sleep(2 * progressEvery)
-	var got []string
-	for len(lines) > 0 {
-		got = append(got, <-lines)
-	}
-	if len(got) != 1 || !strings.Contains(got[0], `"one"`) {
-		t.Errorf("[R58] the updates sent were %q (send error %v), want only the first, before the call's end", got, u.err)
-	}
+		g.For(t, "the answer to initialize", lines)
+		u := newUpdates(t.Context(), conn, "s1")
+		call := tool.Call{ID: "c1", Name: "minion"}
+		u.progress(call, tool.Progress{Lines: []string{"one"}})
+		u.progress(call, tool.Progress{Lines: []string{"two"}})
+		u.endProgress("c1")
+		u.progress(call, tool.Progress{Lines: []string{"three"}})
+		time.Sleep(2 * progressEvery) // on the bubble's clock, past the held update's timer
+		synctest.Wait()
+		var got []string
+		for len(lines) > 0 {
+			got = append(got, <-lines)
+		}
+		if len(got) != 1 || !strings.Contains(got[0], `"one"`) {
+			t.Errorf("[R58] the updates sent were %q (send error %v), want only the first, before the call's end", got, u.err)
+		}
+	})
 }

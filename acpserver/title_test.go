@@ -79,15 +79,11 @@ func newTitleHarness(t *testing.T, dir string, main *llmtest.Script, small llm.P
 	return h
 }
 
-// waitFor polls cond for up to 5 s.
+// waitFor polls cond until it holds, through the hang guard, which fails
+// the test at its deadline (0095-MADR T9).
 func waitFor(t *testing.T, cond func() bool) {
 	t.Helper()
-	for deadline := time.Now().Add(5 * time.Second); !cond(); {
-		if time.Now().After(deadline) {
-			t.Fatal("condition not met within 5 s")
-		}
-		time.Sleep(5 * time.Millisecond)
-	}
+	waitCond(t, "waitFor's condition", cond)
 }
 
 // titled reports whether a session_info_update gave title.
@@ -307,6 +303,9 @@ func TestTitleRace(t *testing.T) {
 		t.Fatal("the title replaced the user's name")
 	}
 
+	// closeWait an hour: a close that waits for the title instead of
+	// stopping it hangs, and -timeout names it (0095-MADR T2).
+	setCloseWait(t, time.Hour)
 	never := make(chan struct{})
 	h = newTitleHarness(t, t.TempDir(), llmtest.NewScript(llmtest.Text("ok")), gated{Provider: llmtest.NewScript(llmtest.Text("T")), open: never})
 	id = newSession(t, h.c, t.TempDir(), nil).SessionId
@@ -314,7 +313,6 @@ func TestTitleRace(t *testing.T) {
 		t.Fatal(err)
 	}
 	s := h.ag.sessions[id]
-	start := time.Now()
 	if _, err := h.c.Client.CloseSession(t.Context(), acp.CloseSessionRequest{SessionId: id}); err != nil {
 		t.Fatal(err)
 	}
@@ -323,8 +321,8 @@ func TestTitleRace(t *testing.T) {
 	default:
 		t.Fatal("the title still runs after session/close")
 	}
-	if time.Since(start) > closeWait || h.titled("T") || strings.Contains(h.logs.String(), "was not named") {
-		t.Fatalf("closing: %v, logs %q", time.Since(start), h.logs.String())
+	if h.titled("T") || strings.Contains(h.logs.String(), "was not named") {
+		t.Fatalf("closing: logs %q", h.logs.String())
 	}
 }
 

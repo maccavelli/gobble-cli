@@ -6,12 +6,13 @@ import (
 	"context"
 	"encoding/json/v2"
 	"errors"
+	"fmt"
 	"io"
 	"strconv"
 	"strings"
 	"testing"
-	"time"
 
+	"github.com/maccavelli/gobble-cli/internal/testwait"
 	"github.com/maccavelli/gobble-cli/llm"
 	"github.com/maccavelli/gobble-cli/llm/provider"
 )
@@ -43,13 +44,8 @@ func TestServeAnswersBeforeEndOfInput(t *testing.T) {
 	var out bytes.Buffer
 	done := make(chan error, 1)
 	go func() { done <- Serve(t.Context(), in, &out, ServeOptions{Agent: Options{Version: "1.2.3"}}) }()
-	select {
-	case err := <-done:
-		if err != nil {
-			t.Fatalf("Serve: %v", err)
-		}
-	case <-time.After(10 * time.Second):
-		t.Fatal("Serve did not return within 10 s of its input ending")
+	if err := testwait.For(t, "Serve's return after its input ended", done); err != nil {
+		t.Fatalf("Serve: %v", err)
 	}
 	var reply struct {
 		ID     int `json:"id"`
@@ -69,7 +65,7 @@ func TestServeAnswersBeforeEndOfInput(t *testing.T) {
 func TestServeShutdownCancelsPrompt(t *testing.T) {
 	inR, inW := io.Pipe()
 	outR, outW := io.Pipe()
-	model := slowStop{started: make(chan struct{}, 1)}
+	model := newSlowStop()
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 	done := make(chan error, 1)
@@ -99,20 +95,17 @@ func TestServeShutdownCancelsPrompt(t *testing.T) {
 	answer := func(id int) string {
 		t.Helper()
 		for {
-			select {
-			case line, ok := <-lines:
-				if !ok {
-					t.Fatalf("output ended before the answer to %d", id)
-				}
-				var frame struct {
-					ID     *int   `json:"id"`
-					Method string `json:"method"`
-				}
-				if json.Unmarshal([]byte(line), &frame) == nil && frame.ID != nil && *frame.ID == id && frame.Method == "" {
-					return line
-				}
-			case <-time.After(10 * time.Second):
-				t.Fatalf("no answer to %d within 10 s", id)
+			// lines carries each line with its newline, so "" is its close.
+			line := testwait.For(t, fmt.Sprintf("the answer to %d", id), lines)
+			if line == "" {
+				t.Fatalf("output ended before the answer to %d", id)
+			}
+			var frame struct {
+				ID     *int   `json:"id"`
+				Method string `json:"method"`
+			}
+			if json.Unmarshal([]byte(line), &frame) == nil && frame.ID != nil && *frame.ID == id && frame.Method == "" {
+				return line
 			}
 		}
 	}
@@ -121,21 +114,15 @@ func TestServeShutdownCancelsPrompt(t *testing.T) {
 	send(2, "session/new", `{"cwd":`+strconv.Quote(t.TempDir())+`,"mcpServers":[]}`)
 	answer(2)
 	send(3, "session/prompt", `{"sessionId":"s1","prompt":[{"type":"text","text":"go"}]}`)
-	select {
-	case <-model.started:
-	case <-time.After(10 * time.Second):
-		t.Fatal("the turn never started")
-	}
+	testwait.For(t, "the turn to start", model.started)
 	cancel()
+	// The turn is still unwinding at shutdown until the test releases it.
+	testwait.For(t, "the shutdown to cancel the turn", model.stopping)
+	close(model.release)
 	if line := answer(3); !strings.Contains(line, `"stopReason":"cancelled"`) {
 		t.Fatalf("the prompt's answer at shutdown: %s, want stopReason cancelled", line)
 	}
-	select {
-	case err := <-done:
-		if !errors.Is(err, context.Canceled) {
-			t.Fatalf("Serve: %v, want context.Canceled", err)
-		}
-	case <-time.After(10 * time.Second):
-		t.Fatal("Serve did not return within 10 s of its context ending")
+	if err := testwait.For(t, "Serve's return after its context ended", done); !errors.Is(err, context.Canceled) {
+		t.Fatalf("Serve: %v, want context.Canceled", err)
 	}
 }

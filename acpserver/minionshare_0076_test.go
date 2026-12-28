@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json/jsontext"
+	"fmt"
 	"iter"
 	"log/slog"
 	"net/http"
@@ -19,6 +20,7 @@ import (
 	acp "github.com/maccavelli/acp-go-sdk2"
 
 	"github.com/maccavelli/gobble-cli/compaction"
+	"github.com/maccavelli/gobble-cli/internal/testwait"
 	"github.com/maccavelli/gobble-cli/llm"
 	"github.com/maccavelli/gobble-cli/llm/llmtest"
 	"github.com/maccavelli/gobble-cli/llm/provider"
@@ -42,17 +44,15 @@ func mcpRoot(t *testing.T, row, cfg, server string) *minionFixture {
 	return f
 }
 
-// waitRequests waits up to 5 s for session sid's model to have had n
-// requests, and returns them.
+// waitRequests waits, through the hang guard, for session sid's model to
+// have had n requests, and returns them (0095-MADR T9).
 func waitRequests(t *testing.T, row string, f *minionFixture, sid string, n int) []*llm.Request {
 	t.Helper()
-	reqs := f.script(sid).Requests()
-	for deadline := time.Now().Add(5 * time.Second); len(reqs) < n && time.Now().Before(deadline); reqs = f.script(sid).Requests() {
-		time.Sleep(10 * time.Millisecond)
-	}
-	if len(reqs) < n {
-		t.Fatalf("[%s] %s made %d request(s), want %d", row, sid, len(reqs), n)
-	}
+	var reqs []*llm.Request
+	waitCond(t, fmt.Sprintf("[%s] %s's %d model request(s)", row, sid, n), func() bool {
+		reqs = f.script(sid).Requests()
+		return len(reqs) >= n
+	})
 	return reqs
 }
 
@@ -167,11 +167,7 @@ func TestMinionSharesMCP_0076(t *testing.T) {
 		f.scripts["s2"] = llmtest.NewScript(llmtest.ToolCall("z1", sleep, `{"ms":5000}`), llmtest.Text("woke"))
 		f.mu.Unlock()
 		run := spawnMinion(t, "R362", f, f.root, minionJob(sleep))
-		for deadline := time.Now().Add(5 * time.Second); !called.Load(); time.Sleep(5 * time.Millisecond) {
-			if time.Now().After(deadline) {
-				t.Fatal("[R362] the minion's MCP call never reached the server")
-			}
-		}
+		testwait.Until(t, "[R362] the minion's MCP call to reach the server", called.Load)
 		if _, err := f.c.Client.CloseSession(t.Context(), acp.CloseSessionRequest{SessionId: f.root.id}); err != nil {
 			t.Fatalf("[R362] closing the root: %v", err)
 		}
@@ -198,14 +194,12 @@ func logLine(logs string, parts ...string) bool {
 	return false
 }
 
-// eventually says whether ok became true within 15 s.
-func eventually(ok func() bool) bool {
-	for deadline := time.Now().Add(15 * time.Second); time.Now().Before(deadline); time.Sleep(5 * time.Millisecond) {
-		if ok() {
-			return true
-		}
-	}
-	return false
+// eventually waits, through the hang guard, until ok holds, and says so; ok
+// never holding fails the test at the guard's deadline (0095-MADR T9).
+func eventually(t *testing.T, ok func() bool) bool {
+	t.Helper()
+	waitCond(t, "eventually's condition", ok)
+	return true
 }
 
 // liveDoc is an Options.ModelData whose current document a test sets.
@@ -257,15 +251,11 @@ func startMinionUnder(t *testing.T, row string, f *minionFixture, parent *liveSe
 	return run
 }
 
-// waitClosed waits up to 10 s for ch to close, failing the test, tagged row,
-// with what otherwise.
+// waitClosed waits, through the hang guard, for ch to close, failing the
+// test, tagged row, with what at the guard's deadline (0095-MADR T9).
 func waitClosed(t *testing.T, row string, ch <-chan struct{}, what string) {
 	t.Helper()
-	select {
-	case <-ch:
-	case <-time.After(10 * time.Second):
-		t.Fatalf("[%s] %s", row, what)
-	}
+	waitEvent(t, fmt.Sprintf("[%s] %s", row, what), ch)
 }
 
 // spawnMinion starts job's minion under parent and returns at once.
@@ -281,16 +271,12 @@ func spawnMinion(t *testing.T, row string, f *minionFixture, parent *liveSession
 // waitWaiting waits until session id is in a retry wait.
 func waitWaiting(t *testing.T, row string, f *minionFixture, id acp.SessionId) {
 	t.Helper()
-	for deadline := time.Now().Add(5 * time.Second); time.Now().Before(deadline); time.Sleep(5 * time.Millisecond) {
+	waitCond(t, fmt.Sprintf("[%s] %s to wait to retry", row, id), func() bool {
 		f.a.mu.Lock()
+		defer f.a.mu.Unlock()
 		s := f.sessionLocked(id)
-		waiting := s != nil && s.waiting
-		f.a.mu.Unlock()
-		if waiting {
-			return
-		}
-	}
-	t.Fatalf("[%s] %s never waited to retry", row, id)
+		return s != nil && s.waiting
+	})
 }
 
 // downProber is a script whose host never answers a probe: an offline

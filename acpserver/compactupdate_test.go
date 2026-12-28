@@ -7,7 +7,6 @@ import (
 	"strings"
 	"sync"
 	"testing"
-	"time"
 
 	acp "github.com/maccavelli/acp-go-sdk2"
 	sdkacptest "github.com/maccavelli/acp-go-sdk2/acptest"
@@ -390,11 +389,7 @@ func holding(t *testing.T, hold *holdSummary, turns ...llmtest.Turn) *compactHar
 // request.
 func (h *compactHarness) cancelWhenAsked(id acp.SessionId, hold *holdSummary) {
 	h.t.Helper()
-	select {
-	case <-hold.asked:
-	case <-time.After(10 * time.Second):
-		h.t.Fatal("the summary was never asked for")
-	}
+	waitEvent(h.t, "the summary request", hold.asked)
 	if err := h.c.Client.Cancel(h.t.Context(), acp.CancelNotification{SessionId: id}); err != nil {
 		h.t.Fatal(err)
 	}

@@ -19,11 +19,11 @@ import (
 	"strings"
 	"sync"
 	"testing"
-	"time"
 	"unicode/utf8"
 
 	acp "github.com/maccavelli/acp-go-sdk2"
 	"github.com/maccavelli/gobble-cli/acpext"
+	"github.com/maccavelli/gobble-cli/internal/testwait"
 
 	"github.com/maccavelli/gobble-cli/acpclient/acptest"
 	"github.com/maccavelli/gobble-cli/llm"
@@ -404,9 +404,12 @@ func TestWriteAsksPermission(t *testing.T) {
 	}
 }
 
-// Cancelling during a blocked bash ends the turn with cancelled.
+// Cancelling during a blocked bash ends the turn with cancelled. The
+// command waits for a file the test never makes, so only the cancel ends
+// it, and a turn the cancel does not end hangs and the hang guard names it
+// (0095-MADR T4, T9).
 func TestCancelBlockedBash(t *testing.T) {
-	model := llmtest.NewScript(llmtest.ToolCall("b1", "bash", toolArgs(t, map[string]string{"command": "sleep 30"})))
+	model := llmtest.NewScript(llmtest.ToolCall("b1", "bash", toolArgs(t, map[string]string{"command": "until [ -e never ]; do sleep 1; done"})))
 	c, client := connectWith(t, model, &acptest.Client{Allow: true})
 	id := openSession(t, c, t.TempDir())
 	done := make(chan acp.PromptResponse, 1)
@@ -417,31 +420,15 @@ func TestCancelBlockedBash(t *testing.T) {
 		}
 		done <- resp
 	}()
-	deadline := time.Now().Add(5 * time.Second)
-	for {
+	testwait.Until(t, "bash to start", func() bool {
 		_, ups := toolUpdates(client.Updates())
-		if len(ups) > 0 && *ups[0].Status == acp.ToolCallStatusInProgress {
-			break
-		}
-		if time.Now().After(deadline) {
-			t.Fatal("bash never started")
-		}
-		time.Sleep(10 * time.Millisecond)
-	}
-	start := time.Now()
+		return len(ups) > 0 && *ups[0].Status == acp.ToolCallStatusInProgress
+	})
 	if err := c.Client.Cancel(t.Context(), acp.CancelNotification{SessionId: id}); err != nil {
 		t.Fatal(err)
 	}
-	select {
-	case resp := <-done:
-		if resp.StopReason != acp.StopReasonCancelled {
-			t.Fatalf("stop reason %q, want cancelled", resp.StopReason)
-		}
-	case <-time.After(5 * time.Second):
-		t.Fatal("the turn did not end within 5 s of session/cancel")
-	}
-	if d := time.Since(start); d > 5*time.Second {
-		t.Fatalf("cancel took %v", d)
+	if resp := testwait.For(t, "the turn's end after session/cancel", done); resp.StopReason != acp.StopReasonCancelled {
+		t.Fatalf("stop reason %q, want cancelled", resp.StopReason)
 	}
 }
 
@@ -492,14 +479,13 @@ func TestOnePromptAtATime(t *testing.T) {
 	id := openSession(t, c, t.TempDir())
 	go func() { _, _ = prompt(t, c, id, "first") }() //nolint:errcheck // cancelled below
 	// session/new's frames arrive first; the first prompt is running once
-	// its tool call is reported.
-	deadline := time.Now().Add(5 * time.Second)
-	for time.Now().Before(deadline) {
-		if starts, _ := toolUpdates(client.Updates()); len(starts) > 0 {
-			break
-		}
-		time.Sleep(10 * time.Millisecond)
-	}
+	// its tool call is reported. A tool call that never comes fails the
+	// wait, naming it, rather than letting the test carry on out of order
+	// (0095-MADR T4).
+	testwait.Until(t, "the first prompt's tool call", func() bool {
+		starts, _ := toolUpdates(client.Updates())
+		return len(starts) > 0
+	})
 	_, err := prompt(t, c, id, "second")
 	if re, ok := errors.AsType[*acp.RequestError](err); !ok || re.Code != -32600 {
 		t.Fatalf("second prompt err = %v, want invalid request", err)

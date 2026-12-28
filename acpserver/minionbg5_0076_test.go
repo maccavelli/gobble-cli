@@ -334,7 +334,7 @@ func compactionStopping(t *testing.T) {
 		got := b.a.minionLines(b.root)
 		return len(got) == 1 && got[0] == "- s2 (general): look [stopping]"
 	}
-	if !eventually(stopping) {
+	if !eventually(t, stopping) {
 		t.Errorf("["+stopRows+",BR61g] the minions list %q while the stopped run's turn runs, want s2 stopping", b.a.minionLines(b.root))
 	}
 	release()

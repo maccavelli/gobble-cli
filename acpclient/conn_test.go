@@ -11,12 +11,13 @@ import (
 	"strings"
 	"sync"
 	"testing"
-	"time"
+	"testing/synctest"
 
 	acp "github.com/maccavelli/acp-go-sdk2"
 
 	"github.com/maccavelli/gobble-cli/acpclient"
 	"github.com/maccavelli/gobble-cli/acpclient/acptest"
+	"github.com/maccavelli/gobble-cli/internal/testwait"
 	"github.com/maccavelli/gobble-cli/jsonx"
 )
 
@@ -242,13 +243,8 @@ func TestCancel(t *testing.T) {
 	if err := s.Cancel(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	select {
-	case r := <-done:
-		if r.StopReason != "cancelled" {
-			t.Fatalf("stop reason %q, want cancelled", r.StopReason)
-		}
-	case <-time.After(5 * time.Second):
-		t.Fatal("the turn did not end after session/cancel")
+	if r := testwait.For(t, "the turn's end after session/cancel", done); r.StopReason != "cancelled" {
+		t.Fatalf("stop reason %q, want cancelled", r.StopReason)
 	}
 	if err := s.Close(t.Context()); err != nil {
 		t.Fatal(err)
@@ -262,51 +258,57 @@ func TestCancel(t *testing.T) {
 // A full notification queue pauses the agent instead of dropping: with a
 // queue of 1 and the update callback blocked, the prompt waits; released,
 // every update arrives, once, in order, and the connection goes on
-// (0040-MADR D1, D5).
+// (0040-MADR D1, D5). The connection runs over in-memory pipes in a
+// synctest bubble: once every goroutine is blocked, the prompt must not
+// have returned (0095-MADR T1, R2).
 func TestBlockedUpdatesArriveInOrder(t *testing.T) {
-	updates := make([]string, 4)
-	for i := range updates {
-		updates[i] = fmt.Sprintf(`{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"u%d"}}`, i)
-	}
-	agent := &acptest.ScriptAgent{Turns: []acptest.Turn{{Updates: updates}, {}}}
-	c := start(t, agent, acpclient.Options{MaxQueued: 1})
-	release := make(chan struct{})
-	var mu sync.Mutex
-	var got []string
-	s, err := c.NewSession(t.Context(), acptest.Abs("/w"), func(u acpclient.Update) {
-		<-release
-		if u.Kind == acpclient.KindAgentText {
-			mu.Lock()
-			got = append(got, u.Text)
-			mu.Unlock()
+	g := testwait.New(t)
+	synctest.Test(t, func(t *testing.T) {
+		updates := make([]string, 4)
+		for i := range updates {
+			updates[i] = fmt.Sprintf(`{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"u%d"}}`, i)
+		}
+		agent := &acptest.ScriptAgent{Turns: []acptest.Turn{{Updates: updates}, {}}}
+		c := start(t, agent, acpclient.Options{MaxQueued: 1})
+		release := make(chan struct{})
+		var mu sync.Mutex
+		var got []string
+		s, err := c.NewSession(t.Context(), acptest.Abs("/w"), func(u acpclient.Update) {
+			<-release
+			if u.Kind == acpclient.KindAgentText {
+				mu.Lock()
+				got = append(got, u.Text)
+				mu.Unlock()
+			}
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		done := make(chan error, 1)
+		go func() {
+			_, err := s.Prompt(t.Context(), acpclient.Prompt{Text: "flood"})
+			done <- err
+		}()
+		synctest.Wait()
+		select {
+		case err := <-done:
+			t.Fatalf("the prompt returned while its updates were held: %v", err)
+		default:
+		}
+		close(release)
+		if err := g.For(t, "the prompt after its updates' release", done); err != nil {
+			t.Fatal(err)
+		}
+		mu.Lock()
+		seen := slices.Clone(got)
+		mu.Unlock()
+		if want := []string{"u0", "u1", "u2", "u3"}; !slices.Equal(seen, want) {
+			t.Fatalf("updates %q, want %q, each once, in order", seen, want)
+		}
+		if _, err := s.Prompt(t.Context(), acpclient.Prompt{Text: "still there"}); err != nil {
+			t.Fatalf("the connection did not go on after the pause: %v", err)
 		}
 	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	done := make(chan error, 1)
-	go func() {
-		_, err := s.Prompt(t.Context(), acpclient.Prompt{Text: "flood"})
-		done <- err
-	}()
-	select {
-	case err := <-done:
-		t.Fatalf("the prompt returned while its updates were held: %v", err)
-	case <-time.After(300 * time.Millisecond):
-	}
-	close(release)
-	if err := <-done; err != nil {
-		t.Fatal(err)
-	}
-	mu.Lock()
-	seen := slices.Clone(got)
-	mu.Unlock()
-	if want := []string{"u0", "u1", "u2", "u3"}; !slices.Equal(seen, want) {
-		t.Fatalf("updates %q, want %q, each once, in order", seen, want)
-	}
-	if _, err := s.Prompt(t.Context(), acpclient.Prompt{Text: "still there"}); err != nil {
-		t.Fatalf("the connection did not go on after the pause: %v", err)
-	}
 }
 
 // An agent that answers initialize with another protocol is refused.
@@ -382,13 +384,7 @@ func TestAgentInfo(t *testing.T) {
 
 func waitFor(t *testing.T, cond func() bool) {
 	t.Helper()
-	deadline := time.Now().Add(5 * time.Second)
-	for !cond() {
-		if time.Now().After(deadline) {
-			t.Fatal("condition not met within 5 s")
-		}
-		time.Sleep(5 * time.Millisecond)
-	}
+	testwait.Until(t, "waitFor's condition", cond)
 }
 
 // refusingAgent answers session/new as the SDK refuses an invalid value:

@@ -8,18 +8,21 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/maccavelli/acp-go-sdk2/agentproc"
 
 	"github.com/maccavelli/gobble-cli/acpclient"
 	"github.com/maccavelli/gobble-cli/acpclient/acptest"
+	"github.com/maccavelli/gobble-cli/internal/testwait"
 )
 
 // handled starts a connection to an agent whose one turn sends a message
 // chunk, and a session whose handler runs hold on that chunk; it returns
-// the connection once the handler is running.
-func handled(t *testing.T, hold func()) *acpclient.Conn {
+// the connection once the handler is running. It runs inside a synctest
+// bubble, with g made before it (0095-MADR R41 (6)).
+func handled(t *testing.T, g *testwait.Guard, hold func()) *acpclient.Conn {
 	t.Helper()
 	agent := &acptest.ScriptAgent{Turns: []acptest.Turn{{Updates: []string{
 		`{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"hi"}}`}}}}
@@ -39,45 +42,62 @@ func handled(t *testing.T, hold func()) *acpclient.Conn {
 		t.Fatal(err)
 	}
 	go func() { _, _ = s.Prompt(context.WithoutCancel(t.Context()), acpclient.Prompt{Text: "hi"}) }() //nolint:errcheck // the turn ends with the connection
-	select {
-	case <-entered:
-	case <-time.After(5 * time.Second):
-		t.Fatal("the session's handler never ran")
-	}
+	g.For(t, "the session's handler to run", entered)
 	return c
 }
 
 // Close returns only once the session's update handlers have (0031-MADR
-// D5).
+// D5). The handler holds until the test releases it; once every goroutine
+// in the bubble is blocked, Close must still be waiting (0095-MADR T5, T1).
 func TestCloseWaitsForHandlers(t *testing.T) {
-	var finished atomic.Bool
-	c := handled(t, func() {
-		time.Sleep(300 * time.Millisecond)
-		finished.Store(true)
+	g := testwait.New(t)
+	synctest.Test(t, func(t *testing.T) {
+		var finished atomic.Bool
+		release := make(chan struct{})
+		c := handled(t, g, func() {
+			<-release
+			finished.Store(true)
+		})
+		closed := make(chan error, 1)
+		go func() { closed <- c.Close() }()
+		synctest.Wait()
+		select {
+		case err := <-closed:
+			t.Fatalf("Close returned (%v) while a session update was still being handled", err)
+		default:
+		}
+		close(release)
+		if err := g.For(t, "Close after the handler's release", closed); err != nil {
+			t.Fatal(err)
+		}
+		if !finished.Load() {
+			t.Fatal("Close returned while a session update was still being handled")
+		}
 	})
-	if err := c.Close(); err != nil {
-		t.Fatal(err)
-	}
-	if !finished.Load() {
-		t.Fatal("Close returned while a session update was still being handled")
-	}
 }
 
 // A handler that never returns holds Close no longer than its timeout, and
-// Close says so (0031-MADR D5).
+// Close says so (0031-MADR D5). In a bubble, Close returns at exactly its
+// timeout of virtual time (0095-MADR T1).
 func TestCloseBoundedWhenAHandlerHangs(t *testing.T) {
-	acpclient.SetCloseTimeout(t, 300*time.Millisecond)
-	release := make(chan struct{})
-	t.Cleanup(func() { close(release) })
-	c := handled(t, func() { <-release })
-	start := time.Now()
-	err := c.Close()
-	if err == nil || !strings.Contains(err.Error(), "did not stop") {
-		t.Fatalf("Close: %v, want an error saying the handlers did not stop", err)
-	}
-	if d := time.Since(start); d > 2*time.Second {
-		t.Fatalf("Close took %v, past its timeout of 300ms", d)
-	}
+	g := testwait.New(t)
+	synctest.Test(t, func(t *testing.T) {
+		const timeout = 300 * time.Millisecond
+		acpclient.SetCloseTimeout(t, timeout)
+		release := make(chan struct{})
+		t.Cleanup(func() { close(release) })
+		c := handled(t, g, func() { <-release })
+		start := time.Now()
+		closed := make(chan error, 1)
+		go func() { closed <- c.Close() }()
+		err := g.For(t, "Close with a handler that hangs", closed)
+		if err == nil || !strings.Contains(err.Error(), "did not stop") {
+			t.Fatalf("Close: %v, want an error saying the handlers did not stop", err)
+		}
+		if d := time.Since(start); d != timeout {
+			t.Fatalf("Close took %v of virtual time, want exactly its timeout of %v", d, timeout)
+		}
+	})
 }
 
 // An agent that answers initialize, then ignores its input's end and its

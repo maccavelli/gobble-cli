@@ -3,6 +3,7 @@ package acpserver
 import (
 	"log/slog"
 	"os"
+	"path/filepath"
 	"reflect"
 	"strings"
 	"sync"
@@ -64,7 +65,10 @@ func settingsAgent(t *testing.T, store session.Store, p llm.Provider, settings f
 
 // A session takes its settings once, when it starts, from its cwd: the
 // queue modes and thinking in get_state, /compact's keepRecentTokens, and
-// the MCP start-up wait.
+// the MCP start-up wait. The server is held until the prompts are done, and
+// the agent's own start-up wait is an hour, so the prompts return only
+// through the session's shortened wait, and a session that ignores it hangs
+// and -timeout names it (0095-MADR R31, T5, T2).
 func TestSessionSettingsApplied(t *testing.T) {
 	stub := &countingSettings{s: SessionSettings{
 		SteeringMode: queueAll, FollowUpMode: queueAll, Thinking: "low",
@@ -72,8 +76,9 @@ func TestSessionSettingsApplied(t *testing.T) {
 		MCPStartupWait: time.Millisecond,
 	}}
 	model := llmtest.NewScript(llmtest.Text(big(100)), llmtest.Text(big(100)), llmtest.Text("## Goal\nSUMMARY"))
-	cfg := writeMCP(t, stdioEntry(t, "fx", map[string]string{mcptest.EnvDelay: "5s"}))
-	c, client, logs := settingsAgent(t, session.NewMemoryStore(), model, stub.get, MCPOptions{Config: cfg})
+	hold := filepath.Join(t.TempDir(), "hold")
+	cfg := writeMCP(t, stdioEntry(t, "fx", map[string]string{mcptest.EnvHold: hold}))
+	c, client, logs := settingsAgent(t, session.NewMemoryStore(), model, stub.get, MCPOptions{Config: cfg, StartupWait: time.Hour})
 	cwd := t.TempDir()
 	id := newSession(t, c, cwd, nil).SessionId
 
@@ -81,18 +86,15 @@ func TestSessionSettingsApplied(t *testing.T) {
 	if state["steeringMode"] != queueAll || state["followUpMode"] != queueAll || state["thinkingLevel"] != "low" {
 		t.Fatalf("state %v", state)
 	}
-	begin := time.Now()
 	for _, p := range []string{"one " + big(100), "two " + big(100)} {
 		if _, err := prompt(t, c, id, p); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if d := time.Since(begin); d > 3*time.Second {
-		t.Fatalf("the first prompt waited %v for a server that answers in 5s", d)
-	}
 	if !strings.Contains(logs.String(), "still connecting") {
 		t.Fatalf("the shortened wait was not logged:\n%s", logs)
 	}
+	releaseHold(t, hold)
 	n := len(client.Updates())
 	if _, err := prompt(t, c, id, "/compact"); err != nil {
 		t.Fatal(err)

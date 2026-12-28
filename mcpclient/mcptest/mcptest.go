@@ -26,8 +26,11 @@ import (
 const (
 	// EnvServe set to "stdio" makes ServeStdioIfAsked serve.
 	EnvServe = "GOBBLE_MCPTEST"
-	// EnvDelay is a time.Duration the server waits before it serves.
-	EnvDelay = "GOBBLE_MCPTEST_DELAY"
+	// EnvHold names a file: the server does not serve until it exists, so
+	// a test holds the server in its connecting state until it creates the
+	// file (0095-MADR R31). The server checks every holdPoll, with no
+	// deadline.
+	EnvHold = "GOBBLE_MCPTEST_HOLD"
 	// EnvFail is a line the server writes to stderr before it exits 3.
 	EnvFail = "GOBBLE_MCPTEST_FAIL"
 	// EnvMarker is a file the server creates when it starts.
@@ -50,6 +53,19 @@ const (
 // childLife bounds a fixture child that nothing stops, so a failed test
 // leaks it for a while only.
 const childLife = 2 * time.Minute
+
+// holdPoll is how often a held server checks for its hold file.
+const holdPoll = 10 * time.Millisecond
+
+// awaitFile returns once path exists, checking every holdPoll.
+func awaitFile(path string) {
+	for {
+		if _, err := os.Stat(path); err == nil { //nolint:gosec // G703: the test names the hold file
+			return
+		}
+		time.Sleep(holdPoll)
+	}
+}
 
 type echoIn struct {
 	Text string `json:"text"`
@@ -310,8 +326,8 @@ func serveStdio() int {
 		fmt.Fprintln(os.Stderr, msg) //nolint:forbidigo // the fixture process's own stderr
 		return 3
 	}
-	if d, err := time.ParseDuration(os.Getenv(EnvDelay)); err == nil {
-		time.Sleep(d)
+	if h := os.Getenv(EnvHold); h != "" {
+		awaitFile(h)
 	}
 	stubborn := os.Getenv(EnvStubborn) == "1"
 	if stubborn {

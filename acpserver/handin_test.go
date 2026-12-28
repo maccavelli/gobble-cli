@@ -12,6 +12,7 @@ import (
 
 	acp "github.com/maccavelli/acp-go-sdk2"
 
+	"github.com/maccavelli/gobble-cli/internal/testwait"
 	"github.com/maccavelli/gobble-cli/llm"
 	"github.com/maccavelli/gobble-cli/llm/llmtest"
 	"github.com/maccavelli/gobble-cli/llm/provider"
@@ -146,13 +147,8 @@ func TestSessionProviderRebuiltOnFirstCopy_0072(t *testing.T) {
 	waitFor(t, func() bool { return len(rec.of(none)) == 1 })
 	cur.Store(d1) // the first download lands while the call waits
 	close(release)
-	select {
-	case err := <-done:
-		if err != nil {
-			t.Fatalf("the call under way: %v; want it to complete on the provider it took", err)
-		}
-	case <-time.After(10 * time.Second):
-		t.Fatal("the call under way did not complete")
+	if err := testwait.For(t, "the call under way to complete", done); err != nil {
+		t.Fatalf("the call under way: %v; want it to complete on the provider it took", err)
 	}
 	h.mustPrompt(none, "the next prompt")
 	cur.Store(d2)
@@ -213,11 +209,10 @@ func TestModelDataRefreshCost_0072(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	for i := 0; i < 20 && released.Value() != nil; i++ {
+	// Collect until the document is freed, with no count bound: a document
+	// still held hangs the wait, and the hang guard names it (0095-MADR T8).
+	testwait.Until(t, "the first document to be freed after the last session holding it ended", func() bool {
 		runtime.GC()
-		time.Sleep(10 * time.Millisecond)
-	}
-	if released.Value() != nil {
-		t.Error("the first document is still held after the last session holding it ended and a collection")
-	}
+		return released.Value() == nil
+	})
 }

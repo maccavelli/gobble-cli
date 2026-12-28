@@ -18,6 +18,7 @@ import (
 	"github.com/maccavelli/gobble-cli/acpext"
 
 	"github.com/maccavelli/gobble-cli/acpclient/acptest"
+	"github.com/maccavelli/gobble-cli/internal/testwait"
 	"github.com/maccavelli/gobble-cli/jsonx"
 	"github.com/maccavelli/gobble-cli/llm"
 	"github.com/maccavelli/gobble-cli/llm/llmtest"
@@ -116,7 +117,7 @@ func TestSession(t *testing.T) {
 	if _, err := c.Client.CloseSession(t.Context(), acp.CloseSessionRequest{SessionId: sess.SessionId}); err != nil {
 		t.Fatal(err)
 	}
-	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	ctx, cancel := testwait.Context(t, "the recorder's 13 frames")
 	defer cancel()
 	if err := c.Recorder.Wait(ctx, 13); err != nil {
 		t.Fatal(err)
@@ -294,11 +295,7 @@ func served(t *testing.T, opts Options, client acp.Client) *acptest.Conn {
 		if err := toAgentW.Close(); err != nil {
 			t.Error(err)
 		}
-		select {
-		case <-done:
-		case <-time.After(5 * time.Second):
-			t.Error("Serve did not return within 5 s of its input closing")
-		}
+		waitEvent(t, "Serve's return after its input closed", done)
 	})
 	initialize(t, cc)
 	return &acptest.Conn{Client: cc}
@@ -326,9 +323,14 @@ func TestOverlapRefusesSecond(t *testing.T) {
 }
 
 // slowStop is a model whose stream starts, then blocks until its context
-// ends, then takes 300 ms to stop: a turn still unwinding when
-// session/close arrives.
-type slowStop struct{ started chan struct{} }
+// ends, then, once it has said so on stopping, waits for release before it
+// stops: a turn still unwinding when session/close arrives, held by the
+// test, not by a sleep (0095-MADR T5).
+type slowStop struct{ started, stopping, release chan struct{} }
+
+func newSlowStop() slowStop {
+	return slowStop{started: make(chan struct{}, 1), stopping: make(chan struct{}, 1), release: make(chan struct{})}
+}
 
 func (slowStop) ID() string                     { return "slow" }
 func (slowStop) Capabilities() llm.Capabilities { return llm.Capabilities{} }
@@ -336,28 +338,41 @@ func (s slowStop) Stream(ctx context.Context, _ *llm.Request) iter.Seq2[llm.Even
 	return func(yield func(llm.Event, error) bool) {
 		s.started <- struct{}{}
 		<-ctx.Done()
-		time.Sleep(300 * time.Millisecond)
+		s.stopping <- struct{}{}
+		<-s.release
 		yield(nil, ctx.Err())
 	}
 }
 
 // session/close during a turn returns after the turn's last entry is
 // written: the SDK cancels the turn, and CloseSession waits for it before
-// closing the log (0016-MADR A1).
+// closing the log (0016-MADR A1). closeWait is an hour, so a close that
+// waits for it instead of the turn's release hangs, and -timeout names it
+// (0095-MADR T2); the turn is held unwinding until the test has seen that
+// the close has not answered (T4, T5).
 func TestCloseWaitsForTurn(t *testing.T) {
+	setCloseWait(t, time.Hour)
 	dir := t.TempDir()
 	store := jsonl.New(dir, jsonl.Options{})
-	model := slowStop{started: make(chan struct{}, 1)}
+	model := newSlowStop()
 	c, _ := sessionAgent(t, dir, model, &acptest.Client{})
 	id := newSession(t, c, t.TempDir(), nil).SessionId
 	done := startPrompt(t, c, id, "go")
-	<-model.started
-	start := time.Now()
-	if _, err := c.Client.CloseSession(t.Context(), acp.CloseSessionRequest{SessionId: id}); err != nil {
-		t.Fatalf("session/close: %v", err)
+	testwait.For(t, "the turn's stream to start", model.started)
+	closed := make(chan error, 1)
+	go func() {
+		_, err := c.Client.CloseSession(context.WithoutCancel(t.Context()), acp.CloseSessionRequest{SessionId: id})
+		closed <- err
+	}()
+	testwait.For(t, "session/close to cancel the turn", model.stopping)
+	select {
+	case err := <-closed:
+		t.Fatalf("session/close answered (%v) while its turn was still unwinding", err)
+	default:
 	}
-	if took := time.Since(start); took > 2*time.Second {
-		t.Errorf("session/close took %v: it waits for the turn's release, not for closeWait", took)
+	close(model.release)
+	if err := testwait.For(t, "session/close after the turn's release", closed); err != nil {
+		t.Fatalf("session/close: %v", err)
 	}
 	_, entries, _, err := store.Read(t.Context(), session.ID(id))
 	if err != nil {
@@ -367,7 +382,7 @@ func TestCloseWaitsForTurn(t *testing.T) {
 	if last.Message == nil || last.Message.Role != "assistant" || last.Message.StopReason != "aborted" {
 		t.Fatalf("the session's last entry after close: %s %+v, want the cancelled turn's aborted assistant message", last.Type, last.Message)
 	}
-	<-done
+	testwait.For(t, "the cancelled prompt's answer", done)
 }
 
 // The SDK's constructor binds the agent before it reads: no request finds
@@ -394,13 +409,8 @@ func TestServeClosesConnection(t *testing.T) {
 	done := make(chan error, 1)
 	go func() { done <- Serve(ctx, inR, outW, ServeOptions{Agent: Options{Version: "1.2.3"}}) }()
 	cancel()
-	select {
-	case err := <-done:
-		if !errors.Is(err, context.Canceled) {
-			t.Fatalf("Serve: %v, want context.Canceled", err)
-		}
-	case <-time.After(5 * time.Second):
-		t.Fatal("Serve did not return within 5 s of its context ending")
+	if err := testwait.For(t, "Serve's return after its context ended", done); !errors.Is(err, context.Canceled) {
+		t.Fatalf("Serve: %v, want context.Canceled", err)
 	}
 	if _, err := inW.Write([]byte("{}\n")); !errors.Is(err, io.ErrClosedPipe) {
 		t.Errorf("a write to Serve's input after it returned: %v, want io.ErrClosedPipe", err)

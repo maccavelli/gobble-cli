@@ -20,6 +20,7 @@ import (
 
 	"github.com/maccavelli/gobble-cli/acpclient/acptest"
 	"github.com/maccavelli/gobble-cli/acpext"
+	"github.com/maccavelli/gobble-cli/internal/testwait"
 	"github.com/maccavelli/gobble-cli/llm"
 	"github.com/maccavelli/gobble-cli/llm/llmtest"
 	"github.com/maccavelli/gobble-cli/session"
@@ -143,11 +144,7 @@ func turnRequests(t *testing.T, reload bool, first *llmtest.Script, client *orde
 	if during != nil {
 		during(sid, c)
 	}
-	select {
-	case <-done:
-	case <-time.After(30 * time.Second):
-		t.Fatal("the first prompt did not end")
-	}
+	testwait.For(t, "the first prompt's end", done)
 	second := first
 	if reload {
 		if _, err := c.Client.CloseSession(t.Context(), acp.CloseSessionRequest{SessionId: sid}); err != nil {
@@ -273,16 +270,7 @@ func (o *orderedClient) HandleExtensionMethod(ctx context.Context, method string
 // waitNotice waits for a retry notice of phase.
 func (o *orderedClient) waitNotice(t *testing.T, phase string) {
 	t.Helper()
-	timeout := time.After(10 * time.Second)
-	for {
-		select {
-		case p := <-o.notices:
-			if p == phase {
-				return
-			}
-		case <-timeout:
-			t.Fatalf("no %s retry notice", phase)
-		}
+	for waitEvent(t, fmt.Sprintf("a %s retry notice", phase), o.notices) != phase {
 	}
 }
 
@@ -391,21 +379,12 @@ func (h *holdAfterText) Stream(ctx context.Context, _ *llm.Request) iter.Seq2[ll
 func promptCancelled(t *testing.T, c *acptest.Conn, id acp.SessionId, started <-chan struct{}) (acp.PromptResponse, error) {
 	t.Helper()
 	done := startPrompt(t, c, id, "go")
-	select {
-	case <-started:
-	case <-time.After(10 * time.Second):
-		t.Fatal("the turn did not start")
-	}
+	waitEvent(t, "the turn's start", started)
 	if err := c.Client.Cancel(t.Context(), acp.CancelNotification{SessionId: id}); err != nil {
 		t.Fatal(err)
 	}
-	select {
-	case r := <-done:
-		return r.resp, r.err
-	case <-time.After(10 * time.Second):
-		t.Fatal("the prompt did not end")
-	}
-	return acp.PromptResponse{}, nil
+	r := waitEvent(t, "the cancelled prompt's end", done)
+	return r.resp, r.err
 }
 
 // _gobble/get_last_assistant_text reads a failed entry: its text, or null

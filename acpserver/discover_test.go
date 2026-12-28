@@ -18,6 +18,7 @@ import (
 	acp "github.com/maccavelli/acp-go-sdk2"
 
 	"github.com/maccavelli/gobble-cli/acpclient/acptest"
+	"github.com/maccavelli/gobble-cli/internal/testwait"
 	"github.com/maccavelli/gobble-cli/llm"
 	"github.com/maccavelli/gobble-cli/llm/llmtest"
 	"github.com/maccavelli/gobble-cli/llm/provider"
@@ -332,21 +333,16 @@ func TestSession_CancelAndCloseWhileWaiting_0066(t *testing.T) {
 		if err := h.c.Client.Cancel(t.Context(), acp.CancelNotification{SessionId: id}); err != nil {
 			t.Fatal(err)
 		}
-		select {
-		case stop := <-got:
-			if stop != acp.StopReasonCancelled {
-				t.Errorf("stop %q, want cancelled, as a cancel ends a turn today", stop)
-			}
-			// 0071-PLAN Phase 2b's review: no limit computed or recorded.
-			s := h.live(id)
-			h.ag.mu.Lock()
-			recorded := s.outLimit
-			h.ag.mu.Unlock()
-			if len(h.calls()) != 0 || recorded != (llm.OutputLimit{}) {
-				t.Errorf("%d calls, limit recorded %+v; want none: the turn ended while it waited", len(h.calls()), recorded)
-			}
-		case <-time.After(5 * time.Second):
-			t.Fatal("the turn outlived its cancel while it waited for discovery")
+		if stop := testwait.For(t, "the turn's end after its cancel while it waited for discovery", got); stop != acp.StopReasonCancelled {
+			t.Errorf("stop %q, want cancelled, as a cancel ends a turn today", stop)
+		}
+		// 0071-PLAN Phase 2b's review: no limit computed or recorded.
+		s := h.live(id)
+		h.ag.mu.Lock()
+		recorded := s.outLimit
+		h.ag.mu.Unlock()
+		if len(h.calls()) != 0 || recorded != (llm.OutputLimit{}) {
+			t.Errorf("%d calls, limit recorded %+v; want none: the turn ended while it waited", len(h.calls()), recorded)
 		}
 	})
 	t.Run("close", func(t *testing.T) {
@@ -357,11 +353,7 @@ func TestSession_CancelAndCloseWhileWaiting_0066(t *testing.T) {
 		if _, err := h.c.Client.CloseSession(t.Context(), acp.CloseSessionRequest{SessionId: id}); err != nil {
 			t.Fatal(err)
 		}
-		select {
-		case <-d.ended:
-		case <-time.After(5 * time.Second):
-			t.Fatal("the discovery outlived its session's close")
-		}
+		testwait.For(t, "the discovery's end after its session's close", d.ended)
 	})
 }
 
@@ -470,13 +462,8 @@ func TestEachCallWaitsForItsModel_0071(t *testing.T) {
 			_, err := h.c.Client.Prompt(context.Background(), acp.PromptRequest{SessionId: id, Prompt: []acp.ContentBlock{acp.TextBlock("hello")}})
 			done <- err
 		}()
-		select {
-		case err := <-done:
-			if err != nil || h.lastCap() != 24000 {
-				t.Errorf("err %v, cap %d; want the turn at its model's discovered 24,000", err, h.lastCap())
-			}
-		case <-time.After(5 * time.Second):
-			t.Fatal("the turn waited for the title model's discovery")
+		if err := testwait.For(t, "the turn, which must not wait for the title model's discovery", done); err != nil || h.lastCap() != 24000 {
+			t.Errorf("err %v, cap %d; want the turn at its model's discovered 24,000", err, h.lastCap())
 		}
 	})
 	t.Run("title", func(t *testing.T) {
@@ -516,13 +503,8 @@ func TestSession_DiscoveryBound_0066(t *testing.T) {
 		_, err := h.c.Client.Prompt(context.Background(), acp.PromptRequest{SessionId: id, Prompt: []acp.ContentBlock{acp.TextBlock("hello")}})
 		done <- err
 	}()
-	select {
-	case err := <-done:
-		if err != nil {
-			t.Error(err)
-		}
-	case <-time.After(5 * time.Second):
-		t.Fatal("the call waited past the bound for a hook that ignores its context")
+	if err := testwait.For(t, "the call past the discovery bound, with a hook that ignores its context", done); err != nil {
+		t.Error(err)
 	}
 }
 

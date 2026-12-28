@@ -13,7 +13,6 @@ import (
 	"strings"
 	"sync"
 	"testing"
-	"time"
 
 	acp "github.com/maccavelli/acp-go-sdk2"
 	"github.com/maccavelli/gobble-cli/acpext"
@@ -53,11 +52,7 @@ func (h *holdClient) RequestPermission(ctx context.Context, r acp.RequestPermiss
 // waitAsked waits for the held turn's permission request.
 func (h *holdClient) waitAsked(t *testing.T) {
 	t.Helper()
-	select {
-	case <-h.asked:
-	case <-time.After(5 * time.Second):
-		t.Fatal("no permission request within 5 s")
-	}
+	waitEvent(t, "the held turn's permission request", h.asked)
 }
 
 type promptResult struct {
@@ -78,16 +73,11 @@ func startPrompt(t *testing.T, c *acptest.Conn, id acp.SessionId, text string) <
 
 func waitPrompt(t *testing.T, done <-chan promptResult) acp.PromptResponse {
 	t.Helper()
-	select {
-	case r := <-done:
-		if r.err != nil {
-			t.Fatalf("prompt: %v", r.err)
-		}
-		return r.resp
-	case <-time.After(10 * time.Second):
-		t.Fatal("the prompt did not end within 10 s")
+	r := waitEvent(t, "the prompt's end", done)
+	if r.err != nil {
+		t.Fatalf("prompt: %v", r.err)
 	}
-	return acp.PromptResponse{}
+	return r.resp
 }
 
 // ext calls a _gobble/ method and decodes its result into a map.

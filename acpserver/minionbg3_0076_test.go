@@ -2,7 +2,7 @@ package acpserver
 
 import (
 	"context"
-	"runtime"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -12,6 +12,7 @@ import (
 
 	"github.com/maccavelli/gobble-cli/acpclient/acptest"
 	"github.com/maccavelli/gobble-cli/acpext"
+	"github.com/maccavelli/gobble-cli/internal/testwait"
 	"github.com/maccavelli/gobble-cli/jsonx"
 	"github.com/maccavelli/gobble-cli/llm"
 	"github.com/maccavelli/gobble-cli/llm/llmtest"
@@ -345,16 +346,12 @@ func lifecycleExpiryFreesSlot(t *testing.T) {
 	}
 	next := b.promptAsync(t, "again")
 	var second string
-	for end := time.Now().Add(30 * time.Second); second == "" && time.Now().Before(end); {
+	testwait.Until(t, "[R419,R464] the next background call's spawn", func() bool {
 		if spawns := customs[minionSpawn](b.root.log.Entries(), customMinion); len(spawns) >= 2 {
 			second = spawns[1].Session
 		}
-		runtime.Gosched()
-		time.Sleep(50 * time.Microsecond)
-	}
-	if second == "" {
-		t.Fatal("[R419,R464] the next background call wrote no spawn")
-	}
+		return second != ""
+	})
 	// Its node is queued behind the held turn, whose place returns only at
 	// its node's End (BR34): the wait is the pool's, decided by no timer.
 	if n, ok := b.root.runs.Lookup(second); !ok || n.State != subagent.Queued {
@@ -364,15 +361,9 @@ func lifecycleExpiryFreesSlot(t *testing.T) {
 		t.Errorf("[R419,BR34] the next minion made %d model call(s) while the expired minion's turn is held, want none", got)
 	}
 	release()
-	started := false
-	for end := time.Now().Add(30 * time.Second); !started && time.Now().Before(end); {
-		started = len(b.probeOf(second).Requests()) > 0
-		runtime.Gosched()
-		time.Sleep(50 * time.Microsecond)
-	}
-	if !started {
-		t.Fatal("[R419,BR34] the next background call did not start once the expired minion's turn ended")
-	}
+	testwait.Until(t, "[R419,BR34] the next background call to start once the expired minion's turn ended", func() bool {
+		return len(b.probeOf(second).Requests()) > 0
+	})
 	answered(t, "R419", next)
 	b.untracked(t, "s2")
 }
@@ -537,15 +528,14 @@ func (b *bgFixture) closing(t *testing.T, row string) (wait func()) {
 }
 
 // awaitEnd waits until minion id's end is in the root's file, which a close
-// writes before its answer, failing the test, tagged rows, after a bound that
-// decides nothing else when it is not.
+// writes before its answer, failing the test, tagged rows, at the hang
+// guard's deadline when it never is (0095-MADR T9).
 func (b *bgFixture) awaitEnd(t *testing.T, id, rows string) {
 	t.Helper()
-	end := time.Now().Add(20 * time.Second)
-	spin(func() bool { n, _ := b.endsOf(id); return n >= 1 || time.Now().After(end) })
-	if n, _ := b.endsOf(id); n == 0 {
-		t.Fatalf("[%s] the close wrote no end of minion %s", rows, id)
-	}
+	waitCond(t, fmt.Sprintf("[%s] the close to write the end of minion %s", rows, id), func() bool {
+		n, _ := b.endsOf(id)
+		return n >= 1
+	})
 }
 
 // BR64's legs (0089-MADR BR64): with no claim at a close (K6) and a run the

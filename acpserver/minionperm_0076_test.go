@@ -2,12 +2,12 @@ package acpserver
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
-	"time"
 
 	acp "github.com/maccavelli/acp-go-sdk2"
 
@@ -271,17 +271,16 @@ func TestMinionUnderPlan_0076(t *testing.T) {
 	})
 }
 
-// awaitRequests waits, up to 5 s, for session sid's first model request,
-// read on its own rather than through a call's wait (R341's way).
+// awaitRequests waits, through the hang guard, for session sid's first model
+// request, read on its own rather than through a call's wait (R341's way;
+// 0095-MADR T9).
 func awaitRequests(t *testing.T, row string, f *minionFixture, sid string) []*llm.Request {
 	t.Helper()
-	reqs := f.script(sid).Requests()
-	for deadline := time.Now().Add(5 * time.Second); len(reqs) == 0 && time.Now().Before(deadline); reqs = f.script(sid).Requests() {
-		time.Sleep(10 * time.Millisecond)
-	}
-	if len(reqs) == 0 {
-		t.Fatalf("[%s] session %s made no model request", row, sid)
-	}
+	var reqs []*llm.Request
+	waitCond(t, fmt.Sprintf("[%s] session %s's first model request", row, sid), func() bool {
+		reqs = f.script(sid).Requests()
+		return len(reqs) != 0
+	})
 	return reqs
 }
 

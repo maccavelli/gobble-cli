@@ -3,24 +3,21 @@ package subagent
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/maccavelli/gobble-cli/internal/testwait"
 )
 
-// waitFor polls cond until it holds or 5 s pass, failing the test, tagged
-// row, then.
+// waitFor polls cond until it holds, through the hang guard, which fails
+// the test, tagged row, at its deadline (0095-MADR T9).
 func waitFor(t *testing.T, row, what string, cond func() bool) {
 	t.Helper()
-	deadline := time.Now().Add(5 * time.Second)
-	for !cond() {
-		if time.Now().After(deadline) {
-			t.Fatalf("[%s] timed out waiting for %s", row, what)
-		}
-		time.Sleep(time.Millisecond)
-	}
+	testwait.Until(t, fmt.Sprintf("[%s] %s", row, what), cond)
 }
 
 // neverAboveN starts eight minions on a pool of four, each holding its slot
@@ -105,7 +102,7 @@ func cancelAndTurnTogether(t *testing.T) {
 		if err := <-done; !errors.Is(err, context.Canceled) {
 			t.Fatalf("[R33] run %d: Acquire with its turn and its cancel ready together = %v, want context.Canceled", i, err)
 		}
-		probe, stop := context.WithTimeout(context.Background(), 5*time.Second)
+		probe, stop := testwait.Context(t, fmt.Sprintf("[R33] run %d: the slot given on", i))
 		err := p.Acquire(probe)
 		stop()
 		if err != nil {
@@ -167,10 +164,10 @@ func TestPool_0076(t *testing.T) {
 			wg.Go(func() { _ = p.Acquire(ctx) })
 		}
 		waitFor(t, "R33", "two waiters", func() bool { return p.Waiters() == 2 })
-		timed, stop := context.WithTimeout(context.Background(), 5*time.Second)
+		timed, stop := testwait.Context(t, "[R33] a fifth Acquire's refusal")
 		err := p.Acquire(timed)
 		stop()
-		if err == nil || errors.Is(err, context.DeadlineExceeded) {
+		if err == nil || errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) {
 			t.Fatalf("[R33] a fifth Acquire = %v, want it refused at once", err)
 		}
 		want := "Minion limit reached: 2 running and 2 waiting at this level. Use the reports you have, wait for one, or do the task yourself."

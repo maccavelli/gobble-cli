@@ -104,7 +104,7 @@ func backgroundStartFails(t *testing.T) {
 		id := acp.SessionId(run.Session())
 		// Its own close runs after its Done, before its node's Tree.End: the
 		// node's end is awaited (0089-MADR BR55).
-		if !eventually(func() bool { _, live := b.root.runs.Lookup(string(id)); return !live }) {
+		if !eventually(t, func() bool { _, live := b.root.runs.Lookup(string(id)); return !live }) {
 			t.Fatalf("[R424,BR68] the minion %s's node never ended", id)
 		}
 		b.a.mu.Lock()

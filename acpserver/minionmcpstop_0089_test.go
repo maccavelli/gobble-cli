@@ -76,8 +76,8 @@ func mcpWriteBlocked() bool {
 
 // callReturned says the MCP tool call's blocked write has ended, the call
 // returned, read on a channel closed by a goroutine that watches the write,
-// within defectBound: a bound of the leg's own that only names a defect
-// (0089-MADR BR121).
+// through the hang guard, which names a defect at the test's deadline
+// (0089-MADR BR121; 0095-MADR T9).
 func callReturned(t *testing.T) bool {
 	t.Helper()
 	returned, stop := make(chan struct{}), make(chan struct{})
@@ -93,12 +93,8 @@ func callReturned(t *testing.T) bool {
 			runtime.Gosched()
 		}
 	}()
-	select {
-	case <-returned:
-		return true
-	case <-time.After(defectBound):
-		return false
-	}
+	waitEvent(t, "[B27] the minion's MCP call to return after killGrace", returned)
+	return !t.Failed()
 }
 
 // TestMinionMCPStop_0089: a minion's MCP call deaf after its cancel stops the
@@ -160,9 +156,10 @@ func mcpSharedServerStopped(t *testing.T) {
 	}
 	c.WaitTimers(1) // the stop armed on the call's end
 	c.Advance(proctree.KillGrace)
-	// The call's return, on a channel of the leg's own, within defectBound
-	// once KillGrace has passed on the fake clock: a stop that never comes
-	// fails here, naming B27, not in go test's timeout (0089-MADR BR121).
+	// The call's return, on a channel of the leg's own, once KillGrace has
+	// passed on the fake clock: a stop that never comes fails here, at the
+	// hang guard's deadline, naming B27, before go test's own timeout
+	// (0089-MADR BR121; 0095-MADR T9).
 	if !callReturned(t) {
 		t.Fatal("[B27] the minion's MCP call did not return after killGrace")
 	}

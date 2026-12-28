@@ -7,10 +7,11 @@ import (
 	"slices"
 	"strings"
 	"testing"
-	"time"
 
 	acp "github.com/maccavelli/acp-go-sdk2"
 	sdkacptest "github.com/maccavelli/acp-go-sdk2/acptest"
+
+	"github.com/maccavelli/gobble-cli/internal/testwait"
 )
 
 // stubAgent answers initialize, opens one session, and replies to a prompt
@@ -120,7 +121,7 @@ func TestConnectRecordsNotifications(t *testing.T) {
 	if err != nil || resp.StopReason != acp.StopReasonEndTurn {
 		t.Fatalf("prompt = %+v, %v", resp, err)
 	}
-	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	ctx, cancel := testwait.Context(t, "the recorder's 7 frames")
 	defer cancel()
 	if err := c.Recorder.Wait(ctx, 7); err != nil {
 		t.Fatal(err)

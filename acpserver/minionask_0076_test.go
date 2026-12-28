@@ -3,6 +3,7 @@ package acpserver
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -10,7 +11,6 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
-	"time"
 
 	acp "github.com/maccavelli/acp-go-sdk2"
 
@@ -253,11 +253,7 @@ func (f *minionFixture) spawnSecond(t *testing.T, row string, job subagent.Job) 
 func (f *minionFixture) waitAsked(t *testing.T, row, id string) {
 	t.Helper()
 	gate := f.rootConn().gate
-	for end := time.Now().Add(5 * time.Second); gate.waiting.Load() == 0; time.Sleep(time.Millisecond) {
-		if time.Now().After(end) {
-			t.Fatalf("[%s] minion %s never asked", row, id)
-		}
-	}
+	waitCond(t, fmt.Sprintf("[%s] minion %s's question to wait at the root's gate", row, id), func() bool { return gate.waiting.Load() != 0 })
 }
 
 // A minion's question reaches the root's client, under the root's id and
@@ -427,7 +423,7 @@ func questionSaveFailed(t *testing.T) {
 		text := rootText()
 		return strings.Contains(text, "[general] allow: write(") && strings.Contains(text, "was not saved where you chose: disk full")
 	}
-	if !eventually(told) {
+	if !eventually(t, told) {
 		t.Errorf("[R372] the root's session says %q, want the minion's failed save, \"[general] \" first", rootText())
 	}
 	if o := run.Outcome(); strings.Contains(o.Text, "not saved") {
@@ -446,11 +442,13 @@ func questionOneAtATime(t *testing.T) {
 	first := spawnMinion(t, "R86", f, f.root, writeJob(""))
 	waitClosed(t, "R86", h.first, "the first minion's question never reached the client")
 	second := f.spawnSecond(t, "R86", writeJob(""))
+	// The second question waits at the gate (the event); it must not have
+	// reached the client (0095-MADR T4).
 	f.waitAsked(t, "R86", secondMinion)
 	select {
 	case <-h.second:
 		t.Errorf("[R86] the second minion's question reached the client while the first's waits")
-	case <-time.After(2 * time.Second):
+	default:
 	}
 	close(h.release)
 	waitClosed(t, "R86", first.Done(), "the first minion did not end")
@@ -462,19 +460,18 @@ func questionOneAtATime(t *testing.T) {
 }
 
 // questionLateAlways cancels the minion while its question waits: the
-// client sees the request withdrawn within 2 s, then answers "allow
-// everywhere", which saves nothing and runs nothing (R127, Q128).
+// client sees the request withdrawn, then answers "allow everywhere", which
+// saves nothing and runs nothing (R127, Q128). The client's answer is held
+// until the request is withdrawn, by nothing else: a withdrawal that never
+// comes hangs the test, and the hang guard names it (0095-MADR T5).
 func questionLateAlways(t *testing.T) {
 	arrived, answered := make(chan struct{}), make(chan struct{})
 	var withdrawn atomic.Bool
 	ask := &askClient{ask: func(ctx context.Context, _ acp.RequestPermissionRequest) (acp.RequestPermissionResponse, error) {
 		defer close(answered)
 		close(arrived)
-		select {
-		case <-ctx.Done():
-			withdrawn.Store(true)
-		case <-time.After(2 * time.Second):
-		}
+		<-ctx.Done()
+		withdrawn.Store(true)
 		return selected(allowAlways), nil
 	}}
 	global := &globalFile{}
@@ -486,7 +483,7 @@ func questionLateAlways(t *testing.T) {
 	waitClosed(t, "R127", run.Done(), "the cancelled minion did not end")
 	waitClosed(t, "R127", answered, "the client never answered")
 	if !withdrawn.Load() {
-		t.Errorf("[R127] the outer client saw no withdrawal within 2 s of the minion's cancel")
+		t.Errorf("[R127] the outer client saw no withdrawal of its question after the minion's cancel")
 	}
 	// The rules are read once the late answer is on the wire (Q128).
 	sentAlways := func() bool {
@@ -497,7 +494,7 @@ func questionLateAlways(t *testing.T) {
 		}
 		return false
 	}
-	if !eventually(sentAlways) {
+	if !eventually(t, sentAlways) {
 		t.Fatalf("[R127] the client's late answer never reached the wire")
 	}
 	f.a.mu.Lock()
@@ -786,7 +783,7 @@ func fsTerminalReleased(t *testing.T) {
 	}
 	cancelMinion(t, f.a, "R21,BR95", run.Session()) // the user's cancel of the minion (0089-MADR BR95)
 	waitClosed(t, "R21", run.Done(), "the cancelled minion did not end")
-	if !eventually(func() bool { return released(f) }) {
+	if !eventually(t, func() bool { return released(f) }) {
 		t.Errorf("[R21] the terminal an ended run left: calls %q, want it released", f.outer.Terminals.Calls())
 	}
 }

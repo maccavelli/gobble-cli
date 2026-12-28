@@ -12,12 +12,14 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	acp "github.com/maccavelli/acp-go-sdk2"
 
 	"github.com/maccavelli/gobble-cli/acpclient/acptest"
 	"github.com/maccavelli/gobble-cli/acpext"
+	"github.com/maccavelli/gobble-cli/internal/testwait"
 	"github.com/maccavelli/gobble-cli/jsonx"
 	"github.com/maccavelli/gobble-cli/llm"
 	"github.com/maccavelli/gobble-cli/llm/llmtest"
@@ -191,14 +193,11 @@ func usageFlags(u *session.Usage) (estimated, unknown bool) {
 	return x.Estimated, x.CostUnknown
 }
 
-// waitRun waits for run to end, failing the test, tagged row, after 10 s.
+// waitRun waits for run to end, through the hang guard, which fails the
+// test, tagged row, at its deadline (0095-MADR T9).
 func waitRun(t *testing.T, row string, run subagent.Run) {
 	t.Helper()
-	select {
-	case <-run.Done():
-	case <-time.After(10 * time.Second):
-		t.Fatalf("[%s] minion %s never ended", row, run.Session())
-	}
+	waitEvent(t, fmt.Sprintf("[%s] minion %s to end", row, run.Session()), run.Done())
 }
 
 // runMinion starts job's minion under parent and waits for its end.
@@ -522,7 +521,7 @@ func rollUpPastCloseWaitStopping(t *testing.T) {
 	}
 	// The release follows the node's End (0089-MADR BR71): the run's tail is
 	// awaited (BR72).
-	if !eventually(func() bool { return sweptOf(b.rootConn(), "s2") }) {
+	if !eventually(t, func() bool { return sweptOf(b.rootConn(), "s2") }) {
 		t.Error("[R465,R21] the run's terminals were not released when its turn released")
 	}
 	if _, err := b.c.Client.CallExtension(t.Context(), "_gobble/clone", map[string]any{"sessionId": "s2"}); err != nil {
@@ -911,38 +910,44 @@ func rollUpZero(t *testing.T) {
 }
 
 // rollUpCancelWaits: a cancelled minion's turn writes its last usage after
-// the run's prompt has returned; the roll-up waits for the turn (R375).
+// the run's prompt has returned; the roll-up waits for the turn (R375). It
+// runs in a synctest bubble: once every goroutine waits, the turn has not
+// released, so the run must not have ended (0095-MADR T1, R2).
 func rollUpCancelWaits(t *testing.T) {
-	held := &heldUsage{entered: make(chan struct{}), cancelled: make(chan struct{}), release: make(chan struct{})}
-	st := newRollStore()
-	f := minionRoot(t, "R375", Options{ModelInfo: pricedInfo, Store: st,
-		Provider: func(_ *provider.ModelData, sid string, _ llm.Retry) (llm.Provider, error) {
-			if sid == "s2" {
-				return held, nil
-			}
-			return llmtest.NewScript(llmtest.Text("ok")), nil
-		}})
-	run := spawnMinion(t, "R375", f, f.root, minionJob("read"))
-	waitClosed(t, "R375", held.entered, "the minion's model call never started")
-	cancelMinion(t, f.a, "R375,BR95", run.Session()) // the user's cancel of the minion (0089-MADR BR95)
-	waitClosed(t, "R375", held.cancelled, "the minion's model call never saw the cancel")
-	select { // the turn has not released, so the run must not end
-	case <-run.Done():
-		t.Errorf("[R375] the run ended while its minion's cancelled turn had not released")
-	case <-time.After(300 * time.Millisecond):
-	}
-	close(held.release)
-	waitRun(t, "R375", run)
-	ups := rollUpsOf(f.root.log.Entries(), run.Session())
-	if len(ups) != 1 || ups[0].Usage.Input != 1000 {
-		in := int64(-1)
-		if len(ups) > 0 {
-			in = ups[0].Usage.Input
+	g := testwait.New(t)
+	synctest.Test(t, func(t *testing.T) {
+		held := &heldUsage{entered: make(chan struct{}), cancelled: make(chan struct{}), release: make(chan struct{})}
+		st := newRollStore()
+		f := minionRoot(t, "R375", Options{ModelInfo: pricedInfo, Store: st,
+			Provider: func(_ *provider.ModelData, sid string, _ llm.Retry) (llm.Provider, error) {
+				if sid == "s2" {
+					return held, nil
+				}
+				return llmtest.NewScript(llmtest.Text("ok")), nil
+			}})
+		run := spawnMinion(t, "R375", f, f.root, minionJob("read"))
+		g.For(t, "[R375] the minion's model call to start", held.entered)
+		cancelMinion(t, f.a, "R375,BR95", run.Session()) // the user's cancel of the minion (0089-MADR BR95)
+		g.For(t, "[R375] the minion's model call to see the cancel", held.cancelled)
+		synctest.Wait()
+		select { // the turn has not released, so the run must not end
+		case <-run.Done():
+			t.Errorf("[R375] the run ended while its minion's cancelled turn had not released")
+		default:
 		}
-		t.Errorf("[R375] %d roll-up(s), input %d; want one holding the cancelled turn's 1000 input tokens", len(ups), in)
-	} else if est, _ := usageFlags(ups[0].Usage); est {
-		t.Errorf("[R375] the roll-up of a turn that released within closeWait is marked estimated")
-	}
+		close(held.release)
+		g.For(t, fmt.Sprintf("[R375] minion %s to end", run.Session()), run.Done())
+		ups := rollUpsOf(f.root.log.Entries(), run.Session())
+		if len(ups) != 1 || ups[0].Usage.Input != 1000 {
+			in := int64(-1)
+			if len(ups) > 0 {
+				in = ups[0].Usage.Input
+			}
+			t.Errorf("[R375] %d roll-up(s), input %d; want one holding the cancelled turn's 1000 input tokens", len(ups), in)
+		} else if est, _ := usageFlags(ups[0].Usage); est {
+			t.Errorf("[R375] the roll-up of a turn that released within closeWait is marked estimated")
+		}
+	})
 }
 
 // rollUpPastCloseWait: a minion's turn still running at closeWait is rolled
@@ -1424,13 +1429,12 @@ func costUpdates(c *acptest.Client, id acp.SessionId) []*float64 {
 // waitCostUpdates waits for more than n of id's usage_updates.
 func waitCostUpdates(t *testing.T, row string, c *acptest.Client, id acp.SessionId, n int) []*float64 {
 	t.Helper()
-	for deadline := time.Now().Add(5 * time.Second); time.Now().Before(deadline); time.Sleep(5 * time.Millisecond) {
-		if ups := costUpdates(c, id); len(ups) > n {
-			return ups
-		}
-	}
-	t.Fatalf("[%s] no usage_update after the roll-up", row)
-	return nil
+	var ups []*float64
+	waitCond(t, fmt.Sprintf("[%s] a usage_update after the roll-up", row), func() bool {
+		ups = costUpdates(c, id)
+		return len(ups) > n
+	})
+	return ups
 }
 
 func TestMinionUsageUpdate_0076(t *testing.T) {

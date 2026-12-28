@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/maccavelli/gobble-cli/agent"
+	"github.com/maccavelli/gobble-cli/internal/testwait"
 	"github.com/maccavelli/gobble-cli/llm"
 	"github.com/maccavelli/gobble-cli/llm/llmtest"
 	"github.com/maccavelli/gobble-cli/permission"
@@ -406,27 +407,46 @@ func TestUnknownTool(t *testing.T) {
 }
 
 // Cancelling during a running bash ends the turn as cancelled, and every
-// call keeps a result.
+// call keeps a result. The command waits for a file the test never makes,
+// so only the cancel can end it, and a turn that the cancel does not end
+// hangs and the hang guard names it (0095-MADR T4, T9).
 func TestCancelDuringTool(t *testing.T) {
-	s := llmtest.NewScript(llmtest.ToolCall("b1", "bash", args(t, map[string]string{"command": "sleep 30"})))
+	s := llmtest.NewScript(llmtest.ToolCall("b1", "bash", args(t, map[string]string{
+		"command": ": > started; until [ -e never ]; do sleep 1; done"})))
 	a := agent.New(agent.Config{Provider: s, Tools: builtin.Tools()})
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
-	start := time.Now()
-	var end agent.End
-	for ev, err := range a.Run(ctx, tool.Env{Cwd: t.TempDir()}, nil, user("sleep")) {
-		if err != nil {
-			t.Fatal(err)
-		}
-		switch ev := ev.(type) {
-		case agent.ToolRun:
-			time.AfterFunc(100*time.Millisecond, cancel)
-		case agent.End:
-			end = ev
-		}
+	cwd := t.TempDir()
+	type result struct {
+		end agent.End
+		err error
 	}
-	if end.StopReason != agent.StopCancelled || time.Since(start) > 5*time.Second {
-		t.Fatalf("end %+v after %v", end, time.Since(start))
+	done := make(chan result, 1)
+	go func() {
+		var r result
+		for ev, err := range a.Run(ctx, tool.Env{Cwd: cwd}, nil, user("sleep")) {
+			if err != nil {
+				r.err = err
+				break
+			}
+			if ev, ok := ev.(agent.End); ok {
+				r.end = ev
+			}
+		}
+		done <- r
+	}()
+	testwait.Until(t, "the bash command to start", func() bool {
+		_, err := os.Stat(filepath.Join(cwd, "started"))
+		return err == nil
+	})
+	cancel()
+	r := testwait.For(t, "the turn's end after the cancel", done)
+	if r.err != nil {
+		t.Fatal(r.err)
+	}
+	end := r.end
+	if end.StopReason != agent.StopCancelled {
+		t.Fatalf("end %+v", end)
 	}
 	last := end.Messages[len(end.Messages)-1]
 	if last.Role != llm.RoleTool || last.Content[0].ToolCallID != "b1" || !last.Content[0].IsError {

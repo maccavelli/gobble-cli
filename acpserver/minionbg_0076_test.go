@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json/jsontext"
 	"errors"
+	"fmt"
 	"iter"
 	"runtime"
 	"slices"
@@ -17,6 +18,7 @@ import (
 
 	"github.com/maccavelli/gobble-cli/acpclient/acptest"
 
+	"github.com/maccavelli/gobble-cli/internal/testwait"
 	"github.com/maccavelli/gobble-cli/llm"
 	"github.com/maccavelli/gobble-cli/llm/llmtest"
 	"github.com/maccavelli/gobble-cli/llm/provider"
@@ -356,16 +358,14 @@ func reportsIn(req *llm.Request) []string {
 	return out
 }
 
-// untracked spins until minion id's run is no longer followed: its goroutine
+// untracked waits until minion id's run is no longer followed: its goroutine
 // has ended, its defers run. A run that stays tracked, which only a defect
-// leaves, fails the test after a bound that decides nothing else.
+// leaves, fails the test at the hang guard's deadline (0095-MADR T9).
 func (b *bgFixture) untracked(t *testing.T, id string) {
 	t.Helper()
-	end := time.Now().Add(20 * time.Second)
-	spin(func() bool { return b.a.trackedRun(b.root, id) == nil || time.Now().After(end) })
-	if b.a.trackedRun(b.root, id) != nil {
-		t.Fatalf("[R419,R429,R459] minion %s is still tracked after its turn was let go", id)
-	}
+	waitCond(t, fmt.Sprintf("[R419,R429,R459] minion %s's run to be untracked after its turn was let go", id), func() bool {
+		return b.a.trackedRun(b.root, id) == nil
+	})
 }
 
 // closeRoot closes the root session, as a client does.
@@ -391,17 +391,24 @@ func (b *bgFixture) startRun(t *testing.T, parent *liveSession, depth int) *mini
 	return run.(*minionRun)
 }
 
-// deafBound is a deaf call whose release is also made by a bound of the test's
-// own, so that a defect that makes a close wait for it fails the test, naming
-// its row, rather than hanging it: the bound never decides a passing run. It
-// returns the release, and whether the call was let go by the bound.
+// deafBound is a deaf call whose release is also made by the hang guard, at
+// the test's deadline, so that a defect that makes a close wait for it fails
+// the test, naming the call, rather than hanging it: the guard never decides
+// a passing run (0095-MADR T9). It returns the release, and whether the call
+// was let go by the guard.
 func deafBound(t *testing.T, p *probe, n int) (release func(), bounded func() bool) {
 	t.Helper()
 	var hit atomic.Bool
 	rel := p.holdDeaf(n)
-	timer := time.AfterFunc(20*time.Second, func() { hit.Store(true); rel() })
-	t.Cleanup(func() { timer.Stop(); rel() })
-	return func() { timer.Stop(); rel() }, hit.Load
+	ctx, cancel := waitContext(t, fmt.Sprintf("deaf call %d to be let go by its test", n))
+	stop := context.AfterFunc(ctx, func() {
+		if errors.Is(context.Cause(ctx), testwait.ErrHang) {
+			hit.Store(true)
+			rel()
+		}
+	})
+	t.Cleanup(func() { stop(); cancel(); rel() })
+	return func() { stop(); cancel(); rel() }, hit.Load
 }
 
 // endsOf are the ends of minion id in the root's file: how many, and the last

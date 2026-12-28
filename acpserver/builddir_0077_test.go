@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/maccavelli/gobble-cli/internal/testwait"
 )
 
 // TestMain's removal of the build directory: nothing to remove keeps the
@@ -59,13 +61,8 @@ func TestRemoveBuildDir_0077(t *testing.T) {
 		go func() {
 			done <- removeBuildDir(0, "dir", func(string) error { return held }, func(error) bool { return true }, 20*time.Millisecond, &warn)
 		}()
-		select {
-		case got := <-done:
-			if got != 1 || !strings.Contains(warn.String(), "held by another process") {
-				t.Errorf("got %d, warned %q; want 1 and the error written", got, warn.String())
-			}
-		case <-time.After(5 * time.Second):
-			t.Fatal("removeBuildDir still retrying 5 s after a 20 ms window")
+		if got := testwait.For(t, "removeBuildDir to give up after its 20 ms window", done); got != 1 || !strings.Contains(warn.String(), "held by another process") {
+			t.Errorf("got %d, warned %q; want 1 and the error written", got, warn.String())
 		}
 	})
 }

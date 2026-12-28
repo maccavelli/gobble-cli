@@ -18,6 +18,7 @@ import (
 	acp "github.com/maccavelli/acp-go-sdk2"
 
 	"github.com/maccavelli/gobble-cli/acpclient/acptest"
+	"github.com/maccavelli/gobble-cli/internal/testwait"
 	"github.com/maccavelli/gobble-cli/jsonx"
 	"github.com/maccavelli/gobble-cli/llm"
 	"github.com/maccavelli/gobble-cli/llm/llmtest"
@@ -351,13 +352,9 @@ func logWriteStuckAtDeadline(t *testing.T) {
 		_, err := f.c.Client.CloseSession(context.WithoutCancel(t.Context()), acp.CloseSessionRequest{SessionId: f.root.id})
 		closed <- err
 	}()
-	select {
-	case err := <-closed:
-		if err != nil {
-			t.Errorf("[BR62] the root's close answered %v, want success", err)
-		}
-	case <-time.After(defectBound):
-		t.Fatal("[BR62] the root's close did not return while its log's write was held")
+	err := testwait.For(t, "[BR62] the root's close while its log's write was held", closed)
+	if err != nil {
+		t.Errorf("[BR62] the root's close answered %v, want success", err)
 	}
 	select {
 	case <-release:
@@ -379,7 +376,7 @@ func logWriteStuckAtDeadline(t *testing.T) {
 	}
 	let()
 	waitClosed(t, "BR62", prompted, "the root's second prompt never returned after its write was let go")
-	if !eventually(func() bool {
+	if !eventually(t, func() bool {
 		l, err := st.Open(t.Context(), session.ID(f.root.id))
 		if err != nil {
 			return false
@@ -515,7 +512,7 @@ func closeDeafToolAbandoned(t *testing.T) {
 	own := len(ms.log.Entries())
 	release()
 	waitRun(t, "L3", run)
-	if !eventually(func() bool { _, live := b.root.runs.Lookup("s2"); return !live }) {
+	if !eventually(t, func() bool { _, live := b.root.runs.Lookup("s2"); return !live }) {
 		t.Fatal("[L3] the abandoned s2's node never ended once its tool was let go")
 	}
 	if got := len(ms.log.Entries()); got != own {
@@ -560,7 +557,7 @@ func closeIdle(t *testing.T) {
 	if n := st.count(f.root.id); n != 1 {
 		t.Errorf("[L1] the root's log was closed %d time(s), want once", n)
 	}
-	if !eventually(func() bool { return mcp.of(f.root.id) == 1 }) {
+	if !eventually(t, func() bool { return mcp.of(f.root.id) == 1 }) {
 		t.Errorf("[L1] the root's MCP servers were closed %d time(s), want once", mcp.of(f.root.id))
 	}
 	if g, err := f.root.runs.Admit(subagent.Admission{ID: "probe", Depth: 1}); err == nil {
@@ -664,12 +661,7 @@ func closeSpawnRaces(t *testing.T) {
 	}()
 	closing := b.closeAsync(t)
 	waitClosed(t, "L4", racing, "the close's shutdown never stopped the admitted start")
-	var rr startResult
-	select {
-	case rr = <-raced:
-	case <-time.After(defectBound):
-		t.Fatal("[L4] the racing start never returned")
-	}
+	rr := testwait.For(t, "[L4] the racing start's return", raced)
 	// A second racer, started past the fence (the tree hook OnStop has run
 	// inside Shutdown) and before the close answers, while the close waits for
 	// the held run, so the root is not yet sealed (A13) and only Tree.Admit's
@@ -787,15 +779,11 @@ func (m *markedStarts) letGoAndCheck(t *testing.T, letClose func(), closed func(
 		which string
 		ch    <-chan startResult
 	}{{"before", m.bound}, {"after", m.unbound}} {
-		select {
-		case r := <-s.ch:
-			if r.err != nil {
-				t.Fatalf("[L4,BR86] the start admitted before the fence and bound %s step (1) failed: %v, want its run", s.which, r.err)
-			}
-			runs[s.which] = r.run
-		case <-time.After(defectBound):
-			t.Fatalf("[BR86] the start bound %s step (1) never returned once let go", s.which)
+		r := testwait.For(t, fmt.Sprintf("[BR86] the start bound %s step (1) to return once let go", s.which), s.ch)
+		if r.err != nil {
+			t.Fatalf("[L4,BR86] the start admitted before the fence and bound %s step (1) failed: %v, want its run", s.which, r.err)
 		}
+		runs[s.which] = r.run
 	}
 	for _, which := range []string{"before", "after"} {
 		waitClosed(t, "BR86", runs[which].Done(), "the run bound "+which+" step (1) never ended while the close was held")
@@ -852,13 +840,9 @@ func agentCloseMarkedBeforeShutdown(t *testing.T) {
 	go func() { closed <- m.b.a.Close() }()
 	waitClosed(t, "BR86", held, "Close never reached hook beforeShutdown")
 	m.letGoAndCheck(t, letClose, func() {
-		select {
-		case err := <-closed:
-			if err != nil {
-				t.Errorf("[BR86] Close = %v, want nil", err)
-			}
-		case <-time.After(defectBound):
-			t.Fatal("[BR86] Close never returned once let go")
+		err := testwait.For(t, "[BR86] Close to return once let go", closed)
+		if err != nil {
+			t.Errorf("[BR86] Close = %v, want nil", err)
 		}
 	})
 }
@@ -896,7 +880,7 @@ func stopsOf(stops *stopLog, id string, c subagent.Cause) int {
 // test, tagged row, after a bound that decides nothing else.
 func waitStop(t *testing.T, row string, stops *stopLog, id string, c subagent.Cause) {
 	t.Helper()
-	if !eventually(func() bool { return stopsOf(stops, id, c) > 0 }) {
+	if !eventually(t, func() bool { return stopsOf(stops, id, c) > 0 }) {
 		t.Fatalf("[%s] onStop never recorded %s's stop with cause %v: %+v", row, id, c, stops.all())
 	}
 }
@@ -994,12 +978,7 @@ func closeTwoClosersAt(t *testing.T, at string) {
 		waitStop(t, "L5,BR87", stops, "s2", subagent.CauseClose)
 		go closeAgent()
 	}
-	var c closedAt
-	select {
-	case c = <-got:
-	case <-time.After(defectBound):
-		t.Fatalf("[L5] Agent.Close never returned (%s)", at)
-	}
+	c := waitEvent(t, fmt.Sprintf("[L5] Agent.Close to return (%s)", at), got)
 	if at == "exit_deadline_first" {
 		b.a.mu.Lock()
 		abandoned := b.a.abandoned["s2"]
@@ -1025,13 +1004,9 @@ func closeTwoClosersAt(t *testing.T, at string) {
 		t.Errorf("[L5] onStop recorded no CauseExit for s2 (%s): Agent.Close did not reach the root, stops %+v", at, stops.all())
 	}
 	if closing != nil {
-		select {
-		case err := <-closing:
-			if err != nil && at != "at_before_close" { // Agent.Close took the root first: its id is then unknown
-				t.Errorf("[L5] the session/close (%s) answered %v, want success", at, err)
-			}
-		case <-time.After(defectBound):
-			t.Fatalf("[L5] the session/close (%s) never answered", at)
+		err := waitEvent(t, fmt.Sprintf("[L5] the session/close's answer (%s)", at), closing)
+		if err != nil && at != "at_before_close" { // Agent.Close took the root first: its id is then unknown
+			t.Errorf("[L5] the session/close (%s) answered %v, want success", at, err)
 		}
 	}
 	release()
@@ -1208,13 +1183,9 @@ func closeDuringSpawnFirstMinion(t *testing.T) {
 	closing := b.closeAsync(t)
 	waitClosed(t, "BR76", removed, "the close never reached hook afterRemove")
 	letGo()
-	select {
-	case err := <-started:
-		if err == nil || !strings.Contains(err.Error(), "The session is closing; no minion can start.") {
-			t.Errorf("[L4,A7,BR76] the first minion's start after step (1) was refused %q, want A7's text", fmt.Sprint(err))
-		}
-	case <-time.After(defectBound):
-		t.Fatal("[BR76] the first minion's start never returned once let go")
+	err := testwait.For(t, "[BR76] the first minion's start to return once let go", started)
+	if err == nil || !strings.Contains(err.Error(), "The session is closing; no minion can start.") {
+		t.Errorf("[L4,A7,BR76] the first minion's start after step (1) was refused %q, want A7's text", fmt.Sprint(err))
 	}
 	run := id.Load().(string)
 	if _, live := b.root.runs.Lookup(run); live {
@@ -1269,13 +1240,9 @@ func closeAbandonedWhileOpeningIn(t *testing.T) {
 	waitClosed(t, "BR77", entered, "the foreground run never reached hook beforeBind")
 	closeReturns(t, "BR77,L3", b.closeAsync(t), "it waited for the run held before its binding")
 	letGo()
-	select {
-	case ms := <-claimed:
-		if !ms.sealed.Load() {
-			t.Error("[BR77,RS5,L3] the abandoned run's own session was bound unsealed")
-		}
-	case <-time.After(defectBound):
-		t.Fatal("[BR77] the abandoned run never reached hook beforeMinionClaim once let go")
+	ms := waitEvent(t, "[BR77] the abandoned run to reach hook beforeMinionClaim once let go", claimed)
+	if !ms.sealed.Load() {
+		t.Error("[BR77,RS5,L3] the abandoned run's own session was bound unsealed")
 	}
 	nodeEnded(t, "BR77,BR72", b.root, run.Session()) // the run's tail, which reads closeWait (BR72)
 }
@@ -1297,7 +1264,7 @@ func closeMCPAfterDrain(t *testing.T) {
 	}
 	release()
 	waitRun(t, "L13", run)
-	if !eventually(func() bool { return mcp.of(b.root.id) == 1 }) {
+	if !eventually(t, func() bool { return mcp.of(b.root.id) == 1 }) {
 		t.Errorf("[L13] once the abandoned run ended the root's MCP servers were closed %d time(s), want once, by the drain hook", mcp.of(b.root.id))
 	}
 }
@@ -1430,7 +1397,7 @@ func closeOpenAfterDeadline(t *testing.T) {
 	closeReturns(t, "W1,K6", b.closeAsync(t), "it waited for the run held after its open")
 	letGo()
 	waitRun(t, "W1", run)
-	if !eventually(func() bool { _, live := b.root.runs.Lookup("s2"); return !live }) {
+	if !eventually(t, func() bool { _, live := b.root.runs.Lookup("s2"); return !live }) {
 		t.Fatal("[W1] the run's node never ended once let go")
 	}
 	opened := 0
@@ -1500,7 +1467,7 @@ func closeOpeningInterrupted(t *testing.T) {
 	waitClosed(t, "DF3", st.entered, "the run's open never began")
 	closing := b.closeAsync(t)
 	waitStop(t, "DF3", stops, "s2", subagent.CauseClose)
-	if !eventually(func() bool { return run.ctx.Err() != nil }) {
+	if !eventually(t, func() bool { return run.ctx.Err() != nil }) {
 		t.Fatal("[DF3] the close never stopped the opening run")
 	}
 	open()
@@ -1556,13 +1523,9 @@ func closeQuestionPending(agentClose bool) func(*testing.T) {
 			_, err := f.c.Client.CloseSession(context.WithoutCancel(t.Context()), acp.CloseSessionRequest{SessionId: f.root.id})
 			closed <- err
 		}()
-		select {
-		case err := <-closed:
-			if err != nil {
-				t.Errorf("[G11] the close: %v", err)
-			}
-		case <-time.After(defectBound):
-			t.Fatalf("[G11] the close did not return within %v: the pending question outlived it", defectBound)
+		err = testwait.For(t, "[G11] the close with a question pending", closed)
+		if err != nil {
+			t.Errorf("[G11] the close: %v", err)
 		}
 		if !chanClosed(run.Done()) {
 			t.Error("[G11] the close answered before the run whose question was pending ended")
@@ -1663,20 +1626,12 @@ func agentCloseManyRoots(t *testing.T) {
 		}
 	}
 	for range 4 {
-		select {
-		case <-m.began:
-		case <-time.After(defectBound):
-			t.Fatal("[L6] the four runs' model calls never all began")
-		}
+		testwait.For(t, "[L6] the four runs' model calls to begin", m.began)
 	}
 	closed := make(chan error, 1)
 	go func() { closed <- f.a.Close() }()
 	for _, run := range obeying {
-		select {
-		case <-run.Done():
-		case <-time.After(defectBound):
-			t.Fatalf("[L6] the obeying run %s never ended while the deaf runs held Close: its tree was not shut with the others", run.Session())
-		}
+		testwait.For(t, fmt.Sprintf("[L6] the obeying run %s to end while the deaf runs hold Close: its tree shut with the others", run.Session()), run.Done())
 		if o := run.Outcome(); o.Status != statusInterrupted {
 			t.Errorf("[L6] the obeying run %s ended %+v, want interrupted", run.Session(), o)
 		}
@@ -1691,13 +1646,9 @@ func agentCloseManyRoots(t *testing.T) {
 	// waited is its own bound, exitWait, not a session/close's closeWait (an
 	// hour here); Close returns nil (L15: an abandoned run is no error); then
 	// the deaf runs are let go.
-	select {
-	case err := <-closed:
-		if err != nil {
-			t.Errorf("[L6] Close = %v, want nil", err)
-		}
-	case <-time.After(defectBound):
-		t.Fatal("[L6,BR120] Close never returned at its one deadline with the deaf runs held")
+	err = testwait.For(t, "[L6,BR120] Close at its one deadline with the deaf runs held", closed)
+	if err != nil {
+		t.Errorf("[L6] Close = %v, want nil", err)
 	}
 	warned := logLines(logs, "a closing minion's turn did not release in time")
 	if len(warned) != 2 {
@@ -1710,11 +1661,7 @@ func agentCloseManyRoots(t *testing.T) {
 	}
 	release()
 	for _, run := range deaf {
-		select {
-		case <-run.Done():
-		case <-time.After(defectBound):
-			t.Fatalf("[L6] the deaf run %s never ended once let go", run.Session())
-		}
+		testwait.For(t, fmt.Sprintf("[L6] the deaf run %s to end once let go", run.Session()), run.Done())
 	}
 }
 
@@ -1795,13 +1742,9 @@ func agentCloseMCPOnce(t *testing.T) {
 	waitRun(t, "L24", run)
 	nodeEnded(t, "L24,BR72", b.root, run.Session()) // the run's tail, which reads closeWait (BR72)
 	closeReturns(t, "L24", closing, "it never answered once the run ended")
-	select {
-	case err := <-agentClosed:
-		if err != nil {
-			t.Errorf("[L24] Close = %v, want nil", err)
-		}
-	case <-time.After(defectBound):
-		t.Fatal("[L24] Close never returned once the run ended")
+	err := testwait.For(t, "[L24] Close to return once the run ended", agentClosed)
+	if err != nil {
+		t.Errorf("[L24] Close = %v, want nil", err)
 	}
 	waitClosed(t, "L24", drained, "the root's tree never drained")
 	if n := mcp.of(b.root.id); n != 1 {
@@ -2218,7 +2161,7 @@ func releaseAfterDeadlineSetup(t *testing.T, wait time.Duration, answer bool) (b
 // file is held inside the file's write, under its log's mutex, through
 // jsonltest.SetBeforeWrite; the root's session/close, closeWait 50 ms,
 // closes that minion's log by its one deadline (closeOnce with the close's
-// at, BR62's CloseBy), so it answers within defectBound while the write is
+// at, BR62's CloseBy), so it answers by its deadline while the write is
 // still held; once the write is let go, the minion's log closes and its
 // writer lock is released (0089-MADR BR91, L3).
 func closeMinionWriteStuck(t *testing.T) {
@@ -2252,14 +2195,11 @@ func closeMinionWriteStuck(t *testing.T) {
 		_, err := f.c.Client.CloseSession(context.WithoutCancel(t.Context()), acp.CloseSessionRequest{SessionId: f.root.id})
 		closed <- err
 	}()
-	select {
-	case err := <-closed:
-		if err != nil {
-			t.Errorf("[L3,BR91] the root's close answered %v, want success", err)
-		}
-	case <-time.After(defectBound):
-		let()
-		t.Fatalf("[L3,BR91] the close answered after its deadline: no answer within defectBound %v while m1's write was held", defectBound)
+	// A close that waits past its deadline for the held write hangs here,
+	// and the hang guard names it; the cleanup lets the write go
+	// (0095-MADR T9).
+	if err := testwait.For(t, "[L3,BR91] the root's close by its deadline while m1's write is held", closed); err != nil {
+		t.Errorf("[L3,BR91] the root's close answered %v, want success", err)
 	}
 	select {
 	case <-release:
@@ -2268,7 +2208,7 @@ func closeMinionWriteStuck(t *testing.T) {
 	}
 	let()
 	waitClosed(t, "BR91", turned, "m1's turn never returned once its write was let go")
-	if !eventually(func() bool {
+	if !eventually(t, func() bool {
 		l, err := st.Open(t.Context(), "m1")
 		if err != nil {
 			return false

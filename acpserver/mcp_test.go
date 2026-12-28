@@ -23,6 +23,7 @@ import (
 	acp "github.com/maccavelli/acp-go-sdk2"
 
 	"github.com/maccavelli/gobble-cli/acpclient/acptest"
+	"github.com/maccavelli/gobble-cli/internal/testwait"
 	"github.com/maccavelli/gobble-cli/llm"
 	"github.com/maccavelli/gobble-cli/llm/llmtest"
 	"github.com/maccavelli/gobble-cli/llm/provider"
@@ -232,18 +233,18 @@ func TestUnofferedTransportsRefused(t *testing.T) {
 }
 
 // The first prompt waits a bounded time; a server still connecting is
-// logged, and its tools join a later prompt.
+// logged, and its tools join a later prompt. The server is held until the
+// test has seen the first prompt go without it, so the first prompt can
+// only return through its start-up wait, and a wait that never ends hangs
+// it and -timeout names it (0095-MADR R31, T5).
 func TestStartupWait(t *testing.T) {
 	model := llmtest.NewScript(llmtest.Text("first"), llmtest.Text("second"))
-	cfg := writeMCP(t, stdioEntry(t, "fx", map[string]string{mcptest.EnvDelay: "1500ms"}))
+	hold := filepath.Join(t.TempDir(), "hold")
+	cfg := writeMCP(t, stdioEntry(t, "fx", map[string]string{mcptest.EnvHold: hold}))
 	c, a, logs := connectMCP(t, model, MCPOptions{Config: cfg, StartupWait: 200 * time.Millisecond})
 	id := mcpSession(t, c)
-	begin := time.Now()
 	if _, err := prompt(t, c, id, "one"); err != nil {
 		t.Fatal(err)
-	}
-	if d := time.Since(begin); d > 1200*time.Millisecond {
-		t.Fatalf("the first prompt waited %v", d)
 	}
 	if got := requestTools(t, model.Requests()[0]); slices.ContainsFunc(got, func(n string) bool { return strings.HasPrefix(n, "mcp__") }) {
 		t.Fatalf("first request had MCP tools %q", got)
@@ -251,10 +252,11 @@ func TestStartupWait(t *testing.T) {
 	if !strings.Contains(logs.String(), "still connecting") || !strings.Contains(logs.String(), "server=fx") {
 		t.Fatalf("log:\n%s", logs)
 	}
+	releaseHold(t, hold)
 	a.mu.Lock()
 	m := a.sessions[id].mcp.m
 	a.mu.Unlock()
-	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+	ctx, cancel := testwait.Context(t, "the released server to connect")
 	defer cancel()
 	if err := m.Wait(ctx); err != nil {
 		t.Fatal(err)
@@ -264,6 +266,15 @@ func TestStartupWait(t *testing.T) {
 	}
 	if got := requestTools(t, model.Requests()[1]); !hasAll(got, "mcp__fx__echo") {
 		t.Fatalf("second request tools %q", got)
+	}
+}
+
+// releaseHold creates hold, the file a server started with mcptest.EnvHold
+// waits for, so it serves (0095-MADR R31).
+func releaseHold(t *testing.T, hold string) {
+	t.Helper()
+	if err := os.WriteFile(hold, nil, 0o600); err != nil {
+		t.Fatal(err)
 	}
 }
 

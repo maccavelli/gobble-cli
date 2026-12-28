@@ -15,12 +15,14 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	acp "github.com/maccavelli/acp-go-sdk2"
 	sdkacptest "github.com/maccavelli/acp-go-sdk2/acptest"
 
 	"github.com/maccavelli/gobble-cli/acpclient/acptest"
+	"github.com/maccavelli/gobble-cli/internal/testwait"
 	"github.com/maccavelli/gobble-cli/jsonx"
 	"github.com/maccavelli/gobble-cli/llm"
 	"github.com/maccavelli/gobble-cli/llm/llmtest"
@@ -129,9 +131,11 @@ func startMinionsWith(t *testing.T, row string, opts Options, caps acp.ClientCap
 // prompt on a session whose turn runs is refused by claimTurn, as through
 // Serve, rather than superseding the first (0089-MADR BR96, MR15). The pipes
 // close, and both connections and their handlers are awaited, when the test
-// ends; one that outlives five seconds fails the test, as acptest.Connect's.
+// ends; one that never stops fails the test at its hang deadline, as
+// acptest.Connect's (0095-MADR T9).
 func connectConcurrent(t *testing.T, agent acp.Agent, client acp.Client) *acptest.Conn {
 	t.Helper()
+	g := outerGuard(t)
 	rec := &sdkacptest.Recorder{}
 	toAgentR, toAgentW := io.Pipe()
 	toClientR, toClientW := io.Pipe()
@@ -147,12 +151,14 @@ func connectConcurrent(t *testing.T, agent acp.Agent, client acp.Client) *acptes
 				t.Errorf("connectConcurrent: close pipe: %v", err)
 			}
 		}
-		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		ctx, cancel := context.Background(), context.CancelFunc(func() {})
+		if g != nil {
+			ctx, cancel = g.Context(t, "connectConcurrent: both connections and their handlers to stop after their pipes closed")
+		}
 		defer cancel()
 		for _, conn := range []*acp.Connection{c.Agent.Connection(), c.Client.Connection()} {
-			if err := conn.WaitContext(ctx); errors.Is(err, context.DeadlineExceeded) {
-				t.Errorf("connectConcurrent: a connection or its handlers did not stop within 5s of its pipe closing")
-				return
+			if err := conn.WaitContext(ctx); err != nil && ctx.Err() != nil {
+				return // the guard has failed t, naming the wait
 			}
 		}
 	})
@@ -233,13 +239,10 @@ func (f *minionFixture) standIn(t *testing.T, row string, m *liveSession) {
 	if tree == nil {
 		t.Fatalf("[%s] the root has no tree: open a minion first", row)
 	}
-	deadline := time.Now().Add(defectBound)
-	for _, live := tree.Lookup(string(m.id)); live; _, live = tree.Lookup(string(m.id)) {
-		if time.Now().After(deadline) {
-			t.Fatalf("[%s] %s's run never ended its node", row, m.id)
-		}
-		time.Sleep(time.Millisecond)
-	}
+	waitCond(t, fmt.Sprintf("[%s] %s's run to end its node", row, m.id), func() bool {
+		_, live := tree.Lookup(string(m.id))
+		return !live
+	})
 	g, err := tree.Admit(subagent.Admission{ID: string(m.id), Depth: 1})
 	if err != nil {
 		t.Fatalf("[%s] stand-in for %s: %v", row, m.id, err)
@@ -789,6 +792,10 @@ func linkClosedRootClosed(t *testing.T) {
 }
 
 func linkClosedAgentClosed(t *testing.T) {
+	// Both close bounds an hour: a close that does not cancel the minion's
+	// turn itself hangs, and -timeout names it (0095-MADR T2).
+	setCloseWait(t, time.Hour)
+	setExitWait(t, time.Hour)
 	held := &heldModel{entered: make(chan struct{}), ended: make(chan struct{})}
 	f := startMinions(t, "R331", Options{Provider: func(*provider.ModelData, string, llm.Retry) (llm.Provider, error) { return held, nil }},
 		acp.ClientCapabilities{}, acp.NewSessionRequest{})
@@ -796,13 +803,12 @@ func linkClosedAgentClosed(t *testing.T) {
 	go func() {
 		_, _ = f.directTurn(context.WithoutCancel(t.Context()), "m1", "the task")
 	}()
-	<-held.entered // a minion turn running as the Agent closes
-	start := time.Now()
+	testwait.For(t, "[R331] the minion's turn to enter its model call", held.entered) // a minion turn running as the Agent closes
 	err := f.a.Close()
-	// Left to the SDK, the turn would be cancelled only after 5 s, and
+	// Left to the SDK, the turn would be cancelled only after its bound, and
 	// the close would fail with ErrTerminated.
-	if took := time.Since(start); err != nil || took > 2*time.Second {
-		t.Fatalf("[R331] the Agent's close took %v and gave %v, want nil at once", took, err)
+	if err != nil {
+		t.Fatalf("[R331] the Agent's close gave %v, want nil", err)
 	}
 	select {
 	case <-held.ended:
@@ -827,10 +833,11 @@ func linkClosedRootClosedWhileOpening(t *testing.T) {
 	}()
 	// The root leaves the map, then closeLinkBy's sweep takes its minionConn
 	// and minions: the held file is released only after both (0089-MADR
-	// BR61b: the root's minions set read where the holder was).
-	for deadline := time.Now().Add(5 * time.Second); (f.session(f.root.id) != nil || f.holdsMinions()) && time.Now().Before(deadline); {
-		time.Sleep(10 * time.Millisecond)
-	}
+	// BR61b: the root's minions set read where the holder was). A sweep that
+	// never comes fails here, naming it (0095-MADR T4).
+	testwait.Until(t, "[R331] the root to leave the map and its minions to be swept", func() bool {
+		return f.session(f.root.id) == nil && !f.holdsMinions()
+	})
 	close(store.release)
 	if err := <-closed; err != nil {
 		t.Fatalf("[R331] close the root: %v", err)
@@ -841,6 +848,9 @@ func linkClosedRootClosedWhileOpening(t *testing.T) {
 }
 
 func linkClosedTurnEndedBeforeLog(t *testing.T) {
+	// The close's bound an hour: a close that does not cancel its minion's
+	// turn itself hangs, and -timeout names it (0095-MADR T2).
+	setCloseWait(t, time.Hour)
 	held := &heldModel{entered: make(chan struct{}), ended: make(chan struct{})}
 	f := startMinions(t, "R331", Options{Provider: func(_ *provider.ModelData, sid string, _ llm.Retry) (llm.Provider, error) {
 		return held, nil
@@ -849,13 +859,12 @@ func linkClosedTurnEndedBeforeLog(t *testing.T) {
 	go func() {
 		_, _ = f.directTurn(context.WithoutCancel(t.Context()), "m1", "the task")
 	}()
-	<-held.entered // the minion's turn is in its model call, which only a cancel ends
-	start := time.Now()
+	testwait.For(t, "[R331] the minion's turn to enter its model call", held.entered) // only a cancel ends it
 	_, err := f.c.Client.CloseSession(t.Context(), acp.CloseSessionRequest{SessionId: f.root.id})
-	// Left to the SDK, the turn would be cancelled only after 5 s, and
+	// Left to the SDK, the turn would be cancelled only after its bound, and
 	// the close would fail with ErrTerminated.
-	if took := time.Since(start); err != nil || took > 2*time.Second {
-		t.Fatalf("[R331] the root's close took %v and gave %v, want nil at once", took, err)
+	if err != nil {
+		t.Fatalf("[R331] the root's close gave %v, want nil", err)
 	}
 	select {
 	case <-held.ended:
@@ -885,69 +894,74 @@ func linkClosedOrdinaryTurnLeft(t *testing.T) {
 	}
 }
 
+// linkClosedTurnNotReleased runs in a synctest bubble (0095-MADR T1): the
+// close's deadline is virtual, so m2's turn, which heeds its cancel, has
+// released before it however the runner schedules it, and m2's end and the
+// close's answer are asserted at exact virtual times.
 func linkClosedTurnNotReleased(t *testing.T) {
-	old := closeWait
-	closeWait = 100 * time.Millisecond
-	t.Cleanup(func() { closeWait = old })
-	stuck := &stuckModel{entered: make(chan struct{}), release: make(chan struct{})}
-	defer close(stuck.release)
-	logs := &frameLog{}
-	// m2's turn heeds its cancel: it is not named.
-	heeds := &heldModel{entered: make(chan struct{}), ended: make(chan struct{})}
-	f := startMinions(t, "R331", Options{Provider: func(_ *provider.ModelData, sid string, _ llm.Retry) (llm.Provider, error) {
-		if sid == "m2" {
-			return heeds, nil
+	g := testwait.New(t)
+	synctest.Test(t, func(t *testing.T) {
+		const wait = 100 * time.Millisecond
+		setCloseWait(t, wait)
+		stuck := &stuckModel{entered: make(chan struct{}), release: make(chan struct{})}
+		defer close(stuck.release)
+		logs := &frameLog{}
+		// m2's turn heeds its cancel: it is not named.
+		heeds := &heldModel{entered: make(chan struct{}), ended: make(chan struct{})}
+		f := startMinions(t, "R331", Options{Provider: func(_ *provider.ModelData, sid string, _ llm.Retry) (llm.Provider, error) {
+			if sid == "m2" {
+				return heeds, nil
+			}
+			return stuck, nil
+		}, Logger: slog.New(slog.NewTextHandler(logs, nil))}, acp.ClientCapabilities{}, acp.NewSessionRequest{})
+		f.open(t, "R331", f.root, minionJob("read"), "m1")
+		f.open(t, "R331", f.root, minionJob("read"), "m2")
+		for _, id := range []acp.SessionId{"m1", "m2"} {
+			go func() {
+				_, _ = f.directTurn(context.WithoutCancel(t.Context()), id, "x")
+			}()
 		}
-		return stuck, nil
-	}, Logger: slog.New(slog.NewTextHandler(logs, nil))}, acp.ClientCapabilities{}, acp.NewSessionRequest{})
-	f.open(t, "R331", f.root, minionJob("read"), "m1")
-	f.open(t, "R331", f.root, minionJob("read"), "m2")
-	for _, id := range []acp.SessionId{"m1", "m2"} {
+		g.For(t, "[R331] m1's turn, which does not heed its cancel, to start", stuck.entered)
+		g.For(t, "[R331] m2's turn to start", heeds.entered)
+		start := time.Now()
+		closed := make(chan error, 1)
 		go func() {
-			_, _ = f.directTurn(context.WithoutCancel(t.Context()), id, "x")
+			_, err := f.c.Client.CloseSession(context.WithoutCancel(t.Context()), acp.CloseSessionRequest{SessionId: f.root.id})
+			closed <- err
 		}()
-	}
-	<-stuck.entered // a turn that does not heed its cancel
-	<-heeds.entered
-	start := time.Now()
-	closed := make(chan error, 1)
-	go func() {
-		_, err := f.c.Client.CloseSession(context.WithoutCancel(t.Context()), acp.CloseSessionRequest{SessionId: f.root.id})
-		closed <- err
-	}()
-	select {
-	case err := <-closed:
-		// The close happened: the client sees success, and a warning
-		// names the minion (R337).
-		if err != nil {
+		// The close happens: the client sees success, at exactly its
+		// deadline, and a warning names the minion (R337). A close that
+		// waits for ever on m1 fails here, naming the wait.
+		if err := g.For(t, "[R331] the root's close with a minion's turn that ignores its cancel", closed); err != nil {
 			t.Errorf("[R337] the root's close answered %v, want success", err)
 		}
-	case <-time.After(30 * time.Second):
-		t.Fatal("[R331] the root's close waited for ever on a minion's turn that ignores its cancel")
-	}
-	// R331's own work came first: the holder is gone and m2's turn, which
-	// heeds its cancel, was cancelled at once, not by the SDK 5 s later.
-	// R337's warnings are read only then.
-	select {
-	case <-heeds.ended:
-		if took := heeds.endedAt.Sub(start); took > 2*time.Second {
-			t.Fatalf("[R331] the root's close cancelled its minion m2's turn after %v, want at once", took)
+		if took := time.Since(start); took != wait {
+			t.Errorf("[R337] the root's close answered after %v of virtual time, want exactly its deadline %v", took, wait)
 		}
-	default:
-		t.Fatal("[R331] the root's close did not cancel its minion m2's turn")
-	}
-	if f.holdsMinions() {
-		t.Fatal("[R331] the root's close left its link")
-	}
-	logs.mu.Lock()
-	text := logs.buf.String()
-	logs.mu.Unlock()
-	if !strings.Contains(text, "did not release in time") || !strings.Contains(text, "session=m1") {
-		t.Errorf("[R337] no warning names the overrunning minion m1:\n%s", text)
-	}
-	if strings.Contains(text, "session=m2") {
-		t.Errorf("[R337] a warning names m2, whose turn released:\n%s", text)
-	}
+		// R331's own work came first: the holder is gone and m2's turn, which
+		// heeds its cancel, was cancelled at once, with no virtual time gone.
+		// R337's warnings are read only then.
+		select {
+		case <-heeds.ended:
+			if !heeds.endedAt.Equal(start) {
+				t.Fatalf("[R331] the root's close cancelled its minion m2's turn after %v of virtual time, want at once", heeds.endedAt.Sub(start))
+			}
+		default:
+			t.Fatal("[R331] the root's close did not cancel its minion m2's turn")
+		}
+		if f.holdsMinions() {
+			t.Fatal("[R331] the root's close left its link")
+		}
+		logs.mu.Lock()
+		text := logs.buf.String()
+		logs.mu.Unlock()
+		if !strings.Contains(text, "did not release in time") || !strings.Contains(text, "session=m1") {
+			t.Errorf("[R337] no warning names the overrunning minion m1:\n%s", text)
+		}
+		if strings.Contains(text, "session=m2") {
+			t.Errorf("[R337] a warning names m2, whose turn released:\n%s", text)
+		}
+	})
 }
 
 func linkClosedLinkAfterRootClosed(t *testing.T) {

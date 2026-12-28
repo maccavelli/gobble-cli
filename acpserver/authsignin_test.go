@@ -14,6 +14,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	acp "github.com/maccavelli/acp-go-sdk2"
@@ -22,6 +23,7 @@ import (
 
 	"github.com/maccavelli/gobble-cli/acpclient/acptest"
 	"github.com/maccavelli/gobble-cli/acpext"
+	"github.com/maccavelli/gobble-cli/internal/testwait"
 	"github.com/maccavelli/gobble-cli/llm"
 	"github.com/maccavelli/gobble-cli/llm/llmtest"
 	"github.com/maccavelli/gobble-cli/llm/provider"
@@ -122,15 +124,11 @@ func (c *elicitClient) endedCount() int {
 	return c.ended
 }
 
-// waitFor polls cond for up to five seconds.
+// waitUntil polls cond until it holds, through the hang guard, which fails
+// the test naming what at its deadline (0095-MADR T9).
 func waitUntil(t *testing.T, what string, cond func() bool) {
 	t.Helper()
-	for end := time.Now().Add(5 * time.Second); time.Now().Before(end); time.Sleep(2 * time.Millisecond) {
-		if cond() {
-			return
-		}
-	}
-	t.Fatalf("timed out waiting for %s", what)
+	waitCond(t, what, cond)
 }
 
 // messageOf, schemaOf and metaStepOf read what an elicitation asked.
@@ -414,7 +412,11 @@ type siSpec struct {
 
 // siEnv is a connected sign-in test.
 type siEnv struct {
-	t      *testing.T
+	t *testing.T
+	// g is the hang guard of the env's waits: t's own, or, for an env made
+	// inside a synctest bubble, one the test made before the bubble and set
+	// here (0095-MADR R41 (6)).
+	g      *testwait.Guard
 	conn   *acptest.Conn
 	client *elicitClient
 	agent  *Agent
@@ -436,7 +438,7 @@ var signInProviders = func() []acpext.AuthProvider {
 
 func newSIEnv(t *testing.T, s siSpec) *siEnv {
 	t.Helper()
-	e := &siEnv{t: t, log: &syncBuffer{}}
+	e := &siEnv{t: t, g: outerGuard(t), log: &syncBuffer{}}
 	e.client = &elicitClient{Client: &acptest.Client{}, script: s.script}
 	if e.client.script == nil {
 		e.client.script = func(int, acp.CreateElicitationRequest) elicitReply { return accept(nil) }
@@ -532,18 +534,12 @@ func (e *siEnv) start(id string, m map[string]any) <-chan error {
 // result waits for a started authenticate's answer.
 func (e *siEnv) result(ch <-chan error) error {
 	e.t.Helper()
-	select {
-	case err := <-ch:
-		return err
-	case <-time.After(5 * time.Second):
-		e.t.Fatal("authenticate did not answer within 5 s")
-		return nil
-	}
+	return e.g.For(e.t, "authenticate's answer", ch)
 }
 
 func (e *siEnv) run(i int) *scriptRun {
 	e.t.Helper()
-	waitUntil(e.t, fmt.Sprintf("run %d", i), func() bool {
+	e.g.Until(e.t, fmt.Sprintf("run %d", i), func() bool {
 		e.mu.Lock()
 		defer e.mu.Unlock()
 		return len(e.runs) > i
@@ -561,7 +557,7 @@ func (e *siEnv) callList() []signInCall {
 
 func (e *siEnv) waitRequests(n int) []acp.CreateElicitationRequest {
 	e.t.Helper()
-	waitUntil(e.t, fmt.Sprintf("%d elicitations", n), func() bool { return len(e.client.requests()) >= n })
+	e.g.Until(e.t, fmt.Sprintf("%d elicitations", n), func() bool { return len(e.client.requests()) >= n })
 	return e.client.requests()
 }
 
@@ -592,25 +588,18 @@ func wantAuthRequired(t *testing.T, err error, id string, kind acpext.ErrorKind)
 	return d
 }
 
-// noRelayGoroutines fails when a goroutine that sends a relay's elicitation is
-// still running after five seconds: every one has ended when authenticate has
-// answered, and the check polls, as a goroutine may take a moment to leave the
-// stack after the client has the answer.
+// noRelayGoroutines fails when a goroutine that sends a relay's elicitation
+// never ends: every one has ended when authenticate has answered, and the
+// check polls, as a goroutine may take a moment to leave the stack after the
+// client has the answer. The hang guard fails the test at its deadline, with
+// every goroutine's stack (0095-MADR T9).
 func noRelayGoroutines(t *testing.T) {
 	t.Helper()
-	var buf []byte
-	i := -1
-	for end := time.Now().Add(5 * time.Second); ; time.Sleep(2 * time.Millisecond) {
-		buf = make([]byte, 1<<20)
+	waitCond(t, "every relay elicitation goroutine to end once the client has authenticate's answer", func() bool {
+		buf := make([]byte, 1<<20)
 		buf = buf[:runtime.Stack(buf, true)]
-		if i = bytes.Index(buf, []byte("(*relay).start.func")); i < 0 {
-			return
-		}
-		if time.Now().After(end) {
-			break
-		}
-	}
-	t.Errorf("a relay's elicitation goroutine is still running when the client has authenticate's answer:\n%s", buf[max(0, i-400):min(len(buf), i+200)])
+		return !bytes.Contains(buf, []byte("(*relay).start.func"))
+	})
 }
 
 // requestIDOf is the id of the first request of method in the client's
@@ -763,23 +752,31 @@ func TestAuthenticateBrowserPasteForm(t *testing.T) {
 // poll runs on; its decline cancels the sign-in with kind canceled and the
 // poll stops (0051-MADR D4, "Shown steps are acknowledged, not answered").
 func TestAuthenticateShownStepAcknowledged(t *testing.T) {
-	e := newSIEnv(t, deviceSpec(t, formOnly, func(int, acp.CreateElicitationRequest) elicitReply { return accept(nil) }))
-	done := e.start("grok", map[string]any{"method": "device_code"})
-	e.waitRequests(1)
-	run := e.run(0)
-	// The accept has been answered; the sign-in is still running.
-	select {
-	case err := <-done:
-		t.Fatalf("authenticate answered %v after the accept, want the poll to run on", err)
-	case <-time.After(100 * time.Millisecond):
-	}
-	if a := run.answered(); len(a) != 0 || run.wasCanceled() {
-		t.Fatalf("after the accept: answers %v, cancelled %v, want neither", a, run.wasCanceled())
-	}
-	run.finish(nil)
-	if err := e.result(done); err != nil {
-		t.Fatal(err)
-	}
+	// The accept's leg runs in a synctest bubble: once every goroutine waits,
+	// the accept has been answered and handled, and the sign-in must still be
+	// running (0095-MADR T1, R2).
+	g := testwait.New(t)
+	synctest.Test(t, func(t *testing.T) {
+		e := newSIEnv(t, deviceSpec(t, formOnly, func(int, acp.CreateElicitationRequest) elicitReply { return accept(nil) }))
+		e.g = g
+		done := e.start("grok", map[string]any{"method": "device_code"})
+		e.waitRequests(1)
+		run := e.run(0)
+		synctest.Wait()
+		// The accept has been answered; the sign-in is still running.
+		select {
+		case err := <-done:
+			t.Fatalf("authenticate answered %v after the accept, want the poll to run on", err)
+		default:
+		}
+		if a := run.answered(); len(a) != 0 || run.wasCanceled() {
+			t.Fatalf("after the accept: answers %v, cancelled %v, want neither", a, run.wasCanceled())
+		}
+		run.finish(nil)
+		if err := e.result(done); err != nil {
+			t.Fatal(err)
+		}
+	})
 
 	d := newSIEnv(t, deviceSpec(t, formOnly, func(int, acp.CreateElicitationRequest) elicitReply { return declineReply() }))
 	err := d.authenticate(t.Context(), "grok", map[string]any{"method": "device_code"})
@@ -1299,7 +1296,7 @@ func TestAuthenticateWithCancelPending(t *testing.T) {
 	}))
 	done := e.start("grok", map[string]any{"method": "device_code"})
 	e.waitRequests(1)
-	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	ctx, cancel := testwait.Context(t, "session/new and session/cancel while an elicitation waits")
 	defer cancel()
 	sess, err := e.conn.Client.NewSession(ctx, acp.NewSessionRequest{Cwd: acptest.Abs("/work"), McpServers: []acp.McpServer{}})
 	if err != nil {
@@ -1475,7 +1472,7 @@ func TestAuthenticateGolden(t *testing.T) {
 	if err := e.authenticate(t.Context(), "grok", map[string]any{"method": "browser_oauth"}); err != nil {
 		t.Fatal(err)
 	}
-	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	ctx, cancel := testwait.Context(t, "the recorder's 8 frames")
 	defer cancel()
 	if err := e.conn.Recorder.Wait(ctx, 8); err != nil {
 		t.Fatal(err)
@@ -1670,20 +1667,11 @@ func TestAuthenticateRelayEndsItsFormWithoutTheSDK(t *testing.T) {
 		_, err := cc.Authenticate(t.Context(), acp.AuthenticateRequest{MethodId: "grok", Meta: authMetaOf(map[string]any{"method": "device_code"})})
 		done <- err
 	}()
-	select {
-	case run = <-runs:
-	case <-time.After(5 * time.Second):
-		t.Fatal("no run")
-	}
+	run = testwait.For(t, "the sign-in's run", runs)
 	waitUntil(t, "the form", func() bool { return len(client.requests()) == 1 })
 	run.finish(nil)
-	select {
-	case err := <-done:
-		if err != nil {
-			t.Fatal(err)
-		}
-	case <-time.After(5 * time.Second):
-		t.Fatal("authenticate did not answer")
+	if err := testwait.For(t, "authenticate's answer", done); err != nil {
+		t.Fatal(err)
 	}
 	waitUntil(t, "the open form to be cancelled by the relay", func() bool { return client.endedCount() == 1 })
 }

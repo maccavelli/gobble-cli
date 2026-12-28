@@ -23,6 +23,7 @@ import (
 	"github.com/maccavelli/gobble-cli/acpext"
 	"github.com/maccavelli/gobble-cli/internal/auth"
 	"github.com/maccavelli/gobble-cli/internal/filelock"
+	"github.com/maccavelli/gobble-cli/internal/testwait"
 	"github.com/maccavelli/gobble-cli/llm/provider"
 )
 
@@ -324,17 +325,19 @@ func callbackServers() int {
 	return strings.Count(string(buf), "serveCallbackListeners.func1")
 }
 
-// callbackServersAbove reads callbackServers every 2 ms, for up to five
-// seconds, as waitUntil does, until it counts more than before, and answers the
-// last count. The SDK starts the server's goroutine before it opens the URL,
-// but until the scheduler first runs it the stacks show only the go
-// statement's wrapper, serveCallbackListeners.gowrap1, so one read taken when
-// the open_url elicitation arrives can count none (0080-MADR F3, R1).
-func callbackServersAbove(before int) int {
+// callbackServersAbove reads callbackServers, as waitUntil does, through the
+// hang guard, until it counts more than before, and answers that count. The
+// SDK starts the server's goroutine before it opens the URL, but until the
+// scheduler first runs it the stacks show only the go statement's wrapper,
+// serveCallbackListeners.gowrap1, so one read taken when the open_url
+// elicitation arrives can count none (0080-MADR F3, R1; 0095-MADR T9).
+func callbackServersAbove(t *testing.T, before int) int {
+	t.Helper()
 	n := callbackServers()
-	for end := time.Now().Add(5 * time.Second); n <= before && time.Now().Before(end); n = callbackServers() {
-		time.Sleep(2 * time.Millisecond)
-	}
+	testwait.Until(t, "a callback server's goroutine to run", func() bool {
+		n = callbackServers()
+		return n > before
+	})
 	return n
 }
 
@@ -357,12 +360,8 @@ func TestAuthenticateAbandonedLeavesNothing(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	done := make(chan error, 1)
 	go func() { done <- r.authenticate(ctx, "grok", map[string]any{"method": "browser_oauth"}) }()
-	select {
-	case <-ready:
-	case <-time.After(5 * time.Second):
-		t.Fatal("timed out waiting for the open_url elicitation")
-	}
-	if n := callbackServersAbove(before); n <= before {
+	testwait.For(t, "the open_url elicitation", ready)
+	if n := callbackServersAbove(t, before); n <= before {
 		t.Fatalf("%d callback servers while the sign-in runs, %d before it: the test holds nothing", n, before)
 	}
 	cancel()
@@ -372,11 +371,7 @@ func TestAuthenticateAbandonedLeavesNothing(t *testing.T) {
 	r.mu.Lock()
 	run := r.rawRuns[0]
 	r.mu.Unlock()
-	select {
-	case <-stepsClosed(run.Steps()):
-	case <-time.After(5 * time.Second):
-		t.Error("the abandoned sign-in's run has not ended")
-	}
+	testwait.For(t, "the abandoned sign-in's run to end", stepsClosed(run.Steps()))
 	if _, err := run.Wait(t.Context()); err == nil || provider.ErrorKind(err) != string(authcontract.FailureCanceled) {
 		t.Errorf("the abandoned sign-in's Wait = %v, want a canceled sign-in", err)
 	}
@@ -391,11 +386,11 @@ func TestAuthenticateAbandonedLeavesNothing(t *testing.T) {
 // that parses with both entries, deterministically: from the listing, which runs
 // between the sign-in's token and its save, another writer takes auth.json's
 // lock, reads the file and holds the lock until authenticate has answered, or
-// a generous bound passes, and then writes from that earlier read. A save that
-// skipped the lock completes while the lock is held, however late it is made,
-// and the writer's write then loses the session every time; a save that takes
-// the lock waits for the writer, so the bound only lengthens an honest run, to
-// about the bound, and adds its entry to the file the writer left.
+// until a save is waiting for the lock, and then writes from that earlier read.
+// A save that skipped the lock completes while the lock is held, however late
+// it is made, and the writer's write then loses the session every time; a save
+// that takes the lock waits for the writer, which sees it waiting, and adds its
+// entry to the file the writer left (0095-MADR T4: no bound of real time).
 func TestAuthenticateSharesAuthJSON(t *testing.T) {
 	r := newRealEnv(t, formOnly, siSpec{})
 	held := make(chan struct{})
@@ -415,13 +410,8 @@ func TestAuthenticateSharesAuthJSON(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	select {
-	case werr := <-finished:
-		if werr != nil {
-			t.Fatal(werr)
-		}
-	case <-time.After(5 * time.Second):
-		t.Fatal("the other writer never finished")
+	if werr := testwait.For(t, "the other writer to finish", finished); werr != nil {
+		t.Fatal(werr)
 	}
 	f, err := auth.Load(r.file)
 	if err != nil {
@@ -435,10 +425,20 @@ func TestAuthenticateSharesAuthJSON(t *testing.T) {
 	}
 }
 
+// lockWaiters counts the goroutines waiting in filelock.Lock, from the
+// stacks, as callbackServers counts the callback servers: a save waiting for
+// auth.json's lock sits there between its tries.
+func lockWaiters() int {
+	buf := make([]byte, 1<<22)
+	buf = buf[:runtime.Stack(buf, true)]
+	return strings.Count(string(buf), "gobble-cli/internal/filelock.Lock(")
+}
+
 // otherWriter is a writer of auth.json that is not gobble's sign-in: it takes
 // the file's lock, reads the file, closes held, holds the lock until until is
-// closed or three seconds pass, and writes the file from what it read with a key
-// added, as a writer that read before another saved would.
+// closed or another goroutine waits for the lock (the event, read from the
+// stacks every millisecond with no deadline), and writes the file from what it
+// read with a key added, as a writer that read before another saved would.
 func otherWriter(ctx context.Context, path string, held chan<- struct{}, until <-chan struct{}) error {
 	release, err := filelock.Lock(ctx, path+".lock", filelock.Policy{First: 5 * time.Millisecond, Max: 50 * time.Millisecond, Deadline: 10 * time.Second})
 	if err != nil {
@@ -451,9 +451,15 @@ func otherWriter(ctx context.Context, path string, held chan<- struct{}, until <
 		return errors.Join(rerr, release())
 	}
 	close(held)
-	select {
-	case <-until:
-	case <-time.After(3 * time.Second): // a locked save is waiting for us by now
+	for waiting := false; !waiting; {
+		select {
+		case <-until:
+			waiting = true
+		default:
+			if waiting = lockWaiters() > 0; !waiting {
+				time.Sleep(time.Millisecond)
+			}
+		}
 	}
 	f := map[string]jsontext.Value{}
 	if len(read) > 0 {
@@ -561,10 +567,10 @@ func TestAuthenticateCancelledDuringListingStoresNothing(t *testing.T) {
 					case listed <- struct{}{}:
 					default:
 					}
-					select {
-					case <-req.Context().Done():
-					case <-time.After(5 * time.Second):
-					}
+					// Held until the request's context ends, and by nothing
+					// else: a cancel that does not reach it hangs the test
+					// (0095-MADR T5).
+					<-req.Context().Done()
 				})
 				err := r.authenticate(ctx, "grok", map[string]any{"method": "device_code", "fresh": fresh})
 				if err == nil {
@@ -636,10 +642,7 @@ func TestStartSignInPlanFailureLeavesAuthJSON(t *testing.T) {
 				is.setOnList(func(req *http.Request) {
 					listed = true
 					cancel()
-					select {
-					case <-req.Context().Done():
-					case <-time.After(5 * time.Second):
-					}
+					<-req.Context().Done() // held by the request's context only (0095-MADR T5)
 				})
 			}
 			cache := &provider.Cache{}

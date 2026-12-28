@@ -50,11 +50,14 @@ func noticeAgent(t *testing.T, dir, cfg string, p llm.Provider, mo MCPOptions, c
 
 // noticeMCP is an mcp.json with each MCP diagnostic: a config error, a
 // server that fails, and a slow server whose exposure is not applied yet
-// and which is still connecting at the first prompt.
-func noticeMCP(t *testing.T) string {
+// and which is still connecting at the first prompt: it is held until the
+// test creates hold (releaseHold), so it cannot connect before the first
+// prompt however the runner schedules it (0095-MADR R13, R31, T5).
+func noticeMCP(t *testing.T) (cfg, hold string) {
 	t.Helper()
 	cmd, env := mcptest.StdioServer(t)
-	env[mcptest.EnvDelay] = "1500ms"
+	hold = filepath.Join(t.TempDir(), "hold")
+	env[mcptest.EnvHold] = hold
 	doc := map[string]any{
 		"autoEnableCodemode": "yes",
 		"mcpServers": map[string]any{
@@ -70,7 +73,7 @@ func noticeMCP(t *testing.T) string {
 	if err := os.WriteFile(path, b, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	return path
+	return path, hold
 }
 
 // shadowConfig is a config directory whose help template a built-in
@@ -106,7 +109,8 @@ func descriptionOf(n *acp.SessionUpdateNotice) string {
 func TestNoticesWhenOffered(t *testing.T) {
 	t.Run("mcp", func(t *testing.T) {
 		model := llmtest.NewScript(llmtest.Text("one"), llmtest.Text("two"))
-		c, client, _ := noticeAgent(t, t.TempDir(), "", model, MCPOptions{Config: noticeMCP(t), StartupWait: 200 * time.Millisecond}, offersNotices)
+		cfg, hold := noticeMCP(t)
+		c, client, _ := noticeAgent(t, t.TempDir(), "", model, MCPOptions{Config: cfg, StartupWait: 200 * time.Millisecond}, offersNotices)
 		id := newSession(t, c, t.TempDir(), nil).SessionId
 		if _, err := prompt(t, c, id, "one"); err != nil {
 			t.Fatal(err)
@@ -135,6 +139,7 @@ func TestNoticesWhenOffered(t *testing.T) {
 				t.Errorf("no %s notice %q with a description holding %q among %d", w.severity, w.title, w.desc, len(got))
 			}
 		}
+		releaseHold(t, hold)
 		if _, err := prompt(t, c, id, "two"); err != nil {
 			t.Fatal(err)
 		}
@@ -157,12 +162,14 @@ func TestNoticesWhenOffered(t *testing.T) {
 // the diagnostics are logged as before (0016-MADR D8).
 func TestNoNoticeWithoutTheCapability(t *testing.T) {
 	model := llmtest.NewScript(llmtest.Text("one"))
-	c, client, logs := noticeAgent(t, t.TempDir(), shadowConfig(t), model, MCPOptions{Config: noticeMCP(t), StartupWait: 200 * time.Millisecond},
+	cfg, hold := noticeMCP(t)
+	c, client, logs := noticeAgent(t, t.TempDir(), shadowConfig(t), model, MCPOptions{Config: cfg, StartupWait: 200 * time.Millisecond},
 		acp.ClientCapabilities{})
 	id := newSession(t, c, t.TempDir(), nil).SessionId
 	if _, err := prompt(t, c, id, "one"); err != nil {
 		t.Fatal(err)
 	}
+	defer releaseHold(t, hold) // after the checks of the held state below
 	if got := notices(client); len(got) != 0 {
 		t.Fatalf("notices %+v, want none", got)
 	}
@@ -187,7 +194,8 @@ func TestNoNoticeWithoutTheCapability(t *testing.T) {
 func TestNoticesAreNotReplayed(t *testing.T) {
 	dir := t.TempDir()
 	model := llmtest.NewScript(llmtest.Text("one"))
-	c, client, _ := noticeAgent(t, dir, "", model, MCPOptions{Config: noticeMCP(t), StartupWait: 200 * time.Millisecond}, offersNotices)
+	cfg, hold := noticeMCP(t)
+	c, client, _ := noticeAgent(t, dir, "", model, MCPOptions{Config: cfg, StartupWait: 200 * time.Millisecond}, offersNotices)
 	cwd := t.TempDir()
 	id := newSession(t, c, cwd, nil).SessionId
 	if _, err := prompt(t, c, id, "one"); err != nil {
@@ -196,13 +204,16 @@ func TestNoticesAreNotReplayed(t *testing.T) {
 	if len(notices(client)) == 0 {
 		t.Fatal("no notice was sent live; the test needs one to show it is not replayed")
 	}
+	releaseHold(t, hold)
 	if _, err := c.Client.CloseSession(t.Context(), acp.CloseSessionRequest{SessionId: id}); err != nil {
 		t.Fatal(err)
 	}
-	c2, client2, _ := noticeAgent(t, dir, "", llmtest.NewScript(), MCPOptions{Config: noticeMCP(t), StartupWait: 200 * time.Millisecond}, offersNotices)
+	cfg2, hold2 := noticeMCP(t)
+	c2, client2, _ := noticeAgent(t, dir, "", llmtest.NewScript(), MCPOptions{Config: cfg2, StartupWait: 200 * time.Millisecond}, offersNotices)
 	if _, err := c2.Client.LoadSession(t.Context(), acp.LoadSessionRequest{SessionId: id, Cwd: cwd, McpServers: []acp.McpServer{}}); err != nil {
 		t.Fatal(err)
 	}
+	releaseHold(t, hold2)
 	if got := notices(client2); len(got) != 0 {
 		t.Errorf("session/load sent notices %+v, want none", got)
 	}

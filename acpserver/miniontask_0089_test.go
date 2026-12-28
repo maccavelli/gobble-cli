@@ -23,6 +23,7 @@ import (
 
 	"github.com/maccavelli/gobble-cli/acpext"
 	"github.com/maccavelli/gobble-cli/compaction"
+	"github.com/maccavelli/gobble-cli/internal/testwait"
 	"github.com/maccavelli/gobble-cli/jsonx"
 	"github.com/maccavelli/gobble-cli/llm"
 	"github.com/maccavelli/gobble-cli/llm/llmtest"
@@ -669,7 +670,7 @@ func runBoundReturnedThenClose(t *testing.T) {
 // BR55).
 func nodeEnded(t *testing.T, row string, root *liveSession, id string) {
 	t.Helper()
-	if !eventually(func() bool { _, live := root.runs.Lookup(id); return !live }) {
+	if !eventually(t, func() bool { _, live := root.runs.Lookup(id); return !live }) {
 		t.Fatalf("[%s] %s's node never ended", row, id)
 	}
 }
@@ -982,8 +983,7 @@ func runPanicAfterCancel(t *testing.T) {
 	cancelRootOf(t, f, "BR18,BR94")
 	waitClosed(t, "BR18,BR94", run.Done(), "the foreground call did not return within closeWait after the root's cancel")
 	close(p.release) // the tool panics now, on the turn goroutine
-	end := time.Now().Add(defectBound)
-	spin(func() bool { return len(logLines(logs, "panic=boom")) > 0 || time.Now().After(end) })
+	testwait.Until(t, "[BR18] the turn goroutine's panic to be logged", func() bool { return len(logLines(logs, "panic=boom")) > 0 })
 	if lines := logLines(logs, "panic=boom"); len(lines) != 1 || !strings.Contains(lines[0], "goroutine ") {
 		t.Errorf("[BR18] the panic on the turn goroutine after the run's cancel was logged %d time(s), want once with its stack: %q",
 			len(lines), lines)
@@ -1307,8 +1307,11 @@ func runOuterCancelReachesTurn(t *testing.T) {
 	b := newBG(t, "B31", Options{})
 	s2 := b.minion("s2", llmtest.Text("never"))
 	release := s2.holdCall(1)
-	timer := time.AfterFunc(defectBound, release) // only a defect leaves the call held this long
-	t.Cleanup(func() { timer.Stop(); release() })
+	// Only a defect leaves the call held: the hang guard then fails the test,
+	// naming it, and lets the call go so the test can end (0095-MADR T9).
+	hang, stop := testwait.Context(t, "[B31] the outer session/cancel to end the minion's held call")
+	unhook := context.AfterFunc(hang, release)
+	t.Cleanup(func() { unhook(); stop(); release() })
 	run := spawnMinion(t, "B31", b.minionFixture, b.root, minionJob("read"))
 	waitClosed(t, "B31", s2.reached(1), "the minion's model call never began")
 	if err := b.c.Client.Cancel(t.Context(), acp.CancelNotification{SessionId: "s2"}); err != nil {
@@ -1399,12 +1402,7 @@ func runCancelBeforeClaim(t *testing.T) {
 	at, proceed := make(chan *liveSession, 1), make(chan struct{})
 	b.a.beforeMinionClaim = func(ms *liveSession) { at <- ms; <-proceed }
 	run := spawnMinion(t, "BR17", b.minionFixture, b.root, minionJob("read"))
-	var ms *liveSession
-	select {
-	case ms = <-at:
-	case <-time.After(defectBound):
-		t.Fatal("[BR17] the run never reached its claim")
-	}
+	ms := testwait.For(t, "[BR17] the run to reach its claim", at)
 	before := len(logEntries(ms))
 	cancelMinion(t, b.a, "BR17,BR95", run.Session()) // the user's cancel of the minion (0089-MADR BR95)
 	close(proceed)
@@ -1441,7 +1439,7 @@ func runClosedBeforeClaim(t *testing.T) {
 		before := len(logEntries(ms))
 		closing := b.closeAsync(t)
 		waitStop(t, "BR17", stops, string(ms.id), subagent.CauseClose)
-		if !eventually(func() bool { return run.ctx.Err() != nil }) {
+		if !eventually(t, func() bool { return run.ctx.Err() != nil }) {
 			t.Fatal("[BR17] the close never stopped the run held before its claim")
 		}
 		b.a.mu.Lock()
@@ -1475,13 +1473,7 @@ func heldBeforeClaim(t *testing.T, b *bgFixture) (*liveSession, chan struct{}) {
 	at, proceed := make(chan *liveSession, 1), make(chan struct{})
 	b.a.beforeMinionClaim = func(ms *liveSession) { at <- ms; <-proceed }
 	spawnMinion(t, "BR17", b.minionFixture, b.root, minionJob("read"))
-	select {
-	case ms := <-at:
-		return ms, proceed
-	case <-time.After(defectBound):
-		t.Fatal("[BR17] the run never reached its claim")
-		return nil, nil
-	}
+	return waitEvent(t, "[BR17] the run to reach its claim", at), proceed
 }
 
 // runOpenSteps: the direct open does what the link's session/new did: the
