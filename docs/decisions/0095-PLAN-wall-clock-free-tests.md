@@ -361,7 +361,7 @@ matches; the stream check is recorded; the `hangGuard` helper and rule 16 have b
     * the inline acpserver sites in the MADR's survey
 11. Polls that let the test carry on, out of order, when they expire become T4 waits that fail when the event never comes:
     `minion_0076_test.go:831`, `minionrun_0076_test.go:354` and `prompt_test.go:496`.
-12. S5 (R19, R30), after the acp-go-sdk2 release that carries the abandon-bound seam (its own MADR and PLAN; placeholder: the
+12. ~~open~~ *(done 2026-12-28, P4 pass 3: pin `v1.40.0`; see the execution record)* S5 (R19, R30), after the acp-go-sdk2 release that carries the abandon-bound seam (its own MADR and PLAN; placeholder: the
     acp-go-sdk2 record, number to be assigned, written separately): bump gobble's pin to that release (`go get`, then `go mod tidy`
     leaves `go.mod` and `go.sum` changed only by the pin). Then set the bound to an hour in `TestCloseAbandonsAStuckAgent` (T2),
     so the abandon path returns when the stuck agent is dropped, and the wrong path hangs and `-timeout` names it. If the release
@@ -1560,3 +1560,248 @@ archtest green. Committed on `sweep-p3` as `a2d63d8` (the global hook wrote the 
 **Deviation 1 accepted.** Review accepted deviation 1 (the listing tests `TestEndListingsRefreshBound` and `TestEndListingsWaitsForARefresh` in a synctest bubble with an in-memory issuer, T1 in place of P0's re-map to T2) as written.
 
 **Assigned to P8.** `internal/cli/acp_test.go:60` (a B-ok 15 s context in `TestACPLoginOffersMenu`, in no phase's file list) is assigned to P8.
+
+### P4, pass 1 (2026-12-27)
+
+Built in a scratch clone at `0ccc5c5` (P0, P1, P2, P5 and P6 on main; 0089 P6 in at `dde6e76`), branch `sweep-p4`, one commit
+`3617f59` (the global hook wrote the message). Steps 1 to 11; step 12 (S5) is not built (below). Nothing in the PLAN, the MADR
+or `docs/README.md` was edited; `go.mod` and `go.sum` are untouched. Logs are under the pass's scratch directory, `<scratch>`.
+
+**Sites converted: 120 of P4's 121 gated sites (A 14, D 8, B-risk 50, B-ok 48).** The survey at the base over P4's packages
+(acpserver, acpclient with acptest, agent, subagent, mcptest): A 14, D 9, B-risk 50, B-ok 48, that is the PLAN's A 13, D 7 and
+B-risk 50, plus R13's three (`notices_test.go:57` A, `mcp_test.go:238` and `settings_test.go:75` D), plus the B-ok sites R6
+brings in. After: D 1, the step-12 site, held by one `KEEP` entry (owner ruling O4); C 22, F 4, I 2, N 8, X 43. Whole module:
+355 sites, with A 9, D 11, B-risk 22, B-ok 12 left (P3's and P7's, and the kept site).
+
+* Step 2 (T2). `setCloseWait(time.Hour)` in `TestCloseWaitsForTurn`, `linkClosedTurnEndedBeforeLog` and `TestTitleRace`.
+  `linkClosedAgentClosed` goes through `Agent.Close`, whose bound is `exitWait`, so it sets `setExitWait(time.Hour)` as well
+  (note 2). `linkClosedTurnNotReleased` (`:933`) runs in a bubble (T1), not on the knob (note 1).
+* Step 3 (T4, T1). `TestAuthenticateShownStepAcknowledged` (accept leg) and `rollUpCancelWaits` run in bubbles; `synctest.Wait`,
+  then a non-blocking check. `questionOneAtATime`: the non-blocking check runs once `waitAsked` sees the second question waiting at
+  the gate. `TestBlockedUpdatesArriveInOrder`: a bubble over `io.Pipe`.
+* Step 4 (T5). `slowStop` (`agent_test.go:339`) holds its stop until the test releases it, and reports `stopping`;
+  `TestCloseWaitsForTurn` checks that session/close has not answered while the turn is held. `TestServeShutdownCancelsPrompt`
+  releases it after the shutdown's cancel. `TestCloseWaitsForHandlers` (acpclient) runs in a bubble with a held handler. The
+  listing fixtures at `authreal_test.go:566` and `:641` and the ask at `minionask_0076_test.go:476` wait for their contexts only.
+* Step 5 (T8). `handin_test.go:218`: collect until freed, no count bound, through `testwait.Until`.
+* Step 6 (T4). `otherWriter` holds auth.json's lock until another goroutine waits in `filelock.Lock`, read from the stacks (as
+  `callbackServers` reads them), or until authenticate answers. No product seam (note 3).
+* Step 7 (T1). `TestMinionFallback_0076`'s run helper and `TestMinionProgressAfterEnd_0076` run in bubbles.
+* Step 8 (S6, R31). `mcptest.EnvHold` names a file; the stdio fixture polls it every 10 ms with no deadline before it serves.
+  `EnvDelay` is removed. `TestStartupWait`, `TestSessionSettingsApplied` (agent start-up wait an hour, so only the session's
+  shortened wait returns the prompts) and R13's three notices tests hold the server and release it after the held state is
+  asserted.
+* Step 9. `TestCleanupWaitsForHandlers` in a bubble reports at exactly `Epoch` plus `testwait.BubbleBudget`;
+  `TestCloseBoundedWhenAHandlerHangs` in a bubble asserts `Close` at exactly its 300 ms timeout.
+* Step 10 (T9). The named helpers, acptest's `Connect` cleanup, `connectConcurrent`'s cleanup, agent's and subagent's sites,
+  `deafBound`, `eventually` (now takes `t`), every `defectBound` select outside a bubble, and the inline sites.
+  `TestCancelDuringTool` and `TestCancelBlockedBash` run a command that waits for a file the test never makes, so only the
+  cancel ends it.
+* Step 11 (T4). `minion_0076_test.go:831`, `minionrun_0076_test.go:354` and `prompt_test.go:496` wait through the guard.
+* `scripts/wallclock_survey.py`: P4's data entries only. 101 `CLASSES` entries for gone sites removed, the step-7 stepper's
+  `Run` sleep re-classed X, 7 new entries (C 5, N 1, X 1, the poll intervals and child command lines), the one `EXTRA` entry for
+  `minion_0076_test.go` removed, and the `KEEP` entry for the step-12 site.
+
+**Gates.**
+
+| Gate | Host | Command | Exit |
+| :--- | :--- | :--- | :--- |
+| G1 race | the Linux machine | `run-on-host --need linux --no-wsl --race -- env GOMAXPROCS=2 CGO_ENABLED=1 go test -race -count=50 -timeout 230m -run '<the 95 changed tests>' ./acpclient/... ./acpserver/ ./agent/ ./subagent/` | 0 (acpserver 3559.697s) |
+| G3 Windows | the Windows laptop | `run-on-host --host <laptop> --with-git -- go test -count=50 -timeout 170m -run '<the same>' <same packages>` | 0 (acpserver 2165.013s) |
+| G4 LP1, LP2 | the Linux machine | `python3 scripts/wallclock_plant.py --timeout 30m <29 PKG:TEST>` | 0, `58 run, 58 passed` |
+| G4 LP3 | the Linux machine | `<scratch>/tools/lp3.py . 0ccc5c5` | 0, 17 of 17 as expected |
+| G4 plants | the Linux machine | go-shared `scripts/plant.py` (unversioned copy shipped as an extra) | 28 of 35, then 7 of 7 (below) |
+| G6 | this macOS machine | `python3 scripts/wallclock_survey.py --check --files <the 39 files>` | 0 (D 1 kept, C 16, F 4, N 6, X 17) |
+| packages | this macOS machine | `go test -count=1 -timeout 15m ./acpserver/` (and once for all five packages) | 0 |
+| pre-add | this macOS machine | `make pre-add-check FILES="<the 38 .go files>"` | 0 (`38 file(s) clean`; a first run, exit 2: gosec G703 on the hold poll, revive on `connect`, four S1021; fixed) |
+| vet, lint | this macOS machine | `GOOS=darwin\|linux (CGO_ENABLED=0)\|windows go vet` and `golangci-lint run --config .golangci.yml` on the five packages | 0 ×6 |
+| tidy, archtest, self-tests | this macOS machine | `go mod tidy -diff`; `go test ./internal/archtest/...`; `make check-wallclock-scripts` | 0, 0, 0 |
+
+G2 (a second race host) and G5 (full-module suites, `make race`, `make preflight`) were not run: one race host, Linux, per the
+brief, and full-module runs are the pre-push host run (owner ruling of 2026-12-20).
+
+**Plants: 35 of 35 caught** (`<scratch>/plants-p4.json`, then `<scratch>/plants-p4b.json`). Command plants, one test or
+subtest each, `-timeout 40s`:
+
+| Plant | Row | Break | Caught by |
+| :--- | :--- | :--- | :--- |
+| R23-close-turn | R23 | session/close never sees the turn idle, so waits the hour | `agent_test.go:374: testwait: session/close after the turn's release` |
+| R23-agent-closed | R23 | minion turns not cancelled (`cancelMinionTurns`) | go test's timeout names `TestMinionLinkClosed_0076/agent_closed` |
+| R23-turn-ended-before-log | R23 | the same | go test's timeout names `.../turn_ended_before_log` |
+| R23-turn-not-released | R23 | the same, in the bubble | `minion_0076_test.go:950: [R331] the root's close did not cancel its minion m2's turn` |
+| R23-title | R23 | `closeTitle` does not cancel the title | go test's timeout names `TestTitleRace` |
+| R2-shown-step | R2 | a shown step's accept ends the sign-in | `authsignin_test.go:769: authenticate answered ... after the accept` |
+| R2-question-gate | R2 | the root's gate lets a second question through | `minionask_0076_test.go:447: testwait: [R86] minion s4's question to wait at the root's gate` |
+| R2-rollup-waits | R2 | the run does not wait for its cancelled turn | `minionentries_0076_test.go:935: [R375] the run ended while its minion's cancelled turn had not released` |
+| R2-blocked-updates | R2 | the update callback run on its own goroutine | `conn_test.go:295: the prompt returned while its updates were held` |
+| R1-close-handlers | R1 | Close's bound zero | `... while a session update was still being handled` |
+| R1-slow-stop | R1 | session/close does not wait for the turn | `--- FAIL: TestCloseWaitsForTurn` |
+| R1-question-withdrawn | R1 | the forwarded question's context not cancelled | `minionask_0076_test.go:484: testwait: [R127] the client never answered` |
+| R1-doc-kept | R1 | the model-data document kept alive | `handin_test.go:214: testwait: the first document to be freed ...` |
+| R1-save-unlocked | R1 | the save skips auth.json's lock | `authreal_test.go:421: the sign-in's session is lost` |
+| R25-progress-after-end | R25 | `endProgress` marks nothing | `minionrun_0076_test.go:607: [R58] the updates sent were [...]` |
+| R25-progress-coalesced | R25 | every step sent at once | `minionrun_0076_test.go:291: [R58] ten quick steps gave 10 progress update(s)` |
+| R25-progress-held | R25 | the held update's timer an hour | `minionrun_0076_test.go:299: [R58] the call's progress ["read a0.txt"]` |
+| R3-cleanup-waits | R3 | acptest's cleanup waits for nothing | `cleanup_test.go:87: the cleanup passed with the client's update handler still running` |
+| R3-close-bounded | R3 | Close's timeout ignored | `close_test.go:93: testwait: Close with a handler that hangs ... (the synctest bubble's budget ...)` |
+| R31-startup-wait | R31 | the hold released and the server connected before the first prompt | `mcp_test.go:257: first request had MCP tools` |
+| R13-notices-offered | R13 | the slow server not held, start-up wait an hour | `notices_test.go:129: 3 notices, want 4` |
+| R13-no-notice | R13 | the same | `notices_test.go:187: the log lacks "still connecting"` |
+| R31-settings-wait | R31 | the session's start-up wait not applied | go test's timeout names `TestSessionSettingsApplied` |
+| H-agent-cancel, H-acpserver-cancel-bash | R15 | bash ignores the cancel until it exits | `agent_test.go:443`, `prompt_test.go:430`: `testwait: the turn's end after ...` |
+| H-waitClosed, H-waitFor-title, H-waitUntil, H-eventually, H-closeReturns, H-awaitRequests, H-waitPrompt, H-served, H-acpclient-waitFor, H-subagent-waitFor | R15 | the helper's event never comes | each: `testwait: <the wait's name>: the hang deadline came; every goroutine's stack:` |
+
+The first run (`<scratch>/logs/plants1.log`, 28 of 35) had plants-file defects, not code defects. Five hang plants lost the
+guard's failure: after the guard's `Fatalf`, a fixture cleanup still held by the plant waited into go test's own timeout panic,
+which drops a test's buffered log; the second file runs every plant with `-v`, which streams it (note 4). H-waitPrompt left a
+variable unused, so the package did not build. R2-blocked-updates (dropping the queue bound) failed nothing: the SDK returns a
+request only after the notifications before its response are handled, whatever the bound; the plant now runs the update callback
+on its own goroutine. Seen locally on copies of the tree first (`<scratch>/diag/`, `<scratch>/diag2/`).
+
+**LP3** (`<scratch>/logs/lp3.log`; a real delay through `syscall.Select`, which a bubble does not count). Red at the base and
+green converted: `TestCloseWaitsForTurn` and `linkClosedTurnNotReleased` (2.5 s before the close cancels minion turns; base
+`session/close took 2.503148374s`, `cancelled its minion m2's turn after 2.50300364s`), `TestCloseBoundedWhenAHandlerHangs`
+(2.5 s in `closeFrom`; base `Close: agent: context deadline exceeded`), `TestStartupWait` and `TestNoticesWhenOffered/mcp`
+(1.6 s at the prompt; base `the first prompt waited 1.604480997s`, `3 notices, want 4`). Green with a delay: the close
+handlers, blocked updates, shown step, roll-up wait, question gate, auth.json lock and progress-after-end cases.
+
+**Notes (no decision changed; for the coordinator's review).**
+
+1. `linkClosedTurnNotReleased` (`:933`, PLAN step 2's T2): with `closeWait` an hour the stuck turn never reaches the deadline, so
+   R337's warning, which the same test asserts, would be lost. It runs in a bubble instead (T1): m2's end at exactly the close's
+   start, the close's answer at exactly `closeWait`. Both rows' claims kept; its DP caught (R23-turn-not-released).
+2. `linkClosedAgentClosed` (`:804`): the PLAN names `setCloseWait`; `Agent.Close` waits on `exitWait`, an existing knob with an
+   existing test setter (`setExitWait`), set to an hour too.
+3. Step 6's "hook on the auth lock's wait" has no product hook to use, and a new one would be a seam outside S1 to S11 (R33,
+   Scope). The test reads the wait from the goroutines' stacks, as `callbackServers` in the same file does; R1-save-unlocked
+   catches a save without the lock.
+4. Helpers called both outside and inside synctest bubbles (`waitClosed`, `waitRun`, `closeReturns`, `awaitEnd`, `untracked`,
+   `deafBound`, `eventually`, `waitRequests` and others) cannot make a guard inside a bubble (R41 (7)). They take the guard
+   through `outerGuard` (`acpserver/hangguard_0095_test.go`), which asks `testwait.New` through a TB that swallows its misuse
+   report; inside a bubble they wait with no limit of their own, and synctest reports a bubble blocked for good. acptest's
+   `Connect` (stable API, unchanged) does the same with an unexported `connectGuarded`; `retry_test.go` and
+   `minionlimits_0089_test.go` call `Connect` inside bubbles. No change to `internal/testwait`. Follow-up: a hang guard that
+   fires at the deadline less 5 s leaves a cleanup that waits on the same hung state racing go test's timeout panic, which drops
+   the test's buffered failure unless the run uses `-v`.
+5. `TestNoticesAreNotReplayed`'s assertions do not depend on the held server's notice (the other three notices carry it), so R13's
+   DP cannot fail it; its server is held and released like the other two tests'. The DP is caught by the two tests it applies to.
+6. `TestCleanupWaitsForHandlers` skips under `-timeout 0`, where there is no hang deadline to report at.
+7. Files outside the step text, all in P4's packages and touched by no other stream: `minionbg5_0076_test.go` and
+   `minionbg6_0076_test.go` (only `eventually(t, ...)`), `minionperm_0076_test.go` (`awaitRequests`), and the new `acpserver/hangguard_0095_test.go`. `docs/architecture.md`'s acptest row ("fails the test past its
+   timeout") still reads true of the hang deadline; P8's docs step may reword it.
+
+**Step 12 (S5, R19, R30), not built.** `TestCloseAbandonsAStuckAgent` (`acpclient/close_test.go:106`) is unchanged: it still
+asserts `Close` within 2 s of a 200 ms close timeout, the one D site left in P4's files, held by `scripts/wallclock_survey.py`'s
+`KEEP` (O4). The pin is `github.com/maccavelli/acp-go-sdk2 v1.38.0` (`go.mod:15`); this machine's acp-go-sdk2 checkout has tags
+up to `v1.39.1`, no `v1.40.0` (`git tag -l`, 2026-12-27). Step 12 lands as its own commit after 0067's `v1.40.0` release; P8
+does not close until it has.
+
+### P4, pass 2 (2026-12-28)
+
+Code review fix (Important): S6's held child could run forever. One commit on `sweep-p4` after `3617f59`.
+
+**S6 row note (2026-12-28).** `mcptest.awaitFile` (R31) now takes two bounds. It returns false, and the server exits `holdGaveUp` (6)
+with a line on stderr and without serving, once `childLife` has passed or the parent has died. Unix: `Getppid` changes after
+re-parenting. Windows: a SYNCHRONIZE handle on the parent, waited on with a zero timeout, since Windows does not re-parent; if the
+handle cannot be opened, `childLife` alone bounds it. The exit is non-zero, so a test that never released the hold fails, within R31.
+`childLife` is a safety bound on an orphan, not a clock any test's outcome rests on. `serveHeld(life, parentGone)` takes both as
+arguments so tests inject them.
+
+**Tests** (`mcpclient/mcptest/hold_0095_test.go`): parent gone with life an hour gives exit 6; life 0 with the parent alive gives
+exit 6 (no clock decides: 0 has always passed); a present hold file returns true whatever the bounds; `parentWatch` sees a live
+parent. Each wait goes through `testwait.For`. **Plant** (scratch copy, `<scratch>/plant`): the bounds removed from the loop (the old
+endless wait). Both give-up tests fail with `testwait: the held server to give up: the hang deadline came` (`<scratch>/plant.log`,
+`<scratch>/plant2.log`). Seen failing.
+
+**Gates.** `go test ./mcpclient/... ./acpserver/` on this macOS machine: 0. `-race -count=50 GOMAXPROCS=2` on the Linux machine
+(`run-on-host --need linux --no-wsl --race --with-git`): 0. The Windows laptop, `go test -count=50` and vet: 0. This macOS machine:
+G6 on the 4 files 0, `make check-wallclock-scripts` 0, pre-add 0 (4 files clean), vet and lint for darwin, linux (CGO_ENABLED=0)
+and windows 0, archtest 0. `scripts/wallclock_survey.py`: one new C entry for the bound.
+
+**Recorded, no code (review follow-ups).**
+
+* R13's DP cannot fail `TestNoticesAreNotReplayed` by construction (note 5 above); the two tests it applies to catch it.
+* Minor, follow-up: `lockWaiters` counts any goroutine in `filelock.Lock`, not only the sign-in's, and uses a 4 MiB stack buffer
+  it never grows.
+* Hang plants lose the guard's message without `-v` (note 4 above): a cleanup held on the hung state races go test's timeout panic.
+
+### P4, pass 3 (2026-12-28)
+
+Owner's word (2026-12-28): "Pass 3: real-entry test + step 12 (Recommended)". One commit on `sweep-p4` after `b156fe9`, `18a4425` (the global hook wrote the message): the review
+fix of pass 2 (S6, R31) and step 12 (S5, R19, R30). Logs are under `<scratch>` (`p3-*.log`, `p3plants/`).
+
+**Part 1, the real entry point (review fix, Important).** Pass 2's tests drove `serveHeld` through injected bounds only, so the real
+`serveStdio` and `parentWatch` were never run.
+
+* `mcpclient/mcptest/entry_0095_test.go` (new): a `TestMain` for mcptest (a middle-parent mode on `GOBBLE_MCPTEST_MIDDLE=1`, then
+  `ServeStdioIfAsked`, then `m.Run`), and `TestHeldServerGivesUpWhenItsParentExits`. The test re-runs its own binary as a middle
+  parent, with its stderr on an `os.Pipe` the test made, `EnvHold` naming a file that never comes and `EnvMarker` set. The middle
+  parent starts the held server through the real entry point (its stderr inherited) and exits once the marker exists. The server
+  writes the marker in `serveHeld`, after `serveStdio` has taken `parentWatch()`, so there is no race. The test closes its write
+  end, waits for the middle parent's exit under `testwait.For`, then reads the pipe to EOF under `testwait.For` and asserts the
+  line `mcptest: hold file never came; giving up: parent gone`. The middle parent's poll for the marker is a C site (new survey
+  entry); it ends on the marker or on the server's exit.
+* The give-up line names its reason: `awaitFile` returns `""` (the file came), `parent gone` or `life passed`. So a broken watch,
+  which gives up only when the 2-minute `childLife` runs out, fails the assertion instead of passing.
+* `parentWatch` returns `(gone func() bool, release func() error)`. Windows: `release` closes the SYNCHRONIZE handle
+  (`parent_windows.go`); `serveStdio` calls it after `serveHeld` returns and writes a failure to the fixture's stderr. (A first
+  form, `_ = syscall.CloseHandle(h)`, failed errcheck under `GOOS=windows` lint; fixed.) Unix: `release` frees nothing.
+* `parent_unix.go` documents the gap: a parent that dies before `parentWatch` runs is not seen (Getppid already names the new
+  parent), and `childLife` alone bounds the child.
+
+**Part 2, step 12 (S5, R19, R30).**
+
+* Pin: `go get github.com/maccavelli/acp-go-sdk2@v1.40.0`, then `go mod tidy`: `go.mod` changes one line (`v1.38.0` to `v1.40.0`),
+  `go.sum` the two acp-go-sdk2 lines; nothing else. `go mod tidy -diff` then exits 0. The bump carries `v1.39.0` (the exported
+  `proctree`; `agentproc` and `clienthost` on `proctree.Watch`; Go 1.27.5 floor, which `go.mod`'s `go 1.27.5` meets) and
+  `v1.39.1` (`proctree` fixes on Linux and Windows) into gobble. 0087 P3 has not landed here (the pin was still `v1.38.0`), so
+  this step lands first: 0087 P3's `v1.39.1` bump is already met, and 0087's execution record states it. gobble's files that
+  import `agentproc` or `proctree`: `acpclient/conn.go`, `acpclient/close_test.go`, `acpserver/binary_test.go`,
+  `acpserver/clientexit_0089_test.go`; their packages pass (below).
+* The probe's change applied as is (`gobble-p4-step12.diff`, `git apply --check` clean): `AbandonAgent(c *Conn)` in
+  `acpclient/export_test.go` calls `c.proc.Abandon()`; `TestCloseAbandonsAStuckAgent` sets `SetCloseTimeout(t, time.Hour)`,
+  calls `AbandonAgent(c)`, then `Close`, and asserts `errors.Is(err, agentproc.ErrAbandoned)`, with no elapsed-time check. Its
+  doc comment no longer says "within its bound": it says the timeout is an hour, so only the abandon ends Close's wait, and that
+  without it the test hangs and `-timeout` names it.
+* `scripts/wallclock_survey.py`: the step-12 `KEEP` entry removed (`KEEP` is now empty), and the site's D entry in `CLASSES`
+  with it, since the site is gone (the survey reports an entry that matches no site). Pass 2's C entry re-keyed to the split
+  bound line (`if time.Since(start) >= life {`), and one new C entry for the middle parent's poll.
+
+**Record mismatches the probe found (for the coordinator to amend; no record edited here).**
+
+1. R19 says the test "sets the bound to an hour", but the bound acpclient hands agentproc is `Grace: closeTimeout / 2`
+   (`acpclient/conn.go:154`): `SetCloseTimeout(t, time.Hour)` gives Close an hour and the in-process runner's grace half an hour.
+   The test's outcome is the same; the record's wording is not.
+2. R19, R30 and PLAN step 12.2 name the hook only as "a test-only hook"; its name is `AbandonAgent` (`acpclient/export_test.go`).
+3. The test's doc comment ("Close says so within its bound") was edited, which R19 and step 12 do not mention.
+
+**Plants (scratch copies from the final tree, `<scratch>/p3tools/make_plants.py`, `-timeout 40s`, this macOS machine): 3 of 3
+caught.**
+
+| Plant | Break | Caught by |
+| :--- | :--- | :--- |
+| entry-loop | `parentWatch` never reports the parent gone, and `serveStdio` calls `serveHeld(1<<62, …)` (pass 1's endless loop in the real entry point) | `entry_0095_test.go:126: testwait: the held server's stderr to end: the awaited event never came before the hang deadline` |
+| watch-broken | `parentWatch` never reports the parent gone, alone | the same at `-timeout 40s`; at `-timeout 4m`: `entry_0095_test.go:128: the held server's stderr was "…giving up: life passed\n", want the line "…giving up: parent gone"` (120 s) |
+| no-abandon | `AbandonAgent` does not call `Abandon` | `panic: test timed out after 40s` naming `TestCloseAbandonsAStuckAgent` |
+
+The plants leave an orphaned held server (the entry-loop one has no bound at all); each was found by its parent pid 1 and stopped
+after its run. A first plant-script run had a stale replacement string for the reworded `serveStdio` and stopped on its own
+exactly-once check before planting all three; its two runs were discarded and the script fixed.
+
+**Gates.**
+
+| Gate | Host | Command | Exit |
+| :--- | :--- | :--- | :--- |
+| packages | this macOS machine | `go test -count=1 -timeout 20m ./mcpclient/... ./acpclient/... ./acpserver/` | 0 (acpserver 64.4 s) |
+| race | the Linux machine | `run-on-host --need linux --no-wsl --race --with-git -- env GOMAXPROCS=2 CGO_ENABLED=1 go test -race -count=50 -run '^(TestHeld.*\|TestHoldFileReleasesTheServer\|TestParentWatchSeesALiveParent\|TestCloseAbandonsAStuckAgent)$' ./mcpclient/mcptest/ ./acpclient/` | 0 (mcptest 52.9 s) |
+| Windows | the Windows laptop | `run-on-host --host <laptop> --with-git -- sh -c "go test -count=50 -run '^(TestHeldServerGivesUpWhenItsParentExits\|TestParentWatchSeesALiveParent\|TestCloseAbandonsAStuckAgent)$' ./mcpclient/mcptest/ ./acpclient/"` | 0 (mcptest 16.5 s: the Windows handle watch saw the parent's exit 50 times) |
+| G6 | this macOS machine | `python3 scripts/wallclock_survey.py --check --files <pass 1's 38 files, plus export_test.go and the four mcptest files>` | 0 (45 sites: C 18, F 4, N 6, X 17; no D, no KEEP) |
+| pre-add | this macOS machine | `make pre-add-check FILES="<the 7 .go files>"` | 0 (`7 file(s) clean`) |
+| vet, lint | this macOS machine | `GOOS=darwin\|linux (CGO_ENABLED=0)\|windows go vet` and `golangci-lint run --config .golangci.yml` on `./acpclient/... ./mcpclient/...` | 0 ×6 (windows lint first 1: errcheck, fixed above) |
+| tidy, archtest, self-tests | this macOS machine | `go mod tidy -diff`; `go test ./internal/archtest/...`; `make check-wallclock-scripts` | 0, 0, 0 |
+
+G6's one `re-check` line (`acpserver/minionrun_0076_test.go:261`, X not in a bubble) was there in pass 1's run too (`g6-2.log`).
+
+**Landing (2026-12-28).** Landed on main as `02fbb97`, `3a264b1` and `4e754ae` (cherry-picked from `3617f59`, `b156fe9` and `18a4425`), then `fe3398a`; code review: pass 1 FIX, pass 2 FIX, pass 3 APPROVE. The only conflict was `scripts/wallclock_survey.py`'s `EXTRA` list, in the first pick: P3's main removed the `modeldatarun` and `modeldatatty` entries and P4 removed the `minion_0076_test.go` entry, so a both-sides merge was first kept in error (the survey then failed with `EXTRA missing: acpserver/minion_0076_test.go`), and `fe3398a` removes all three entries, each already resolved by a landed phase. `go vet ./...` exit 0; `go mod tidy -diff` exit 0; G6 over P4's 39 test files exit 0; `go test ./acpclient/... ./mcpclient/mcptest/` exit 0 on this macOS machine. The module-wide G6 still exits 1 until P7 and P8.
+
+**P4 step 12 done (2026-12-28).** The pin is `github.com/maccavelli/acp-go-sdk2 v1.40.0` (`go.mod:15`), and `TestCloseAbandonsAStuckAgent` abandons through `AbandonAgent`. The MADR's R19, R30 and R31 are amended with the record mismatches of pass 3 (the grace is `closeTimeout / 2`, the hook's name, the doc comment, and S6's named give-up reasons).
