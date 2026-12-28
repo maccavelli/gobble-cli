@@ -11,3 +11,7 @@ func SetCloseTimeout(t testing.TB, d time.Duration) {
 	closeTimeout = d
 	t.Cleanup(func() { closeTimeout = old })
 }
+
+// AbandonAgent ends the abandonment's grace of c's agent at once, through
+// agentproc's Process.Abandon (acp-go-sdk2 0067-MADR).
+func AbandonAgent(c *Conn) { c.proc.Abandon() }

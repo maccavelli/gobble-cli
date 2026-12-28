@@ -130,19 +130,13 @@ T1_PLANNED = frozenset(
 )
 
 # Sites a ruling keeps for now, by (file, function, text): --check passes them.
-KEEP: frozenset[tuple[str, str, str]] = frozenset(
-    {
-        ('acpclient/close_test.go', 'TestCloseAbandonsAStuckAgent', 'if d := time.Since(start); d > 2*time.Second {'),
-    }
-)
+KEEP: frozenset[tuple[str, str, str]] = frozenset()
 
 CW = "setCloseWait(time.Hour) (existing var) so the wrong path hangs; go test -timeout guards"
 
 # The hand classes (0095-MADR F2), keyed by (file, function, text, occurrence or None):
 # (class, waits for, seam, size, note).
 CLASSES: list[tuple] = [
-    ('acpclient/close_test.go', 'TestCloseAbandonsAStuckAgent', 'if d := time.Since(start); d > 2*time.Second {', None,
-     ('D', 'SDK abandons stuck agent: took <= 2s, message says bound is 2s', 'bound lives in acp-go-sdk2 agentproc: SDK seam or synctest.Test (in-memory fixture)', 'M', 'HIGH: threshold equals the bound it names')),
     ('acpserver/builddir_test.go', 'removeBuildDir', 'deadline := time.Now().Add(window)', None,
      ('I', 'TestMain build-dir removal retry window', '', '', '')),
     ('acpserver/builddir_test.go', 'removeBuildDir', 'time.Sleep(pause)', None,
@@ -369,8 +363,10 @@ CLASSES: list[tuple] = [
      ('N', "the sleep mode's name; its wait is childLife (C)", '', '', 'R13 string (P0)')),
     ('mcpclient/mcptest/mcptest.go', 'awaitFile', 'time.Sleep(holdPoll)', None,
      ('C', 'hold file poll interval (S6)', '', '', 'P4 (0095 R31)')),
-    ('mcpclient/mcptest/mcptest.go', 'awaitFile', 'if parentGone() || time.Since(start) >= life {', None,
+    ('mcpclient/mcptest/mcptest.go', 'awaitFile', 'if time.Since(start) >= life {', None,
      ('C', "childLife bound on an orphaned held child: it exits non-zero, so the test fails; no test's outcome rests on it (S6)", '', '', 'P4 pass 2 (0095 R31)')),
+    ('mcpclient/mcptest/entry_0095_test.go', 'middleParent', 'time.Sleep(holdPoll)', None,
+     ('C', "middle parent's poll for the held server's marker; ends on the marker or the server's exit (S6)", '', '', 'P4 pass 3 (0095 R31)')),
     ('mcpclient/stop_0087_z_test.go', '?', 'const heldCommand = `trap \'\' TERM; : > "$MARK"; sleep 30`', None,
      ('C', 'child-process lifetime; the test kills or cancels it', '', '', 'R13 child sleep (P0)')),
     ('tool/builtin/shell_0087_unix_test.go', '?', 'const heldMember = `(trap \'\' TERM; exec sleep 30 3>"$HELD") >/dev/null 2>&1 &`', None,

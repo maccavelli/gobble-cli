@@ -101,10 +101,12 @@ func TestCloseBoundedWhenAHandlerHangs(t *testing.T) {
 }
 
 // An agent that answers initialize, then ignores its input's end and its
-// context, is abandoned, and Close says so within its bound (0035-MADR
-// D12).
+// context, is abandoned, and Close says so (0035-MADR D12). Close's timeout
+// is an hour, so only the abandon, which the test asks for through
+// agentproc's Process.Abandon, ends Close's wait; without it the test hangs
+// and go test's -timeout names it (0095-MADR R19, R30).
 func TestCloseAbandonsAStuckAgent(t *testing.T) {
-	acpclient.SetCloseTimeout(t, 200*time.Millisecond)
+	acpclient.SetCloseTimeout(t, time.Hour)
 	release := make(chan struct{})
 	t.Cleanup(func() { close(release) })
 	agent := &acptest.ScriptAgent{}
@@ -117,12 +119,9 @@ func TestCloseAbandonsAStuckAgent(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	start := time.Now()
+	acpclient.AbandonAgent(c)
 	err = c.Close()
 	if !errors.Is(err, agentproc.ErrAbandoned) {
 		t.Fatalf("Close: %v, want an error matching agentproc.ErrAbandoned", err)
-	}
-	if d := time.Since(start); d > 2*time.Second {
-		t.Fatalf("Close took %v, past its bound of 2s", d)
 	}
 }

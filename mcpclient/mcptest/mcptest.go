@@ -65,18 +65,33 @@ const holdPoll = 10 * time.Millisecond
 // a safety bound on an orphan, never a clock a test's outcome rests on.
 const holdGaveUp = 6
 
-// awaitFile returns true once path exists, checking every holdPoll. It
-// returns false, without the file, once life has passed since it began or
-// parentGone reports that the process that started this one has died, so a
-// child whose test crashed or timed out before it made the file ends too.
-func awaitFile(path string, life time.Duration, parentGone func() bool) bool {
+// Why a held server gave up, as its give-up line on stderr names it.
+const (
+	gaveUpParent = "parent gone"
+	gaveUpLife   = "life passed"
+)
+
+// gaveUpLine is the line a held server that gave up writes to stderr.
+func gaveUpLine(why string) string {
+	return "mcptest: hold file never came; giving up: " + why
+}
+
+// awaitFile returns "" once path exists, checking every holdPoll. Without
+// the file it returns why it gave up: gaveUpParent once parentGone reports
+// that the process that started this one has died, or gaveUpLife once life
+// has passed since it began, so a child whose test crashed or timed out
+// before it made the file ends too.
+func awaitFile(path string, life time.Duration, parentGone func() bool) string {
 	start := time.Now()
 	for {
 		if _, err := os.Stat(path); err == nil { //nolint:gosec // G703: the test names the hold file
-			return true
+			return ""
 		}
-		if parentGone() || time.Since(start) >= life {
-			return false
+		if parentGone() {
+			return gaveUpParent
+		}
+		if time.Since(start) >= life {
+			return gaveUpLife
 		}
 		time.Sleep(holdPoll)
 	}
@@ -326,8 +341,16 @@ func startChild() error {
 	return os.WriteFile(os.Getenv(EnvPIDs), fmt.Appendf(nil, "%d %d", os.Getpid(), child.Process.Pid), 0o600) //nolint:gosec // G703: the test names the pid file
 }
 
+// serveStdio serves the fixture. The parent watch is taken before
+// serveHeld writes EnvMarker, so a test that waits for the marker knows the
+// watch holds the parent that started this process.
 func serveStdio() int {
-	return serveHeld(childLife, parentWatch())
+	gone, release := parentWatch()
+	code := serveHeld(childLife, gone)
+	if err := release(); err != nil {
+		fmt.Fprintln(os.Stderr, "mcptest: releasing the parent watch:", err) //nolint:forbidigo // the fixture process's own stderr
+	}
+	return code
 }
 
 // serveHeld is serveStdio with the held server's two bounds given: life,
@@ -348,8 +371,8 @@ func serveHeld(life time.Duration, parentGone func() bool) int {
 		return 3
 	}
 	if h := os.Getenv(EnvHold); h != "" {
-		if !awaitFile(h, life, parentGone) {
-			fmt.Fprintln(os.Stderr, "mcptest: hold file never came; giving up") //nolint:forbidigo // the fixture process's own stderr
+		if why := awaitFile(h, life, parentGone); why != "" {
+			fmt.Fprintln(os.Stderr, gaveUpLine(why)) //nolint:forbidigo // the fixture process's own stderr
 			return holdGaveUp
 		}
 	}

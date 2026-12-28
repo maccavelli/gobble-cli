@@ -50,18 +50,22 @@ func TestHoldFileReleasesTheServer(t *testing.T) {
 	if err := os.WriteFile(path, nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if !awaitFile(path, time.Hour, func() bool { return false }) {
-		t.Fatal("awaitFile gave up with the hold file present")
+	if why := awaitFile(path, time.Hour, func() bool { return false }); why != "" {
+		t.Fatalf("awaitFile gave up (%s) with the hold file present", why)
 	}
-	if !awaitFile(path, 0, func() bool { return true }) {
-		t.Fatal("awaitFile gave up with the hold file present and its bounds passed")
+	if why := awaitFile(path, 0, func() bool { return true }); why != "" {
+		t.Fatalf("awaitFile gave up (%s) with the hold file present and its bounds passed", why)
 	}
 }
 
 // TestParentWatchSeesALiveParent: the process that runs this test was
 // started by go test, which is alive, so the watch does not report it gone.
 func TestParentWatchSeesALiveParent(t *testing.T) {
-	if parentWatch()() {
-		t.Fatal("parentWatch reported the live parent gone")
+	gone, release := parentWatch()
+	if gone() {
+		t.Error("parentWatch reported the live parent gone")
+	}
+	if err := release(); err != nil {
+		t.Errorf("releasing the parent watch: %v", err)
 	}
 }
