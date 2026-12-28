@@ -28,8 +28,10 @@ const (
 	EnvServe = "GOBBLE_MCPTEST"
 	// EnvHold names a file: the server does not serve until it exists, so
 	// a test holds the server in its connecting state until it creates the
-	// file (0095-MADR R31). The server checks every holdPoll, with no
-	// deadline.
+	// file (0095-MADR R31). The server checks every holdPoll; it gives up,
+	// without serving and with a non-zero exit, once childLife passes or its
+	// parent process dies, so a test that never made the file leaks it for a
+	// while only.
 	EnvHold = "GOBBLE_MCPTEST_HOLD"
 	// EnvFail is a line the server writes to stderr before it exits 3.
 	EnvFail = "GOBBLE_MCPTEST_FAIL"
@@ -57,11 +59,24 @@ const childLife = 2 * time.Minute
 // holdPoll is how often a held server checks for its hold file.
 const holdPoll = 10 * time.Millisecond
 
-// awaitFile returns once path exists, checking every holdPoll.
-func awaitFile(path string) {
+// holdGaveUp is the exit code of a held server that gave up waiting: its
+// hold file never came, and childLife passed or its parent died. The exit is
+// non-zero so the test that held it fails (0095-MADR R31); childLife here is
+// a safety bound on an orphan, never a clock a test's outcome rests on.
+const holdGaveUp = 6
+
+// awaitFile returns true once path exists, checking every holdPoll. It
+// returns false, without the file, once life has passed since it began or
+// parentGone reports that the process that started this one has died, so a
+// child whose test crashed or timed out before it made the file ends too.
+func awaitFile(path string, life time.Duration, parentGone func() bool) bool {
+	start := time.Now()
 	for {
 		if _, err := os.Stat(path); err == nil { //nolint:gosec // G703: the test names the hold file
-			return
+			return true
+		}
+		if parentGone() || time.Since(start) >= life {
+			return false
 		}
 		time.Sleep(holdPoll)
 	}
@@ -312,6 +327,12 @@ func startChild() error {
 }
 
 func serveStdio() int {
+	return serveHeld(childLife, parentWatch())
+}
+
+// serveHeld is serveStdio with the held server's two bounds given: life,
+// and parentGone.
+func serveHeld(life time.Duration, parentGone func() bool) int {
 	if m := os.Getenv(EnvMarker); m != "" {
 		if err := os.WriteFile(m, nil, 0o600); err != nil { //nolint:gosec // G703: the test names the marker file
 			return 4
@@ -327,7 +348,10 @@ func serveStdio() int {
 		return 3
 	}
 	if h := os.Getenv(EnvHold); h != "" {
-		awaitFile(h)
+		if !awaitFile(h, life, parentGone) {
+			fmt.Fprintln(os.Stderr, "mcptest: hold file never came; giving up") //nolint:forbidigo // the fixture process's own stderr
+			return holdGaveUp
+		}
 	}
 	stubborn := os.Getenv(EnvStubborn) == "1"
 	if stubborn {
