@@ -12,6 +12,7 @@ import (
 
 	"github.com/maccavelli/gobble-cli/acpclient"
 	"github.com/maccavelli/gobble-cli/acpclient/acptest"
+	"github.com/maccavelli/gobble-cli/internal/testwait"
 )
 
 // withAgent makes Main's agent the scripted one for the rest of the test.
@@ -281,12 +282,14 @@ func TestPrintCancelSendsSessionCancel(t *testing.T) {
 	t.Setenv("GOBBLE_HOME", t.TempDir())
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
-	go func() {
-		waitUntil(t, func() bool { return len(agent.Prompts()) == 1 })
-		cancel()
-	}()
 	var out, errw syncBuffer
-	if code := Main(ctx, []string{"-p", "x"}, nil, &out, &errw); code == ExitOK {
+	code := make(chan int, 1)
+	go func() { code <- Main(ctx, []string{"-p", "x"}, nil, &out, &errw) }()
+	// The waits run on the test's goroutine, since the guard fails with
+	// Fatalf; Main runs on its own (0095-MADR R21).
+	waitUntil(t, func() bool { return len(agent.Prompts()) == 1 })
+	cancel()
+	if c := testwait.For(t, "Main's return after the cancel", code); c == ExitOK {
 		t.Fatalf("a cancelled turn exited 0; stderr %q", errw.String())
 	}
 	waitUntil(t, func() bool { return agent.Cancels() == 1 })
@@ -311,14 +314,11 @@ func (s *syncBuffer) String() string {
 	return s.b.String()
 }
 
+// waitUntil waits until cond holds, through the hang guard: no bound of its
+// own, so a condition that never holds fails at the test's deadline, naming
+// the wait with every goroutine's stack (0095-MADR R21, T9). It fails with
+// Fatalf, so it is called from the test's own goroutine.
 func waitUntil(t *testing.T, cond func() bool) {
 	t.Helper()
-	deadline := time.Now().Add(5 * time.Second)
-	for !cond() {
-		if time.Now().After(deadline) {
-			t.Error("condition not met within 5 s")
-			return
-		}
-		time.Sleep(5 * time.Millisecond)
-	}
+	testwait.Until(t, "waitUntil's condition", cond)
 }

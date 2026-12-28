@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/maccavelli/gobble-cli/internal/testwait"
 )
 
 // TestMain's removal of the build directory: nothing to remove keeps the
@@ -52,20 +54,16 @@ func TestRemoveBuildDir_0077(t *testing.T) {
 	t.Run("retry_bound", func(t *testing.T) {
 		// An error that stays retryable is retried only until the window
 		// ends; a removal with no bound would retry for ever, so it runs
-		// in its own goroutine and the test fails at 5 s instead of hanging.
+		// in its own goroutine and the hang guard names the wait instead
+		// of the test hanging (0095-MADR R5, T9).
 		held := errors.New("held by another process")
 		var warn bytes.Buffer
 		done := make(chan int, 1)
 		go func() {
 			done <- removeBuildDir(0, "dir", func(string) error { return held }, func(error) bool { return true }, 20*time.Millisecond, &warn)
 		}()
-		select {
-		case got := <-done:
-			if got != 1 || !strings.Contains(warn.String(), "held by another process") {
-				t.Errorf("got %d, warned %q; want 1 and the error written", got, warn.String())
-			}
-		case <-time.After(5 * time.Second):
-			t.Fatal("removeBuildDir still retrying 5 s after a 20 ms window")
+		if got := testwait.For(t, "removeBuildDir to stop retrying at its 20 ms window", done); got != 1 || !strings.Contains(warn.String(), "held by another process") {
+			t.Errorf("got %d, warned %q; want 1 and the error written", got, warn.String())
 		}
 	})
 }

@@ -7,8 +7,10 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
+	"github.com/maccavelli/gobble-cli/internal/testwait"
 	"github.com/maccavelli/gobble-cli/llm"
 	"github.com/maccavelli/gobble-cli/llm/catalog"
 	"github.com/maccavelli/gobble-cli/llm/provider"
@@ -42,16 +44,14 @@ func (s *stalledFetch) RoundTrip(r *http.Request) (*http.Response, error) {
 }
 
 // startFact starts a model lookup's background fetch through e's cache, as
-// the agent's ModelInfo hook does with a key, and waits for it to begin.
-func startFact(t *testing.T, e *runEnv, s *stalledFetch) {
+// the agent's ModelInfo hook does with a key, and waits for it to begin,
+// through g, the hang guard, which a test in a synctest bubble makes
+// before the bubble (0095-MADR R15, R41 (6)).
+func startFact(t *testing.T, g *testwait.Guard, e *runEnv, s *stalledFetch) {
 	t.Helper()
 	o := provider.Options{APIKey: "test-only", HTTPClient: &http.Client{Transport: s}, Cache: &e.cache}
 	_ = provider.ModelInfoWith(o, "openai", "gpt-5-nano", nil)
-	select {
-	case <-s.first:
-	case <-time.After(5 * time.Second):
-		t.Fatal("the lookup started no background fetch")
-	}
+	g.For(t, "the lookup's background fetch to begin", s.first)
 }
 
 // Every provider.Options the run builds carries the run's cache: the run's
@@ -113,7 +113,7 @@ func TestRunOptionsCarryTheCache(t *testing.T) {
 func TestEndListingsClosesTheCache(t *testing.T) {
 	e, _ := modelEnv(t)
 	s := newStalledFetch(nil)
-	startFact(t, e, s)
+	startFact(t, testwait.New(t), e, s)
 	e.endListings(t.Context())
 	if st, r := s.started.Load(), s.returned.Load(); r != st {
 		t.Fatalf("after endListings, %d of %d fetches had returned, want every one", r, st)
@@ -122,26 +122,31 @@ func TestEndListingsClosesTheCache(t *testing.T) {
 
 // A fetch that ignores its cancellation holds endListings for the bound at
 // most, and the Warn record says the cache's work was not seen to end
-// (0046-MADR D7, Q4).
+// (0046-MADR D7, Q4). It runs in a synctest bubble, so the bound is exact
+// virtual time (0095-MADR R3, R25, T1).
 func TestEndListingsCacheBound(t *testing.T) {
-	e, warnings := modelEnv(t)
-	old := endListingsWait
-	endListingsWait = 50 * time.Millisecond
-	t.Cleanup(func() { endListingsWait = old })
-	release := make(chan struct{})
-	s := newStalledFetch(release)
-	startFact(t, e, s)
-	begin := time.Now()
-	e.endListings(t.Context())
-	took := time.Since(begin)
-	close(release)
-	if !waitFor(func() bool { return s.returned.Load() == s.started.Load() }) {
-		t.Fatal("the fetch did not return once released")
-	}
-	if took < endListingsWait || took > 2*time.Second {
-		t.Errorf("endListings took %s, want the bound, %s", took, endListingsWait)
-	}
-	if w := warnings.String(); !strings.Contains(w, "model listings still running at the end of the run") || !strings.Contains(w, "cache") {
-		t.Errorf("warnings %q, want the record naming the cache", w)
-	}
+	g := testwait.New(t)
+	synctest.Test(t, func(t *testing.T) {
+		e, warnings := modelEnv(t)
+		old := endListingsWait
+		endListingsWait = 50 * time.Millisecond // not the default, so a bound that ignores it fails
+		t.Cleanup(func() { endListingsWait = old })
+		release := make(chan struct{})
+		s := newStalledFetch(release)
+		startFact(t, g, e, s)
+		begin := time.Now()
+		e.endListings(t.Context())
+		took := time.Since(begin)
+		close(release)
+		synctest.Wait()
+		if st, r := s.started.Load(), s.returned.Load(); r != st {
+			t.Fatalf("once released, %d of %d fetches had returned, want every one", r, st)
+		}
+		if took != endListingsWait {
+			t.Errorf("endListings took %s, want the bound, %s", took, endListingsWait)
+		}
+		if w := warnings.String(); !strings.Contains(w, "model listings still running at the end of the run") || !strings.Contains(w, "cache") {
+			t.Errorf("warnings %q, want the record naming the cache", w)
+		}
+	})
 }

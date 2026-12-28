@@ -2,11 +2,13 @@ package cli
 
 import (
 	"bytes"
+	"encoding/json/v2"
 	"io"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -39,15 +41,132 @@ func runIn(t *testing.T, home string, args ...string) result {
 	return result{code: code, stdout: out.String(), stderr: errw.String()}
 }
 
+// mustRun runs Main as runIn does and fails t unless it exits 0. Session
+// files are ordered by their messages' millisecond stamps, so the runs of
+// t stamp from stampsInOrder's clock, which steps, in place of a sleep
+// between runs (0095-MADR R4, S8).
 func mustRun(t *testing.T, home string, args ...string) result {
 	t.Helper()
+	stampsInOrder(t)
 	r := runIn(t, home, args...)
 	if r.code != ExitOK {
 		t.Fatalf("%v: exit %d, stderr %q", args, r.code, r.stderr)
 	}
-	// Session files are ordered by their messages' millisecond stamps.
-	time.Sleep(5 * time.Millisecond)
 	return r
+}
+
+// stampLast is the last stamp any stampClock gave, kept across tests, so
+// a stamp never goes back when a later test installs its own clock.
+var stampLast struct {
+	sync.Mutex
+	at time.Time
+}
+
+// stampClock is the agent's session clock in a test: each stamp is at
+// least a millisecond after the one before, and never behind the real
+// clock, so every stamp is in a later millisecond than the last (S8).
+type stampClock struct {
+	mu sync.Mutex
+	n  int
+}
+
+func (c *stampClock) now() time.Time {
+	c.mu.Lock()
+	c.n++
+	c.mu.Unlock()
+	stampLast.Lock()
+	defer stampLast.Unlock()
+	next := stampLast.at.Add(time.Millisecond)
+	if real := time.Now(); real.After(next) {
+		next = real
+	}
+	stampLast.at = next
+	return next
+}
+
+// calls is how many stamps c has given.
+func (c *stampClock) calls() int {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.n
+}
+
+// stamps is the stampClock installed for the running test, if any.
+var stamps *stampClock
+
+// stampsInOrder makes a stampClock the agent's session clock,
+// sessionStampNow, for the rest of t, once, and returns it (0095-MADR R4,
+// S8, T7).
+func stampsInOrder(t *testing.T) *stampClock {
+	t.Helper()
+	if stamps != nil {
+		return stamps
+	}
+	c := &stampClock{}
+	stamps, sessionStampNow = c, c.now
+	t.Cleanup(func() { stamps, sessionStampNow = nil, nil })
+	return c
+}
+
+// S8: a test's runs stamp their session entries from its stampClock, so a
+// later run's stamps all fall in later milliseconds than an earlier run's,
+// with no sleep between them (0095-MADR R4, T7).
+func TestSessionStampsInRunOrder(t *testing.T) {
+	home, cwd := t.TempDir(), t.TempDir()
+	withModel(t, llmtest.NewScript(llmtest.Text("A1"), llmtest.Text("B1")))
+	c := stampsInOrder(t)
+	mustRun(t, home, "--cwd", cwd, "-p", "first")
+	mustRun(t, home, "--cwd", cwd, "-p", "second")
+	if c.calls() == 0 {
+		t.Fatal("no session stamp came from the test's clock; want the agent's Options.Now to be sessionStampNow")
+	}
+	files := storeFiles(t, filepath.Join(home, "sessions"))
+	if len(files) != 2 {
+		t.Fatalf("%d session files, want 2", len(files))
+	}
+	var first, second []time.Time
+	for _, f := range files {
+		b, err := os.ReadFile(f) //nolint:gosec // G304: the test's store
+		if err != nil {
+			t.Fatal(err)
+		}
+		at := entryStamps(t, b)
+		if strings.Contains(string(b), `"first"`) {
+			first = at
+		} else {
+			second = at
+		}
+	}
+	if len(first) == 0 || len(second) == 0 {
+		t.Fatalf("stamps %v and %v; want each run's session stamped", first, second)
+	}
+	if last, next := slices.MaxFunc(first, time.Time.Compare), slices.MinFunc(second, time.Time.Compare); !last.Before(next) {
+		t.Errorf("the first run's last stamp %v is not before the second run's first %v", last, next)
+	}
+}
+
+// entryStamps are the stamps of a session file's header and entries, in
+// session.Timestamp's millisecond form.
+func entryStamps(t *testing.T, b []byte) []time.Time {
+	t.Helper()
+	var at []time.Time
+	for line := range strings.Lines(string(b)) {
+		var e struct {
+			Timestamp string `json:"timestamp"`
+		}
+		if err := json.Unmarshal([]byte(line), &e); err != nil {
+			t.Fatalf("a session line %q: %v", line, err)
+		}
+		if e.Timestamp == "" {
+			continue
+		}
+		ts, err := time.Parse("2006-01-02T15:04:05.000Z", e.Timestamp)
+		if err != nil {
+			t.Fatal(err)
+		}
+		at = append(at, ts)
+	}
+	return at
 }
 
 func storeFiles(t *testing.T, dir string) []string {

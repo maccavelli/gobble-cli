@@ -8,6 +8,7 @@ import (
 	"weak"
 
 	"github.com/maccavelli/gobble-cli/acpclient"
+	"github.com/maccavelli/gobble-cli/internal/testwait"
 	"github.com/maccavelli/gobble-cli/llm"
 	"github.com/maccavelli/gobble-cli/llm/llmtest"
 	"github.com/maccavelli/gobble-cli/llm/provider"
@@ -75,11 +76,11 @@ func TestModelDataRefreshCost_0072(t *testing.T) {
 	if err := s.Close(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	for i := 0; i < 20 && released.Value() != nil; i++ {
+	// Collect until it is freed, with no count of tries: a document still
+	// held fails at the test's deadline, named, with every goroutine's stack
+	// (0095-MADR R1, T8).
+	testwait.Until(t, "the replaced document freed once the last session holding it ended", func() bool {
 		runtime.GC()
-		time.Sleep(10 * time.Millisecond)
-	}
-	if released.Value() != nil {
-		t.Error("the replaced document is still held after the last session holding it ended and a collection")
-	}
+		return released.Value() == nil
+	})
 }

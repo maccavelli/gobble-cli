@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/maccavelli/gobble-cli/acpclient"
 	"github.com/maccavelli/gobble-cli/acpext"
@@ -103,6 +104,12 @@ var modelFacts = provider.ModelInfoWith
 // that reads nothing: no test reaches a provider through it.
 var discoverLimits = provider.Discover
 
+// sessionStampNow is the clock the agent stamps session entries with,
+// acpserver's Options.Now. It is nil in gobble, so the stamps read
+// time.Now as before; a test sets it to a clock that steps, so the stamps
+// of its runs are in order with no sleep between them (0095-MADR R4, S8).
+var sessionStampNow func() time.Time
+
 // cachedLimits reads a model's limits as cached, starting no request, for
 // the agent's CachedLimits hook (0071-MADR P46); a test replaces it to see
 // its calls.
@@ -134,6 +141,7 @@ func (e *runEnv) agentOptions() acpserver.Options {
 	e.startModelListing()
 	return acpserver.Options{
 		Version: identity().Version,
+		Now:     sessionStampNow,
 		// Each model call first starts the automatic refresh of the model
 		// data when it is due (0072-MADR D8, M24).
 		Provider:    e.refreshingBuild(modelProvider(e)),

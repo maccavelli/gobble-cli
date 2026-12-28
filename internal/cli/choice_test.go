@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/maccavelli/gobble-cli/acpserver"
+	"github.com/maccavelli/gobble-cli/internal/testwait"
 	"github.com/maccavelli/gobble-cli/llm"
 	"github.com/maccavelli/gobble-cli/llm/provider"
 )
@@ -34,28 +35,27 @@ func envHere(t *testing.T) *runEnv {
 	return e
 }
 
-// settled is the model choice once no provider is still listing.
+// settled is the model choice once no provider is still listing, waited for
+// through the hang guard (0095-MADR R15, T9).
 func settled(t *testing.T, e *runEnv) acpserver.ModelChoice {
 	t.Helper()
-	c, ok := settledWithin(e, 2*time.Second)
-	if !ok {
-		t.Fatalf("still listing: %+v; listings not ended: %q", c.Providers, e.stillListing())
-	}
+	var c acpserver.ModelChoice
+	testwait.Until(t, "every listing ended and none shown listing", func() bool {
+		var ok bool
+		c, ok = settledNow(e)
+		return ok
+	})
 	return c
 }
 
-// settledWithin is the model choice once every listing e has started has
-// ended and none is shown listing, and whether that came within d. A
-// listing shown stale, from a kept listing, may still be running, so the
-// shown state alone is not enough (0046-MADR F1, D2).
-func settledWithin(e *runEnv, d time.Duration) (acpserver.ModelChoice, bool) {
-	var c acpserver.ModelChoice
-	ok := waitForWithin(d, func() bool {
-		c = e.modelChoice()
-		return len(e.stillListing()) == 0 &&
-			!slices.ContainsFunc(c.Providers, func(p acpserver.ProviderChoice) bool { return p.State == acpserver.StateListing })
-	})
-	return c, ok
+// settledNow is the model choice now, and whether every listing e has
+// started has ended and none is shown listing. A listing shown stale, from a
+// kept listing, may still be running, so the shown state alone is not
+// enough (0046-MADR F1, D2).
+func settledNow(e *runEnv) (acpserver.ModelChoice, bool) {
+	c := e.modelChoice()
+	return c, len(e.stillListing()) == 0 &&
+		!slices.ContainsFunc(c.Providers, func(p acpserver.ProviderChoice) bool { return p.State == acpserver.StateListing })
 }
 
 func byID(c acpserver.ModelChoice) map[string]acpserver.ProviderChoice {
@@ -145,14 +145,11 @@ func TestProviderChoicesConcurrent(t *testing.T) {
 	})
 	done := make(chan acpserver.ModelChoice, 1)
 	go func() { done <- e.modelChoice() }()
-	select {
-	case c := <-done:
-		got := byID(c)
-		if got["openai"].State != acpserver.StateLive || got["claude"].State != acpserver.StateListing {
-			t.Fatalf("openai %+v, claude %+v; want live and listing", got["openai"], got["claude"])
-		}
-	case <-time.After(5 * time.Second):
-		t.Fatal("the model choice waited for claude's listing")
+	// claude's listing is held until release: a model choice that waited for
+	// it never comes, and the hang guard names the wait (0095-MADR R5, T9).
+	got := byID(testwait.For(t, "the model choice while claude's listing is held", done))
+	if got["openai"].State != acpserver.StateLive || got["claude"].State != acpserver.StateListing {
+		t.Fatalf("openai %+v, claude %+v; want live and listing", got["openai"], got["claude"])
 	}
 	close(release)
 	settled(t, e) // claude's listing ends, and keeps its file, before the home is removed
@@ -238,7 +235,7 @@ func TestLastGoodOnDisk(t *testing.T) {
 		t.Fatalf("claude while listing: %+v, want the kept listing, stale, two hours old", claude)
 	}
 	var got provider.Options
-	waitFor(func() bool { // claude's listing runs on its own goroutine, and may not have begun
+	testwait.Until(t, "claude's listing handed its options", func() bool { // it runs on its own goroutine, and may not have begun
 		mu.Lock()
 		defer mu.Unlock()
 		got = handed
@@ -274,13 +271,13 @@ func TestSettledWaitsForAStaleListing(t *testing.T) {
 	if claude := byID(e.modelChoice())["claude"]; claude.State != acpserver.StateStale {
 		t.Fatalf("claude while listing: %+v, want it shown stale from its kept listing", claude)
 	}
-	if c, ok := settledWithin(e, 200*time.Millisecond); ok {
+	// claude's listing is held until release, so it cannot have ended: the
+	// check is made now, with no window (0095-MADR R2, T4).
+	if c, ok := settledNow(e); ok {
 		t.Fatalf("settled while claude's listing ran: %+v", byID(c)["claude"])
 	}
 	close(release)
-	if c, ok := settledWithin(e, 2*time.Second); !ok {
-		t.Fatalf("not settled once claude's listing ended: %+v", c.Providers)
-	}
+	settled(t, e) // once claude's listing has ended
 }
 
 // Reading a kept listing that is not there creates nothing: only writing

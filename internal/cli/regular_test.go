@@ -6,7 +6,8 @@ import (
 	"runtime"
 	"strings"
 	"testing"
-	"time"
+
+	"github.com/maccavelli/gobble-cli/internal/testwait"
 )
 
 // fifo makes a FIFO at p with mkfifo(1), or skips where the platform
@@ -21,19 +22,17 @@ func fifo(t *testing.T, p string) {
 	}
 }
 
-// within runs f, failing the test when it has not returned by deadline.
-func within(t *testing.T, deadline time.Duration, f func()) {
+// within runs f on its own goroutine and waits for it to return, through
+// the hang guard: a read that blocks on a FIFO fails at the test's
+// deadline, named what, with every goroutine's stack (0095-MADR R15, T9).
+func within(t *testing.T, what string, f func()) {
 	t.Helper()
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
 		f()
 	}()
-	select {
-	case <-done:
-	case <-time.After(deadline):
-		t.Fatalf("still blocked after %v", deadline)
-	}
+	testwait.For(t, what, done)
 }
 
 // models.json as a FIFO is refused at once and warned, naming the reason;
@@ -46,7 +45,7 @@ func TestModelsJSONRefusesFIFO(t *testing.T) {
 	}
 	path := filepath.Join(dir, "models.json")
 	fifo(t, path)
-	within(t, time.Second, func() {
+	within(t, "the read of a FIFO models.json", func() {
 		if mj := e.readModelsJSON(path); mj != nil {
 			t.Errorf("a FIFO models.json = %v, want none", mj)
 		}
@@ -64,7 +63,7 @@ func TestConfigValidateRefusesFIFO(t *testing.T) {
 	path := filepath.Join(c.home, "auth.json")
 	fifo(t, path)
 	var r result
-	within(t, time.Second, func() { r = c.run("config", "validate") })
+	within(t, "config validate over a FIFO auth.json", func() { r = c.run("config", "validate") })
 	// D1's text names the path; a FIFO is not a permission cause, so no
 	// command (0092-MADR D1, X7; 0092-PLAN P2 step 7).
 	c.want(r, ExitFailure, path+": cannot read "+path+": not a regular file", "")
@@ -82,7 +81,7 @@ func TestCompletionModelsJSONRefusesFIFO(t *testing.T) {
 		t.Errorf("no models.json = %v, want none", mj)
 	}
 	fifo(t, filepath.Join(home, "models.json"))
-	within(t, time.Second, func() {
+	within(t, "completion's read of a FIFO models.json", func() {
 		if mj := completionModelsJSON(); mj != nil {
 			t.Errorf("a FIFO models.json = %v, want none", mj)
 		}

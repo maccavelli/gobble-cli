@@ -338,7 +338,10 @@ func (e *runEnv) runModelDataRefresh(ctx context.Context, mode modelDataMode, fo
 // is recorded canceled (0072-MADR D9, D20, M46, M84).
 func (e *runEnv) fetchAndKeepModelData(ctx context.Context, mode modelDataMode, force bool, copyPath, source string, have *provider.ModelData) modelDataOutcome {
 	out := modelDataOutcome{Copy: have}
-	fetchCtx, cancel := context.WithTimeout(ctx, mode.wait())
+	// The deadline is taken from the engine's clock, so a test that fixes it
+	// sees the exact deadline; in gobble modelDataNow is time.Now, and this
+	// is context.WithTimeout's own instant (0095-MADR R29, S4).
+	fetchCtx, cancel := context.WithDeadline(ctx, modelDataNow().Add(mode.wait()))
 	defer cancel()
 	got, notModified, err := fetchModelData(fetchCtx, source,
 		provider.Options{ClientName: appName, ClientVersion: identity().Version, ModelData: have})

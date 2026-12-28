@@ -19,6 +19,7 @@ import (
 
 	"github.com/maccavelli/gobble-cli/acpclient"
 	"github.com/maccavelli/gobble-cli/internal/cli/complete"
+	"github.com/maccavelli/gobble-cli/internal/testwait"
 	"github.com/maccavelli/gobble-cli/llm/catalog"
 	"github.com/maccavelli/gobble-cli/llm/llmtest"
 	"github.com/maccavelli/gobble-cli/llm/provider"
@@ -349,14 +350,11 @@ func fetchBlocks(t *testing.T) (started chan struct{}) {
 	return started
 }
 
-// waitClosed waits up to 10 s for ch to close, else fails t with what.
+// waitClosed waits for ch to close through the hang guard, which names
+// what (0095-MADR R6, T9).
 func waitClosed(t *testing.T, ch chan struct{}, what string) {
 	t.Helper()
-	select {
-	case <-ch:
-	case <-time.After(10 * time.Second):
-		t.Fatalf("%s did not happen within 10 s", what)
-	}
+	testwait.For(t, what, ch)
 }
 
 // M84: a refresh the run's end cancels is recorded canceled, and holds no
@@ -461,32 +459,7 @@ func TestModelDataRunEnd_0072(t *testing.T) {
 	// Which commands wait: a headless run and the models commands; gobble
 	// acp does not.
 	for name, args := range map[string][]string{"headless": {"--no-session", "-p", "hello"}, "models": {"models", "list"}} {
-		t.Run("command/"+name, func(t *testing.T) {
-			newDataRun(t)
-			realTrigger(t)
-			withModel(t, llmtest.NewScript(llmtest.Text("done")))
-			old := modelDataExitWait
-			modelDataExitWait = 300 * time.Millisecond
-			t.Cleanup(func() { modelDataExitWait = old })
-			fetchModelData = func(ctx context.Context, _ string, _ provider.Options) (*provider.ModelData, bool, error) {
-				<-ctx.Done()
-				return nil, false, ctx.Err()
-			}
-			start := time.Now()
-			res := runIn(t, os.Getenv("GOBBLE_HOME"), args...)
-			if got := time.Since(start); res.code != ExitOK || got < modelDataExitWait {
-				t.Errorf("exit %d after %v; want the run to wait %v for its refresh", res.code, got, modelDataExitWait)
-			}
-			// The run cancels its refresh and returns (D20); the cancelled
-			// refresh then records its end. Wait for that write, bounded, so
-			// it does not race the removal of the test's home.
-			dirs, _, err := systemDirs()
-			if err != nil {
-				t.Fatal(err)
-			}
-			_, attemptPath := modelDataPaths(dirs)
-			waitRecorded(t, attemptPath)
-		})
+		t.Run("command/"+name, func(t *testing.T) { runEndWaitingCommand(t, args) })
 	}
 	t.Run("command/acp", runEndACPCommand)
 	t.Run("command/interactive", func(t *testing.T) {
@@ -497,35 +470,82 @@ func TestModelDataRunEnd_0072(t *testing.T) {
 	})
 }
 
+// runEndWaitingCommand: a command whose end waits for its refresh, run
+// through Main with the real trigger. modelDataExitWait is an hour and the
+// refresh's fetch is held, so the run's end waits until the test releases
+// it: the test sees the run parked in that wait, checks then that Main has
+// not returned, and releases the fetch; the refresh's copy is written before
+// Main returns, its write included (0095-MADR R4, T2, T4; 0072-MADR D20).
+func runEndWaitingCommand(t *testing.T, args []string) {
+	r := newDataRun(t)
+	realTrigger(t)
+	withModel(t, llmtest.NewScript(llmtest.Text("done")))
+	old := modelDataExitWait
+	modelDataExitWait = time.Hour
+	t.Cleanup(func() { modelDataExitWait = old })
+	started, release := make(chan struct{}), make(chan struct{})
+	var once, released sync.Once
+	t.Cleanup(func() { released.Do(func() { close(release) }) })
+	fetchModelData = func(ctx context.Context, _ string, _ provider.Options) (*provider.ModelData, bool, error) {
+		once.Do(func() { close(started) })
+		select {
+		case <-release:
+			return stampedAgo(t, map[string]int{"openai": 2}, 0), false, nil
+		case <-ctx.Done():
+			return nil, false, ctx.Err()
+		}
+	}
+	done := make(chan result, 1)
+	go func() {
+		var out, errw bytes.Buffer
+		code := Main(t.Context(), args, nil, &out, &errw)
+		done <- result{code: code, stdout: out.String(), stderr: errw.String()}
+	}()
+	waitClosed(t, started, "the run's refresh to fetch")
+	testwait.Until(t, "the run's end waiting for its refresh", func() bool {
+		return len(done) > 0 || parkedIn("(*runEnv).endModelData(")
+	})
+	select {
+	case res := <-done:
+		t.Fatalf("exit %d, stderr %q, with the refresh's fetch held; want the run to wait for its refresh", res.code, res.stderr)
+	default:
+	}
+	released.Do(func() { close(release) })
+	if res := testwait.For(t, "the run's end once its refresh could end", done); res.code != ExitOK {
+		t.Fatalf("exit %d, stderr %q", res.code, res.stderr)
+	}
+	if _, err := readModelDataCopy(r.copy); err != nil {
+		t.Errorf("the refresh's copy, written before the run returned: %v", err)
+	}
+	if a := r.lastAttempt(t); a.Result != attemptOK {
+		t.Errorf("attempt %+v; want the refresh the run waited for recorded ok", a)
+	}
+}
+
 // interactiveEndCase is M28's command-level interactive case, set where a
 // pseudo-terminal can be opened in this process (modeldatatty_unix_test.go).
 var interactiveEndCase func(*testing.T)
 
-// waitRecorded waits, bounded at 10 s, for the cancelled refresh to record
-// its end in attemptPath, so it does not race the removal of the test's
-// home, and checks it is recorded canceled (M84).
+// waitRecorded waits, through the hang guard, for the cancelled refresh to
+// record its end in attemptPath, so it does not race the removal of the
+// test's home, and checks it is recorded canceled (M84; 0095-MADR R6, T9).
 func waitRecorded(t *testing.T, attemptPath string) {
 	t.Helper()
-	deadline := time.Now().Add(10 * time.Second)
-	for {
-		a, ok, _ := readModelDataAttempt(attemptPath)
-		if ok && a.Result != attemptStarted {
-			if a.Result != attemptCanceled {
-				t.Errorf("attempt %+v; want the cancelled refresh recorded as canceled (M84)", a)
-			}
-			return
-		}
-		if time.Now().After(deadline) {
-			t.Fatal("the cancelled refresh never recorded its end")
-		}
-		time.Sleep(10 * time.Millisecond)
+	var a modelDataAttempt
+	testwait.Until(t, "the cancelled refresh to record its end", func() bool {
+		got, ok, _ := readModelDataAttempt(attemptPath)
+		a = got
+		return ok && got.Result != attemptStarted
+	})
+	if a.Result != attemptCanceled {
+		t.Errorf("attempt %+v; want the cancelled refresh recorded as canceled (M84)", a)
 	}
 }
 
 // acpOverPipe is an acpclient.ServeFunc that runs gobble acp through Main,
-// its stdin a pipe fed from the client: eof gets the time the client's
-// input ended, exited the time Main returned, and code its exit code.
-func acpOverPipe(eof, exited chan time.Time, code chan int) func(context.Context, io.Reader, io.Writer) error {
+// its stdin a pipe fed from the client: eof is sent to when the client's
+// input ended, exited when Main returned, and code gets its exit code.
+func acpOverPipe(eof, exited chan struct{}, code chan int) func(context.Context, io.Reader, io.Writer) error {
 	return func(ctx context.Context, in io.Reader, out io.Writer) error {
 		r, w, err := os.Pipe()
 		if err != nil {
@@ -533,12 +553,12 @@ func acpOverPipe(eof, exited chan time.Time, code chan int) func(context.Context
 		}
 		go func() {
 			_, _ = io.Copy(w, in) //nolint:errcheck // the client's end is the only end
-			eof <- time.Now()
+			eof <- struct{}{}
 			_ = w.Close() //nolint:errcheck // the reader sees end of file either way
 		}()
 		var errw bytes.Buffer
 		c := Main(context.WithoutCancel(ctx), []string{"acp"}, r, out, &errw) // the client's grace never cancels it
-		exited <- time.Now()
+		exited <- struct{}{}
 		_ = r.Close() //nolint:errcheck // read to its end
 		code <- c
 		return nil
@@ -547,15 +567,19 @@ func acpOverPipe(eof, exited chan time.Time, code chan int) func(context.Context
 
 // runEndACPCommand: gobble acp itself, over its stdin, with the real
 // trigger: a prompt's model call starts a refresh whose fetch blocks; when
-// the client's input ends, gobble acp exits at once, well within the 2 s
-// M28 gives it and far below the 5 s a headless run waits, and the refresh
-// is recorded canceled (0072-MADR D20, M28, M84).
+// the client's input ends, gobble acp exits at once, not waiting for its
+// refresh, and the refresh is recorded canceled (0072-MADR D20, M28, M84).
+// modelDataExitWait is an hour, so an exit that waited for the refresh
+// would hang, and the hang guard names the wait (0095-MADR R23, T2).
 func runEndACPCommand(t *testing.T) {
 	newDataRun(t)
 	realTrigger(t)
 	withModel(t, llmtest.NewScript(llmtest.Text("done")))
+	old := modelDataExitWait
+	modelDataExitWait = time.Hour
+	t.Cleanup(func() { modelDataExitWait = old })
 	started := fetchBlocks(t)
-	eof, exited, code := make(chan time.Time, 1), make(chan time.Time, 1), make(chan int, 1)
+	eof, exited, code := make(chan struct{}, 1), make(chan struct{}, 1), make(chan int, 1)
 	conn, err := acpclient.Start(t.Context(), acpOverPipe(eof, exited, code), acpclient.Options{Name: "test"})
 	if err != nil {
 		t.Fatal(err)
@@ -569,19 +593,10 @@ func runEndACPCommand(t *testing.T) {
 	}
 	waitClosed(t, started, "the model call's refresh")
 	_ = conn.Close() //nolint:errcheck // the agent's end is what is measured
-	var from, to time.Time
-	select {
-	case from = <-eof:
-	case <-time.After(10 * time.Second):
-		t.Fatal("the client's input never ended")
-	}
-	select {
-	case to = <-exited:
-	case <-time.After(20 * time.Second):
-		t.Fatal("gobble acp did not exit within 20 s of its input's end")
-	}
-	if c := <-code; c != ExitOK || to.Sub(from) >= 2*time.Second {
-		t.Errorf("gobble acp: exit %d, %v after its input ended; want 0 within 2 s, not waiting for its refresh", c, to.Sub(from))
+	testwait.For(t, "the client's input to end", eof)
+	testwait.For(t, "gobble acp's exit after its input ended, not waiting for its refresh", exited)
+	if c := <-code; c != ExitOK {
+		t.Errorf("gobble acp: exit %d after its input ended; want 0", c)
 	}
 	dirs, _, err := systemDirs()
 	if err != nil {
@@ -885,19 +900,25 @@ func TestModelsRefreshCmd_0072(t *testing.T) {
 		}
 	})
 	t.Run("timeout_120s", func(t *testing.T) {
+		// S4: the fetch's deadline is modelDataNow plus the mode's wait, so a
+		// fixed modelDataNow gives the exact deadline (0095-MADR R29, T7).
 		home, _, _ := refreshCmdEnv(t, two)
-		var left time.Duration
+		now := time.Date(2026, 12, 1, 9, 30, 0, 0, time.UTC)
+		oldNow := modelDataNow
+		modelDataNow = func() time.Time { return now }
+		t.Cleanup(func() { modelDataNow = oldNow })
+		var dl time.Time
+		var has bool
 		fetchModelData = func(ctx context.Context, _ string, _ provider.Options) (*provider.ModelData, bool, error) {
-			dl, _ := ctx.Deadline()
-			left = time.Until(dl)
+			dl, has = ctx.Deadline()
 			return nil, false, fmt.Errorf("provider: model data: fetch: %w", context.DeadlineExceeded)
 		}
 		res := runIn(t, home, "models", "refresh")
 		if want := "Error: model data: could not fetch " + url + ": timeout; " + kept + "\n"; res.code != ExitFailure || res.stderr != want {
 			t.Errorf("exit %d, stderr %q; want %q", res.code, res.stderr, want)
 		}
-		if left <= 119*time.Second || left > 120*time.Second {
-			t.Errorf("the command's fetch had %v; want 120 s", left)
+		if want := now.Add(120 * time.Second); !has || !dl.Equal(want) {
+			t.Errorf("the command's fetch had the deadline %v (%v); want %v, 120 s after now", dl, has, want)
 		}
 	})
 	t.Run("interrupted", func(t *testing.T) {

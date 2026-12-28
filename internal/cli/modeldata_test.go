@@ -22,6 +22,7 @@ import (
 
 	"github.com/maccavelli/gobble-cli/internal/appdirs"
 	"github.com/maccavelli/gobble-cli/internal/fsx"
+	"github.com/maccavelli/gobble-cli/internal/testwait"
 	"github.com/maccavelli/gobble-cli/jsonx"
 	"github.com/maccavelli/gobble-cli/llm/llmtest"
 	"github.com/maccavelli/gobble-cli/llm/provider"
@@ -371,11 +372,7 @@ func TestModelDataConcurrentWriters_0072(t *testing.T) {
 	paused, resume := pauseFirstRename(t)
 	doneA := make(chan error, 1)
 	go func() { doneA <- writeModelDataCopy(path, a) }()
-	select {
-	case <-paused:
-	case <-time.After(10 * time.Second):
-		t.Fatal("writer A never paused between its temporary file and its rename")
-	}
+	testwait.For(t, "writer A to pause between its temporary file and its rename", paused)
 	if err := writeModelDataCopy(path, b); err != nil {
 		t.Fatal(err)
 	}
@@ -594,20 +591,14 @@ func TestModelDataEngineNeverBlocks_0072(t *testing.T) {
 		return provider.FetchModelData(ctx, url, o)
 	}
 	started := make(chan bool, 1)
+	// The fetch is held until the test ends, so a start, a prompt or a read
+	// that waited for it never returns, and the hang guard names the wait
+	// (0095-MADR R5, R6, T9).
 	go func() { started <- r.e.startModelDataRefresh(modelDataBackground, false) }()
-	select {
-	case ok := <-started:
-		if !ok {
-			t.Fatal("the engine did not start")
-		}
-	case <-time.After(5 * time.Second):
-		t.Fatal("starting the engine waited for its fetch")
+	if !testwait.For(t, "starting the engine, which does not wait for its fetch", started) {
+		t.Fatal("the engine did not start")
 	}
-	select {
-	case <-block.holding:
-	case <-time.After(10 * time.Second):
-		t.Fatal("the engine's fetch never reached its request")
-	}
+	testwait.For(t, "the engine's fetch to reach its request", block.holding)
 	if err := os.WriteFile("f.txt", []byte("file text"), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -622,23 +613,13 @@ func TestModelDataEngineNeverBlocks_0072(t *testing.T) {
 		code := Main(t.Context(), []string{"--no-session", "-p", "read f.txt"}, nil, &out, &errw)
 		done <- ran{code, out.String(), errw.String()}
 	}()
-	select {
-	case got := <-done:
-		if got.code != ExitOK || got.out != "done\n" {
-			t.Fatalf("with the fetch blocked: exit %d, stdout %q, stderr %q", got.code, got.out, got.stderr)
-		}
-	case <-time.After(20 * time.Second):
-		t.Fatal("the prompt waited for the engine's fetch")
+	if got := testwait.For(t, "the prompt, which does not wait for the engine's fetch", done); got.code != ExitOK || got.out != "done\n" {
+		t.Fatalf("with the fetch blocked: exit %d, stdout %q, stderr %q", got.code, got.out, got.stderr)
 	}
 	read := make(chan *provider.ModelData, 1)
 	go func() { read <- provider.CurrentModelData() }()
-	select {
-	case d := <-read:
-		if d == nil {
-			t.Error("no current document while the fetch blocks")
-		}
-	case <-time.After(5 * time.Second):
-		t.Fatal("reading the current document waited for the engine's fetch")
+	if d := testwait.For(t, "reading the current document, which does not wait for the engine's fetch", read); d == nil {
+		t.Error("no current document while the fetch blocks")
 	}
 	once.Do(func() { close(block.release) })
 }
@@ -694,11 +675,7 @@ func TestModelDataAttemptFile_0072(t *testing.T) {
 		go func() {
 			done <- writeModelDataAttempt(path, modelDataAttempt{Source: "s", Started: "1", Result: attemptStarted})
 		}()
-		select {
-		case <-paused:
-		case <-time.After(10 * time.Second):
-			t.Fatal("the first writer never paused before its rename")
-		}
+		testwait.For(t, "the first writer to pause before its rename", paused)
 		if a, ok, err := readModelDataAttempt(path); !ok || a.Started != "0" {
 			t.Fatalf("mid-write the reader read %+v (%v); want the old whole file", a, err)
 		}

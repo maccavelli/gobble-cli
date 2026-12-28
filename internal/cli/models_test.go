@@ -8,14 +8,17 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/maccavelli/gobble-cli/acpclient"
+	"github.com/maccavelli/gobble-cli/internal/testwait"
 	"github.com/maccavelli/gobble-cli/llm"
 	"github.com/maccavelli/gobble-cli/llm/llmtest"
 	"github.com/maccavelli/gobble-cli/llm/provider"
@@ -161,24 +164,31 @@ func TestModelListingRetries(t *testing.T) {
 	var now atomic.Int64 // seconds since the start
 	start := time.Now()
 	fake := func() time.Time { return start.Add(time.Duration(now.Load()) * time.Second) }
-	var fetches atomic.Int64
+	var fetches, spawned atomic.Int64
 	release := make(chan struct{})
 	var group sync.WaitGroup // the listing's goroutines, ended before the test (0046-MADR D2)
 	t.Cleanup(group.Wait)
+	// A failure before the release lets a retry go first, so group.Wait,
+	// which runs after this, does not hang and hide the failure.
+	var released sync.Once
+	releaseRetry := func() { released.Do(func() { close(release) }) }
+	t.Cleanup(releaseRetry)
 	l := newModelListing(func() provider.Listing {
 		if fetches.Add(1) == 1 {
 			return provider.Listing{Models: []string{"static"}}
 		}
 		<-release
 		return provider.Listing{Live: true, Models: []string{"listed"}}
-	}, fake, func(f func()) bool { group.Go(f); return true })
+	}, fake, func(f func()) bool { spawned.Add(1); group.Go(f); return true })
 
-	// A retry runs in its own goroutine, so "none started" is only known
-	// after giving one the time to start.
+	// A retry runs in its own goroutine, which get starts through spawn,
+	// under its lock, before it returns: one not spawned when get has
+	// returned never starts, so "none started" is known at once, with no
+	// window (0095-MADR R2, T4). The first listing is the one spawn.
 	noRetry := func(when string) {
 		t.Helper()
-		if waitForWithin(200*time.Millisecond, func() bool { return fetches.Load() > 1 }) {
-			t.Fatalf("%d fetches %s, want 1", fetches.Load(), when)
+		if n, f := spawned.Load(), fetches.Load(); n != 1 || f != 1 {
+			t.Fatalf("%d spawned and %d fetches %s, want the first listing alone", n, f, when)
 		}
 	}
 	if r := l.get(); r.Live {
@@ -192,14 +202,11 @@ func TestModelListingRetries(t *testing.T) {
 	if r := l.get(); r.Live {
 		t.Fatalf("get at 60 s %+v, want the failed listing while the retry runs", r)
 	}
-	if l.get(); !waitFor(func() bool { return fetches.Load() == 2 }) {
-		t.Fatalf("%d fetches after 60 s, want one retry", fetches.Load())
-	}
+	l.get()
+	testwait.Until(t, "the retry's fetch after 60 s", func() bool { return fetches.Load() == 2 })
 	l.get() // a second get while the retry runs starts none
-	close(release)
-	if !waitFor(func() bool { return l.get().Live }) {
-		t.Fatal("the retry's live listing was not kept")
-	}
+	releaseRetry()
+	testwait.Until(t, "the retry's live listing kept", func() bool { return l.get().Live })
 	now.Store(3600)
 	if r := l.get(); !r.Live || fetches.Load() != 2 {
 		t.Fatalf("an hour on: %+v after %d fetches, want the kept live listing after 2", r, fetches.Load())
@@ -223,11 +230,7 @@ func TestEndListingsWaits(t *testing.T) {
 	})
 	l := e.modelListing(provider.Selection{ID: "claude"})
 	l.start()
-	select {
-	case <-started:
-	case <-time.After(5 * time.Second):
-		t.Fatal("claude's listing did not start")
-	}
+	testwait.For(t, "claude's listing to start", started)
 	e.endListings(t.Context())
 	if !l.idle() {
 		t.Fatal("endListings returned while claude's listing ran")
@@ -248,65 +251,96 @@ func TestEndListingsWaits(t *testing.T) {
 
 // A listing that ignores its cancellation holds endListings for
 // endListingsWait at most, and is named in a Warn record (0046-MADR D1, Q1).
+// It runs in a synctest bubble, so the bound is exact virtual time
+// (0095-MADR R3, R25, T1).
 func TestEndListingsBound(t *testing.T) {
-	e, warnings := modelEnv(t)
-	t.Setenv("ANTHROPIC_API_KEY", "test-only")
-	old := endListingsWait
-	endListingsWait = 50 * time.Millisecond
-	t.Cleanup(func() { endListingsWait = old })
-	release, started := make(chan struct{}), make(chan struct{}, 1)
-	withLister(t, func(context.Context, string, string, provider.Options) (provider.Listing, error) {
-		started <- struct{}{}
-		<-release // the context is ignored
-		return provider.Listing{}, errors.New("released")
+	synctest.Test(t, func(t *testing.T) {
+		e, warnings := modelEnv(t)
+		t.Setenv("ANTHROPIC_API_KEY", "test-only")
+		old := endListingsWait
+		endListingsWait = 50 * time.Millisecond // not the default, so a bound that ignores it fails
+		t.Cleanup(func() { endListingsWait = old })
+		release, started := make(chan struct{}), make(chan struct{}, 1)
+		withLister(t, func(context.Context, string, string, provider.Options) (provider.Listing, error) {
+			started <- struct{}{}
+			<-release // the context is ignored
+			return provider.Listing{}, errors.New("released")
+		})
+		l := e.modelListing(provider.Selection{ID: "claude"})
+		l.start()
+		<-started
+		begin := time.Now()
+		e.endListings(t.Context())
+		took := time.Since(begin)
+		close(release)
+		synctest.Wait()
+		if !l.idle() {
+			t.Fatal("claude's listing did not end once released")
+		}
+		if took != endListingsWait {
+			t.Errorf("endListings took %s, want the bound, %s", took, endListingsWait)
+		}
+		if w := warnings.String(); !strings.Contains(w, "model listings still running at the end of the run") || !strings.Contains(w, "claude") {
+			t.Errorf("warnings %q, want the record naming claude", w)
+		}
 	})
-	l := e.modelListing(provider.Selection{ID: "claude"})
-	l.start()
-	<-started
-	begin := time.Now()
-	e.endListings(t.Context())
-	took := time.Since(begin)
-	close(release)
-	if !waitFor(l.idle) {
-		t.Fatal("claude's listing did not end once released")
-	}
-	if took < endListingsWait || took > 2*time.Second {
-		t.Errorf("endListings took %s, want the bound, %s", took, endListingsWait)
-	}
-	if w := warnings.String(); !strings.Contains(w, "model listings still running at the end of the run") || !strings.Contains(w, "claude") {
-		t.Errorf("warnings %q, want the record naming claude", w)
-	}
 }
 
 // A run ends its background listings before Main returns: claude's, which
-// lists until it is cancelled and then takes 100 ms to unwind, as a request
-// does, while openai is the run's provider. Main's own context is cancelled
-// as it returns, so only the run's wait can see the unwind end
-// (0046-MADR D1).
+// lists until it is cancelled and then unwinds, as a request does, while
+// openai is the run's provider. Main's own context is cancelled as it
+// returns, so only the run's wait can see the unwind end (0046-MADR D1).
+// The unwind is held until the test has seen Main wait for it, then
+// released (0095-MADR R1, T4, T5); endListingsWait is an hour, so only
+// claude's end can end that wait (T2).
 func TestRunEndsListings(t *testing.T) {
 	withModel(t, llmtest.NewScript(llmtest.Text("fine")))
 	home := t.TempDir()
 	t.Chdir(t.TempDir())
 	t.Setenv("OPENAI_API_KEY", "test-only")
 	t.Setenv("ANTHROPIC_API_KEY", "test-only")
-	claudeIn := make(chan struct{})
+	t.Setenv("GOBBLE_HOME", home)
+	old := endListingsWait
+	endListingsWait = time.Hour
+	t.Cleanup(func() { endListingsWait = old })
+	claudeIn, unwind := make(chan struct{}), make(chan struct{})
 	var once sync.Once
 	var returned atomic.Bool
+	begun, stop := testwait.Context(t, "claude's listing to begin")
+	defer stop()
 	withLister(t, func(ctx context.Context, id, _ string, _ provider.Options) (provider.Listing, error) {
 		if id == "claude" {
 			once.Do(func() { close(claudeIn) })
 			<-ctx.Done()
-			time.Sleep(100 * time.Millisecond) // the unwind
+			<-unwind // the unwind, held until the test releases it
 			returned.Store(true)
 			return provider.Listing{}, ctx.Err()
 		}
 		select { // the run waits for openai's listing, so claude's has begun before the run can end
 		case <-claudeIn:
-		case <-time.After(5 * time.Second):
+		case <-begun.Done():
 		}
 		return provider.Listing{Live: true, Source: "live", Models: []string{id + "-1"}, FetchedAt: time.Now()}, nil
 	})
-	r := mustRun(t, home, "-p", "hi")
+	done := make(chan result, 1)
+	go func() {
+		var out, errw bytes.Buffer
+		code := Main(t.Context(), []string{"-p", "hi"}, nil, &out, &errw)
+		done <- result{code: code, stdout: out.String(), stderr: errw.String()}
+	}()
+	testwait.Until(t, "the run's end waiting for claude's listing", func() bool {
+		return len(done) > 0 || parkedIn("(*runEnv).endListings(")
+	})
+	select {
+	case r := <-done:
+		t.Fatalf("Main returned (exit %d, stderr %q) with claude's listing still unwinding", r.code, r.stderr)
+	default:
+	}
+	close(unwind)
+	r := testwait.For(t, "Main's return once claude's listing ended", done)
+	if r.code != ExitOK {
+		t.Fatalf("exit %d, stderr %q", r.code, r.stderr)
+	}
 	// openai-1 is a model no source states a limit for: S10's line, in the
 	// terminal's default personality, comes before the reply (0071-MADR
 	// P45, the owner's "Expect the new output (Recommended)").
@@ -319,17 +353,37 @@ func TestRunEndsListings(t *testing.T) {
 	}
 }
 
-// waitFor polls cond for up to 2 s.
-func waitFor(cond func() bool) bool { return waitForWithin(2*time.Second, cond) }
-
-// waitForWithin polls cond for up to d.
-func waitForWithin(d time.Duration, cond func() bool) bool {
-	for deadline := time.Now().Add(d); time.Now().Before(deadline); time.Sleep(5 * time.Millisecond) {
-		if cond() {
-			return true
+// parkedIn reports whether a goroutine is blocked in a select whose frame,
+// the first below the runtime's, is fn (for example
+// "(*runEnv).endListings("), read from every goroutine's stack: the event
+// that a call waits there and cannot return before what it waits for ends
+// (0095-MADR R2, T4).
+func parkedIn(fn string) bool {
+	buf := make([]byte, 1<<20)
+	for {
+		n := runtime.Stack(buf, true)
+		if n < len(buf) {
+			buf = buf[:n]
+			break
+		}
+		buf = make([]byte, 2*len(buf))
+	}
+	for g := range strings.SplitSeq(string(buf), "\n\n") {
+		lines := strings.Split(g, "\n")
+		if len(lines) < 2 || !strings.Contains(lines[0], "[select") {
+			continue
+		}
+		for _, l := range lines[1:] {
+			if strings.HasPrefix(l, "\t") || strings.HasPrefix(l, "runtime.") {
+				continue
+			}
+			if strings.Contains(l, fn) {
+				return true
+			}
+			break
 		}
 	}
-	return cond()
+	return false
 }
 
 // With no credential there is no model choice and no listing (0020-MADR D3).
