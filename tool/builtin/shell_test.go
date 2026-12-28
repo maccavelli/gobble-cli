@@ -144,13 +144,21 @@ func TestBashTermBeforeKill(t *testing.T) {
 	}
 }
 
-// A cancelled context stops the command and ends the call; the hang guard
-// names a call the cancel does not end (0095-PLAN P6 step 4).
+// A cancelled context stops the command and ends the call. The command waits
+// for a file the test never creates, so only the stop can end it: a cancel
+// that left it running leaves the call to the hang guard, which fails the test
+// (0095-PLAN P6 step 4).
 func TestBashCancel(t *testing.T) {
 	needBash(t)
 	ctx, cancel := context.WithCancel(t.Context())
-	time.AfterFunc(200*time.Millisecond, cancel)
-	done := runBashAsync(ctx, testOptions(t), tool.Env{Cwd: t.TempDir()}, `{"command":"sleep 30"}`)
+	defer cancel()
+	env := tool.Env{Cwd: t.TempDir()}
+	done := runBashAsync(ctx, testOptions(t), env, `{"command":": > started; until [ -e never ]; do sleep 1; done"}`)
+	testwait.Until(t, "the command to start", func() bool {
+		_, err := os.Stat(filepath.Join(env.Cwd, "started"))
+		return err == nil
+	})
+	cancel()
 	if out := testwait.For(t, "the cancelled command's end", done); !errors.Is(out.err, context.Canceled) {
 		t.Fatalf("err = %v, want context.Canceled", out.err)
 	}
