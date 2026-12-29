@@ -1910,3 +1910,23 @@ program rule of 2026-12-20 keeps them for the pre-push host run, and the pin bum
    are for in-package tests (R44, R45).
 6. The G1 command's plants and LP runs used an untracked directory (`.p7/`) of the clone for go-shared's `plant.py`, so that
    `run-on-host` carried it to the Linux machine; it is removed before the commit.
+
+### P7, pass 2 (2026-12-28)
+
+Closes the code review of `e250ba8`, in the same scratch clone, branch `p7`.
+
+1. **Race repeat (Important).** `TestSignInRunKiloKeyVerified` gained the `cancelOnceHeld` goroutine and had run only `-race
+   -count=10`. Now run as a gate on the Linux machine: `run-on-host --host <linux> --race --with-git -- env GOMAXPROCS=2 go test
+   -race -count=50 -timeout 55m -run '^TestSignInRunKiloKeyVerified$' ./llm/provider`: exit 0, `ok ... 1204.003s`.
+2. **Stale line (Minor).** `0004-PLAN-go-module-architecture.md`, Phase 3 step 3 (the line that said the example "asserts the
+   virtual delays and a wall time under 100 ms"), now carries the same struck-through, dated note as the acceptance criteria,
+   citing R22.
+3. **Classification (OPEN, not decided here).** The stalled Kilo subtest cancels once the profile request is held
+   (`cancelOnceHeld`), but the SDK checks the key under its own real 10 s `verifyLimit`. The cancel wins unless a goroutine
+   stalls over 10 s. It does not fit class C as R7 defines it ("a hang guard, a poll interval, or a fixed-outcome deadline ...
+   the outcome does not depend on time"): the bound is not a hang guard or a poll, and if it fires first the subtest's outcome
+   changes (a verification that cannot say, not a cancel), so the outcome does depend on time. It is also not a survey site, as
+   the 10 s bound is in the SDK, so no survey entry is added. The owner decides; the options go to the coordinator.
+
+Gates: `scripts/test_wallclock_survey.py` 11 of 11; `wallclock_survey.py --check --files llm/provider/*_test.go` exit 0 (the
+whole-module `--check` exits 1 on other packages' sites that later phases own, as at `e250ba8`).
