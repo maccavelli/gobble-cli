@@ -21,6 +21,7 @@ import (
 	"github.com/maccavelli/go-llmprovider-sdk/llmprovider/auth"
 	"github.com/maccavelli/go-llmprovider-sdk/llmprovider/providers"
 
+	"github.com/maccavelli/gobble-cli/internal/testwait"
 	"github.com/maccavelli/gobble-cli/llm"
 )
 
@@ -236,28 +237,23 @@ func TestSignInGrokBrowser(t *testing.T) {
 	ti, o := signInIssuer(t)
 	o.Method, o.OpenURL = MethodBrowser, browser(t, ti)
 	store := &memLogins{}
-	// The user presses Enter after 5 s, which a sign-in that cannot give up
-	// its read waits for.
+	// The user never presses Enter: the read ends only with its context, so a
+	// sign-in that cannot give up its read hangs, and go test's -timeout names
+	// it through the hang guard (0095-MADR R1, R25, T5).
 	// The browser is on this machine: the first answer to the SDK's question
 	// (0068-MADR W6).
-	s := &script{t: t, choose: func(string, []Choice) int { return 0 }, input: func(ctx context.Context, _ string) (string, error) {
-		select {
-		case <-ctx.Done():
-			return "", ctx.Err()
-		case <-time.After(5 * time.Second):
-			return "", nil
-		}
-	}}
-	start := time.Now()
-	c, err := SignIn(t.Context(), "grok", s, o, store)
+	s := &script{t: t, choose: func(string, []Choice) int { return 0 }, input: waitForCtx}
+	ctx, cancel := testwait.Context(t, "grok's browser sign-in")
+	defer cancel()
+	c, err := SignIn(ctx, "grok", s, o, store)
 	if err != nil || c.Key != "" || store.logins["grok"] == nil || store.logins["grok"].Access != "access-1" {
 		t.Fatalf("grok's browser sign-in: %+v, %v, saved %v", c, err, store.logins)
 	}
 	if got := s.asked(); !slices.Equal(got, []string{browserQuestion}) {
 		t.Errorf("the sign-in asked %q, want the SDK's question where the browser is, once", got)
 	}
-	if s.inputs != 1 || time.Since(start) > 4*time.Second {
-		t.Errorf("the paste prompt was read %d times in %s, want once, given up", s.inputs, time.Since(start))
+	if s.inputs != 1 {
+		t.Errorf("the paste prompt was read %d times, want once, given up", s.inputs)
 	}
 	// The session the SDK saved is one gobble accepts, by the kind the SDK
 	// stored (0051-MADR D2).
@@ -778,7 +774,7 @@ func TestSignInAnotherDeviceEmptyPastes(t *testing.T) {
 	_, o := signInIssuer(t)
 	o.Method = MethodBrowser
 	o.OpenURL = func(string) error { return nil }
-	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	ctx, cancel := testwait.Context(t, "the sign-in of three empty pastes")
 	defer cancel()
 	store := &memLogins{}
 	empties := 0
@@ -813,7 +809,7 @@ func TestSignInCancelAtBrowserQuestion(t *testing.T) {
 		rec.mu.Unlock()
 		return nil
 	}
-	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	ctx, cancel := testwait.Context(t, "the sign-in cancelled at the browser question")
 	defer cancel()
 	interrupted := errors.New("the person pressed Ctrl+C")
 	s := &script{t: t, choose: func(string, []Choice) int { return 0 }, input: waitForCtx, fail: func(title string) error {

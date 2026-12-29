@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -19,6 +20,8 @@ import (
 	"github.com/maccavelli/go-llmprovider-sdk/llmprovider/catalog"
 	"github.com/maccavelli/go-llmprovider-sdk/llmprovider/x/signin"
 	"github.com/maccavelli/go-llmprovider-sdk/wizard"
+
+	"github.com/maccavelli/gobble-cli/internal/testwait"
 )
 
 // memClients is memLogins that also keeps the issued clients apart from the
@@ -973,15 +976,15 @@ type unreadable struct{ memLogins }
 
 func (*unreadable) Load(context.Context, string) (*Login, error) { return nil, errors.New("disk") }
 
-// listingBound is the SDK's bound on a model listing, 10 s (catalog.List, "bounded
-// by the SDK at 10 s", llm/provider/list.go's List); the renewals below take
-// longer, so the renewal outlives the listing and finishes after it returned.
-const listingBound = 10 * time.Second
-
 // A renewal that outlives the listing's bound is what the token wait before the
 // save is for (the wizard's save does the same): one that then succeeds saves
-// the rotated pair, and one the issuer refuses saves nothing, kind auth. Each
-// takes about 12 s, which is its cost: listingBound plus a second.
+// the rotated pair, and one the issuer refuses saves nothing, kind auth.
+//
+// No real time decides (0095-MADR R40, R44, R45): the test ends the listing's
+// bound as a deadline ends it, once the listing has called the test's function
+// and the renewal is held, waits for the listing to end, and only then releases
+// the renewal, so the renewal outlives the listing by construction. Neither the
+// SDK's 10 s listing bound nor its 15 s renewal-attempt bound sits in the path.
 func TestStartSignInRenewalOutlivesTheListing(t *testing.T) {
 	for _, refused := range []bool{false, true} {
 		t.Run(map[bool]string{false: "rotated", true: "refused"}[refused], func(t *testing.T) {
@@ -991,13 +994,41 @@ func TestStartSignInRenewalOutlivesTheListing(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			base := toIssuer{u}
-			renewals := new(counter)
-			o.HTTPClient = &http.Client{Transport: lateRenewals(base, refused, renewals)}
+			held := newHeldRenewal()
+			t.Cleanup(held.release)
+			o.HTTPClient = &http.Client{Transport: lateRenewals(toIssuer{u}, refused, held)}
+			bound := newEventBound()
+			setListOptions(t, catalog.WithListingContext(bound.listingContext))
+			setSessionHook(t, func(sess *auth.OAuthSession) {
+				// The renewal's own bound: its attempt is cancelled with its
+				// parent only, never by a 15 s deadline.
+				sess.UseRefreshAttemptContext(func(parent context.Context) (context.Context, context.CancelFunc) {
+					return context.WithCancel(parent)
+				})
+			})
 			store := &memLogins{}
-			err = signedIn(t, o, store)
-			if renewals.get() == 0 {
-				t.Fatal("no renewal was sent: the test holds nothing")
+			run, err := StartSignIn(t.Context(), "grok", "device_code", o, store)
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(run.Cancel)
+			for range run.Steps() {
+			}
+			done := make(chan error, 1)
+			go func() {
+				_, err := run.Wait(t.Context())
+				done <- err
+			}()
+
+			testwait.For(t, "the listing's call of the bound's function", bound.called)
+			testwait.For(t, "the renewal to start", held.started)
+			bound.end() // as a deadline ends it
+			testwait.For(t, "the listing to end and call the bound's CancelFunc", bound.released)
+			held.release()
+			err = testwait.For(t, "the sign-in's result", done)
+
+			if held.deadline.Load() {
+				t.Error("the renewal's request carries a deadline: the SDK's attempt bound is in its path")
 			}
 			l, _ := store.Load(t.Context(), "grok")
 			switch {
@@ -1012,24 +1043,94 @@ func TestStartSignInRenewalOutlivesTheListing(t *testing.T) {
 	}
 }
 
-// counter is a count the transport's goroutines and the test share.
-type counter struct {
-	mu sync.Mutex
-	n  int
+// eventBound is catalog.WithListingContext's function for a test: the first
+// context it makes, the listing's own bound, ends when the test says so and
+// then reports context.DeadlineExceeded, as a deadline's end does (a plain
+// cancel reports Canceled, which the listing treats differently). Every later
+// context, the nested fetch's bound, is a plain one the test never ends.
+type eventBound struct {
+	called   chan struct{} // closed by the first call
+	released chan struct{} // closed when the first call's CancelFunc is called
+
+	mu    sync.Mutex
+	calls int
+	first *eventCtx
+	once  sync.Once
 }
 
-func (c *counter) inc() { c.mu.Lock(); c.n++; c.mu.Unlock() }
-func (c *counter) get() int {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	return c.n
+func newEventBound() *eventBound {
+	return &eventBound{called: make(chan struct{}), released: make(chan struct{})}
 }
+
+func (b *eventBound) listingContext(parent context.Context) (context.Context, context.CancelFunc) {
+	b.mu.Lock()
+	b.calls++
+	first := b.calls == 1
+	b.mu.Unlock()
+	if !first {
+		return context.WithCancel(parent)
+	}
+	inner, cancel := context.WithCancel(parent)
+	ec := &eventCtx{Context: inner, cancel: cancel}
+	b.mu.Lock()
+	b.first = ec
+	b.mu.Unlock()
+	close(b.called)
+	return ec, func() {
+		cancel()
+		b.once.Do(func() { close(b.released) })
+	}
+}
+
+// end ends the listing's own bound, after the first call.
+func (b *eventBound) end() {
+	b.mu.Lock()
+	ec := b.first
+	b.mu.Unlock()
+	ec.end()
+}
+
+// eventCtx is a context the test ends: its Err is DeadlineExceeded once end
+// has run, set before the context is cancelled.
+type eventCtx struct {
+	context.Context
+	cancel context.CancelFunc
+	ended  atomic.Bool
+}
+
+func (c *eventCtx) end() {
+	c.ended.Store(true)
+	c.cancel()
+}
+
+func (c *eventCtx) Err() error {
+	if c.ended.Load() {
+		return context.DeadlineExceeded
+	}
+	return c.Context.Err()
+}
+
+// heldRenewal is a renewal the issuer's transport holds until the test
+// releases it.
+type heldRenewal struct {
+	started  chan struct{} // closed when a renewal request has arrived
+	released chan struct{} // closed by release
+	deadline atomic.Bool   // a renewal request's context had a deadline
+	startOne sync.Once
+	relOnce  sync.Once
+}
+
+func newHeldRenewal() *heldRenewal {
+	return &heldRenewal{started: make(chan struct{}), released: make(chan struct{})}
+}
+
+func (h *heldRenewal) release() { h.relOnce.Do(func() { close(h.released) }) }
 
 // lateRenewals is the issuer's transport for a sign-in whose first access token
 // the listing refuses, so that the SDK renews the session, and whose renewal
-// answers listingBound plus a second later: with a rotated pair, or, refused,
-// invalid_grant. Every other request goes to base.
-func lateRenewals(base http.RoundTripper, refused bool, renewals *counter) roundTripFunc {
+// is held until the test releases it: then it answers with a rotated pair or,
+// refused, invalid_grant. Every other request goes to base.
+func lateRenewals(base http.RoundTripper, refused bool, held *heldRenewal) roundTripFunc {
 	return func(r *http.Request) (*http.Response, error) {
 		reply := func(status int, body string) (*http.Response, error) {
 			return &http.Response{StatusCode: status, Header: http.Header{"Content-Type": {"application/json"}}, Request: r, Body: io.NopCloser(strings.NewReader(body))}, nil
@@ -1044,11 +1145,14 @@ func lateRenewals(base http.RoundTripper, refused bool, renewals *counter) round
 				return nil, err
 			}
 			if f.Get("grant_type") == "refresh_token" {
-				renewals.inc()
+				if _, ok := r.Context().Deadline(); ok {
+					held.deadline.Store(true)
+				}
+				held.startOne.Do(func() { close(held.started) })
 				select {
 				case <-r.Context().Done():
 					return nil, r.Context().Err()
-				case <-time.After(listingBound + time.Second):
+				case <-held.released:
 				}
 				if refused {
 					return reply(http.StatusBadRequest, `{"error":"invalid_grant"}`)
@@ -1122,6 +1226,22 @@ func TestStartSignInPasteWithoutScheme(t *testing.T) {
 	}
 }
 
+// cancelOnceHeld calls cancel once the issuer's stalled Kilo profile has a
+// request in hand, an event, not a delay. The function it returns ends the
+// watch.
+func cancelOnceHeld(ti *testIssuer, cancel context.CancelFunc) (stop func()) {
+	arrived, done := make(chan struct{}, 1), make(chan struct{})
+	ti.with(func() { ti.profileHeld = arrived })
+	go func() {
+		select {
+		case <-arrived:
+			cancel()
+		case <-done:
+		}
+	}()
+	return func() { close(done) }
+}
+
 // A Kilo device key over ACP is checked at Kilo's profile, with the run's own
 // options (its header-wrapped client, base URL and cache), whose listing answers
 // every key: a 401 refuses it, a profile that cannot say passes it, the
@@ -1168,14 +1288,15 @@ func TestSignInRunKiloKeyVerified(t *testing.T) {
 			t.Cleanup(run.Cancel)
 			for range run.Steps() {
 			}
-			ctx, cancel := context.WithCancel(t.Context())
+			// The wait ends with its context, or the hang guard names it: no
+			// window of real time decides (0095-MADR R15, T4). The stalled
+			// subtest cancels once the profile request has arrived.
+			ctx, cancel := testwait.Context(t, "the Kilo key check")
 			defer cancel()
 			if tc == "stalled" {
-				time.AfterFunc(300*time.Millisecond, cancel)
+				defer cancelOnceHeld(ti, cancel)()
 			}
-			start := time.Now()
 			res, err := run.Wait(ctx)
-			took := time.Since(start)
 			switch tc {
 			case "refused":
 				if err == nil || res.Key != "" || ErrorKind(err) != string(authcontract.FailureAuth) {
@@ -1186,8 +1307,8 @@ func TestSignInRunKiloKeyVerified(t *testing.T) {
 					t.Errorf("a profile that cannot say: %+v, %v; want the key", res, err)
 				}
 			case "stalled":
-				if err == nil || ErrorKind(err) != string(authcontract.FailureCanceled) || took > 2*time.Second {
-					t.Errorf("a cancel while the profile stalls: %+v, %v (kind %q) after %s; want canceled within about a second", res, err, ErrorKind(err), took)
+				if err == nil || ErrorKind(err) != string(authcontract.FailureCanceled) {
+					t.Errorf("a cancel while the profile stalls: %+v, %v (kind %q); want canceled", res, err, ErrorKind(err))
 				}
 			case "bad options":
 				if err == nil || !errors.Is(err, llmprovider.ErrInvalidRequest) || res.Key != "" {

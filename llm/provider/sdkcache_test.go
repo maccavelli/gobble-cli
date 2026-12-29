@@ -7,9 +7,10 @@ import (
 	"os"
 	"sync/atomic"
 	"testing"
-	"time"
 
 	"github.com/maccavelli/go-llmprovider-sdk/llmprovider"
+
+	"github.com/maccavelli/gobble-cli/internal/testwait"
 )
 
 // hangingListing answers every request by waiting for its context to end,
@@ -61,11 +62,7 @@ func TestOptionsCacheReachesTheSDK(t *testing.T) {
 	open := &Cache{}
 	facts := Options{APIKey: fmt.Sprintf("sk-facts-%d-%d", os.Getpid(), run), HTTPClient: &http.Client{Transport: h}, Cache: open}
 	_ = ModelInfoWith(facts, "openai", "gpt-5-nano", nil)
-	select {
-	case <-h.first:
-	case <-time.After(5 * time.Second):
-		t.Fatal("the lookup started no background fetch")
-	}
+	testwait.For(t, "the lookup's background fetch to start", h.first)
 	if err := open.Close(t.Context()); err != nil {
 		t.Fatal(err)
 	}

@@ -330,7 +330,10 @@ implementation stays unspecified.
 * `acptest.Pair` round-trips `initialize` against a trivial stub agent.
 * The golden helper writes an artifact on a deliberately wrong golden
   file, in a scratch test run.
-* The `synctest` example finishes in under 100 ms of wall time.
+* ~~The `synctest` example finishes in under 100 ms of wall time.~~ *(Withdrawn 2026-12-28 by
+  [0095-MADR-wall-clock-free-tests.md](0095-MADR-wall-clock-free-tests.md) R22: the example's exact virtual-time
+  assertions (waits of 2, 4 and 8 s, 14 s of virtual time) already prove the back-off runs on the bubble's clock, and a
+  wall-clock bound could fail a loaded runner.)*
 
 ### Phase 4 — CI and release pipeline
 
@@ -866,7 +869,8 @@ Phase 3's steps name their packages but not their APIs or checks. They are expan
 * **Accept, as checks:**
   * `TestPairInitialize`: `Pair` round-trips `initialize` with a stub agent and matches `testdata/initialize.golden`.
   * `TestGoldenWritesArtifact`: a deliberately wrong golden, through a `testing.TB` wrapper, fails and leaves the artifact file. The same failure is also run once on a scratch copy, as a negative test.
-  * The `synctest` example passes in under 100 ms of wall time.
+  * ~~The `synctest` example passes in under 100 ms of wall time.~~ *(Withdrawn 2026-12-28, as above:
+    [0095-MADR-wall-clock-free-tests.md](0095-MADR-wall-clock-free-tests.md) R22.)*
 * **Verification.**
   * `go test` for these packages;
   * `golangci-lint` for linux, darwin and windows;

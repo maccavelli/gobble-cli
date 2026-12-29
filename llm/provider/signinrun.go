@@ -187,6 +187,13 @@ func (r *SignInRun) Wait(ctx context.Context) (SignInResult, error) {
 	return r.res, r.err
 }
 
+// testSessionHook is a test-only hook (0095-MADR R45, S11): finish calls it
+// with the sign-in's session, when there is one, before the listing check, so
+// that a test can reach the session's own options. It is nil in production;
+// only a _test.go file of this package sets it, through export_test.go's
+// helper.
+var testSessionHook func(*auth.OAuthSession)
+
 func (r *SignInRun) finish(ctx context.Context) (SignInResult, error) {
 	cred, err := r.run.Wait(ctx)
 	if err != nil {
@@ -204,6 +211,9 @@ func (r *SignInRun) finish(ctx context.Context) (SignInResult, error) {
 		res.Key, key = c.Key, c.Key
 	default:
 		return SignInResult{}, NewSignInError(r.id, fmt.Errorf("%w: gobble stores no %s credential", llmprovider.ErrUnsupported, cred.Yields()))
+	}
+	if sess != nil && testSessionHook != nil {
+		testSessionHook(sess)
 	}
 	if err := checkListing(ctx, r.id, key, sess, r.o.Options); err != nil {
 		return SignInResult{}, NewSignInError(r.id, err)

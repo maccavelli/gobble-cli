@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/maccavelli/go-llmprovider-sdk/llmprovider"
@@ -185,21 +186,26 @@ func TestRetrySettings(t *testing.T) {
 		{"baseDelay", slow, nil, 2, 200 * time.Millisecond},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			w := &cannedWire{status: http.StatusTooManyRequests, header: c.header, body: wireRateLimited}
-			p, err := New("openai", Options{APIKey: "k", Model: "gpt-6-luna", HTTPClient: &http.Client{Transport: w}, Retry: &c.retry})
-			if err != nil {
-				t.Fatal(err)
-			}
-			start := time.Now()
-			if _, err := drain(t, p, wireRequest()); !errors.Is(err, llm.ErrRateLimited) {
-				t.Fatalf("err %v, want llm.ErrRateLimited", err)
-			}
-			if paths, _ := w.requests(); len(paths) != c.requests {
-				t.Fatalf("%d requests, want %d", len(paths), c.requests)
-			}
-			if took := time.Since(start); took < c.atLeast {
-				t.Fatalf("took %s, want at least %s", took, c.atLeast)
-			}
+			// A bubble (0095-MADR R3, R25, T1): the wire is in memory, so the
+			// retry waits run on the bubble's clock and the lower bound is a
+			// property of the waits, not of how fast a machine slept.
+			synctest.Test(t, func(t *testing.T) {
+				w := &cannedWire{status: http.StatusTooManyRequests, header: c.header, body: wireRateLimited}
+				p, err := New("openai", Options{APIKey: "k", Model: "gpt-6-luna", HTTPClient: &http.Client{Transport: w}, Retry: &c.retry})
+				if err != nil {
+					t.Fatal(err)
+				}
+				start := time.Now()
+				if _, err := drain(t, p, wireRequest()); !errors.Is(err, llm.ErrRateLimited) {
+					t.Fatalf("err %v, want llm.ErrRateLimited", err)
+				}
+				if paths, _ := w.requests(); len(paths) != c.requests {
+					t.Fatalf("%d requests, want %d", len(paths), c.requests)
+				}
+				if took := time.Since(start); took < c.atLeast {
+					t.Fatalf("took %s, want at least %s", took, c.atLeast)
+				}
+			})
 		})
 	}
 }

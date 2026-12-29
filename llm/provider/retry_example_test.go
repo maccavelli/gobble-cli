@@ -59,8 +59,11 @@ func streamWithRetry(ctx context.Context, p llm.Provider, req *llm.Request) (str
 	return "", waits, errors.New("unreachable")
 }
 
+// The 100 ms wall-time bound this test once carried (0004-PLAN Phase 3's
+// acceptance) is withdrawn (0095-MADR R22): the exact virtual-time assertions
+// below already prove the back-off runs on the bubble's clock, and a wall-clock
+// bound could fail a loaded runner.
 func TestRetryBackoffInVirtualTime(t *testing.T) {
-	wallStart := time.Now()
 	synctest.Test(t, func(t *testing.T) {
 		script := llmtest.NewScript(llmtest.RateLimited(0), llmtest.RateLimited(0), llmtest.RateLimited(0), llmtest.Text("done"))
 		start := time.Now()
@@ -78,9 +81,6 @@ func TestRetryBackoffInVirtualTime(t *testing.T) {
 			t.Fatalf("requests %d, remaining %d", len(script.Requests()), script.Remaining())
 		}
 	})
-	if wall := time.Since(wallStart); wall >= 100*time.Millisecond {
-		t.Fatalf("wall time %v, want under 100ms (0004-PLAN Phase 3 Accept)", wall)
-	}
 }
 
 func TestRetryHonoursRetryAfter(t *testing.T) {

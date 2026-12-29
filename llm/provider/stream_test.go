@@ -22,8 +22,8 @@ var streamIDs = []struct{ id, model string }{
 var fastRetry = llm.Retry{MaxRetries: 2, BaseDelay: time.Millisecond, MaxDelay: 5 * time.Millisecond}
 
 // liveWire answers with the canned text stream: its events up to the first
-// text delta's, then, once the test says that delta arrived or 2 s pass,
-// the rest. It records whether the request asked to stream, and whether the
+// text delta's, then, once the test says that delta arrived, the rest; with no
+// such word it never sends the rest. It records whether the request asked to stream, and whether the
 // delta arrived before the rest was sent.
 type liveWire struct {
 	first    chan struct{}
@@ -43,11 +43,11 @@ func (w *liveWire) RoundTrip(r *http.Request) (*http.Response, error) {
 	pr, pw := io.Pipe()
 	go func() {
 		_, _ = io.WriteString(pw, s[:cut]) //nolint:errcheck // the reader's end reports a failed write
-		select {
-		case <-w.first:
-			w.early.Store(true)
-		case <-time.After(2 * time.Second):
-		}
+		// The rest waits for the caller's first delta and nothing else: a stream
+		// that is not live never gets it, and go test's -timeout names the hang
+		// (0095-MADR R1, T4).
+		<-w.first
+		w.early.Store(true)
 		_, _ = io.WriteString(pw, s[cut:]) //nolint:errcheck // as above
 		_ = pw.Close()                     //nolint:errcheck // a pipe's writer closes cleanly
 	}()

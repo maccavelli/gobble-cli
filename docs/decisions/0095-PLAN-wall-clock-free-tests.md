@@ -1805,3 +1805,108 @@ G6's one `re-check` line (`acpserver/minionrun_0076_test.go:261`, X not in a bub
 **Landing (2026-12-28).** Landed on main as `02fbb97`, `3a264b1` and `4e754ae` (cherry-picked from `3617f59`, `b156fe9` and `18a4425`), then `fe3398a`; code review: pass 1 FIX, pass 2 FIX, pass 3 APPROVE. The only conflict was `scripts/wallclock_survey.py`'s `EXTRA` list, in the first pick: P3's main removed the `modeldatarun` and `modeldatatty` entries and P4 removed the `minion_0076_test.go` entry, so a both-sides merge was first kept in error (the survey then failed with `EXTRA missing: acpserver/minion_0076_test.go`), and `fe3398a` removes all three entries, each already resolved by a landed phase. `go vet ./...` exit 0; `go mod tidy -diff` exit 0; G6 over P4's 39 test files exit 0; `go test ./acpclient/... ./mcpclient/mcptest/` exit 0 on this macOS machine. The module-wide G6 still exits 1 until P7 and P8.
 
 **P4 step 12 done (2026-12-28).** The pin is `github.com/maccavelli/acp-go-sdk2 v1.40.0` (`go.mod:15`), and `TestCloseAbandonsAStuckAgent` abandons through `AbandonAgent`. The MADR's R19, R30 and R31 are amended with the record mismatches of pass 3 (the grace is `closeTimeout / 2`, the hook's name, the doc comment, and S6's named give-up reasons).
+
+### P7, pass 1 (2026-12-28)
+
+Stream D, in a scratch clone at `6b85604`, branch `p7`. The shared tree's `git status --porcelain` showed only 0090's drafts and
+the 0096 report (` M docs/README.md`, untracked records); no P7 file was in the way. Logs are under the stream's scratch
+directory, written `<scratch>` here. The README row is in `<scratch>/readme-row.txt`, not in the clone: the live README is dirty
+with another session's edits.
+
+**The pin (step 3.1).** `go get github.com/maccavelli/go-llmprovider-sdk@v1.37.0`, then `go mod tidy`: `go.mod:16` moves from
+`v1.35.2` to `v1.37.0`, `go.sum` swaps the two `v1.35.2` lines for the two `v1.37.0` lines, nothing else changes, and `go mod tidy
+-diff` exits 0. The bump carries `v1.36.0` (0100, 0103) and `v1.37.0` (0105, and 0102's Phase 1: `chatcompat.DiscoveryEndpointsFromEnv`,
+`chatcompat.WithDiscoveryEndpoints`, `wizard.Options.LocalServerEndpoints` and `LLMPROVIDER_DISCOVERY_ENDPOINTS`). No gobble file
+uses them. Before any test change, `go test -count=1 ./llm/provider ./internal/cli` on a tree with only the bump: `ok` for both (`llm/provider` 117 s, `internal/cli` 71 s) on the Linux machine, exit 0, `<scratch>/pkgs-bumponly.log`.
+
+**Sites converted (P7 steps 1 to 5; seams S10 and S11).**
+
+1. Step 1 (R1, R25, T1). `list_test.go` `TestListFallsBack`: the listing past its deadline runs in a `synctest` bubble, and its
+   time is exact (`took == 300ms`, not `<= 2s`). See notes 1 and 2.
+2. Step 2 (R1, R25, T5). `signin_test.go` `TestSignInGrokBrowser`: the paste input blocks on its context only (`waitForCtx`), the
+   sign-in runs under `testwait.Context`, and the 4 s bound is gone; the claim kept is that the prompt is read once.
+3. Step 3 (R3, R25, T1). `offline_test.go` `TestRetrySettings`: each subtest runs in a bubble, so the `baseDelay` lower bound is a
+   property of the SDK's virtual waits.
+4. Step 3 (R40, R44, R45, T4). `signinrun_test.go` `TestStartSignInRenewalOutlivesTheListing` and `lateRenewals`, over the two
+   seams: S10, `testListOptions` in `llm/provider/list.go`, appended after every option `listWith` builds; S11, `testSessionHook`
+   in `llm/provider/signinrun.go`, which `finish` calls with `sess`, when it is not nil, before `checkListing`. Both are unexported,
+   nil in production, and set only through `setListOptions` and `setSessionHook` in `export_test.go`, which restore nil in
+   `t.Cleanup`. The test: `eventBound` (the `fn` of `catalog.WithListingContext`) returns for its first call an event-ended
+   context, whose `Err` is `context.DeadlineExceeded` once the test ends it, and for any later call a plain
+   `context.WithCancel(parent)`; the S11 hook gives the session `UseRefreshAttemptContext(context.WithCancel(parent))`. The
+   renewal is held on a channel (`heldRenewal`). The sequence is: wait (`testwait.For`) for `fn`'s first call and for the renewal
+   to start; end the bound; wait for the listing to call the returned `CancelFunc`; only then release the renewal; wait for the
+   sign-in. The rotated and refused assertions are unchanged, and a new one asserts that the renewal's request context has no
+   deadline (R45's DP3). `listingBound`, its comment and the `counter` type go. Each subtest takes about 1 s (the device
+   code's own 1 s poll interval), not about 12 s.
+5. Step 4 (R22). `retry_example_test.go`: the 100 ms wall-time assertion is removed; the exact virtual-time assertions stay.
+   0004-PLAN's Phase 3 acceptance criterion (the two lines naming the 100 ms bound) is struck through with a dated note citing R22.
+6. Step 5 (R15, T9, hang-guard form). `login_test.go` (`testwait.Until` on the background listing), `sdkcache_test.go` and
+   `sessions_test.go:122` (`testwait.For`), `sessions_test.go:132` and `signin_test.go` (the two 5 s sign-in contexts, now
+   `testwait.Context`), `stream_test.go` (the round tripper blocks on `w.first` only), and `signinrun_test.go`
+   `TestSignInRunKiloKeyVerified`: the `took` bound is gone, the wait is a `testwait.Context`, and the stalled subtest cancels when
+   the stalled profile request has arrived (`testIssuer.profileHeld`, `cancelOnceHeld`), not 300 ms later.
+
+**Plants: 16 of 16 caught** (go-shared `plant.py`, copied to an untracked directory of the clone and run on the Linux machine
+because this macOS machine's queue was held by another session's run; `<scratch>/plants-p7b.log` and `plants-p7c.log`,
+`<scratch>/plants-p7.json`):
+
+| Plant | Row | Break | Caught by |
+| :--- | :--- | :--- | :--- |
+| P7-L | R1 | no static fallback for a listing past its deadline | `list_test.go:255: hung: {Models:[] Live:false Err:context deadline exceeded ...` |
+| P7-R | R3 | the retry's base delay quartered | `offline_test.go:206: took 84.7ms, want at least 200ms` |
+| P7-S | R25 | the paste input read twice | `signin_test.go:256: the paste prompt was read 2 times, want once, given up` |
+| P7-B | R22 | the back-off ignores its waits | `retry_example_test.go:78: virtual time = 0s, want 14s` |
+| P7-DP1 | R40 | `finish` saves without the token wait | `signinrun_test.go:1040: a late renewal gave <nil>, stored Login{...access-1...}, want the rotated pair` |
+| P7-DP2 | R44 | the list-option hook not applied in `listWith` | `testwait: the listing's call of the bound's function: the hang deadline came` |
+| P7-DP3 | R45 | the session hook not called in `finish` | `signinrun_test.go:1031: the renewal's request carries a deadline: the SDK's attempt bound is in its path` |
+| P7-H1 to H9 | R15, R1 | each hang-guard form's event never comes (sessions' issuer, sdkcache's fetch, login's listing, stream's first delta, the three sign-in contexts, the Kilo cancel) | `testwait: <what>: the hang deadline came`; H5 `panic: test timed out after 30s`; H9 `a cancel while the profile stalls: ... want canceled` |
+
+The first plants run (`<scratch>/plants-p7.log`) caught 10 of 16. Six were defects in the plants, not in the code: P7-L failed an
+earlier assertion (it skipped the fallback for the refused case too), P7-R failed `maxDelay`'s request count (it dropped both
+delays), P7-H2 did not compile, and four hang plants lost the guard's message without `-v` (P4 pass 2, note 4). The second run
+(`plants-p7b.log`) re-aimed P7-L and P7-R, added `-v` to the hang plants, and caught 14; P7-H2 (a build error, corrected) and
+P7-H9 (its failure is the subtest's own assertion, not the guard) were re-run alone (`plants-p7c.log`) and caught.
+
+**Load plants.** LP1 and LP2 (`scripts/wallclock_plant.py`, 11 tests): the Linux machine 22 of 22 PASS (`<scratch>/lp12-<linux-host>.log`).
+`TestSignInRunKiloKeyVerified` is not in that set: each of its four subtests takes about 6 s (the device code's poll interval, as
+at the base), so it ran `-race -count=10` instead (G1, below). LP3 (a delay on the far side of each sync point) was not run; the
+event-ended sequence of the renewal test and the `profileHeld` cancel are each the only sync point their test has, and plants
+P7-DP2 and P7-H9 fail when that sync point never comes.
+
+**Gates.**
+
+| Gate | Host | Command | Exit |
+| :--- | :--- | :--- | :--- |
+| G1 race | the Linux machine | `run-on-host --host <linux> --race -- env GOMAXPROCS=2 CGO_ENABLED=1 go test -race -count=50 -timeout 55m -run '<11 tests>' ./llm/provider` | 0 (110 s); `TestSignInRunKiloKeyVerified` `-count=10`: 0 |
+| G4 | the Linux machine | LP1, LP2, the 16 plants | 22 of 22 PASS; 16 of 16 caught |
+| G6 | this macOS machine | `python3 scripts/wallclock_survey.py --check --files <the package's _test.go files>` | 0 (65 sites: C 7, F 2, N 45, X 11); `scripts/test_wallclock_survey.py` 11 of 11 |
+| pre-add | this macOS machine | `make pre-add-check FILES="<12 .go files and the survey>"` | 0 (`12 file(s) clean`, after the gocognit fix of note 4) |
+| vet | this macOS machine | `GOOS=darwin\|linux (CGO_ENABLED=0)\|windows go vet ./llm/provider` | 0, 0, 0 |
+| lint | this macOS machine | `GOOS=darwin\|linux (CGO_ENABLED=0)\|windows golangci-lint run --config .golangci.yml ./llm/provider` | 0, 0, 0 (`0 issues.`) |
+| tidy | this macOS machine | `go mod tidy -diff` | 0 |
+| archtest | this macOS machine | `go test -count=1 ./internal/archtest/...` | 0 |
+| packages | the Linux machine | `go test -count=1 -timeout 25m ./llm/... ./internal/cli/... ./internal/testwait/... ./internal/archtest/...` | 0 (`llm/...`, `internal/cli/...`, `internal/testwait`, `internal/archtest`; `<scratch>/pkgs-final.log`); `./llm/provider` alone on this macOS machine: 0 (95 s) |
+
+G2 (the macOS race run), G3 (Windows-native) and G5 (the full-module suites, `make race`, `make preflight`) were not run: the
+program rule of 2026-12-20 keeps them for the pre-push host run, and the pin bump is why that run matters for this phase.
+
+**Notes (no decision changed; for the coordinator's review).**
+
+1. A bubble that lists through the SDK shares the SDK's process-wide listing cache unless it gives its own. The first form of
+   step 1 did, and a repeat run (`-count=3`, with `TestStoredLoginNamedForRefresh`) died with `fatal error: sync: WaitGroup.Add
+   called from inside and outside synctest bubble`, on this macOS machine and on the Linux machine under `-race`. The bubble now
+   makes its own `Cache`, closed inside the bubble after the hung fetch is released. Any later test that lists inside a bubble
+   must do the same (a follow-up for P8's developing guide, pattern T1).
+2. The SDK's listing fetch outlives a listing that timed out, under its own 10 s bound, and a bubble cannot end while it is
+   blocked. `canned` gains a `release` channel, nil unless a test sets it; the step-1 bubble closes it at its end. Nothing else
+   uses it.
+3. Step 3.1 asks for the package runs against the pin "before the test changes": done on a clone holding only `go.mod` and
+   `go.sum` (`ok` for both (`llm/provider` 117 s, `internal/cli` 71 s) on the Linux machine, exit 0, `<scratch>/pkgs-bumponly.log`).
+4. `TestSignInRunKiloKeyVerified` first failed pre-add (gocognit 52 of 50) after the cancel watcher went in; the watcher is
+   `cancelOnceHeld`, outside the test. `TestStreamIsLive`'s `early` flag is now true whenever the stream completes; the claim
+   "delivered live" is proved by the test not hanging, and the flag is kept for the failure message.
+5. `export_test.go`'s file comment said it exposed two names for the external test package alone; it now says the two hook helpers
+   are for in-package tests (R44, R45).
+6. The G1 command's plants and LP runs used an untracked directory (`.p7/`) of the clone for go-shared's `plant.py`, so that
+   `run-on-host` carried it to the Linux machine; it is removed before the commit.

@@ -12,6 +12,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/maccavelli/gobble-cli/llm"
@@ -30,9 +31,13 @@ type route struct {
 // Authorization header. No test here reaches the network (0020-PLAN C1).
 type canned struct {
 	routes map[string]route
-	mu     sync.Mutex
-	seen   []string
-	auth   []string
+	// release, when a test sets it, ends every hung request once closed: the
+	// SDK's listing fetch runs on past a listing that timed out, under its own
+	// bound, and a bubble cannot end while it is blocked (0095-MADR T1).
+	release <-chan struct{}
+	mu      sync.Mutex
+	seen    []string
+	auth    []string
 }
 
 func (c *canned) RoundTrip(r *http.Request) (*http.Response, error) {
@@ -46,8 +51,12 @@ func (c *canned) RoundTrip(r *http.Request) (*http.Response, error) {
 		rt = route{status: http.StatusNotFound, body: "{}"}
 	}
 	if rt.hang {
-		<-r.Context().Done()
-		return nil, r.Context().Err()
+		select {
+		case <-r.Context().Done():
+			return nil, r.Context().Err()
+		case <-c.release: // nil unless a test sets it: never ready
+			return nil, errors.New("canned: the hung request was released")
+		}
 	}
 	return &http.Response{StatusCode: rt.status, Header: http.Header{"Content-Type": {"application/json"}},
 		Body: io.NopCloser(strings.NewReader(rt.body)), Request: r}, nil
@@ -217,17 +226,35 @@ func TestListFallsBack(t *testing.T) {
 		t.Fatalf("refused: %+v (kind %s), want the static models and auth", l, ErrorKind(l.Err))
 	}
 
-	_, o = cannedClient(map[string]route{openaiModels: {hang: true}})
-	ctx, cancel := context.WithTimeout(t.Context(), 300*time.Millisecond)
-	defer cancel()
-	start := time.Now()
-	l, err = List(ctx, "openai", "k", o)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if took := time.Since(start); l.Live || !slices.Equal(l.Models, Models("openai")) || ErrorKind(l.Err) != "timeout" || took > 2*time.Second {
-		t.Fatalf("hung: %+v (kind %s) after %s, want the static models and timeout within 2s", l, ErrorKind(l.Err), took)
-	}
+	// The listing past its deadline runs in a bubble (0095-MADR R1, R25, T1):
+	// the canned client is in memory, so the 300 ms is virtual and the
+	// result's time is exact, not a bound that real time could miss.
+	synctest.Test(t, func(t *testing.T) {
+		c, o := cannedClient(map[string]route{openaiModels: {hang: true}})
+		// The bubble's listing keeps to its own cache: the process-wide one
+		// holds a sync.WaitGroup that a bubble must not share with the tests
+		// outside it. Closed last, after the hung fetch is released.
+		cache := &Cache{}
+		o.Cache = cache
+		defer func() {
+			if err := cache.Close(t.Context()); err != nil {
+				t.Error(err)
+			}
+		}()
+		release := make(chan struct{})
+		c.release = release
+		defer close(release)
+		ctx, cancel := context.WithTimeout(t.Context(), 300*time.Millisecond)
+		defer cancel()
+		start := time.Now()
+		l, err := List(ctx, "openai", "k", o)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if took := time.Since(start); l.Live || !slices.Equal(l.Models, Models("openai")) || ErrorKind(l.Err) != "timeout" || took != 300*time.Millisecond {
+			t.Fatalf("hung: %+v (kind %s) after %s, want the static models and timeout at the context's 300ms", l, ErrorKind(l.Err), took)
+		}
+	})
 
 	if _, err := List(t.Context(), "nope", "k", Options{}); err == nil {
 		t.Fatal("an unknown provider listed")

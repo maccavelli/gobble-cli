@@ -12,6 +12,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/maccavelli/gobble-cli/internal/testwait"
 )
 
 // blockingIssuer is a token endpoint in process whose refresh waits for
@@ -117,11 +119,7 @@ func TestSessionsWait(t *testing.T) {
 	}
 	gone, cancel := context.WithCancel(t.Context())
 	go func() { _, _ = sess.Token(gone) }() // a caller that stops waiting; the refresh goes on
-	select {
-	case <-hit:
-	case <-time.After(5 * time.Second):
-		t.Fatal("no refresh reached the issuer")
-	}
+	testwait.For(t, "a refresh to reach the issuer", hit)
 	cancel()
 	short, stop := context.WithTimeout(t.Context(), 50*time.Millisecond)
 	defer stop()
@@ -129,7 +127,7 @@ func TestSessionsWait(t *testing.T) {
 		t.Fatalf("Wait with a refresh blocked: %v, want the deadline, naming grok", err)
 	}
 	release()
-	long, stop2 := context.WithTimeout(t.Context(), 5*time.Second)
+	long, stop2 := testwait.Context(t, "Sessions.Wait once the refresh can end")
 	defer stop2()
 	if err := s.Wait(long); err != nil {
 		t.Fatalf("Wait once the refresh can end: %v", err)

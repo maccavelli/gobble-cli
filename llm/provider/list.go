@@ -131,6 +131,12 @@ func List(ctx context.Context, id, apiKey string, o Options) (Listing, error) {
 	return listWith(ctx, id, src, o)
 }
 
+// testListOptions is a test-only hook (0095-MADR R44, S10): options listWith
+// appends after every option it builds, so one given here wins. It is nil in
+// production, where listWith's options are exactly the ones it builds; only a
+// _test.go file of this package sets it, through export_test.go's helper.
+var testListOptions []llmprovider.Option
+
 // listWith is List with the token source it signs with: o's key and logins
 // are not consulted.
 func listWith(ctx context.Context, id string, src llmprovider.TokenSource, o Options) (Listing, error) {
@@ -146,6 +152,7 @@ func listWith(ctx context.Context, id string, src llmprovider.TokenSource, o Opt
 	if o.Workspace != "" {
 		opts = append(opts, llmprovider.For(llmprovider.ProviderClaude, catalog.WithClaudeWorkspace(o.Workspace)))
 	}
+	opts = append(opts, testListOptions...)
 	cat, err := catalog.List(ctx, llmprovider.ProviderID(id), src, opts...)
 	if err != nil {
 		return Listing{}, fmt.Errorf("provider %s: list models: %w", id, mapError(err))

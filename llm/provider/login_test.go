@@ -23,6 +23,7 @@ import (
 	"github.com/maccavelli/go-llmprovider-sdk/llmprovider"
 	"github.com/maccavelli/go-llmprovider-sdk/llmprovider/auth"
 
+	"github.com/maccavelli/gobble-cli/internal/testwait"
 	"github.com/maccavelli/gobble-cli/llm"
 )
 
@@ -96,6 +97,10 @@ type testIssuer struct {
 	// profileStall makes Kilo's profile answer nothing until the request
 	// ends.
 	profileStall bool
+	// profileHeld, when set, gets a value once a stalled profile request has
+	// arrived (a buffered channel; the send never blocks), so that a test acts
+	// on that event, not on a delay (0095-MADR T4).
+	profileHeld chan struct{}
 }
 
 // profile makes Kilo's profile answer status: 401 refuses the key, 503 cannot
@@ -187,10 +192,16 @@ func newTestIssuer(t *testing.T) *testIssuer {
 	// GET {origin}/api/profile (auth.KiloProfile).
 	mux.HandleFunc("GET /api/profile", func(w http.ResponseWriter, r *http.Request) {
 		ti.mu.Lock()
-		status, stall := ti.profileStatus, ti.profileStall
+		status, stall, held := ti.profileStatus, ti.profileStall, ti.profileHeld
 		ti.mu.Unlock()
 		switch {
 		case stall:
+			if held != nil {
+				select {
+				case held <- struct{}{}:
+				default:
+				}
+			}
 			<-r.Context().Done()
 		case status != 0:
 			writeJSON(w, status, map[string]any{"error": map[string]string{"message": serviceText}})
@@ -429,9 +440,7 @@ func TestStoredLoginNamedForRefresh(t *testing.T) {
 			listed := func() bool {
 				return slices.ContainsFunc(rec.requests(), func(r seenRequest) bool { return r.method == "GET" && r.path == "/v1/models" })
 			}
-			for deadline := time.Now().Add(5 * time.Second); !listed() && time.Now().Before(deadline); {
-				time.Sleep(10 * time.Millisecond)
-			}
+			testwait.Until(t, "the background listing to reach the issuer", listed)
 			if err := o.Sessions.Wait(t.Context()); err != nil {
 				t.Fatal(err)
 			}
