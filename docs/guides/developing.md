@@ -85,6 +85,47 @@ run `go test -artifacts -outputdir <dir>` to keep it.
   `localhost` and loopback addresses are never proxied, so an `httptest` server works as usual.
 - Each test sets its own `GOBBLE_HOME`, and writes nothing outside it.
 
+### Tests and time
+
+No test passes or fails because of a window of real time
+([0095-MADR](../decisions/0095-MADR-wall-clock-free-tests.md)). `go test -timeout` is the one real bound a
+test may meet, and only as a hang guard. Every wait takes one of these patterns:
+
+| Pattern | Use it for | What the test does |
+| :--- | :--- | :--- |
+| T1 bubble | Code that runs in memory: channels, `io.Pipe`, stub consoles, timers. | Runs in `synctest.Test`, calls `synctest.Wait` before each check, and asserts virtual durations exactly. It holds no socket, OS pipe or process, whose waits the bubble's clock cannot see. A bubble that lists models through the SDK gives the listing its own cache and closes it inside the bubble: the SDK's shared cache would be used from inside and outside the bubble. |
+| T2 hour knob | A duration variable the package already has. | Sets it to `time.Hour`. The right path returns at its event; the wrong one hangs, and the hang guard names it. |
+| T3 fake clock | The stop ladders of `mcpclient` and `tool/builtin`. | Installs `proctree.SetClock(&proctree.FakeClock{})` and advances it by hand. |
+| T4 event then now | A claim that something has not happened yet. | Waits for an event the code emits (a hook, a count, a channel), then checks without blocking. A negative is never proven by waiting. |
+| T5 held fixture | Fake servers, listers and models. | The fixture blocks until the test releases it, instead of sleeping. |
+| T6 step count | A linear-time claim. | Counts steps, not time. |
+| T7 exact value | A computed deadline. | Fixes "now" through a seam and asserts the deadline exactly. |
+| T8 GC until freed | A leak check. | Calls `runtime.GC` in a loop until the object is freed, with no count bound. |
+| T9 hang guard | Every other wait. | Waits through `internal/testwait`, below. |
+
+The hang guard waits for an event with no bound of its own. Past the test's deadline less 5 s it writes
+every goroutine's stack and fails, naming the wait:
+
+- Outside a synctest bubble: `testwait.For(t, what, ch)`, `testwait.Until(t, what, cond)` or
+  `testwait.Context(t, what)`.
+- Inside a bubble: `g := testwait.New(t)` before `synctest.Test`, then `g.For`, `g.Until` or `g.Context`
+  with the bubble's `t`. There the deadline is the bubble's start plus 10 minutes of virtual time.
+
+Give a repeated run an explicit `-timeout`, since it sets the guard's deadline. A cleanup that waits on the
+same hung state can race go test's timeout panic and drop the guard's message, so run a hung test with `-v`.
+
+The tools that keep it so:
+
+```sh
+python3 scripts/wallclock_survey.py --check --files <test files>  # fails on a site a real clock decides, or one not yet classified
+python3 scripts/wallclock_plant.py <pkg>:<Test>                   # LP1 and LP2: GOMAXPROCS=1, then CPU load
+make check-wallclock-plant                                        # the plant harness's self-test
+```
+
+`make check-wallclock-scripts`, the survey's self-test, runs in `make preflight`. `make check-wallclock-plant`
+depends on a real 10 ms window, so it is in neither preflight nor CI: run it on the macOS host before a push
+that changes the plant harness.
+
 ### Suites outside the default run
 
 | Target | What it runs | Where |

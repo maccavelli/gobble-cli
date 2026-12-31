@@ -1,6 +1,6 @@
 ---
 status: in-progress
-date: 2026-12-30
+date: 2026-12-31
 associated-madr: "0095-MADR-wall-clock-free-tests.md"
 ---
 <!-- markdownlint-disable MD013 MD024 MD033 MD036 MD060 -->
@@ -504,12 +504,27 @@ Shared with 0089 P6: `acpserver/minion_0076_test.go`, `minionask_0076_test.go`, 
 
 1. Run `scripts/wallclock_survey.py` over the whole module at the final base. No A or D site remains, and no B-risk or B-ok site
    remains. Each remaining class matches its row. Tests other streams added since P0 (R38) are listed and sent back to those
-   streams before the re-tag, and the survey flags none in this sweep's own files. The S5 site (P4 step 12) has landed, so the survey shows no D site in `acpclient/close_test.go`.
+   streams ~~before the re-tag~~ *(corrected 2026-12-31: before the `v0.15.0` release (R35, amended 2026-12-30); v0.14.0 is
+   published and is not re-tagged)*, and the survey flags none in this sweep's own files. The S5 site (P4 step 12) has landed, so the survey shows no D site in `acpclient/close_test.go`.
+   *(Added 2026-12-31: `internal/cli/acp_test.go:60`, the B-ok 15 s context in `TestACPLoginOffersMenu`, assigned to P8 at
+   P3's landing, takes the hang-guard form, `testwait.Context` (R6, T9), with its survey entry removed; plant: the
+   consent's answer never given, so the guard names the wait.)*
 2. Add the patterns T1 to T9 to `docs/guides/developing.md`, with a pointer to the MADR.
 3. Update the README rows. Move this PLAN to `complete`, and the MADR stays `accepted`.
 4. *(Added 2026-12-27, MADR R42.)* Run the plant harness's self-test as a host step on the macOS host:
    `~/.agents/skills/available-dev-hosts/scripts/run-heavy -- make check-wallclock-plant`, exit 0 with every case PASS,
    recorded with its log path. It is not part of preflight or CI; `make check-wallclock-scripts` fails if preflight runs it.
+5. *(Added 2026-12-31, MADR R47, the owner's ruling quoted exactly: "Pin it in P8 (Recommended)".)*
+   `TestSignInRunKiloKeyVerified` gains a "headers fail" subtest: `Options.Headers` fails for the Kilo check's profile
+   request alone, which the subtest marks through R46's `auth.WithRequestContext` hook, and the sign-in must fail with
+   `ErrInvalidRequest` and the resolver's error, with no key and nothing stored. Red first: the subtest fails under DP6
+   and DP7, which restore `v1.37.0`'s "cannot say". `checkListing`'s comment names the case; no product behaviour
+   changes.
+
+| Row | Tests | Plants |
+| :--- | :--- | :--- |
+| R47 | `TestSignInRunKiloKeyVerified` ("headers fail") *(added 2026-12-31)* | DP6: `headerTransport` returns the resolver's error unmarked; DP7: `checkListing` passes a transport failure from `VerifyKilo`; each fails the subtest |
+| R6 | `TestACPLoginOffersMenu` *(added 2026-12-31)* | P8-H10: the consent's answer never given, so the hang guard names the wait |
 
 ## Verification
 
@@ -1979,3 +1994,82 @@ step (Verification).
 
 **Open for the coordinator.** `docs/README.md`'s 0095 rows are not edited here, as in pass 1 (the live file is dirty with
 another session's edits): they still say "v0.14.0 re-tagged" and should say the `v0.15.0` release (R35).
+
+### P8, pass 1 (2026-12-31)
+
+In the same scratch clone, branch `p7`, on P7 pass 3's `2637f7d` (main still `6b85604`, so no rebase). The owner's ruling on
+P7's code review, quoted exactly, "Pin it in P8 (Recommended)", adds MADR R47 and P8 step 5 before any code. Logs are under
+the pass's scratch directory, written `<scratch>`.
+
+**Re-ground at `2637f7d`.**
+
+* Step 1, the S5 site: landed. `go.mod:15` is acp-go-sdk2 `v1.40.0`, and `TestCloseAbandonsAStuckAgent` calls
+  `acpclient.AbandonAgent` and asserts `agentproc.ErrAbandoned` (`acpclient/close_test.go:122-125`); the survey shows no
+  D site anywhere.
+* Step 1, the whole-module survey (`scripts/wallclock_survey.py --check`, `<scratch>/survey-base.log`): exit 1, 306
+  sites, no A, D or B-risk, two B-ok: `internal/cli/acp_test.go:60`, assigned to P8 at P3's landing, and
+  `internal/proctree/ladder_0087_unix_test.go:34`, which no phase holds (see "Open"). The three "X not in a bubble"
+  re-check lines are each inside a bubble that a helper opens: `consoleBubble` (`consolein_test.go:65-68`, for `:274` and
+  `:315`) and `TestMinionFallback_0076`'s `synctest.Test` (`minionrun_0076_test.go:271`, for the stepper's `:261`).
+* Step 1, other streams' tests: `git log 533a3f1..2637f7d` (P0's commit to now) holds only this sweep's commits, so no
+  other stream added a test to send back.
+* Steps 2 and 3 as written, plus P4's note 7 (`docs/architecture.md`'s acptest row) and P7's note 1 (a bubble that lists
+  through the SDK owns its cache) for the guide.
+
+**Built.**
+
+1. Step 1. `internal/cli/acp_test.go` `TestACPLoginOffersMenu`: the 15 s `context.WithTimeout` is `testwait.Context` (R6,
+   T9); the survey's entry for it is removed. Whole module after: 305 sites, one B-ok, the `ladder_0087` site.
+2. Step 2. `docs/guides/developing.md` gains "Tests and time": the patterns T1 to T9, the hang guard outside and inside a
+   bubble, the `-v` advice for a hung test, the survey, the plant harness and the two Makefile targets, with a pointer to
+   the MADR. `docs/architecture.md`'s acptest row now names the hang guard.
+3. Step 3. `docs/README.md`'s 0095 rows are updated to the `v0.15.0` truth (P7 pass 3's open item): the 2026-12-30
+   amendment, R46 and R47 in the MADR row; P7 and P8 in the PLAN row. P8 step 1's "before the re-tag" is struck with a
+   dated correction. This PLAN stays `in-progress`: P8 does not close (see "Open").
+4. Step 5 (R47). `TestSignInRunKiloKeyVerified` gains "headers fail": `failProfileHeaders` makes `Options.Headers` fail
+   for the profile request alone, which `markedProfile` (the subtest's `auth.WithRequestContext`, no clock) marks, and
+   gives `signin.WithVerifyContext(cancelOnly)` too, so no real bound is in the path; `wantHeadersRefused` asserts the
+   resolver ran and the run failed with `ErrInvalidRequest` and `errHeaders`, with no key; the case's shared check that
+   nothing was stored also holds. `checkListing`'s comment names the case; no product behaviour changes.
+   **Red first:** on scratch clones, DP6 (`headerTransport` returns the error unmarked) and DP7 (`checkListing` lets a
+   `*url.Error` from `VerifyKilo` pass), each restoring `v1.37.0`'s "cannot say": `signinrun_test.go: a header that
+   cannot be resolved for the profile (resolver failed: true): {Key:kilo-token-0123456789 Yields:device_key}, <nil>; want
+   the sign-in refused ...`, so the sign-in passed with the key (`<scratch>/plants-p8.log`). On the real tree, the five
+   subtests pass (`<scratch>/green-kilo.log`).
+
+**Plants: 3 of 3 caught** on the final code (`<scratch>/plants-p8-final.log`, go-shared `plant.py`, this macOS machine):
+P8-DP6 and P8-DP7 (R47) as above; P8-H10 (R6), the consent's answer never given in `TestACPLoginOffersMenu`:
+`testwait: acp --login openai's menu, browser question and consent: the hang deadline came; every goroutine's stack:`.
+The specs are in `<scratch>/plants-p8.json`; gobble has no committed plants file, so P7's and P8's specs stay in prose
+(a follow-up).
+
+**Gates.**
+
+| Gate | Host | Command | Exit |
+| :--- | :--- | :--- | :--- |
+| G1 race | the Linux machine | `run-on-host --need linux --no-wsl --race -- env GOMAXPROCS=2 CGO_ENABLED=1 go test -race -count=50 -timeout 55m -run '^(TestSignInRunKiloKeyVerified\|TestACPLoginOffersMenu)$' ./llm/provider ./internal/cli` | 0 (`llm/provider` 1504.5 s, `internal/cli` 4.1 s) |
+| G4 LP1, LP2 | the Linux machine | `scripts/wallclock_plant.py ./internal/cli:TestACPLoginOffersMenu ./llm/provider:TestSignInRunKiloKeyVerified/headers_fail` | 0, 4 of 4 PASS |
+| G4 plants | this macOS machine | the three above | 3 of 3 caught |
+| module | the Windows laptop (`--need any`) | `run-on-host -- make test` | 0, 47 `ok` packages |
+| G6 | this macOS machine | `wallclock_survey.py --check --files llm/provider/signinrun_test.go internal/cli/acp_test.go`; `scripts/test_wallclock_survey.py` | 0; 0 |
+| G6 module | this macOS machine | `wallclock_survey.py --check` | 1: the `ladder_0087` site only |
+| pre-add | this macOS machine | `make pre-add-check FILES="<the three .go files and the survey>"` | 0, after a gocognit fix (51 of 50 in the test; the assertion moved to `wantHeadersRefused`) |
+| vet, lint | this macOS machine | `GOOS=linux (CGO_ENABLED=0)\|windows` `go vet` and `golangci-lint run` on `./llm/provider ./internal/cli` | 0, 0, 0, 0 |
+| tidy | this macOS machine | `go mod tidy -diff` | 0 |
+| preflight | this macOS machine | `run-heavy -- make preflight` | 0 (`preflight passed`, 49 s; `check-records` and `markdownlint` run again on the staged set before the commit) |
+
+Step 4, `make check-wallclock-plant`, is not run in this pass: P8 does not close here, and no file of the plant harness
+changed; it runs with the closing pass, before the push (Verification). The full host run is likewise for the closing
+pass, once its review approves.
+
+**Open.**
+
+1. **`internal/proctree/ladder_0087_unix_test.go:34`, B-ok, unowned.** The "termline" child helper (`init`, `:23-37`)
+   exits 3 if no SIGTERM comes within 30 s of real time; `TestLadderContinuesStoppedMember_0087` reads its line with no
+   guard (`:215`), so that bound is the parent's hang guard. It dates from `5cc4f77` (2026-12-16, before P0), sits in P6's
+   package but in no phase's file list, and P6's G6 ran on its own files only. The child cannot call `internal/testwait`,
+   so R6's form does not fit as written; whether to convert it (the child waits for SIGTERM alone, the parent's read
+   under `testwait`), or to class it C beside the sibling child's 30 s cap (`ladder_0087_linux_test.go`, `zmain`, C), is
+   for the owner. P8 step 1 cannot pass until it is decided.
+2. `0089-PLAN-minions-as-in-process-tasks-projected-over-acp.md:1393` still says "before the v0.14.0 re-tag"; it is
+   another stream's record and is not edited here.

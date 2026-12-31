@@ -8,9 +8,9 @@ import (
 	"slices"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/maccavelli/gobble-cli/acpserver"
+	"github.com/maccavelli/gobble-cli/internal/testwait"
 	"github.com/maccavelli/gobble-cli/llm/provider"
 )
 
@@ -57,7 +57,9 @@ func TestACPLoginOffersMenu(t *testing.T) {
 		replace(t, &signInWith, planSignIn(run))
 		e, _ := modelEnv(t)
 		var cancel context.CancelFunc
-		e.ctx, cancel = context.WithTimeout(t.Context(), 15*time.Second) // a break that asks again ends here, not at the suite's timeout
+		// A break that asks again is named by the hang guard, with every
+		// goroutine's stack, not left to the suite's timeout (0095-MADR R6, T9).
+		e.ctx, cancel = testwait.Context(t, "acp --login openai's menu, browser question and consent")
 		defer cancel()
 		// The plan, the browser on this machine (the SDK's question from
 		// v1.32.0, 0068-MADR W6), then cancel at its consent.

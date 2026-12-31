@@ -1265,15 +1265,60 @@ func kiloKeyCheck(base http.RoundTripper, profileDeadline *atomic.Bool) roundTri
 	}
 }
 
+// errHeaders is the failure of the header resolver in the Kilo key check's
+// "headers fail" case.
+var errHeaders = errors.New("the test's header resolver fails")
+
+// profileMark marks the context of the Kilo key check's profile request.
+type profileMark struct{}
+
+// markedProfile is a bound with no clock, as cancelOnly is, that marks the
+// request it bounds with profileMark.
+func markedProfile(parent context.Context) (context.Context, context.CancelFunc) {
+	ctx, cancel := context.WithCancel(parent)
+	return context.WithValue(ctx, profileMark{}, true), cancel
+}
+
+// failProfileHeaders makes o's header resolver fail for the Kilo key check's
+// profile request alone, which markedProfile marks, and reports in the
+// returned flag whether it did.
+func failProfileHeaders(t *testing.T, o *Options) *atomic.Bool {
+	t.Helper()
+	var failed atomic.Bool
+	resolve := o.Headers
+	o.Headers = func(ctx context.Context, model string) (map[string]string, error) {
+		if ctx.Value(profileMark{}) != nil {
+			failed.Store(true)
+			return nil, errHeaders
+		}
+		return resolve(ctx, model)
+	}
+	setVerifyOptions(t, signin.WithVerifyContext(cancelOnly), auth.WithRequestContext(markedProfile))
+	return &failed
+}
+
+// wantHeadersRefused checks the "headers fail" case's sign-in: refused with an
+// invalid request and the resolver's error, after the resolver failed, and
+// never passed as a profile that cannot say (0095-MADR R47).
+func wantHeadersRefused(t *testing.T, failed *atomic.Bool, res SignInResult, err error) {
+	t.Helper()
+	if !failed.Load() || !errors.Is(err, errHeaders) || !errors.Is(err, llmprovider.ErrInvalidRequest) || res.Key != "" {
+		t.Errorf("a header that cannot be resolved for the profile (resolver failed: %v): %+v, %v; want the sign-in refused with an invalid request and the resolver's error, not passed as a profile that cannot say",
+			failed.Load(), res, err)
+	}
+}
+
 // A Kilo device key over ACP is checked at Kilo's profile, with the run's own
 // options (its header-wrapped client, base URL and cache), whose listing answers
 // every key: a 401 refuses it, a profile that cannot say passes it, the
 // caller's ended context ends the wait at once while the profile stalls, and
-// options the check rejects fail the sign-in (0068-MADR L5, L9;
+// options the check rejects fail the sign-in, as does a header the run's
+// client cannot resolve for the profile, which is a check that never ran, not
+// a profile that cannot say (0068-MADR L5, L9; 0095-MADR R47;
 // go-llmprovider-sdk 0080-MADR D10).
 func TestSignInRunKiloKeyVerified(t *testing.T) {
 	const key = "kilo-token-0123456789"
-	for _, tc := range []string{"refused", "cannot say", "stalled", "bad options"} {
+	for _, tc := range []string{"refused", "cannot say", "stalled", "bad options", "headers fail"} {
 		t.Run(tc, func(t *testing.T) {
 			ti, o := signInIssuer(t)
 			ownCache(t, &o)
@@ -1286,6 +1331,7 @@ func TestSignInRunKiloKeyVerified(t *testing.T) {
 			}
 			var profileDeadline atomic.Bool // the profile request's context had a deadline
 			o.HTTPClient = &http.Client{Transport: kiloKeyCheck(toIssuer{u}, &profileDeadline)}
+			var headersFailed *atomic.Bool
 			switch tc {
 			case "refused":
 				ti.profile(http.StatusUnauthorized)
@@ -1298,6 +1344,8 @@ func TestSignInRunKiloKeyVerified(t *testing.T) {
 				setVerifyOptions(t, signin.WithVerifyContext(cancelOnly), auth.WithRequestContext(cancelOnly))
 			case "bad options":
 				o.BaseURL = "http://[::1" // does not parse
+			case "headers fail":
+				headersFailed = failProfileHeaders(t, &o.Options)
 			}
 			store := &memLogins{}
 			run, err := StartSignIn(t.Context(), "kilo", "device_code", o, store)
@@ -1336,6 +1384,8 @@ func TestSignInRunKiloKeyVerified(t *testing.T) {
 				if err == nil || !errors.Is(err, llmprovider.ErrInvalidRequest) || res.Key != "" {
 					t.Errorf("options the check rejects: %+v, %v; want the sign-in failed with an invalid request", res, err)
 				}
+			case "headers fail":
+				wantHeadersRefused(t, headersFailed, res, err)
 			}
 			if l, _ := store.Load(t.Context(), "kilo"); l != nil {
 				t.Errorf("a session was saved for a key sign-in: %v", l)

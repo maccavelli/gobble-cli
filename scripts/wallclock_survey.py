@@ -172,8 +172,6 @@ CLASSES: list[tuple] = [
      ('C', '100ms ctx on a lock held for the whole test: outcome fixed', '', '', '')),
     ('internal/auth/store_windows_test.go', 'holdBriefly', 'time.Sleep(100 * time.Millisecond)', None,
      ('X', 'holdBriefly: every caller inside synctest.Test', '', '', 'verified 2 callers (0095 P5, R14)')),
-    ('internal/cli/acp_test.go', 'TestACPLoginOffersMenu', "e.ctx, cancel = context.WithTimeout(t.Context(), 15*time.Second) // a break that asks again ends here, not at the suite's timeout", None,
-     ('B-ok', '15s ctx', '', '', '')),
     ('internal/cli/bench_test.go', 'BenchmarkLineSessionStart', 'time.Sleep(50 * time.Microsecond)', None,
      ('C', 'benchmark spin', '', '', '')),
     ('internal/cli/complete/builddir_test.go', 'removeBuildDir', 'deadline := time.Now().Add(window)', None,

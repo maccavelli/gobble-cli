@@ -264,11 +264,15 @@ func refusedCredential(err error) bool {
 // (signin.VerifyKilo, go-llmprovider-sdk v1.32.0, 0080-MADR D10; 0068-MADR D3
 // a): its refusal is returned, a profile that cannot say passes, and the
 // caller's ended context is returned. Options the check rejects fail the
-// sign-in, since passing them would skip the check unseen (L9).
+// sign-in, since passing them would skip the check unseen (L9). So does a
+// header o.Headers cannot resolve for the profile's request: headerTransport
+// marks it ErrInvalidRequest, which VerifyKilo, from go-llmprovider-sdk
+// v1.38.0, returns as the caller's mistake, not as a profile that cannot say
+// (0095-MADR R47).
 func checkListing(ctx context.Context, id, key string, sess *auth.OAuthSession, o Options) error {
 	if id == string(llmprovider.ProviderKilo) && key != "" {
 		if err := signin.VerifyKilo(ctx, key, "", append(o.sdkOptions(), testVerifyOptions...)...); err != nil {
-			return err // a refusal, ctx's end, or options it rejects (ErrInvalidRequest)
+			return err // a refusal, ctx's end, or options or headers it cannot use (ErrInvalidRequest)
 		}
 	}
 	if PublicListing(id) && key == "" {
