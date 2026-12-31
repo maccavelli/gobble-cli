@@ -194,6 +194,12 @@ func (r *SignInRun) Wait(ctx context.Context) (SignInResult, error) {
 // helper.
 var testSessionHook func(*auth.OAuthSession)
 
+// testVerifyOptions is a test-only hook (0095-MADR R46, S12): options
+// checkListing appends after the run's own in its Kilo key check, so that a
+// test can own the check's bounds. It is nil in production; only a _test.go
+// file of this package sets it, through export_test.go's helper.
+var testVerifyOptions []llmprovider.Option
+
 func (r *SignInRun) finish(ctx context.Context) (SignInResult, error) {
 	cred, err := r.run.Wait(ctx)
 	if err != nil {
@@ -261,7 +267,7 @@ func refusedCredential(err error) bool {
 // sign-in, since passing them would skip the check unseen (L9).
 func checkListing(ctx context.Context, id, key string, sess *auth.OAuthSession, o Options) error {
 	if id == string(llmprovider.ProviderKilo) && key != "" {
-		if err := signin.VerifyKilo(ctx, key, "", o.sdkOptions()...); err != nil {
+		if err := signin.VerifyKilo(ctx, key, "", append(o.sdkOptions(), testVerifyOptions...)...); err != nil {
 			return err // a refusal, ctx's end, or options it rejects (ErrInvalidRequest)
 		}
 	}

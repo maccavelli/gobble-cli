@@ -36,6 +36,14 @@ func setListOptions(t *testing.T, opts ...llmprovider.Option) {
 	t.Cleanup(func() { testListOptions = nil })
 }
 
+// setVerifyOptions makes every Kilo key check the test runs carry opts after
+// the run's own options (S12).
+func setVerifyOptions(t *testing.T, opts ...llmprovider.Option) {
+	t.Helper()
+	testVerifyOptions = opts
+	t.Cleanup(func() { testVerifyOptions = nil })
+}
+
 // setSessionHook makes a sign-in call fn with its session before the listing
 // check (S11).
 func setSessionHook(t *testing.T, fn func(*auth.OAuthSession)) {

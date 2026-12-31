@@ -1242,6 +1242,29 @@ func cancelOnceHeld(ti *testIssuer, cancel context.CancelFunc) (stop func()) {
 	return func() { close(done) }
 }
 
+// cancelOnly is a bound with no clock: parent, ended by its cancel alone.
+func cancelOnly(parent context.Context) (context.Context, context.CancelFunc) {
+	return context.WithCancel(parent)
+}
+
+// kiloKeyCheck is the transport of the Kilo key check: it sends every request
+// to base but the model listing, which it answers, since Kilo's answers every
+// key. It records in profileDeadline whether the profile request's context had
+// a deadline.
+func kiloKeyCheck(base http.RoundTripper, profileDeadline *atomic.Bool) roundTripFunc {
+	return func(r *http.Request) (*http.Response, error) {
+		if r.URL.Path == "/api/profile" {
+			_, ok := r.Context().Deadline()
+			profileDeadline.Store(ok)
+		}
+		if r.Method == http.MethodGet && strings.HasSuffix(r.URL.Path, "/models") {
+			return &http.Response{StatusCode: http.StatusOK, Header: http.Header{"Content-Type": {"application/json"}}, Request: r,
+				Body: io.NopCloser(strings.NewReader(`{"data":[{"id":"kilo/test-model"}]}`))}, nil
+		}
+		return base.RoundTrip(r)
+	}
+}
+
 // A Kilo device key over ACP is checked at Kilo's profile, with the run's own
 // options (its header-wrapped client, base URL and cache), whose listing answers
 // every key: a 401 refuses it, a profile that cannot say passes it, the
@@ -1261,15 +1284,8 @@ func TestSignInRunKiloKeyVerified(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			base := toIssuer{u}
-			o.HTTPClient = &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
-				if r.Method == http.MethodGet && strings.HasSuffix(r.URL.Path, "/models") {
-					// Kilo's listing answers every key.
-					return &http.Response{StatusCode: http.StatusOK, Header: http.Header{"Content-Type": {"application/json"}}, Request: r,
-						Body: io.NopCloser(strings.NewReader(`{"data":[{"id":"kilo/test-model"}]}`))}, nil
-				}
-				return base.RoundTrip(r)
-			})}
+			var profileDeadline atomic.Bool // the profile request's context had a deadline
+			o.HTTPClient = &http.Client{Transport: kiloKeyCheck(toIssuer{u}, &profileDeadline)}
 			switch tc {
 			case "refused":
 				ti.profile(http.StatusUnauthorized)
@@ -1277,6 +1293,9 @@ func TestSignInRunKiloKeyVerified(t *testing.T) {
 				ti.profile(http.StatusServiceUnavailable)
 			case "stalled":
 				ti.with(func() { ti.profileStall = true })
+				// No clock bounds the check or its request: the cancel below
+				// alone ends them (0095-MADR R46).
+				setVerifyOptions(t, signin.WithVerifyContext(cancelOnly), auth.WithRequestContext(cancelOnly))
 			case "bad options":
 				o.BaseURL = "http://[::1" // does not parse
 			}
@@ -1309,6 +1328,9 @@ func TestSignInRunKiloKeyVerified(t *testing.T) {
 			case "stalled":
 				if err == nil || ErrorKind(err) != string(authcontract.FailureCanceled) {
 					t.Errorf("a cancel while the profile stalls: %+v, %v (kind %q); want canceled", res, err, ErrorKind(err))
+				}
+				if profileDeadline.Load() {
+					t.Error("the stalled profile request carries a deadline: a real clock is in the check's path")
 				}
 			case "bad options":
 				if err == nil || !errors.Is(err, llmprovider.ErrInvalidRequest) || res.Key != "" {

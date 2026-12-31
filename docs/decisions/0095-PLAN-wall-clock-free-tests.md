@@ -1,6 +1,6 @@
 ---
 status: in-progress
-date: 2026-12-27
+date: 2026-12-30
 associated-madr: "0095-MADR-wall-clock-free-tests.md"
 ---
 <!-- markdownlint-disable MD013 MD024 MD033 MD036 MD060 -->
@@ -477,6 +477,10 @@ Shared with 0089 P6: `acpserver/minion_0076_test.go`, `minionask_0076_test.go`, 
    5. *The plants: DP1, `finish` saves without the token wait (`signinrun.go:215` skipped), so both subtests fail on
       their assertions. DP2, the hook not applied in `listWith`, so the wait for `fn`'s call is never met and the hang
       guard names it.* *(2026-12-27: and DP3, R45's hook not called in `finish`: the renewal runs under the 15 s attempt bound, and the test's assertion that the held renewal's request context has no deadline fails.)*
+   *(Added 2026-12-30, MADR R46, S12, after go-llmprovider-sdk `v1.38.0`.)* Bump the pin to `v1.38.0` and `authcontract`
+   to `v0.1.1`; add the hook and its `export_test.go` helper; `TestSignInRunKiloKeyVerified`'s "stalled" subtest passes
+   both options and asserts that its profile request carries no deadline. Red first: the assertion fails before the hook
+   is applied. Plants DP4 and DP5.
 4. `retry_example_test.go:81` (R22): remove the 100 ms wall-time assertion (`:81-83`). The bubble's exact assertions at `:71-76`
    stay. Then add a dated note to [0004-PLAN-go-module-architecture.md](0004-PLAN-go-module-architecture.md) Phase 3's acceptance
    criterion (`:333`, `:869`): the wall-time bound is withdrawn by [0095-MADR-wall-clock-free-tests.md](0095-MADR-wall-clock-free-tests.md)
@@ -490,6 +494,7 @@ Shared with 0089 P6: `acpserver/minion_0076_test.go`, `minionask_0076_test.go`, 
 | R1, R25 | `TestListFallsBack`, `TestSignInGrokBrowser` | DP: the fallback skipped; DP: the input read twice |
 | R3, R25 | `TestRetrySettings` | DP: retry waits ignored |
 | R40 | `TestStartSignInRenewalOutlivesTheListing` (`lateRenewals`; step 3, after the SDK release) | ~~DP: the renewal bound ignored, so the test hangs and `-timeout` names it~~ *(restated 2026-12-27, MADR R40:)* DP1: the save does not wait for the renewal, so both subtests fail; DP2: R44's hook not applied, so the hang guard names the wait for `fn`'s call |
+| R46 | `TestSignInRunKiloKeyVerified` *(added 2026-12-30)* | DP4: the verify-option hook not applied; DP5: one of the two options left out; each fails the no-deadline assertion |
 | R44 | the `llm/provider` package run, unchanged; `TestStartSignInRenewalOutlivesTheListing` *(added 2026-12-27)* | R40's DP2 |
 | R39 | every T1 test, through P0's survey | DP: a socket planted in a T1 test is flagged |
 | R22 | `TestRetryBackoffInVirtualTime` | DP: the back-off ignores its waits, so the exact virtual-time assertion fails |
@@ -510,7 +515,7 @@ Shared with 0089 P6: `acpserver/minion_0076_test.go`, `minionask_0076_test.go`, 
 
 * For each phase: G1 to G6 green; every row the phase owns has its tests and plants as mapped above; the execution record keeps
   each command, its exit code, and its log path.
-* Before the push that precedes the re-tag (R35): `go test -count=1 ./...` on the Linux, macOS and native Windows hosts, and
+* Before the push that precedes ~~the re-tag~~ *(2026-12-30:)* the `v0.15.0` tag (R35): `go test -count=1 ./...` on the Linux, macOS and native Windows hosts, and
   `make race` on Linux and macOS, once, through `run-on-host`. `go mod tidy` leaves `go.mod` and `go.sum` unchanged.
   *(Added 2026-12-27, MADR R42.)* And the plant harness's self-test, a host step on the macOS host, one at a time with
   the other heavy runs: `~/.agents/skills/available-dev-hosts/scripts/run-heavy -- make check-wallclock-plant`. A real
@@ -523,7 +528,7 @@ Shared with 0089 P6: `acpserver/minion_0076_test.go`, `minionask_0076_test.go`, 
 * **Rollout.** Each phase lands as its own commit on main, ~~in the order P0 to P8, with P4 after 0089 P6. A phase may land before
   the one numbered ahead of it only if both are outside P4 and its file list is disjoint.~~ *(Amended 2026-12-27: P1, P2 then P3,
   P5 and P6 are built in parallel streams and landed by the coordinator in the order in "Parallel streams"; P4, P7 and P8
-  follow as before.)* The v0.14.0 re-tag follows R35: after P0 to P8, with 0089 P6 committed and the S5 and S9 releases and pin bumps landed.
+  follow as before.)* ~~The v0.14.0 re-tag follows R35:~~ *(Amended 2026-12-30, the owner's ruling, quoted exactly: "v0.15.0 (Recommended)": v0.14.0 is already published, so the release after P8 is `v0.15.0`.)* The `v0.15.0` tag follows R35: after P0 to P8, with 0089 P6 committed and the S5 and S9 releases and pin bumps landed.
   The tag needs the owner's word in that turn, and macOS CI must be green on the tagged commit.
 * **Rollback.** Each phase is test code. Four phases (P2, P3, P4 and P5) also add one or two seams, each of which behaves in
   production exactly as today (R33).
@@ -1930,3 +1935,47 @@ Closes the code review of `e250ba8`, in the same scratch clone, branch `p7`.
 
 Gates: `scripts/test_wallclock_survey.py` 11 of 11; `wallclock_survey.py --check --files llm/provider/*_test.go` exit 0 (the
 whole-module `--check` exits 1 on other packages' sites that later phases own, as at `e250ba8`).
+
+### P7, pass 3 (2026-12-30)
+
+Closes pass 2's open item 3 (the stalled Kilo subtest), in the same scratch clone, branch `p7`, on base `6b85604`, which is
+still the head of main, so no rebase. Logs are under the stream's scratch directory, written `<scratch>`.
+
+**The pin.** `go get github.com/maccavelli/go-llmprovider-sdk@v1.38.0 github.com/maccavelli/go-llmprovider-sdk/authcontract@v0.1.1`,
+then `go mod tidy`: the two `go.mod` lines and their `go.sum` lines change, nothing else. `v1.38.0` carries 0102 and 0107.
+Before any test change, `make test` on a copy holding only the bump: exit 0, 47 `ok` packages (`<scratch>/test-bumponly.log`),
+so none of `v1.38.0`'s behaviour changes (the Kilo key refusals) changes a gobble test's result.
+
+**The seam (MADR R46, S12).** The owner's ruling of 2026-12-29 on pass 2's item 3, "SDK seam to inject the timer", released as
+go-llmprovider-sdk `0107-MADR-injectable-kilo-verify-bound.md`: `signin.WithVerifyContext` and `auth.WithRequestContext`.
+gobble's side is `testVerifyOptions` in `llm/provider/signinrun.go`, nil in production, which `checkListing` appends after
+`o.sdkOptions()` in its `signin.VerifyKilo` call, set only through `setVerifyOptions` in `export_test.go`. The stalled subtest
+passes both options, each returning `context.WithCancel(parent)`, and asserts that its profile request carries no deadline.
+The test's transport moved into `kiloKeyCheck` to keep the test under the gocognit limit.
+
+**Red first.** With the hook declared but not applied: exit 1, `signinrun_test.go:1327: the stalled profile request carries a
+deadline: a real clock is in the check's path` (`<scratch>/red.log`). With the hook applied: the four subtests pass.
+
+**Plants: 19 of 19 caught** (`<scratch>/gate2-plants.log`): pass 1's 16, plus P7-DP4 (the hook not applied), P7-DP5a (no
+`auth.WithRequestContext`) and P7-DP5b (no `signin.WithVerifyContext`), each failing the no-deadline assertion. P7-H9 (the
+stalled request's arrival never signalled) was first not caught by its old wanted text: the SDK's 10 s bound used to end that
+read and the subtest's assertion named it. With no clock in the path the hang guard names it (`testwait: the Kilo key check:
+the hang deadline came`), so the plant's wanted text now says that. No test assertion changed for it.
+
+**Gates, on this macOS machine, on the final code.**
+
+| Gate | Command | Exit |
+| :--- | :--- | :--- |
+| race repeat | `run-heavy -- env CGO_ENABLED=1 GOMAXPROCS=2 go test -race -count=50 -timeout 55m -run '^TestSignInRunKiloKeyVerified$' ./llm/provider` | 0 (1205.657 s) |
+| plants | `run-heavy -- python3 <go-shared>/scripts/plant.py ...` | 0 |
+| preflight | `run-heavy -- make preflight` | 0 |
+| survey | `python3 scripts/wallclock_survey.py --check --files llm/provider/*_test.go` | 0 |
+| tidy | `go mod tidy -diff` | 0 |
+
+A first round on the code before the helper failed pre-add and preflight on gocognit 55 of 50 in this test; the helper
+fixed it and every gate above was run again. The module tests on the final tree (`make test`), `check-records` and
+`markdownlint` run after this entry, and the commit is made only if they pass. The hosts' suite run stays with the pre-push
+step (Verification).
+
+**Open for the coordinator.** `docs/README.md`'s 0095 rows are not edited here, as in pass 1 (the live file is dirty with
+another session's edits): they still say "v0.14.0 re-tagged" and should say the `v0.15.0` release (R35).
