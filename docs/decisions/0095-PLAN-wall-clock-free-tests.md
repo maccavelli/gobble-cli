@@ -1,5 +1,5 @@
 ---
-status: in-progress
+status: complete
 date: 2026-12-31
 associated-madr: "0095-MADR-wall-clock-free-tests.md"
 ---
@@ -2209,3 +2209,13 @@ The F3 change adds no goroutine or timer, so its race run is the full host run's
 The PLAN stays `in-progress`: Verification's macOS `go test -count=1 ./...` and `make race` have not run. To resume, run
 the two macOS legs above, one after the other, on this branch's head; if both exit 0, move this PLAN to `complete` with
 its README row, in a gated docs commit, before the `v0.15.0` push.
+
+**Full host run resumed and finished (2026-12-31), on `b0e0ecc`** (`1e1e883` plus the records-only commit that recorded
+the pause).
+
+| Leg | Host | Command | Exit |
+| :--- | :--- | :--- | :--- |
+| macOS test, `-count=1` | this macOS machine | `run-heavy -- env GOFLAGS=-count=1 make test` | 0, 47 `ok`, none cached (`<scratch>/gate-final-mac-test.log`) |
+| macOS race, `-count=1` | this macOS machine | `run-heavy -- env GOFLAGS=-count=1 make race` | 0, 47 `ok`, none cached (`<scratch>/gate-final-mac-race.log`) |
+
+Verification's host legs have passed, so the PLAN is `complete`. Nothing is pushed or tagged by this pass.
