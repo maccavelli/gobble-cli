@@ -2219,3 +2219,26 @@ the pause).
 | macOS race, `-count=1` | this macOS machine | `run-heavy -- env GOFLAGS=-count=1 make race` | 0, 47 `ok`, none cached (`<scratch>/gate-final-mac-race.log`) |
 
 Verification's host legs have passed, so the PLAN is `complete`. Nothing is pushed or tagged by this pass.
+
+### History rewrite before the push (2026-12-31)
+
+The pre-push disclosure guard refused the outgoing commits for a host name in this PLAN's parallel-streams table, and
+P8 pass 3's statement that the two lines it names came from already pushed commits was wrong: neither commit had been
+pushed. On the owner's ruling, quoted exactly, "Fixup + autosquash, keep their work (Recommended)", the names on those
+lines and on the Windows row beside the second were replaced by roles with two fixups and a non-interactive
+`git rebase --autosquash` over the unpushed range. The tree differs from the one before it in those three lines only.
+
+SHAs cited above and in `docs/README.md` map as follows, old to new:
+
+| Old | New | Old | New | Old | New |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| `533a3f1` | `83edf2b` | `0ccc5c5` | `94870d8` | `b08b43d` | `ae0a08e` |
+| `7fa4b6c` | `422cfae` | `f4ab2bf` | `ad0d2cc` | `37efd31` | `b676ef7` |
+| `2df92e1` | `53949e8` | `d0553df` | `acfb5df` | `5f249d3` | `d8b3a2a` |
+| `20fbd08` | `bb8adf3` | `02fbb97` | `732c882` | `962e348` | `99bdd5c` |
+| `b099657` | `ed2ac5f` | `3a264b1` | `89f0679` | `cd3df96` | `c1f8f1d` |
+| `55b2bbd` | `a70c9d5` | `4e754ae` | `b0f614c` | `1e1e883` | `aa55068` |
+| `70bf48e` | `641a68b` | `fe3398a` | `a99a7cb` | `b0e0ecc` | `f747793` |
+| | | `6b85604` | `f25495a` | `2e38d00` | `ee860f7` |
+
+`7c01f21` is unchanged.
