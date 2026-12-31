@@ -2193,3 +2193,19 @@ macOS machine): P7 pass 3's 19, P8 pass 2's 6 and this pass's 3 (P8-H12, P8-DP8,
 
 The F3 change adds no goroutine or timer, so its race run is the full host run's `make race`. `check-records` and
 `markdownlint` run on the staged set before the commit. The full host run follows the commit (Verification).
+
+**Full host run on `1e1e883` (paused 2026-12-31 on the owner's word, "gracefully pause all work as tasks complete").**
+
+| Leg | Host | Command | Exit |
+| :--- | :--- | :--- | :--- |
+| Linux test | the Linux machine | `run-on-host --need linux --host <linux> -- make test` | 0, 47 `ok`, none cached (`<scratch>/gate-full-linux-test.log`) |
+| Linux race | the Linux machine | `run-on-host --need linux --host <linux> --race -- make race` | 0, 47 `ok`, none cached (`<scratch>/gate-full-linux-race.log`) |
+| Windows test | the Windows laptop | `run-on-host --need windows --host <laptop> -- make test` | 0, 47 `ok`, none cached (`<scratch>/gate-full-windows-test.log`) |
+| macOS preflight | this macOS machine | `run-heavy -- make preflight` | 0, `preflight passed` (`<scratch>/gate-full-mac-preflight.log`) |
+| macOS test | this macOS machine | `run-heavy -- make test` | 0, 47 `ok`, but 41 served from the test cache (`<scratch>/gate-full-mac-test.log`), so not the `-count=1` run Verification asks for |
+| macOS test, `-count=1` | this macOS machine | `run-heavy -- env GOFLAGS=-count=1 make test` | not started: stopped while queued, at the pause |
+| macOS race, `-count=1` | this macOS machine | `run-heavy -- env GOFLAGS=-count=1 make race` | not started |
+
+The PLAN stays `in-progress`: Verification's macOS `go test -count=1 ./...` and `make race` have not run. To resume, run
+the two macOS legs above, one after the other, on this branch's head; if both exit 0, move this PLAN to `complete` with
+its README row, in a gated docs commit, before the `v0.15.0` push.
