@@ -529,9 +529,9 @@ Shared with 0089 P6: `acpserver/minion_0076_test.go`, `minionask_0076_test.go`, 
 
 | Row | Tests | Plants |
 | :--- | :--- | :--- |
-| R47 | `TestSignInRunKiloKeyVerified` ("headers fail") *(added 2026-12-31)* | DP6: `headerTransport` returns the resolver's error unmarked; DP7: `checkListing` passes a transport failure from `VerifyKilo`; each fails the subtest |
+| R47 | `TestSignInRunKiloKeyVerified` ("headers fail") *(added 2026-12-31)* | DP6: `headerTransport` returns the resolver's error unmarked; DP7: `checkListing` passes a transport failure from `VerifyKilo`; each fails the subtest. *(Added 2026-12-31, pass 3:)* DP8: `headerTransport` drops the resolver's error, keeping `ErrInvalidRequest`; DP9: the case's resolver removed and the profile request unmarked, so the helper's fallback names `errNoResolver` |
 | R6 | `TestACPLoginOffersMenu` *(added 2026-12-31)* | P8-H10: the consent's answer never given, so the hang guard names the wait |
-| R6, 0087 R62 | `TestLadderContinuesStoppedMember_0087` *(added 2026-12-31, pass 2)* | P8-H11: the "termline" child ignores SIGTERM and its stdin's close, so the hang guard names the wait for its line; P8-L1: the ladder sends no SIGCONT; P8-L2: the ladder sends SIGKILL before SIGTERM; each fails the test |
+| R6, 0087 R62 | `TestLadderContinuesStoppedMember_0087` *(added 2026-12-31, pass 2)* | P8-H11: the "termline" child ignores SIGTERM and its stdin's close, so the hang guard names the wait for its line; P8-L1: the ladder sends no SIGCONT; P8-L2: the ladder sends SIGKILL before SIGTERM; each fails the test. *(Added 2026-12-31, pass 3:)* P8-H12: the ladder's `End` never returns, so the hang guard names "the ladder's End" |
 
 ## Verification
 
@@ -2136,3 +2136,60 @@ after this pass's review.
 
 **Exit.** P8's steps 1, 2, 4 and 5 are met, and step 3 save the move to `complete`, which waits for review and the
 pre-push host run. No item is open from this pass.
+
+### P8, pass 3 (2026-12-31)
+
+The finishing step before the `v0.15.0` push, in the same scratch clone, branch `p7`, on P8 pass 2's `993d8fc`, after
+P8's code review (APPROVE) named one blocker and three follow-ups. The owner's rulings, quoted exactly: "Fixup +
+non-interactive autosquash (Recommended)" for the blocker, and "Fix in the same finishing step (Recommended)" for F1 to
+F3, so this is P8's third pass. Logs are under the pass's scratch directory, written `<scratch>`.
+
+**The blocker: an identifier in an unpushed commit.** P7 pass 1's load-plants line (now `:1898`) named a log file after
+the Linux host, added by the unpushed `e250ba8`. A `git commit --fixup=e250ba8 --no-edit` (the commit hook kept the
+`fixup!` subject) replaced it with `<scratch>/lp12-<linux-host>.log`, and `git rebase --autosquash 6b85604` (git
+2.56.1, which applies `--autosquash` without `-i`; tried first on a throwaway clone) folded it in, over the unpushed
+range only. The tree after it differs from `993d8fc`'s in that one line. `git log -S` over `6b85604..HEAD` finds no
+commit that adds the name. New SHAs: `e250ba8` to `b08b43d`, `da02c70` to `37efd31`, `2637f7d` to `5f249d3`, `e642144`
+to `962e348`, `993d8fc` to `cd3df96`. Lines `:129` and `:1406` name the same host, but come from the pushed `533a3f1`
+and `0ccc5c5`: reported, not rewritten.
+
+**Built, each red first** (red runs on a clone of the tree before the fixes, through go-shared `plant.py` `6597b8c`,
+this macOS machine; `<scratch>/red-prefix.log`, with the planted tests' own output in `<scratch>/red-h12.log` and
+`<scratch>/red-dp9.log`):
+
+1. F1 (R6, T9). `TestLadderContinuesStoppedMember_0087` waits for the ladder's `End` under the hang guard,
+   `testwait.For(t, "the ladder's End", ended)`, in place of a bare receive. Plant P8-H12, `End` never returns (the
+   ladder blocks after its reap): before the fix, `panic: test timed out after 30s`, go test's own timeout naming no wait;
+   after it, `testwait: the ladder's End: the hang deadline came`.
+2. F2 (R47). Plant P8-DP8, `headerTransport` returns `ErrInvalidRequest` without the resolver's error: caught before any
+   change, `a header that cannot be resolved for the profile (resolver failed: true): {Key: Yields:}, kilo sign-in failed
+   (invalid_request)`, so `wantHeadersRefused`'s `errors.Is(err, errHeaders)` is now seen to bite. No code change.
+3. F3 (R47). `failProfileHeaders` falls back, when the options it wraps set no resolver, to one that fails the test
+   naming `errNoResolver` (`t.Error`) and returns it, for any unmarked request. A first form only returned the error,
+   and the plant was not caught: the SDK's sign-in error prints `kilo sign-in failed (invalid_request)`, not its cause,
+   so the failure named nothing (`<scratch>/plants-all.log`); the `t.Error` was added and the plant then caught
+   (`<scratch>/plants-dp9.log`). The review's premise was narrower than written:
+   `TestSignInRunKiloKeyVerified` sets `o.Headers` for every case before the helper runs, so `resolve` is not nil there; the
+   fallback guards a caller that sets none. Plant P8-DP9, the case's resolver removed and the profile request left
+   unmarked: before the fix, `panic: runtime error: invalid memory address or nil pointer dereference` at
+   `signinrun_test.go:1294`, the test binary crashed; after it, `signinrun_test.go:1297: failProfileHeaders: an
+   unmarked request reached a header resolver the options did not set`.
+
+**Plants: 28 of 28 caught** on the final code (`<scratch>/plants-final.log`, go-shared `plant.py` `6597b8c`, this
+macOS machine): P7 pass 3's 19, P8 pass 2's 6 and this pass's 3 (P8-H12, P8-DP8, P8-DP9), specs in
+`<scratch>/plants-all.json`.
+
+**Commit gates.**
+
+| Gate | Host | Command | Exit |
+| :--- | :--- | :--- | :--- |
+| G1 race | the Linux machine | `run-on-host --need linux --host <linux> --race -- env GOMAXPROCS=2 CGO_ENABLED=1 go test -race -count=50 -timeout 55m -run '^TestLadderContinuesStoppedMember_0087$' ./internal/proctree` | 0 |
+| G4 LP1, LP2 | the Linux machine | `scripts/wallclock_plant.py ./internal/proctree:TestLadderContinuesStoppedMember_0087` | 0, 2 of 2 PASS |
+| G6 module | this macOS machine | `wallclock_survey.py --check` | 0: 304 sites, no A, D, B-risk, B-ok or UNREVIEWED |
+| G6 files | this macOS machine | `wallclock_survey.py --check --files <the two test files>`; `scripts/test_wallclock_survey.py` | 0; 0 |
+| pre-add | this macOS machine | `make pre-add-check FILES="internal/proctree/ladder_0087_unix_test.go llm/provider/signinrun_test.go"` | 0 |
+| vet, lint | this macOS machine | `go vet` (darwin, linux, windows) and `golangci-lint run` (linux, windows) on `./internal/proctree ./llm/provider` | 0 each |
+| tidy | this macOS machine | `go mod tidy -diff` | 0 |
+
+The F3 change adds no goroutine or timer, so its race run is the full host run's `make race`. `check-records` and
+`markdownlint` run on the staged set before the commit. The full host run follows the commit (Verification).

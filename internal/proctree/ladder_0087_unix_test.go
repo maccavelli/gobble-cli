@@ -251,7 +251,7 @@ func TestLadderContinuesStoppedMember_0087(t *testing.T) {
 	line, err := readLine(t, "the stopped member's SIGTERM line", out)
 	r.add(Event{Op: "line", Pid: tr.proc.Pid, Sig: strings.TrimSpace(line)})
 	c.Advance(time.Hour) // only after the line, so the test's own clock cannot pre-empt it
-	<-ended
+	testwait.For(t, "the ladder's End", ended)
 	evs := of(r.events(), tr.proc.Pid)
 	if err != nil || line != "term\n" {
 		t.Fatalf("[R62] the stopped member's SIGTERM handler wrote %q, %v: %v", line, err, evs)

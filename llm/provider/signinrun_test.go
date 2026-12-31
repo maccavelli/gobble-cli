@@ -1279,13 +1279,25 @@ func markedProfile(parent context.Context) (context.Context, context.CancelFunc)
 	return context.WithValue(ctx, profileMark{}, true), cancel
 }
 
+// errNoResolver is failProfileHeaders' answer to an unmarked request when o
+// set no header resolver: a named failure, not a call of a nil function.
+var errNoResolver = errors.New("failProfileHeaders: an unmarked request reached a header resolver the options did not set")
+
 // failProfileHeaders makes o's header resolver fail for the Kilo key check's
 // profile request alone, which markedProfile marks, and reports in the
-// returned flag whether it did.
+// returned flag whether it did. Any other request goes to o's own resolver;
+// when o has none, the test fails naming errNoResolver, which the request
+// returns, since the SDK's sign-in error does not print its cause.
 func failProfileHeaders(t *testing.T, o *Options) *atomic.Bool {
 	t.Helper()
 	var failed atomic.Bool
 	resolve := o.Headers
+	if resolve == nil {
+		resolve = func(context.Context, string) (map[string]string, error) {
+			t.Error(errNoResolver)
+			return nil, errNoResolver
+		}
+	}
 	o.Headers = func(ctx context.Context, model string) (map[string]string, error) {
 		if ctx.Value(profileMark{}) != nil {
 			failed.Store(true)
