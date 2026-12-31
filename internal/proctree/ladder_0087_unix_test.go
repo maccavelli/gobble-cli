@@ -4,6 +4,7 @@ package proctree
 
 import (
 	"bufio"
+	"io"
 	"os"
 	"os/exec"
 	"os/signal"
@@ -13,11 +14,15 @@ import (
 	"syscall"
 	"testing"
 	"time"
+
+	"github.com/maccavelli/gobble-cli/internal/testwait"
 )
 
 // helper0087 selects what the test binary does when it is run as one of
 // these tests' helpers: "termline" prints "ready", and on SIGTERM prints
-// "term" and exits 0.
+// "term" and exits 0. It has no timer: it exits 3 when its stdin closes,
+// which the test's cleanup does, and so does the test binary's exit, so it
+// never outlives its test (0095-MADR R6, PLAN P8 pass 2).
 const helper0087 = "GOBBLE_PROCTREE_0087"
 
 func init() {
@@ -26,12 +31,17 @@ func init() {
 	}
 	term := make(chan os.Signal, 1)
 	signal.Notify(term, syscall.SIGTERM)
+	closed := make(chan struct{})
+	go func() {
+		_, _ = io.Copy(io.Discard, os.Stdin)
+		close(closed)
+	}()
 	os.Stdout.WriteString("ready\n")
 	select {
 	case <-term:
 		os.Stdout.WriteString("term\n")
 		os.Exit(0)
-	case <-time.After(30 * time.Second):
+	case <-closed:
 		os.Exit(3)
 	}
 }
@@ -153,11 +163,17 @@ func startWatched(t *testing.T, name string, args ...string) (*exec.Cmd, *Tree) 
 }
 
 // startTermLine starts the "termline" helper as a tree and returns it once
-// it has said "ready", with the reader of its output.
+// it has said "ready", with the reader of its output. The test's cleanup
+// closes the helper's stdin, which ends a helper still waiting.
 func startTermLine(t *testing.T) (*Tree, *bufio.Reader) {
 	t.Helper()
 	cmd := exec.CommandContext(t.Context(), os.Args[0]) //nolint:gosec // G204: the test binary itself
 	cmd.Env = append(os.Environ(), helper0087+"=termline")
+	in, err := cmd.StdinPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = in.Close() })
 	out, err := cmd.StdoutPipe()
 	if err != nil {
 		t.Fatal(err)
@@ -171,10 +187,30 @@ func startTermLine(t *testing.T) (*Tree, *bufio.Reader) {
 		t.Fatal(err)
 	}
 	rd := bufio.NewReader(out)
-	if line, err := rd.ReadString('\n'); err != nil || line != "ready\n" {
+	if line, err := readLine(t, `the "termline" helper's "ready"`, rd); err != nil || line != "ready\n" {
 		t.Fatalf("the helper said %q, %v", line, err)
 	}
 	return tr, rd
+}
+
+// lineRead is one readLine result.
+type lineRead struct {
+	line string
+	err  error
+}
+
+// readLine reads rd's next line under the hang guard (0095-MADR R6, T9):
+// no window of real time decides, and a line that never comes fails the
+// test naming what.
+func readLine(t *testing.T, what string, rd *bufio.Reader) (string, error) {
+	t.Helper()
+	got := make(chan lineRead, 1)
+	go func() {
+		line, err := rd.ReadString('\n')
+		got <- lineRead{line, err}
+	}()
+	r := testwait.For(t, what, got)
+	return r.line, r.err
 }
 
 // TERM-ignoring member left by a leader that exits at once: the shape of a
@@ -212,7 +248,7 @@ func TestLadderContinuesStoppedMember_0087(t *testing.T) {
 	}
 	ended := make(chan Report, 1)
 	go func() { ended <- tr.End(KillGrace) }()
-	line, err := out.ReadString('\n')
+	line, err := readLine(t, "the stopped member's SIGTERM line", out)
 	r.add(Event{Op: "line", Pid: tr.proc.Pid, Sig: strings.TrimSpace(line)})
 	c.Advance(time.Hour) // only after the line, so the test's own clock cannot pre-empt it
 	<-ended

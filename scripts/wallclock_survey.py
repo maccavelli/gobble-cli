@@ -228,8 +228,6 @@ CLASSES: list[tuple] = [
      ('C', 'spin on FakeClock pending (fake clock seam)', '', '', '')),
     ('internal/proctree/ladder_0087_linux_test.go', 'zmain', 'time.Sleep(time.Millisecond)', None,
      ('C', 'child polls for zombie state, 30s cap', '', '', '')),
-    ('internal/proctree/ladder_0087_unix_test.go', 'init', 'case <-time.After(30 * time.Second):', None,
-     ('B-ok', 'child exits 3 after 30s without SIGTERM', '', '', '')),
     ('llm/provider/discover_test.go', 'RoundTrip', 'case <-time.After(w.delay):', None,
      ('F', 'listing latency w.delay', '', '', '')),
     ('llm/provider/list_test.go', 'TestListFallsBack', 'ctx, cancel := context.WithTimeout(t.Context(), 300*time.Millisecond)', None,

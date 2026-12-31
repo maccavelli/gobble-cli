@@ -1390,7 +1390,7 @@ which seeds `Tree.rolled` when a root's tree is made (the budget's spend of ende
 per-call goroutines in `runBatch`, `placeOrder`, the reservation and its four hooks, `acpserver/minionp7b_0076_test.go`. **Exit.** The
 criterion above; D1, D5 and D6 shown gone by their tests. **Size.** M.
 
-*(2026-12-26, a note for P7 onward, from [0095-MADR-wall-clock-free-tests.md](0095-MADR-wall-clock-free-tests.md) R38: every new test this stream adds in gobble uses 0095's patterns T1 to T9 and its hang guard, so no real-time window decides it. A site found in this stream's files by 0095's sweep goes back to this stream before the v0.14.0 re-tag.)*
+*(2026-12-26, a note for P7 onward, from [0095-MADR-wall-clock-free-tests.md](0095-MADR-wall-clock-free-tests.md) R38: every new test this stream adds in gobble uses 0095's patterns T1 to T9 and its hang guard, so no real-time window decides it. A site found in this stream's files by 0095's sweep goes back to this stream before ~~the v0.14.0 re-tag~~ *(corrected 2026-12-31: the `v0.15.0` release. v0.14.0 is published and is not re-tagged; [0095-MADR-wall-clock-free-tests.md](0095-MADR-wall-clock-free-tests.md) R35, amended 2026-12-30, the owner's ruling quoted there: "v0.15.0 (Recommended)")*.)*
 
 ### P7. Provider cooldown and the optional cap
 

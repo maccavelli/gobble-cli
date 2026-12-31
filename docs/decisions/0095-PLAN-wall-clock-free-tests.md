@@ -509,6 +509,12 @@ Shared with 0089 P6: `acpserver/minion_0076_test.go`, `minionask_0076_test.go`, 
    *(Added 2026-12-31: `internal/cli/acp_test.go:60`, the B-ok 15 s context in `TestACPLoginOffersMenu`, assigned to P8 at
    P3's landing, takes the hang-guard form, `testwait.Context` (R6, T9), with its survey entry removed; plant: the
    consent's answer never given, so the guard names the wait.)*
+   *(Added 2026-12-31, P8 pass 2, the owner's ruling quoted exactly: "Convert it (Recommended)".
+   `internal/proctree/ladder_0087_unix_test.go:34`, the B-ok 30 s timer in the "termline" child helper, which no phase's
+   file list held (P8 pass 1, "Open" 1), is P8's. The child waits for SIGTERM, or exits when its stdin closes, with no
+   timer, so it cannot outlive its test; the parent closes the child's stdin in cleanup, and reads the child's lines under
+   `testwait.For` (R6, T9); the survey's entry for the site is removed. Plants: the child never exits, so the hang guard
+   names the wait; the ladder broken, so `TestLadderContinuesStoppedMember_0087` still fails.)*
 2. Add the patterns T1 to T9 to `docs/guides/developing.md`, with a pointer to the MADR.
 3. Update the README rows. Move this PLAN to `complete`, and the MADR stays `accepted`.
 4. *(Added 2026-12-27, MADR R42.)* Run the plant harness's self-test as a host step on the macOS host:
@@ -525,6 +531,7 @@ Shared with 0089 P6: `acpserver/minion_0076_test.go`, `minionask_0076_test.go`, 
 | :--- | :--- | :--- |
 | R47 | `TestSignInRunKiloKeyVerified` ("headers fail") *(added 2026-12-31)* | DP6: `headerTransport` returns the resolver's error unmarked; DP7: `checkListing` passes a transport failure from `VerifyKilo`; each fails the subtest |
 | R6 | `TestACPLoginOffersMenu` *(added 2026-12-31)* | P8-H10: the consent's answer never given, so the hang guard names the wait |
+| R6, 0087 R62 | `TestLadderContinuesStoppedMember_0087` *(added 2026-12-31, pass 2)* | P8-H11: the "termline" child ignores SIGTERM and its stdin's close, so the hang guard names the wait for its line; P8-L1: the ladder sends no SIGCONT; P8-L2: the ladder sends SIGKILL before SIGTERM; each fails the test |
 
 ## Verification
 
@@ -2070,6 +2077,62 @@ pass, once its review approves.
    package but in no phase's file list, and P6's G6 ran on its own files only. The child cannot call `internal/testwait`,
    so R6's form does not fit as written; whether to convert it (the child waits for SIGTERM alone, the parent's read
    under `testwait`), or to class it C beside the sibling child's 30 s cap (`ladder_0087_linux_test.go`, `zmain`, C), is
-   for the owner. P8 step 1 cannot pass until it is decided.
+   for the owner. P8 step 1 cannot pass until it is decided. *(Decided 2026-12-31: "Convert it (Recommended)"; see
+   P8, pass 2.)*
 2. `0089-PLAN-minions-as-in-process-tasks-projected-over-acp.md:1393` still says "before the v0.14.0 re-tag"; it is
-   another stream's record and is not edited here.
+   another stream's record and is not edited here. *(Corrected 2026-12-31 by a dated note there; see P8, pass 2.)*
+
+### P8, pass 2 (2026-12-31)
+
+The closing pass, in the same scratch clone, branch `p7`, on P8 pass 1's `e642144`. The owner's ruling on pass 1's open
+item 1, quoted exactly: "Convert it (Recommended)". The "termline" child waits for SIGTERM with no timer, or exits when its
+stdin closes, so it can never outlive the test; the parent's read goes under the hang guard; no wall clock decides the
+test. The site joins P8 step 1 (dated note there). Logs are under the pass's scratch directory, written `<scratch>`.
+
+**Built.**
+
+1. Step 1, the `ladder_0087` site (R6, T9). The "termline" helper (`init`) has no timer: it starts a goroutine that reads
+   its stdin to the end, says "ready", and then on SIGTERM writes "term" and exits 0, or on its stdin's close exits 3.
+   `startTermLine` gives it a stdin pipe and closes that in `t.Cleanup`; the test binary's own exit closes it too, so the
+   helper cannot outlive its test. Both reads of its output, "ready" in `startTermLine` and the SIGTERM line in
+   `TestLadderContinuesStoppedMember_0087`, go through `readLine`, which reads in a goroutine and waits with
+   `testwait.For`, naming the wait. The test's R62 assertions are unchanged. The survey's entry for the site is removed.
+   A probe on the built test binary (`<scratch>/probe-eof.log`): the helper said "ready" and exited 3, 0.002 s after its
+   stdin closed.
+2. Step 5's record follow-up (pass 1, "Open" 2): `0089-PLAN-minions-as-in-process-tasks-projected-over-acp.md`'s R38 note
+   now says the `v0.15.0` release in place of the v0.14.0 re-tag, by a dated correction citing R35's amendment.
+3. Step 3: `docs/README.md`'s 0095 PLAN row leads with this pass. The PLAN stays `in-progress` until this pass's review
+   approves and the pre-push host run passes; then step 3 moves it to `complete`.
+
+**Red first and plants: 6 of 6 caught** (`<scratch>/plants-p8p2.log`, go-shared `plant.py` `6597b8c`, this macOS
+machine; specs in `<scratch>/plants-p8p2.json`), pass 1's three and three new:
+
+* P8-H11 (R6): the helper ignores SIGTERM and its stdin's close and never exits: `ladder_0087_unix_test.go:250: testwait:
+  the stopped member's SIGTERM line: the hang deadline came; every goroutine's stack:` (`-timeout 30s`; the plant's
+  edit is one line shorter, so the call at `:251` is reported at `:250`).
+* P8-L1 (0087 R62): the ladder sends no SIGCONT, so the stopped member never runs its handler: the same hang guard names
+  the same wait. Before this pass the helper's 30 s timer could not have fired here either, since a stopped process runs
+  no timer: such a break hung to go test's `-timeout` (read from the code, not run).
+* P8-L2 (0087 R62): the ladder sends SIGKILL before SIGTERM: `[R62] the stopped member's SIGTERM handler wrote "", EOF`.
+* P8-DP6, P8-DP7 (R47) and P8-H10 (R6) as in pass 1.
+
+No helper process was left after the plant run (`pgrep -fl proctree.test`: none).
+
+**Gates.**
+
+| Gate | Host | Command | Exit |
+| :--- | :--- | :--- | :--- |
+| G6 module | this macOS machine | `wallclock_survey.py --check` | 0: 304 sites, no A, D, B-risk, B-ok or UNREVIEWED; C 72, F 7, N 75, I 4, P 44, X 102 |
+| G6 file | this macOS machine | `wallclock_survey.py --check --files internal/proctree/ladder_0087_unix_test.go`; `scripts/test_wallclock_survey.py` | 0 (C 3); 0 (11 of 11) |
+| G1 race | the Linux machine | `run-on-host --need linux --no-wsl --race -- env GOMAXPROCS=2 CGO_ENABLED=1 go test -race -count=50 -timeout 55m ./internal/proctree` | 0 (19.2 s) |
+| G4 LP1, LP2 | the Linux machine | `scripts/wallclock_plant.py ./internal/proctree:TestLadderContinuesStoppedMember_0087` | 0, 2 of 2 PASS |
+| step 4 | this macOS machine | `run-heavy -- make check-wallclock-plant` | 0, 4 of 4 PASS (`<scratch>/gate-plant-selftest.log`) |
+| pre-add | this macOS machine | `make pre-add-check FILES="internal/proctree/ladder_0087_unix_test.go scripts/wallclock_survey.py"` | 0 |
+| vet, lint | this macOS machine | `go vet` (darwin, linux, windows) and `golangci-lint run` (linux, windows) on `./internal/proctree` | 0 each |
+| tidy | this macOS machine | `go mod tidy -diff` | 0 |
+
+`check-records` and `markdownlint` run on the staged set before the commit. The full host run is the coordinator's,
+after this pass's review.
+
+**Exit.** P8's steps 1, 2, 4 and 5 are met, and step 3 save the move to `complete`, which waits for review and the
+pre-push host run. No item is open from this pass.
